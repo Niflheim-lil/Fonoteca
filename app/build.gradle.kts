@@ -116,6 +116,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.coil.compose)
+    implementation(libs.work.runtime)
     implementation(libs.reorderable)
     implementation(libs.coil.okhttp)
     implementation(libs.okhttp)

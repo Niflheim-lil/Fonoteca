@@ -188,6 +188,12 @@ private fun AzioniAlbum(p: PaginaAlbum) {
     }
 }
 
-/** Segnaposto sostituito dal compito 11 (archiviazione con numero FNT). */
+/** Archivia tutto l'album: ogni brano riceve il suo numero FNT e si scarica in sottofondo (compito 11). */
 @Composable
-fun PulsanteArchivia(brani: List<Brano>) {}
+fun PulsanteArchivia(brani: List<Brano>) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    it.fonoteca.ui.player.AzioneTesto("Archivia") {
+        it.fonoteca.archivio.Archivio.archivia(ctx, brani)
+        android.widget.Toast.makeText(ctx, "Archivio ${brani.size} brani in sottofondo", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}

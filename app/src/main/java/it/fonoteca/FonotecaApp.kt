@@ -24,5 +24,11 @@ class FonotecaApp : Application() {
         super.onCreate()
         ambito.launch { temi.avvia() }
         ambito.launch(Dispatchers.IO) { Rete.inizializza() }
+        // Il player chiede il file locale di un brano prima di andare in rete.
+        it.fonoteca.player.Risolutore.fileArchiviato = { chiave ->
+            kotlinx.coroutines.runBlocking { it.fonoteca.archivio.Archivio.fileDi(this@FonotecaApp, chiave) }
+        }
+        // Download rimasti a metà (app chiusa, rete caduta): si riprendono.
+        it.fonoteca.archivio.Archivio.avviaLavoro(this)
     }
 }

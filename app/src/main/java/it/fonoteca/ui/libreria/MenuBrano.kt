@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import it.fonoteca.FonotecaApp
+import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.pagine.Destinazione
@@ -62,6 +63,8 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     val nav = LocalNavigazione.current
     val ctx = LocalContext.current
     val preferito by app.libreria.preferito(b).collectAsState(initial = false)
+    val voceArchivio by remember(b.id) { app.db.catalogo().voceFlusso(b.chiave()) }.collectAsState(initial = null)
+    val archiviato = voceArchivio?.takeIf { it.rimossoIl == null }
     ModalBottomSheet(onDismissRequest = chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
         Column(Modifier.padding(16.dp).navigationBarsPadding()) {
@@ -80,6 +83,11 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
             VoceMenu(Icone.aggiungi, "Aggiungi a playlist", aPlaylist)
             VoceMenu(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dai preferiti" else "Aggiungi ai preferiti") {
                 app.libreria.cambiaPreferito(b, !preferito); chiudi()
+            }
+            if (archiviato == null) VoceMenu(Icone.archivia, "Archivia (resta tuo, anche senza rete)") {
+                it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)); avvisa("Archiviazione avviata"); chiudi()
+            } else VoceMenu(Icone.togli, "Togli dall'archivio · FNT %04d".format(archiviato.fnt)) {
+                it.fonoteca.archivio.Archivio.togli(ctx, b.chiave()); avvisa("Tolto dall'archivio"); chiudi()
             }
             b.albumId?.let { id -> VoceMenu(Icone.fonoteca, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }
             b.idArtisti.firstOrNull()?.let { id -> VoceMenu(Icone.home, "Vai all'artista") { nav.apri(Destinazione.DiArtista(id, b.artisti.firstOrNull())); chiudi() } }

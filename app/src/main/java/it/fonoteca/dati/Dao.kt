@@ -15,12 +15,17 @@ interface BraniDao {
     @Query("SELECT * FROM brani WHERE chiave = :chiave") suspend fun trova(chiave: String): BranoEntita?
     /** Aggiunge solo i brani che non ci sono ancora: chi c'era mantiene data di aggiunta e volume misurato. */
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun inserisciSeMancano(brani: List<BranoEntita>)
+    @Query("UPDATE brani SET loudnessDb = :db WHERE chiave = :chiave") suspend fun impostaLoudness(chiave: String, db: Double)
 }
 
 @Dao
 interface CatalogoDao {
     @Query("SELECT MAX(fnt) FROM catalogo") suspend fun ultimoFnt(): Int?
     @Query("SELECT * FROM catalogo WHERE chiaveBrano = :chiave") suspend fun voceDi(chiave: String): VoceCatalogo?
+    @Query("SELECT * FROM catalogo WHERE chiaveBrano = :chiave") fun voceFlusso(chiave: String): Flow<VoceCatalogo?>
+    /** Brani archiviati ma non ancora scaricati (il lavoro di archiviazione li prende in ordine di numero). */
+    @Query("SELECT * FROM catalogo WHERE file IS NULL AND rimossoIl IS NULL ORDER BY fnt") suspend fun daScaricare(): List<VoceCatalogo>
+    @Query("SELECT COUNT(*) FROM catalogo WHERE file IS NULL AND rimossoIl IS NULL") fun quantiInAttesa(): Flow<Int>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun inserisci(voce: VoceCatalogo)
     @Query("UPDATE catalogo SET file = :file, byte = :byte, formato = :formato WHERE fnt = :fnt")
     suspend fun registraFile(fnt: Int, file: String, byte: Long, formato: String)

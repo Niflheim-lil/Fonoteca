@@ -39,8 +39,9 @@ class ServizioFonoteca : MediaLibraryService() {
         super.onCreate()
         Rete.inizializza()
         // Ogni indirizzo fonoteca:// viene risolto nell'URL vero al momento di caricarlo.
+        // DefaultDataSource: rete (OkHttp) per lo streaming, file locali per i brani archiviati.
         val dati = ResolvingDataSource.Factory(
-            OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER),
+            androidx.media3.datasource.DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER)),
             Risolutore,
         )
         val player = ExoPlayer.Builder(this)

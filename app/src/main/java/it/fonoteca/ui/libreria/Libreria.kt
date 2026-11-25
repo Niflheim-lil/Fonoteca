@@ -65,7 +65,8 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     val albumPreferiti by app.db.preferiti().albumPreferiti().collectAsState(initial = emptyList())
     val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
     val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
-    val albumScaricati = remember(archiviati) { albumDaArchivio(archiviati) }
+    val albumScaricati = remember(archiviati) { albumDaArchivio(archiviati.filter { it.file != null }) }
+    val inAttesa by app.db.catalogo().quantiInAttesa().collectAsState(initial = 0)
     val ambito = rememberCoroutineScope()
 
     if (nuova) FinestraNome("Nuova playlist", "", "Crea") { nome -> nuova = false; if (nome != null) ambito.launchCrea(app, nome) }
@@ -82,6 +83,10 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                         Riassunto("Album preferiti", albumPreferiti.size, Modifier.weight(1f)) { sezione = SezioneLibreria.ALBUM_PREFERITI }
                         Riassunto("Playlist", playlist.size, Modifier.weight(1f)) { sezione = SezioneLibreria.PLAYLIST }
                     }
+                }
+                if (inAttesa > 0) item {
+                    Text("Archiviazione in corso: $inAttesa brani in attesa (continua anche ad app chiusa).",
+                        style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 8.dp))
                 }
                 item { IntestazioneSezione("Preferiti", destra = "${preferiti.size}") }
                 if (preferiti.isEmpty()) item {

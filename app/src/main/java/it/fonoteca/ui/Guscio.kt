@@ -78,6 +78,7 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                     chiudi = { pagina = Pagina.NESSUNA }, apriCoda = { pagina = Pagina.CODA },
                     apriTesto = { pagina = Pagina.TESTO }, apriAudio = { pagina = Pagina.AUDIO }, apriTimer = { pagina = Pagina.TIMER },
                     cuore = { CuorePlayer() },
+                    azioniExtra = { TarghettaFnt() },
                 )
                 Pagina.CODA -> {
                     val azioni = LocalAzioniBrano.current
@@ -237,4 +238,26 @@ fun StatoVuoto(titolo: String, spiegazione: String, modifier: Modifier = Modifie
         Spacer(Modifier.height(6.dp))
         Text(spiegazione, style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), textAlign = TextAlign.Center)
     }
+}
+
+/** Nel player: la targhetta FNT del brano archiviato (la firma dell'app), oppure il tasto per archiviarlo. */
+@Composable
+private fun TarghettaFnt() {
+    val tema = LocalTema.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val app = ctx.applicationContext as it.fonoteca.FonotecaApp
+    val r = it.fonoteca.player.LocalRiproduzione.current ?: return
+    val stato by r.stato.collectAsState()
+    val b = stato.brano ?: return
+    val chiave = if (b.fonte == it.fonoteca.sorgenti.Fonte.SOUNDCLOUD) "sc:${b.id}" else "yt:${b.id}"
+    val voce by remember(chiave) { app.db.catalogo().voceFlusso(chiave) }.collectAsState(initial = null)
+    val v = voce?.takeIf { it.rimossoIl == null }
+    if (v == null) TastoIcona(Icone.archivia, "Archivia il brano", colore = tema.colori.testoTenue) { it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)) }
+    else Text(
+        "FNT %04d".format(v.fnt) + if (v.file == null) " …" else "",
+        style = tema.stileNumeri(13.sp, tema.colori.suChiaro),
+        modifier = Modifier.padding(end = 8.dp).clip(tema.forme.piccola)
+            .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
 }

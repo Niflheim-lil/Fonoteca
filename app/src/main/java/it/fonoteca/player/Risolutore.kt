@@ -69,6 +69,8 @@ object Riproducibile {
 
 /** Trova l'indirizzo audio vero e lo ricorda per 4 ore (gli URL di YouTube durano circa 6 ore). */
 object Risolutore : ResolvingDataSource.Resolver {
+    /** Se un brano è archiviato, il suo file locale: suona senza rete (impostato da FonotecaApp). */
+    @Volatile var fileArchiviato: ((String) -> String?)? = null
     private data class Risolto(val url: String, val scade: Long, val loudnessDb: Double?)
     private val cache = ConcurrentHashMap<String, Risolto>()
     private const val DURATA_MS = 4 * 60 * 60 * 1000L
@@ -86,6 +88,7 @@ object Risolutore : ResolvingDataSource.Resolver {
     /** Chiamato anche in anticipo per il brano successivo, così il passaggio è senza pause. */
     fun indirizzo(uri: Uri): String {
         val chiave = "${uri.host}:${uri.lastPathSegment}"
+        fileArchiviato?.invoke(chiave)?.let { return Uri.fromFile(java.io.File(it)).toString() }
         cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it.url }
         val flusso = try {
             when (uri.host) {
