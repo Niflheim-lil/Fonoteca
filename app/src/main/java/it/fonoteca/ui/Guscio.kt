@@ -33,7 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.ui.schermate.SchermataCerca
-import it.fonoteca.ui.schermate.SchermataCoda
+import it.fonoteca.ui.player.SchermataCoda
+import it.fonoteca.ui.player.SchermataPlayer
 import it.fonoteca.ui.schermate.SchermataHome
 import it.fonoteca.ui.schermate.SchermataLibreria
 import it.fonoteca.ui.tema.*
@@ -45,24 +46,39 @@ enum class Scheda(val nome: String, val pagina: String, val icona: ImageVector) 
     LIBRERIA("Libreria", "P300", Icone.fonoteca),
 }
 
+/** Pagine che si aprono sopra le schede: il player a schermo intero e le sue sotto-pagine. */
+enum class Pagina { NESSUNA, PLAYER, CODA, TESTO, AUDIO, TIMER }
+
 /** Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede. */
 @Composable
-fun Guscio(apriAspetto: () -> Unit) {
+fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -> Unit) -> Boolean = { _, _ -> false }) {
     val tema = LocalTema.current
     var scheda by rememberSaveable { mutableStateOf(Scheda.HOME) }
-    var codaAperta by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = codaAperta) { codaAperta = false }
-    BackHandler(enabled = !codaAperta && scheda != Scheda.HOME) { scheda = Scheda.HOME }
+    var pagina by rememberSaveable { mutableStateOf(Pagina.NESSUNA) }
+    BackHandler(enabled = pagina == Pagina.NESSUNA && scheda != Scheda.HOME) { scheda = Scheda.HOME }
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
-        AnimatedContent(codaAperta, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "coda") { coda ->
-            if (coda) {
-                Column(Modifier.fillMaxSize().safeDrawingPadding()) { SchermataCoda(chiudi = { codaAperta = false }) }
-            } else {
-                Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        AnimatedContent(pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
+            when (p) {
+                Pagina.PLAYER -> SchermataPlayer(
+                    chiudi = { pagina = Pagina.NESSUNA }, apriCoda = { pagina = Pagina.CODA },
+                    apriTesto = { pagina = Pagina.TESTO }, apriAudio = { pagina = Pagina.AUDIO }, apriTimer = { pagina = Pagina.TIMER },
+                )
+                Pagina.CODA -> SchermataCoda(chiudi = { pagina = Pagina.PLAYER })
+                Pagina.TESTO, Pagina.AUDIO, Pagina.TIMER -> {
+                    if (!pagineExtra(p) { pagina = it }) {
+                        BackHandler { pagina = Pagina.PLAYER }
+                        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            Testata(p.name.lowercase().replaceFirstChar { it.uppercase() }, "P500", apriAspetto = null,
+                                sinistra = { TastoIcona(Icone.indietro, "Indietro", alTocco = { pagina = Pagina.PLAYER }) })
+                            StatoVuoto("In arrivo", "Questa pagina arriva con uno dei prossimi aggiornamenti.")
+                        }
+                    }
+                }
+                Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     AnimatedContent(
                         targetState = scheda, modifier = Modifier.weight(1f),
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
@@ -74,7 +90,7 @@ fun Guscio(apriAspetto: () -> Unit) {
                         }
                     }
                     if (!tastieraAperta) {
-                        MiniPlayerVuoto(apriCoda = { codaAperta = true })
+                        MiniPlayerVuoto(apriCoda = { pagina = Pagina.CODA }, apriPlayer = { pagina = Pagina.PLAYER })
                         BarraSchede(scheda) { scheda = it }
                     }
                 }
@@ -85,13 +101,14 @@ fun Guscio(apriAspetto: () -> Unit) {
 
 /** Mini player: il brano in ascolto, l'avanzamento, la Coda e play/pausa. */
 @Composable
-private fun MiniPlayerVuoto(apriCoda: () -> Unit) {
+private fun MiniPlayerVuoto(apriCoda: () -> Unit, apriPlayer: () -> Unit) {
     val tema = LocalTema.current
     val riproduzione = it.fonoteca.player.LocalRiproduzione.current
     val stato by (riproduzione?.stato ?: remember { kotlinx.coroutines.flow.MutableStateFlow(it.fonoteca.player.StatoPlayer()) })
         .collectAsState()
     val brano = stato.brano
-    Pannello(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(60.dp)) {
+    Pannello(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(60.dp)
+        .clickable(enabled = brano != null, onClickLabel = "Apri il player", onClick = apriPlayer)) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             it.fonoteca.ui.schermate.Copertina(brano?.copertina, 42.dp)
             Spacer(Modifier.width(12.dp))

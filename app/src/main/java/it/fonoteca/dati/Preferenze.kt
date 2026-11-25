@@ -65,6 +65,12 @@ class Preferenze(context: Context) {
         return prima
     }
 
+    private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")
+    private val kPosizioneCoda = longPreferencesKey("coda_posizione_ms")
+
+    suspend fun salvaPosizioneCoda(indice: Int, ms: Long) { ds.edit { it[kIndiceCoda] = indice; it[kPosizioneCoda] = ms } }
+    suspend fun posizioneCoda(): Pair<Int, Long> = ds.data.first().let { (it[kIndiceCoda] ?: 0) to (it[kPosizioneCoda] ?: 0L) }
+
     suspend fun ultimoTema(): IdTema? = ds.data.first()[K.ultimoTema]?.let { n -> IdTema.entries.find { it.name == n } }
     suspend fun salvaUltimoTema(t: IdTema) { ds.edit { it[K.ultimoTema] = t.name } }
 }

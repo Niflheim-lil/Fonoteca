@@ -81,17 +81,6 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------------------------------------ Coda
-
-/** La Coda non è più una scheda: si apre dal mini player e dal player. */
-@Composable
-fun SchermataCoda(chiudi: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Testata("Coda", "P400", apriAspetto = null, sinistra = { TastoIcona(Icone.indietro, "Chiudi la coda", alTocco = chiudi) })
-        StatoVuoto("La coda è vuota", "Tocca un brano per farlo partire: quelli dopo diventano la coda.")
-    }
-}
-
 // ------------------------------------------------------------------------------------------------ Componenti comuni
 
 /**

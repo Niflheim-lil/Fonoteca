@@ -1,0 +1,165 @@
+package it.fonoteca.ui.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import it.fonoteca.player.LocalRiproduzione
+import it.fonoteca.player.Ripeti
+import it.fonoteca.player.StatoPlayer
+import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** Copertina in alta risoluzione: YouTube Music accetta dimensioni a scelta nell'indirizzo. */
+fun copertinaAlta(url: String?): String? = url?.replace(Regex("=w\\d+-h\\d+"), "=w1080-h1080")
+    ?.replace("/hqdefault.jpg", "/maxresdefault.jpg")
+
+fun tempo(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+
+/**
+ * Il player a schermo intero (compito 7). Struttura comune ai tre temi; cambiano cornice della copertina,
+ * cursore dell'avanzamento e tasto play. Gli effetti più ricchi (glitch, lampo, sintonia) arrivano con il compito 4c.
+ */
+@Composable
+fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit, apriAudio: () -> Unit, apriTimer: () -> Unit,
+                    cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
+    val tema = LocalTema.current
+    val r = LocalRiproduzione.current
+    val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
+    BackHandler(onBack = chiudi)
+    val b = s.brano
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi)
+            Text("IN RIPRODUZIONE", style = tema.stileEtichetta(11.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Row { azioniExtra() }
+        }
+        Spacer(Modifier.weight(0.4f))
+        CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f))
+        Spacer(Modifier.weight(0.5f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
+                    style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            cuore()
+        }
+        Spacer(Modifier.height(18.dp))
+        BarraAvanzamento(s.posizioneMs, s.durataMs) { r?.vaiA(it) }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(tempo(s.posizioneMs), style = tema.stileNumeri(12.sp))
+            Spacer(Modifier.weight(1f))
+            Text(tempo(s.durataMs), style = tema.stileNumeri(12.sp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TastoIcona(Icone.casuale, if (s.casuale) "Casuale attivo" else "Casuale", colore = if (s.casuale) tema.colori.accento else tema.colori.testoTenue) { r?.casuale() }
+            TastoIcona(Icone.indietroBrano, "Brano precedente", dimensione = 28.dp) { r?.precedente() }
+            TastoPlay(s.inRiproduzione, 76.dp) { r?.playPausa() }
+            TastoIcona(Icone.avanti, "Brano successivo", dimensione = 28.dp) { r?.successivo() }
+            TastoIcona(if (s.ripeti == Ripeti.UNO) Icone.ripetiUno else Icone.ripeti,
+                when (s.ripeti) { Ripeti.NO -> "Ripeti"; Ripeti.TUTTO -> "Ripeti tutto attivo"; Ripeti.UNO -> "Ripeti il brano attivo" },
+                colore = if (s.ripeti != Ripeti.NO) tema.colori.accento else tema.colori.testoTenue) { r?.cambiaRipeti() }
+        }
+        Spacer(Modifier.weight(0.5f))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(tema.colori.bordo))
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            ComandoBasso(Icone.testo, "Testo", apriTesto)
+            ComandoBasso(Icone.audio, "Audio", apriAudio)
+            ComandoBasso(Icone.coda, "Coda", apriCoda)
+            ComandoBasso(Icone.timer, "Timer", apriTimer)
+        }
+    }
+}
+
+@Composable
+private fun ComandoBasso(icona: androidx.compose.ui.graphics.vector.ImageVector, nome: String, alTocco: () -> Unit) {
+    val tema = LocalTema.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        TastoIcona(icona, nome, colore = tema.colori.testo, dimensione = 20.dp, alTocco = alTocco)
+        Text(if (tema.id == IdTema.CROMO) nome else nome.uppercase(), style = tema.stileEtichetta(10.sp))
+    }
+}
+
+/** La copertina nella cornice del tema: smussata con filo iridescente (Cromo), bordo di fosforo (Segnale), mirino (Frequenza). */
+@Composable
+fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier) {
+    val tema = LocalTema.current
+    val forma = tema.forme.pannello
+    Box(modifier) {
+        Box(Modifier.matchParentSize().clip(forma).background(Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.3f) }))
+            .border(if (tema.id == IdTema.SEGNALE) 2.dp else 1.5.dp,
+                if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else Brush.sweepGradient(tema.materiale), forma)) {
+            if (url != null) AsyncImage(url, contentDescription = "Copertina", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            if (tema.id == IdTema.SEGNALE) Canvas(Modifier.matchParentSize()) {
+                // Righe del monitor sopra la copertina.
+                var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, 1.5f)); y += 5f }
+            }
+        }
+        if (tema.id == IdTema.FREQUENZA) Canvas(Modifier.matchParentSize().padding(0.dp)) {
+            // Squadrette del mirino ai quattro angoli.
+            val l = 22.dp.toPx(); val o = -8.dp.toPx(); val c = tema.colori.accento.copy(alpha = 0.8f); val w = 2.dp.toPx()
+            listOf(Offset(o, o) to (1f to 1f), Offset(size.width - o, o) to (-1f to 1f), Offset(o, size.height - o) to (1f to -1f), Offset(size.width - o, size.height - o) to (-1f to -1f))
+                .forEach { (p, d) ->
+                    drawLine(c, p, p + Offset(l * d.first, 0f), w); drawLine(c, p, p + Offset(0f, l * d.second), w)
+                }
+        }
+    }
+}
+
+/** Avanzamento trascinabile: estremità dritte, cursore a rombo (Frequenza, Cromo) o quadrato (Segnale). */
+@Composable
+fun BarraAvanzamento(posMs: Long, durMs: Long, vai: (Long) -> Unit) {
+    val tema = LocalTema.current
+    var trascinando by remember { mutableStateOf<Float?>(null) }
+    val frazioneVera = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+    val frazione = trascinando ?: frazioneVera
+    val anim by animateFloatAsState(frazione, label = "avanzamento")
+    Canvas(
+        Modifier.fillMaxWidth().height(28.dp)
+            .semantics { contentDescription = "Avanzamento ${tempo(posMs)} di ${tempo(durMs)}" }
+            .pointerInput(durMs) { detectTapGestures { o -> if (durMs > 0) vai((o.x / size.width * durMs).toLong()) } }
+            .pointerInput(durMs) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> trascinando = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = { trascinando?.let { if (durMs > 0) vai((it * durMs).toLong()) }; trascinando = null },
+                    onDragCancel = { trascinando = null },
+                ) { change, _ -> trascinando = (change.position.x / size.width).coerceIn(0f, 1f) }
+            },
+    ) {
+        val y = size.height / 2; val h = 3.dp.toPx()
+        val x = size.width * (if (trascinando != null) frazione else anim)
+        drawRect(tema.colori.bordo.copy(alpha = 0.6f), Offset(0f, y - h / 2), Size(size.width, h))
+        drawRect(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento))
+            else Brush.linearGradient(tema.materiale), Offset(0f, y - h / 2), Size(x, h))
+        val r = 7.dp.toPx()
+        if (tema.id == IdTema.SEGNALE) drawRect(tema.colori.accento2, Offset(x - r * 0.6f, y - r), Size(r * 1.2f, r * 2))
+        else drawPath(Path().apply { moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close() }, tema.colori.testo)
+    }
+}
