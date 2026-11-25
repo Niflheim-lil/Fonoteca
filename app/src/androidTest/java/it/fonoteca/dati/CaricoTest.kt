@@ -124,6 +124,57 @@ class CaricoTest {
         Unit
     }
 
+    /** Compito 8b: un anno di ascolti (50.000) e le classifiche che userà la Home. */
+    @Test fun cronologiaDa50000Ascolti() = runBlocking {
+        val brani = GeneratoreBrani.brani(n)
+        db.brani().salvaTutti(brani)
+        val r = kotlin.random.Random(8)
+        val adesso = 1_800_000_000_000L
+        // I primi 50 brani sono i "preferiti" di chi ascolta: escono molto più spesso.
+        val ascolti = (1..50_000).map {
+            val i = if (r.nextInt(3) == 0) r.nextInt(50) else r.nextInt(n)
+            Ascolto(chiaveBrano = brani[i].chiave, inizio = adesso - r.nextLong(365L * 24 * 3600 * 1000), secondi = 30 + r.nextInt(250), saltato = r.nextInt(10) == 0)
+        }
+        misura("8b. 50.000 ascolti registrati (a blocchi da 5000)") { ascolti.chunked(5000).forEach { db.ascolti().registraTutti(it) } }
+        val settimana = adesso - 7L * 24 * 3600 * 1000
+        val top = misura("8b. brani più ascoltati, sempre") { db.ascolti().piuAscoltati(0, 50) }
+        misura("8b. brani più ascoltati, ultima settimana") { db.ascolti().piuAscoltati(settimana, 50) }
+        val artisti = misura("8b. artisti più ascoltati") { db.ascolti().artistiPiuAscoltati(0, 20) }
+        val recenti = misura("8b. ascoltati di recente") { db.ascolti().recenti(30).first() }
+        misura("8b. riscoperte") { db.ascolti().riscoperte(adesso - 90L * 24 * 3600 * 1000, 5, 30) }
+        // I preferiti (primi 50) dominano la classifica; i saltati non contano.
+        assertTrue(top.take(20).count { it.chiave.removePrefix("yt:prova").toInt() <= 50 } >= 18)
+        val attesi = ascolti.filter { !it.saltato && it.chiaveBrano == top.first().chiave }.size
+        assertEquals(attesi, top.first().volte)
+        assertEquals(30, recenti.size); assertEquals(recenti.map { it.ultimo }.sortedDescending(), recenti.map { it.ultimo })
+        assertTrue(artisti.isNotEmpty())
+    }
+
+    @Test fun preferitiBraniEAlbum() = runBlocking {
+        db.brani().salvaTutti(GeneratoreBrani.brani(3))
+        db.preferiti().aggiungiBrano(PreferitoBrano("yt:prova2", 1))
+        assertTrue(db.preferiti().branoPreferito("yt:prova2").first())
+        assertEquals(listOf("yt:prova2"), db.preferiti().brani().first().map { it.chiave })
+        db.preferiti().togliBrano("yt:prova2")
+        assertTrue(db.preferiti().brani().first().isEmpty())
+        db.preferiti().salvaAlbum(AlbumEntita("MPREb_x", "FLOP", "Salmo", "UC", "2021", "Album", null))
+        db.preferiti().aggiungiAlbum(PreferitoAlbum("MPREb_x", 1))
+        assertEquals("FLOP", db.preferiti().albumPreferiti().first().single().titolo)
+    }
+
+    /** Chi ha la 0.1.2-0.1.4 (database versione 2) passa alla 3 senza perdere nulla. */
+    @Test fun migrazioneDa2a3ConservaIDati() {
+        val nome = "migrazione3.db"
+        migrazioni.createDatabase(nome, 2).apply {
+            execSQL("INSERT INTO brani (chiave, fonte, idFonte, titolo, artisti, artistaPrincipale, aggiuntoIl) VALUES ('yt:a','YOUTUBE_MUSIC','a','Città','Mina','Mina',1)")
+            execSQL("INSERT INTO playlist (id, nome, origine, creataIl, modificataIl) VALUES (7, 'Sera', 'fonoteca', 1, 1)")
+            close()
+        }
+        val v3 = migrazioni.runMigrationsAndValidate(nome, 3, true)
+        v3.query("SELECT nome, seguita FROM playlist").use { it.moveToFirst(); assertEquals("Sera", it.getString(0)); assertEquals(0, it.getInt(1)) }
+        v3.query("SELECT titolo FROM brani").use { it.moveToFirst(); assertEquals("Città", it.getString(0)) }
+    }
+
     /** Chi ha la 0.1.1 (database versione 1) passa alla 2 senza perdere nulla. */
     @Test fun migrazioneDa1a2ConservaIDati() {
         val nome = "migrazione.db"

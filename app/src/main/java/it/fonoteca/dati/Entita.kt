@@ -1,5 +1,6 @@
 package it.fonoteca.dati
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -59,7 +60,55 @@ data class PlaylistEntita(
     val origine: String,
     val creataIl: Long,
     val modificataIl: Long,
+    /** v3: playlist di altri che si seguono (YouTube Music, importate); false = creata da chi usa l'app. */
+    @ColumnInfo(defaultValue = "0") val seguita: Boolean = false,
+    @ColumnInfo(defaultValue = "NULL") val autore: String? = null,
+    /** v3: id della playlist sulla fonte (es. VL... di YouTube Music), per aggiornarla. */
+    @ColumnInfo(defaultValue = "NULL") val idEsterno: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val copertina: String? = null,
 )
+
+/** v3: un ascolto (compito 8b). [saltato] = meno di 30 secondi e meno di metà brano. */
+@Entity(
+    tableName = "ascolti",
+    indices = [Index("chiaveBrano"), Index("inizio")],
+    foreignKeys = [ForeignKey(entity = BranoEntita::class, parentColumns = ["chiave"], childColumns = ["chiaveBrano"])],
+)
+data class Ascolto(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val chiaveBrano: String,
+    val inizio: Long,
+    val secondi: Int,
+    val saltato: Boolean,
+)
+
+/** v3: brani col cuore (Preferiti), anche senza account. */
+@Entity(tableName = "preferiti_brani", foreignKeys = [ForeignKey(entity = BranoEntita::class, parentColumns = ["chiave"], childColumns = ["chiaveBrano"])])
+data class PreferitoBrano(@PrimaryKey val chiaveBrano: String, val quando: Long)
+
+/** v3: album conosciuti (per gli album preferiti anche se non scaricati). */
+@Entity(tableName = "album")
+data class AlbumEntita(
+    @PrimaryKey val id: String,
+    val titolo: String,
+    val artista: String?,
+    val idArtista: String?,
+    val anno: String?,
+    val tipo: String?,
+    val copertina: String?,
+)
+
+@Entity(tableName = "preferiti_album", foreignKeys = [ForeignKey(entity = AlbumEntita::class, parentColumns = ["id"], childColumns = ["albumId"])])
+data class PreferitoAlbum(@PrimaryKey val albumId: String, val quando: Long)
+
+/** Classifica degli ascolti: brano e quante volte. */
+data class BranoAscoltato(
+    val chiave: String, val titolo: String, val artisti: String, val album: String?, val albumId: String?,
+    val durataSecondi: Int?, val copertina: String?, val fonte: String, val idFonte: String,
+    val volte: Int, val ultimo: Long,
+)
+
+data class ArtistaAscoltato(val nome: String, val volte: Int, val secondi: Long)
 
 @Entity(
     tableName = "voci_playlist",

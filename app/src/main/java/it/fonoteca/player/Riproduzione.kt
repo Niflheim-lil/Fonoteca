@@ -126,7 +126,7 @@ class Riproduzione(
         salvataggio?.cancel()
         salvataggio = ambito.launch(Dispatchers.IO) {
             delay(500) // più cambi ravvicinati (riordino, aggiunte) = un solo salvataggio
-            db.brani().salvaTutti(brani.distinctBy { it.chiave() }.map { it.entita() })
+            db.brani().inserisciSeMancano(brani.distinctBy { it.chiave() }.map { it.entita() })
             db.coda().sostituisci(brani.map { it.chiave() })
             preferenze.salvaPosizioneCoda(indice, pos)
         }

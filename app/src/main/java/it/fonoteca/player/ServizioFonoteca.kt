@@ -15,6 +15,8 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import it.fonoteca.MainActivity
 import it.fonoteca.R
+import it.fonoteca.dati.chiave
+import it.fonoteca.dati.entita
 import it.fonoteca.sorgenti.Rete
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +56,8 @@ class ServizioFonoteca : MediaLibraryService() {
             // Appena cambia brano si prepara già l'indirizzo del successivo: passaggio senza pause.
             override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
+                chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                apriAscolto(voce)
                 preparaSuccessivo(player)
                 radioSeServe(player)
             }
@@ -76,7 +80,39 @@ class ServizioFonoteca : MediaLibraryService() {
         sessione = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {})
             .setSessionActivity(apriApp)
             .build()
+        // Ogni 2 secondi, mentre suona, si annota fin dove è arrivato l'ascolto (serve alla cronologia).
+        ambito.launch(Dispatchers.Main) {
+            while (true) {
+                kotlinx.coroutines.delay(2000)
+                ascolto?.let { a -> if (player.currentMediaItem?.mediaId == a.voce.mediaId) a.massimoMs = maxOf(a.massimoMs, player.currentPosition) }
+            }
+        }
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
+    }
+
+    // ---------------------------------------------------------------- Cronologia degli ascolti (compito 8b)
+
+    private data class AscoltoInCorso(val voce: MediaItem, val inizio: Long, var massimoMs: Long = 0)
+    private var ascolto: AscoltoInCorso? = null
+
+    private fun apriAscolto(voce: MediaItem?) { ascolto = voce?.let { AscoltoInCorso(it, System.currentTimeMillis()) } }
+
+    /** Registra l'ascolto appena finito. Saltato = lasciato prima di 30 s e prima di metà brano. Sotto i 5 s non conta. */
+    private fun chiudiAscolto(completato: Boolean) {
+        val a = ascolto ?: return
+        ascolto = null
+        val secondi = (a.massimoMs / 1000).toInt()
+        if (secondi < 5) return
+        val brano = Riproducibile.brano(a.voce) ?: return
+        val durata = brano.durataSecondi ?: 0
+        val saltato = !completato && secondi < 30 && (durata == 0 || secondi < durata / 2)
+        val app = application as it.fonoteca.FonotecaApp
+        app.ambito.launch(Dispatchers.IO) {
+            runCatching {
+                app.db.brani().inserisciSeMancano(listOf(brano.entita()))
+                app.db.ascolti().registra(it.fonoteca.dati.Ascolto(chiaveBrano = brano.chiave(), inizio = a.inizio, secondi = secondi, saltato = saltato))
+            }.onFailure { android.util.Log.w("Servizio", "Ascolto non registrato", it) }
+        }
     }
 
     /** Semi già usati per la radio, per non chiedere due volte la stessa. */
@@ -116,6 +152,7 @@ class ServizioFonoteca : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        chiudiAscolto(completato = false)
         sessione?.run { player.release(); release() }
         sessione = null
         ambito.cancel()

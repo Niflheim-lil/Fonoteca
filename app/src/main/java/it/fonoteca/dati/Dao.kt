@@ -13,6 +13,8 @@ interface BraniDao {
     @Upsert suspend fun salva(brano: BranoEntita)
     @Upsert suspend fun salvaTutti(brani: List<BranoEntita>)
     @Query("SELECT * FROM brani WHERE chiave = :chiave") suspend fun trova(chiave: String): BranoEntita?
+    /** Aggiunge solo i brani che non ci sono ancora: chi c'era mantiene data di aggiunta e volume misurato. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun inserisciSeMancano(brani: List<BranoEntita>)
 }
 
 @Dao
@@ -153,4 +155,70 @@ interface CodaDao {
         svuota()
         inserisci(chiavi.mapIndexed { i, k -> VoceCoda(i, k) })
     }
+}
+
+/** v3: cronologia degli ascolti e classifiche (compito 8b, serve alla Home). */
+@Dao
+interface AscoltiDao {
+    @Insert suspend fun registra(a: Ascolto)
+    @Insert suspend fun registraTutti(a: List<Ascolto>)
+    @Query("SELECT COUNT(*) FROM ascolti") suspend fun quanti(): Int
+
+    /** Brani più ascoltati da [da] in poi (saltati esclusi). */
+    @Query("""
+        SELECT b.chiave, b.titolo, b.artisti, b.album, b.albumId, b.durataSecondi, b.copertina, b.fonte, b.idFonte,
+               COUNT(*) AS volte, MAX(a.inizio) AS ultimo
+        FROM ascolti a JOIN brani b ON b.chiave = a.chiaveBrano
+        WHERE a.saltato = 0 AND a.inizio >= :da
+        GROUP BY a.chiaveBrano ORDER BY volte DESC, ultimo DESC LIMIT :limite
+    """)
+    suspend fun piuAscoltati(da: Long, limite: Int): List<BranoAscoltato>
+
+    @Query("""
+        SELECT b.artistaPrincipale AS nome, COUNT(*) AS volte, SUM(a.secondi) AS secondi
+        FROM ascolti a JOIN brani b ON b.chiave = a.chiaveBrano
+        WHERE a.saltato = 0 AND a.inizio >= :da AND b.artistaPrincipale != ''
+        GROUP BY b.artistaPrincipale ORDER BY volte DESC LIMIT :limite
+    """)
+    suspend fun artistiPiuAscoltati(da: Long, limite: Int): List<ArtistaAscoltato>
+
+    /** Ascoltati di recente: ogni brano una volta, dal più recente. */
+    @Query("""
+        SELECT b.chiave, b.titolo, b.artisti, b.album, b.albumId, b.durataSecondi, b.copertina, b.fonte, b.idFonte,
+               COUNT(*) AS volte, MAX(a.inizio) AS ultimo
+        FROM ascolti a JOIN brani b ON b.chiave = a.chiaveBrano
+        GROUP BY a.chiaveBrano ORDER BY ultimo DESC LIMIT :limite
+    """)
+    fun recenti(limite: Int): Flow<List<BranoAscoltato>>
+
+    /** Chiavi di tutti i brani mai ascoltati (per le "Scoperte": solo brani nuovi). */
+    @Query("SELECT DISTINCT chiaveBrano FROM ascolti") suspend fun maiAscoltatiEsclusi(): List<String>
+
+    /** Brani amati tempo fa e non più ascoltati da [da] (per le "Riscoperte"). */
+    @Query("""
+        SELECT b.chiave, b.titolo, b.artisti, b.album, b.albumId, b.durataSecondi, b.copertina, b.fonte, b.idFonte,
+               COUNT(*) AS volte, MAX(a.inizio) AS ultimo
+        FROM ascolti a JOIN brani b ON b.chiave = a.chiaveBrano WHERE a.saltato = 0
+        GROUP BY a.chiaveBrano HAVING ultimo < :da AND volte >= :minimo ORDER BY volte DESC LIMIT :limite
+    """)
+    suspend fun riscoperte(da: Long, minimo: Int, limite: Int): List<BranoAscoltato>
+}
+
+/** v3: preferiti di brani e album (cuore), album conosciuti. */
+@Dao
+interface PreferitiDao {
+    @Upsert suspend fun salvaAlbum(a: AlbumEntita)
+    @Query("SELECT * FROM album WHERE id = :id") suspend fun album(id: String): AlbumEntita?
+
+    @Upsert suspend fun aggiungiBrano(p: PreferitoBrano)
+    @Query("DELETE FROM preferiti_brani WHERE chiaveBrano = :chiave") suspend fun togliBrano(chiave: String)
+    @Query("SELECT EXISTS(SELECT 1 FROM preferiti_brani WHERE chiaveBrano = :chiave)") fun branoPreferito(chiave: String): Flow<Boolean>
+    @Query("SELECT b.* FROM preferiti_brani p JOIN brani b ON b.chiave = p.chiaveBrano ORDER BY p.quando DESC")
+    fun brani(): Flow<List<BranoEntita>>
+
+    @Upsert suspend fun aggiungiAlbum(p: PreferitoAlbum)
+    @Query("DELETE FROM preferiti_album WHERE albumId = :id") suspend fun togliAlbum(id: String)
+    @Query("SELECT EXISTS(SELECT 1 FROM preferiti_album WHERE albumId = :id)") fun albumPreferito(id: String): Flow<Boolean>
+    @Query("SELECT a.* FROM preferiti_album p JOIN album a ON a.id = p.albumId ORDER BY p.quando DESC")
+    fun albumPreferiti(): Flow<List<AlbumEntita>>
 }

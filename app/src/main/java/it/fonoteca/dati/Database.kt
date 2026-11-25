@@ -11,17 +11,21 @@ import androidx.room.RoomDatabase
  * mai cancellare e ricreare, perché dentro ci sono la libreria e le playlist di chi usa l'app.
  */
 @Database(
-    entities = [BranoEntita::class, VoceCatalogo::class, PlaylistEntita::class, VocePlaylist::class, VoceCoda::class],
-    version = 2,
+    entities = [BranoEntita::class, VoceCatalogo::class, PlaylistEntita::class, VocePlaylist::class, VoceCoda::class,
+        Ascolto::class, PreferitoBrano::class, AlbumEntita::class, PreferitoAlbum::class],
+    version = 3,
     exportSchema = true,
     // 1 → 2 (25/11/2026): solo indici su titolo e data di aggiunta, per le viste con migliaia di brani.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // 2 → 3 (26/11/2026): cronologia, preferiti di brani e album, album, playlist seguite (colonne con valore predefinito).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class FonotecaDb : RoomDatabase() {
     abstract fun brani(): BraniDao
     abstract fun catalogo(): CatalogoDao
     abstract fun playlist(): PlaylistDao
     abstract fun coda(): CodaDao
+    abstract fun ascolti(): AscoltiDao
+    abstract fun preferiti(): PreferitiDao
 
     companion object {
         @Volatile private var istanza: FonotecaDb? = null
