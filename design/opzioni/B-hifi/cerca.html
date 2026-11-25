@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Fonoteca Cerca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hifi.css">
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 16px}
+.brand{font-weight:800;font-stretch:125%;font-size:14px;letter-spacing:.22em}
+.brand i{font-style:normal;color:var(--sig-ink)}
+.search{margin:8px 16px 0;height:56px;background:var(--paper);border:1px solid #A39C8F;border-radius:5px;
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.10);display:flex;align-items:center;padding-left:14px;gap:10px}
+.search .q{flex:1;font-size:22px;font-weight:520;letter-spacing:-.01em}
+.caret{display:inline-block;width:2px;height:24px;background:var(--sig);vertical-align:-4px;margin-left:1px}
+.search .x{width:48px;height:48px;display:grid;place-items:center;color:var(--ink-2)}
+/* scala di sintonia usata come filtro */
+.dial{margin:8px 16px 0;height:56px;position:relative;background:var(--face);border:1px solid var(--line);border-radius:5px;overflow:hidden;
+  box-shadow:inset 0 1px 0 #fff}
+.dial .ticks{position:absolute;left:8px;right:8px;top:8px;height:9px;
+  background:repeating-linear-gradient(90deg,var(--tick) 0 1px,transparent 1px 7px)}
+.dial .ticks.maj{height:15px;top:5px;background:repeating-linear-gradient(90deg,var(--ink) 0 1.5px,transparent 1.5px 35px)}
+.dial .opts{position:absolute;inset:0;display:grid;grid-template-columns:.8fr .8fr 1fr .85fr 1.35fr}
+.opt{position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:11px}
+.opt .lab{font-size:11.5px;letter-spacing:.11em}
+.opt.on .lab{color:var(--sig-ink);font-weight:750}
+.opt.on::before{content:"";position:absolute;left:50%;top:0;height:30px;width:2px;margin-left:-1px;background:var(--sig);box-shadow:0 0 4px rgba(228,83,27,.5)}
+.opt.on::after{content:"";position:absolute;left:50%;bottom:4px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--sig)}
+/* artista */
+.artist{margin:0 16px;display:flex;gap:14px;align-items:center;padding:9px 12px 9px 10px;background:var(--face);border:1px solid var(--line);border-radius:7px;box-shadow:inset 0 1px 0 #fff}
+.grille{width:72px;height:72px;border-radius:50%;flex:none;position:relative;
+  background:radial-gradient(circle,#3C3934 1.15px,transparent 1.5px) 0 0/6px 6px,linear-gradient(145deg,#F4F3EF,#BEBAB2);
+  box-shadow:0 0 0 1px #9C9588,0 0 0 4px var(--face),0 0 0 5px var(--sig)}
+.grille b{position:absolute;inset:20px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;
+  font-size:13px;font-weight:800;font-stretch:120%;letter-spacing:.06em}
+.artist .name{font-size:20px;font-weight:720;letter-spacing:-.01em;line-height:1.1}
+.artist .s{margin-top:3px}
+.btns{display:flex;gap:8px;margin-top:8px}
+.btns .key{height:40px;padding:0 12px;gap:7px}
+.btns .key .lab{color:inherit;font-size:11.5px;letter-spacing:.12em}
+.btns .key svg{width:16px;height:16px}
+.btns .key::after{content:"";position:absolute;inset:-5px 0}
+/* compattezza */
+.sect{height:26px;margin-top:6px}
+.row{height:54px}
+.sc .row{height:50px}
+/* album */
+.albums{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px}
+.alb{display:flex;align-items:center;gap:10px;height:54px;min-width:0}
+.alb .cov{width:50px;height:50px}
+.alb .meta{min-width:0}
+.alb .t{font-size:14px}
+.alb .s{font-size:12px}
+/* SoundCloud: secondo ingresso */
+.sc{margin:0 12px;background:var(--recess);border-radius:6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.12)}
+.sc .row{padding-left:10px;height:56px}
+.sc .row + .row::before{left:66px;right:10px;background:#C4BEB1}
+.src{display:flex;align-items:center;gap:6px}
+.src .tag{font-size:10px;border-color:var(--ink-2);color:var(--ink-2)}
+</style>
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7"/><path d="M18 18.5V6l3-1"/><circle cx="16" cy="18.5" r="2"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4v16M8 4v16M12 4v16"/><path d="M15.5 4.8l4.3 15"/><path d="M2.5 20.5h19"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 6h18M3 11h11M3 16h11"/><path d="M17 13.5v6l4.5-3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx=".6"/><rect x="14" y="4.5" width="4" height="15" rx=".6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><rect x="4.5" y="5" width="2.6" height="14" rx=".5"/><path d="M19.5 5v14L8.5 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><rect x="16.9" y="5" width="2.6" height="14" rx=".5"/><path d="M4.5 5v14l11-7z"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.8-1.3 3.8-3M13.7 10c1-1.7 2.2-3 3.8-3H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 013-3h13M20 13v2a3 3 0 01-3 3H4"/><path d="M17 3l3 3-3 3M7 21l-3-3 3-3"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.5 2.5C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v14M4 13h4M4 17h4M16 13h4M16 17h4"/></symbol>
+  <symbol id="i-eq" viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="12" width="5" height="3" rx=".8" fill="currentColor"/><rect x="9.5" y="6" width="5" height="3" rx=".8" fill="currentColor"/><rect x="15.5" y="15" width="5" height="3" rx=".8" fill="currentColor"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M5 5a10 10 0 000 14M19 5a10 10 0 010 14"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h1M5 9v6M8 6v12M11 9v6M14 4v16M17 8v8M20 10.5v3M23 12h-1"/></symbol>
+  <symbol id="s-sig" viewBox="0 0 16 12"><rect x="0" y="8" width="3" height="4" fill="currentColor"/><rect x="4.3" y="5.5" width="3" height="6.5" fill="currentColor"/><rect x="8.6" y="3" width="3" height="9" fill="currentColor"/><rect x="12.9" y="0" width="3" height="12" fill="currentColor"/></symbol>
+  <symbol id="s-wifi" viewBox="0 0 16 12"><path d="M8 11.5L.8 4.3a10.2 10.2 0 0114.4 0z" fill="currentColor"/></symbol>
+  <symbol id="s-bat" viewBox="0 0 24 12"><rect x=".7" y=".7" width="20" height="10.6" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.5" y="2.5" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="21.7" y="4" width="1.8" height="4" rx=".6" fill="currentColor"/></symbol>
+</svg>
+<main class="screen">
+<div class="status"><span>9:41</span><span class="ic"><svg><use href="#s-sig"/></svg><svg><use href="#s-wifi"/></svg><svg style="width:24px"><use href="#s-bat"/></svg></span></div>
+<div class="scroll">
+<div class="search"><svg class="i"><use href="#i-search"/></svg><span class="q">lucio<span class="caret"></span></span><button class="x" aria-label="Cancella"><svg class="i"><use href="#i-x"/></svg></button></div>
+<div class="dial">
+  <div class="ticks"></div><div class="ticks maj"></div>
+  <div class="opts">
+    <div class="opt on"><span class="lab">Tutto</span></div>
+    <div class="opt"><span class="lab">Brani</span></div>
+    <div class="opt"><span class="lab">Artisti</span></div>
+    <div class="opt"><span class="lab">Album</span></div>
+    <div class="opt"><span class="lab">SoundCloud</span></div>
+  </div>
+</div>
+
+<div class="sect"><span class="lab k">Artista</span><span class="rule"></span></div>
+<div class="artist">
+  <div class="grille"><b>LF</b></div>
+  <div style="min-width:0">
+    <div class="name">Lucio Ferraresi</div>
+    <div class="s">Cantautore &middot; 3 brani in Fonoteca</div>
+    <div class="btns">
+      <button class="key sig"><svg class="i f"><use href="#i-play"/></svg><span class="lab">Riproduci</span></button>
+      <button class="key"><svg class="i"><use href="#i-radio"/></svg><span class="lab">Radio</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="sect"><span class="lab k">Brani</span><span class="rule"></span><span class="n">24</span></div>
+<div class="row playing"><div class="cov c-antracite"></div><div class="meta"><div class="t">Lucciole a Fregene</div><div class="s">Lucio Ferraresi &middot; Marrone antracite</div></div><span class="tag">FNT 0042</span><span class="bars"><i style="height:9px"></i><i style="height:14px"></i><i style="height:6px"></i></span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="row"><div class="cov c-rings"></div><div class="meta"><div class="t">Notte sul raccordo</div><div class="s">Lucio Ferraresi &middot; Marrone antracite</div></div><span class="dur">3:49</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="row"><div class="cov c-stripe"></div><div class="meta"><div class="t">Lucio, torna a casa</div><div class="s">Banda Ortica &middot; Termini</div></div><span class="dur">2:58</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+
+<div class="sect"><span class="lab k">Album</span><span class="rule"></span><span class="n">6</span></div>
+<div class="albums">
+  <div class="alb"><div class="cov c-antracite"></div><div class="meta"><div class="t">Marrone antracite</div><div class="s">L. Ferraresi &middot; 1979</div></div></div>
+  <div class="alb"><div class="cov c-type" style="font-size:14px;line-height:.95">LUCI<br>DO</div><div class="meta"><div class="t">Lucido</div><div class="s">M. Lucioli &middot; 2021</div></div></div>
+</div>
+
+<div class="sect"><span class="lab k">SoundCloud</span><span class="rule"></span><span class="src"><span class="tag">INGRESSO 2</span></span></div>
+<div class="sc">
+  <div class="row"><div class="cov c-sc"></div><div class="meta"><div class="t">Notte sul raccordo (live)</div><div class="s">archivio_radiofonico &middot; 12 mila ascolti</div></div><span class="dur">6:12</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+  <div class="row"><div class="cov c-wave"></div><div class="meta"><div class="t">tape session 04</div><div class="s">lucio_loops &middot; 870 ascolti</div></div><span class="dur">2:31</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+</div>
+</div>
+<div class="mini">
+  <div class="cov c-antracite"></div>
+  <div class="meta"><div class="t">Lucciole a Fregene</div><div class="s">Lucio Ferraresi &middot; <span class="mono" style="font-size:11.5px">FNT 0042</span></div></div>
+  <button class="key sig" aria-label="Pausa"><svg class="i f"><use href="#i-pause"/></svg></button>
+  <button class="key" aria-label="Successivo"><svg class="i f"><use href="#i-next"/></svg></button>
+</div>
+<nav class="tabs">
+<button class="key tab on"><span class="led on"></span><svg class="i"><use href="#i-search"/></svg><span class="lab">Cerca</span></button>
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-list"/></svg><span class="lab">Playlist</span></button>
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-lib"/></svg><span class="lab">Fonoteca</span></button>
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-queue"/></svg><span class="lab">Coda</span></button>
+</nav>
+</main>
+</body></html>

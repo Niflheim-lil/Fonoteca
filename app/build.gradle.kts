@@ -1,0 +1,128 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+}
+
+// Schema del database esportato a ogni versione: serve per le migrazioni (i dati non si perdono mai).
+room { schemaDirectory("$projectDir/schemas") }
+
+// La chiave di firma vive in keystore\ (fuori dal controllo di versione). Su GitHub arriva dai segreti.
+val firma = Properties().apply {
+    val f = rootProject.file("keystore/firma.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun valoreFirma(chiave: String, ambiente: String): String? =
+    firma.getProperty(chiave) ?: System.getenv(ambiente)
+
+android {
+    namespace = "it.fonoteca"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "it.fonoteca"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = (System.getenv("FONOTECA_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("FONOTECA_VERSION_NAME") ?: "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("fonoteca") {
+            val percorso = valoreFirma("storeFile", "FONOTECA_KEYSTORE")
+            if (percorso != null) {
+                storeFile = rootProject.file(percorso)
+                storePassword = valoreFirma("storePassword", "FONOTECA_KEYSTORE_PASSWORD")
+                keyAlias = valoreFirma("keyAlias", "FONOTECA_KEY_ALIAS")
+                keyPassword = valoreFirma("keyPassword", "FONOTECA_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".prova"
+            versionNameSuffix = "-prova"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("fonoteca").takeIf { it.storeFile != null }
+        }
+        // Come il rilascio (R8, niente controlli di debug) ma installabile accanto e con il comando per riempire
+        // il database di dati finti (src/misura). Serve solo per misurare velocità e memoria: mai distribuita.
+        create("misura") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".misura"
+            versionNameSuffix = "-misura"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    buildFeatures { compose = true }
+
+    packaging {
+        resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+    }
+}
+
+// Nome dell'APK di rilascio: fonoteca-<versione>.apk
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variante ->
+        variante.outputs.forEach { uscita ->
+            (uscita as? com.android.build.api.variant.impl.VariantOutputImpl)
+                ?.outputFileName?.set("fonoteca-${uscita.versionName.get()}.apk")
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":sorgenti"))
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
+    implementation(libs.core.ktx)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.datastore.preferences)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.session)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.okhttp)
+    implementation(libs.okhttp)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.room.testing)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+}

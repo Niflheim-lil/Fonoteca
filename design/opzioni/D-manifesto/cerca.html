@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>Fonoteca · Cerca</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.q{padding:4px 20px 0;position:relative}
+.q .lab{display:flex;justify-content:space-between;font:500 12px 'IBM Plex Mono',monospace;color:var(--grigio);height:18px;align-items:center;margin-bottom:4px}
+.q .field{display:flex;align-items:flex-end;border-bottom:6px solid var(--nero);height:80px}
+.q .val{font-weight:800;font-stretch:62%;font-size:92px;line-height:.78;letter-spacing:-.02em;flex:1;display:flex;align-items:flex-end;padding-bottom:4px}
+.q .caret{display:inline-block;width:7px;height:70px;background:var(--rosso);margin-left:6px;margin-bottom:0}
+.q .clear{width:48px;height:48px;display:grid;place-items:center;margin-bottom:6px;background:var(--nero)}
+
+.chips{display:flex;height:48px;padding:0 20px;gap:0;align-items:stretch;border-bottom:1px solid var(--nero)}
+.chip{display:flex;align-items:center;padding:0 9px;font-weight:800;font-stretch:62%;font-size:16px;text-transform:uppercase;letter-spacing:.02em}
+.chip:first-child{margin-left:-9px}
+.chip.on{background:var(--nero);color:var(--carta);margin-left:0}
+
+.artist{background:var(--rosso);height:124px;display:flex;align-items:stretch;position:relative}
+.artist .mono-ring{width:124px;height:124px;flex:none;background:var(--nero);display:grid;place-items:center;position:relative;overflow:hidden}
+.artist .mono-ring::before{content:"";position:absolute;width:150px;height:150px;border-radius:50%;border:14px solid var(--rosso);left:-56px;top:-16px}
+.artist .mono-ring span{position:relative;color:var(--carta);font-weight:900;font-stretch:62%;font-size:64px;line-height:1}
+.artist .info{flex:1;padding:12px 16px 0 16px;position:relative}
+.artist .kind{font:700 11px 'IBM Plex Mono',monospace;letter-spacing:.06em}
+.artist .name{font-weight:900;font-stretch:62%;font-size:40px;line-height:.86;text-transform:uppercase;margin-top:5px}
+.artist .meta{font:500 12px 'IBM Plex Mono',monospace;margin-top:8px}
+.artist .go{position:absolute;right:0;bottom:0;width:56px;height:56px;background:var(--nero);display:grid;place-items:center}
+
+.sec{display:flex;align-items:flex-end;justify-content:space-between;padding:0 20px;height:36px}
+.sec h2{font-weight:900;font-stretch:62%;font-size:28px;line-height:1;text-transform:uppercase}
+.sec h2 small{font:700 12px 'IBM Plex Mono',monospace;color:var(--grigio);vertical-align:top;margin-left:4px}
+.sec a{font:700 12px 'IBM Plex Mono',monospace;text-decoration:none;color:var(--nero);height:48px;display:flex;align-items:flex-end;padding-bottom:3px;border-bottom:0}
+
+.row{height:54px;display:flex;align-items:center;padding-left:20px;border-bottom:1px solid var(--carta2)}
+.row .n{width:30px;font-weight:900;font-stretch:62%;font-size:22px;color:var(--nero)}
+.row .cv{width:44px;height:44px}
+.row .tx{flex:1;min-width:0;padding-left:12px}
+.row .t{font-weight:700;font-size:16px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:13px;color:var(--grigio);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row .d{font:500 13px 'IBM Plex Mono',monospace;padding-left:8px}
+.row .hit{width:48px;height:54px}
+
+.albums{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:6px 20px 0}
+.alb{display:flex;gap:10px;align-items:center;height:64px}
+.alb .cv{width:64px;height:64px}
+.alb .t{font-weight:900;font-stretch:62%;font-size:20px;line-height:.95;text-transform:uppercase}
+.alb .s{font:500 11px 'IBM Plex Mono',monospace;color:var(--grigio);margin-top:4px;line-height:1.3}
+
+.sc{margin-top:6px;background:var(--nero);color:var(--carta);padding-bottom:20px}
+.sc .head{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 20px;border-bottom:1px solid #3a3733}
+.sc .head h2{font-weight:900;font-stretch:62%;font-size:24px;text-transform:uppercase;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.sc .head h2 i{display:inline-block;width:14px;height:14px;background:var(--rosso);border-radius:50%}
+.sc .head span{font:500 11px 'IBM Plex Mono',monospace;color:var(--fumo)}
+.sc .row{border-bottom:1px solid #3a3733}
+.sc .row .s{color:var(--fumo)}
+.sc .row .n{color:var(--rosso)}
+.scroll{position:absolute;top:28px;left:0;right:0;bottom:131px;overflow:hidden}
+</style></head>
+<body>
+<div class="phone">
+  <div class="status"><span>21:07</span><span>5G <i class="bat"></i></span></div>
+  <div class="scroll">
+    <div class="q">
+      <div class="lab"><span>CERCA</span><span>24 RISULTATI</span></div>
+      <div class="field">
+        <div class="val">lucio<i class="caret"></i></div>
+        <div class="clear" aria-label="Cancella"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 2L16 16M16 2L2 16" stroke="#F3EEE3" stroke-width="3"/></svg></div>
+      </div>
+    </div>
+    <div class="chips">
+      <div class="chip on">Tutto</div><div class="chip">Brani</div><div class="chip">Artisti</div><div class="chip">Album</div><div class="chip">SoundCloud</div>
+    </div>
+
+    <div class="artist">
+      <div class="mono-ring"><span>LV</span></div>
+      <div class="info">
+        <div class="kind">ARTISTA · IN EVIDENZA</div>
+        <div class="name">Lucio<br>Verani</div>
+        <div class="meta">6 album · 38 in Fonoteca</div>
+      </div>
+      <div class="go" aria-label="Apri artista"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 11H18M11 4L18 11L11 18" fill="none" stroke="#FF4A1C" stroke-width="3"/></svg></div>
+    </div>
+
+    <div class="sec"><h2>Brani<small>/12</small></h2><a>TUTTI →</a></div>
+    <div class="row"><div class="n">01</div><div class="cv cv-a"></div><div class="tx"><div class="t">Notte di lamiera</div><div class="s">Lucio Verani · Ferro e luce</div></div><div class="d">4:07</div><div class="hit dots">⋯</div></div>
+    <div class="row"><div class="n">02</div><div class="cv cv-b"></div><div class="tx"><div class="t">Cartoline da Ostia</div><div class="s">Lucio Verani · Lungomare</div></div><div class="d">3:21</div><div class="hit dots">⋯</div></div>
+    <div class="row"><div class="n">03</div><div class="cv cv-c"></div><div class="tx"><div class="t">Il mare non chiama</div><div class="s">Lucio Danti · Stanze vuote</div></div><div class="d">5:02</div><div class="hit dots">⋯</div></div>
+
+    <div class="sec"><h2>Album<small>/4</small></h2><a>TUTTI →</a></div>
+    <div class="albums">
+      <div class="alb"><div class="cv cv-d"></div><div><div class="t">Ferro<br>e luce</div><div class="s">L. Verani<br>2024 · 11 br.</div></div></div>
+      <div class="alb"><div class="cv cv-h"><span class="glyph" style="font-size:78px;left:6px;top:4px">S</span></div><div><div class="t">Stanze<br>vuote</div><div class="s">L. Danti<br>2019 · 9 br.</div></div></div>
+    </div>
+
+    <div class="sc">
+      <div class="head"><h2><i></i>SoundCloud</h2><span>FUORI CATALOGO</span></div>
+      <div class="row"><div class="n">01</div><div class="cv cv-e"></div><div class="tx"><div class="t">lucio, demo cantina 03</div><div class="s">lucioferri_ · caricato 2 sett. fa</div></div><div class="d">2:48</div><div class="hit dots">⋯</div></div>
+      <div class="row"><div class="n">02</div><div class="cv cv-g"></div><div class="tx"><div class="t">Lucio (remix da balcone)</div><div class="s">tiburtina.tapes</div></div><div class="d">3:55</div><div class="hit dots">⋯</div></div>
+    </div>
+  </div>
+
+  <div class="mini">
+    <div class="bar"></div>
+    <div class="cv cv-a"></div>
+    <div class="txt"><div class="t">Notte di lamiera</div><div class="a">Lucio Verani · FNT 0042</div></div>
+    <div class="btn" aria-label="Successivo"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 3L15 11L3 19Z" fill="#121212"/><rect x="16" y="3" width="3.5" height="16" fill="#121212"/></svg></div>
+    <div class="btn play" aria-label="Pausa"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="4" y="3" width="5" height="16" fill="#FF4A1C"/><rect x="13" y="3" width="5" height="16" fill="#FF4A1C"/></svg></div>
+  </div>
+  <nav class="tabs">
+    <div class="tab on"><b>01</b><span>Cerca</span></div>
+    <div class="tab"><b>02</b><span>Playlist</span></div>
+    <div class="tab"><b>03</b><span>Fonoteca</span></div>
+    <div class="tab"><b>04</b><span>Coda</span></div>
+  </nav>
+</div>
+</body></html>

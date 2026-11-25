@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>Fonoteca · Player</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.phone{background:var(--rosso)}
+.top{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.top .from{text-align:center}
+.top .from small{display:block;font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.04em}
+.top .from b{font-weight:900;font-stretch:62%;font-size:18px;text-transform:uppercase;letter-spacing:.02em}
+
+.stage{display:flex;padding:8px 20px 0;gap:14px;height:278px}
+.art{width:270px;height:270px;flex:none}
+.side{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;border-top:6px solid var(--nero);padding-top:6px}
+.side .num{font-weight:900;font-stretch:62%;font-size:66px;line-height:.8}
+.side .of{font:700 12px 'IBM Plex Mono',monospace;margin-top:4px}
+.side .vert{writing-mode:vertical-rl;transform:rotate(180deg);font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;white-space:nowrap}
+
+.title{padding:14px 20px 0;font-weight:900;font-stretch:62%;font-size:86px;line-height:.82;text-transform:uppercase;letter-spacing:-.01em}
+.who{display:flex;justify-content:space-between;align-items:baseline;padding:10px 20px 0}
+.who b{font-weight:800;font-size:20px}
+.who span{font:500 13px 'IBM Plex Mono',monospace}
+
+.prog{padding:16px 20px 0}
+.track{height:10px;position:relative;display:flex;align-items:center}
+.track::before{content:"";position:absolute;left:0;right:0;height:2px;background:var(--nero)}
+.track .fill{position:absolute;left:0;width:41%;height:8px;background:var(--nero)}
+.track .knob{position:absolute;left:41%;width:18px;height:18px;background:var(--nero);margin-left:-9px}
+.times{display:flex;justify-content:space-between;font:700 14px 'IBM Plex Mono',monospace;margin-top:8px}
+
+.ctrl{display:flex;align-items:center;justify-content:space-between;padding:10px 20px 0}
+.ctrl .big{width:96px;height:96px;background:var(--nero);display:grid;place-items:center}
+.ctrl .mid{width:64px;height:64px;display:grid;place-items:center}
+.ctrl .sm{width:48px;height:48px;display:grid;place-items:center}
+.ctrl .sm.on{background:var(--nero)}
+
+.acts{display:flex;justify-content:space-between;align-items:stretch;margin:22px 20px 0;border-top:2px solid var(--nero);padding-top:6px}
+.act{min-width:48px;white-space:nowrap;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.act i{font:700 11px 'IBM Plex Mono',monospace;font-style:normal}
+.stamp{width:88px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.stamp .box{border:3px solid var(--nero);padding:3px 7px 2px;transform:rotate(-4deg);text-align:center;background:var(--rosso)}
+.stamp .box small{display:block;font:700 10px 'IBM Plex Mono',monospace;letter-spacing:.12em}
+.stamp .box b{display:block;font:700 26px 'IBM Plex Mono',monospace;letter-spacing:.04em;line-height:1.05}
+.aa{font-weight:900;font-stretch:62%;font-size:24px;line-height:24px;height:24px}
+</style></head>
+<body>
+<div class="phone">
+  <div class="status"><span>21:07</span><span>5G <i class="bat"></i></span></div>
+  <div class="top">
+    <div class="hit" aria-label="Riduci"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 8L12 16L20 8" fill="none" stroke="#121212" stroke-width="3"/></svg></div>
+    <div class="from"><small>IN RIPRODUZIONE DA</small><b>Fonoteca · Brani</b></div>
+    <div class="hit dots">⋯</div>
+  </div>
+
+  <div class="stage">
+    <svg class="art" viewBox="0 0 270 270" aria-label="Copertina Ferro e luce">
+      <rect width="270" height="270" fill="#121212"/>
+      <circle cx="160" cy="126" r="86" fill="#FF4A1C"/>
+      <g fill="#121212">
+        <rect x="40" y="136" width="230" height="7"/><rect x="40" y="152" width="230" height="7"/>
+        <rect x="40" y="168" width="230" height="7"/><rect x="40" y="184" width="230" height="7"/>
+        <rect x="40" y="200" width="230" height="7"/>
+      </g>
+      <rect x="0" y="0" width="16" height="270" fill="#F3EEE3"/>
+      <text x="28" y="30" font-family="IBM Plex Mono" font-weight="700" font-size="11" fill="#F3EEE3" letter-spacing="2">LUCIO VERANI</text>
+      <text x="26" y="252" font-family="Archivo" font-stretch="62%" style="font-stretch:62%" font-weight="900" font-size="46" fill="#F3EEE3">FERRO E LUCE</text>
+    </svg>
+    <div class="side">
+      <div><div class="num">07</div><div class="of">/11</div></div>
+      <div class="vert">LATO A · 2024</div>
+    </div>
+  </div>
+
+  <div class="title">Notte di<br>lamiera</div>
+  <div class="who"><b>Lucio Verani</b><span>Ferro e luce · 2024</span></div>
+
+  <div class="prog">
+    <div class="track"><div class="fill"></div><div class="knob"></div></div>
+    <div class="times"><span>1:42</span><span>4:07</span></div>
+  </div>
+
+  <div class="ctrl">
+    <div class="sm" aria-label="Casuale"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#121212" stroke-width="2.6"><path d="M2 7H7L17 19H23M2 19H7L10 15.4M14 10.6L17 7H23"/><path d="M19 3L23 7L19 11M19 15L23 19L19 23"/></svg></div>
+    <div class="mid" aria-label="Precedente"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="4" y="5" width="4" height="20" fill="#121212"/><path d="M26 5L10 15L26 25Z" fill="#121212"/></svg></div>
+    <div class="big" aria-label="Pausa"><svg width="34" height="34" viewBox="0 0 34 34"><rect x="6" y="4" width="8" height="26" fill="#FF4A1C"/><rect x="20" y="4" width="8" height="26" fill="#FF4A1C"/></svg></div>
+    <div class="mid" aria-label="Successivo"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="22" y="5" width="4" height="20" fill="#121212"/><path d="M4 5L20 15L4 25Z" fill="#121212"/></svg></div>
+    <div class="sm on" aria-label="Ripeti attivo"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#FF4A1C" stroke-width="2.6"><path d="M4 12V8H20M17 4L21 8L17 12M22 14V18H6M9 14L5 18L9 22"/></svg></div>
+  </div>
+
+  <div class="acts">
+    <div class="act" aria-label="Mi piace"><svg width="24" height="22" viewBox="0 0 24 22"><path d="M12 21L2.5 11.5A5.5 5.5 0 0 1 12 4.2A5.5 5.5 0 0 1 21.5 11.5Z" fill="#121212"/></svg><i>Mi piace</i></div>
+    <div class="act stamp" aria-label="Archiviato come FNT 0042"><div class="box"><small>FNT · N.</small><b>0042</b></div></div>
+    <div class="act"><span class="aa">Aa</span><i>Testo</i></div>
+    <div class="act"><svg width="24" height="24" viewBox="0 0 24 24" fill="#121212"><rect x="2" y="10" width="4" height="12"/><rect x="8" y="3" width="4" height="19"/><rect x="14" y="13" width="4" height="9"/><rect x="20" y="7" width="3" height="15"/></svg><i>Audio</i></div>
+    <div class="act"><svg width="24" height="24" viewBox="0 0 24 24" fill="#121212"><rect x="2" y="3" width="20" height="3.5"/><rect x="2" y="10" width="20" height="3.5"/><rect x="2" y="17" width="12" height="3.5"/></svg><i>Coda</i></div>
+    <div class="act"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.6"><circle cx="12" cy="13" r="9"/><path d="M12 8V13L15 15M9 2H15"/></svg><i>Timer</i></div>
+  </div>
+</div>
+</body></html>

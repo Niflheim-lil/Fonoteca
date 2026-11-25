@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Segnale, Cerca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="segnale.css">
+<style>
+  .campo { margin: 2px 16px 12px; height: 52px; border-radius: 10px; display: flex; align-items: center; padding-left: 12px;
+    background: rgba(7,20,51,.85); border: 1px solid rgba(92,242,255,.5);
+    box-shadow: 0 0 calc(6px + var(--lvl) * 14px) rgba(92,242,255,.28), inset 0 0 18px rgba(28,75,216,.25); color: var(--ciano); }
+  .campo .q { flex: 1; font-family: var(--tt); font-size: 28px; color: var(--fosforo); margin-left: 10px; padding-top: 3px; }
+  .campo .q i { display: inline-block; width: 12px; height: 22px; background: var(--ciano); vertical-align: -3px; margin-left: 2px;
+    box-shadow: 0 0 8px var(--ciano); animation: lampeggia 1s steps(1) infinite; }
+  @keyframes lampeggia { 50% { opacity: 0 } }
+  .campo .btn { color: var(--grigio); }
+
+  .artista { margin: 0 16px 12px; height: 84px; border-radius: 14px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 8px;
+    background: linear-gradient(100deg, rgba(28,75,216,.32), rgba(7,20,51,.75) 60%); border: 1px solid rgba(92,242,255,.18); position: relative; overflow: hidden; }
+  .artista canvas.cop { width: 68px; height: 68px; border-radius: 10px; flex: none; }
+  .artista .n { font-size: 20px; font-weight: 800; font-stretch: 118%; line-height: 1.1; }
+  .artista .d { font-size: 13px; color: var(--grigio); margin-top: 4px; }
+  .artista .x { flex: 1; min-width: 0; }
+  .artista .radio { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--ciano);
+    border: 1.5px solid rgba(92,242,255,.6); margin-right: 4px; }
+  .artista .scia { position: absolute; top: 0; bottom: 0; width: 40px; left: -60px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(232,252,255,.12), transparent); animation: scia 6s ease-in-out infinite; }
+  @keyframes scia { 0%, 60% { transform: translateX(0) } 100% { transform: translateX(470px) } }
+
+  .sez { display: flex; align-items: baseline; justify-content: space-between; padding: 0 18px; height: 28px; }
+  .sez h2 { font-size: 16px; font-weight: 800; font-stretch: 112%; }
+  .sez .tt { font-size: 18px; color: var(--grigio); }
+
+  .riga { position: relative; display: flex; align-items: center; height: 56px; padding: 0 4px 0 16px; gap: 12px; overflow: hidden; }
+  .riga canvas.cop { width: 44px; height: 44px; border-radius: 6px; flex: none; }
+  .riga .x { flex: 1; min-width: 0; }
+  .riga .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .a { font-size: 13px; color: var(--grigio); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .dur { font-family: var(--tt); font-size: 20px; color: var(--grigio); width: 40px; text-align: right; }
+  .riga .btn { color: var(--grigio); }
+  .riga.in-onda .t { color: var(--ciano); }
+  .riga .eq { display: none; width: 40px; height: 16px; justify-content: flex-end; align-items: flex-end; gap: 2px; }
+  .riga.in-onda .eq { display: flex; } .riga.in-onda .dur { display: none; }
+  .riga .eq b { width: 4px; background: var(--ciano); box-shadow: 0 0 5px var(--ciano); }
+  .riga .lampo { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(92,242,255,.35) 45%, rgba(232,252,255,.55) 50%, rgba(92,242,255,.35) 55%, transparent); }
+
+  .album { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 2px 16px 10px; }
+  .album .al { display: flex; gap: 10px; align-items: center; min-height: 64px; }
+  .album canvas.cop { width: 64px; height: 64px; border-radius: 8px; flex: none; }
+  .album .t { font-size: 14.5px; font-weight: 700; line-height: 1.2; }
+  .album .a { font-size: 12.5px; color: var(--grigio); margin-top: 3px; }
+
+  .sc { margin: 2px 10px 0; border-radius: 14px; border: 1px dashed rgba(92,242,255,.38); padding: 4px 0 2px;
+    background: repeating-linear-gradient(135deg, rgba(28,75,216,.07) 0 6px, transparent 6px 12px); }
+  .sc .sez { padding: 0 10px 0 8px; height: 30px; align-items: center; }
+  .sc .sez h2 { font-size: 15px; }
+  .sc .sez .nota { font-size: 12.5px; color: var(--grigio); font-weight: 500; margin-left: 6px; font-stretch: 100%; }
+  .sc .riga { height: 54px; padding-left: 8px; }
+  .sc .riga .t { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="fondo" id="fondo"></canvas>
+  <div class="contenuto">
+    <div id="stato"></div>
+    <div class="testata"><span class="tt tt-b">P100</span><span class="nome">Cerca</span><span class="segnale" id="metro"></span></div>
+
+    <div class="campo"><span data-i="cerca" data-s="22"></span><span class="q">lucio<i></i></span><button class="btn" aria-label="Cancella la ricerca" data-i="chiudi" data-s="20"></button></div>
+
+    <div class="artista">
+      <canvas class="cop" data-m="ritratto" data-st="retino"></canvas>
+      <div class="x"><div class="n">Lucio Varenna</div><div class="d">Artista, 214 brani in fonoteca</div></div>
+      <button class="radio" aria-label="Avvia la radio di Lucio Varenna" data-i="radio"></button>
+      <i class="scia"></i>
+    </div>
+
+    <div class="sez"><h2>Brani</h2><span class="tt">P101</span></div>
+    <div id="brani"></div>
+
+    <div class="sez"><h2>Album</h2><span class="tt">P102</span></div>
+    <div class="album">
+      <div class="al"><canvas class="cop" data-m="sole" data-st="retino"></canvas><div><div class="t">Onde corte</div><div class="a">Lucio Varenna, 1979</div></div></div>
+      <div class="al"><canvas class="cop" data-m="lucciole" data-st="retino"></canvas><div><div class="t">Segnale debole</div><div class="a">Lucio Varenna, 1983</div></div></div>
+    </div>
+
+    <div class="sc">
+      <div class="sez"><h2>Da SoundCloud<span class="nota">fuori archivio</span></h2><span class="tt">SC</span></div>
+      <div id="sc"></div>
+    </div>
+  </div>
+
+  <div class="mini" id="mini">
+    <canvas class="cop" id="mcop"></canvas>
+    <div class="testi"><div class="t sdoppia" id="mt">Onde corte</div><div class="a"><span class="tt" id="mf">FNT 0042</span> Lucio Varenna</div></div>
+    <canvas class="osc" id="mosc"></canvas>
+    <button class="btn" id="mplay" aria-label="Pausa" data-i="pausa" data-s="26"></button>
+    <div class="avanz"><i id="mav"></i></div>
+  </div>
+  <nav class="schede" id="schede"></nav>
+
+  <div class="crt"><i class="righe"></i><i class="subpixel"></i><i class="banda"></i><i class="sfarfallio"></i><i class="vetro"></i></div>
+</div>
+<script src="segnale.js"></script>
+<script>
+const $ = id => document.getElementById(id), S = $('s');
+$('stato').outerHTML = SG.barraStato();
+const riga = (b, sc) => `<div class="riga"><canvas class="cop" data-m="${b.m}" data-st="pixel" data-r="22"></canvas>
+  <div class="x"><div class="t">${b.t}</div><div class="a">${b.a}</div></div>
+  <span class="eq"><b></b><b></b><b></b><b></b></span><span class="dur">${b.d}</span>
+  <button class="btn" aria-label="Altre azioni" data-i="puntini" data-s="20"></button><i class="lampo"></i></div>`;
+const BRANI = [
+  { t: 'Onde corte', a: 'Lucio Varenna', d: '3:48', m: 'sole', fnt: '0042' },
+  { t: 'Lucciole su via Etnea', a: 'Lucio Varenna', d: '4:12', m: 'lucciole', fnt: '0043' },
+  { t: 'Il lucido dei giorni', a: 'Marta Lucidi, Lucio Varenna', d: '3:05', m: 'onda', fnt: '0118' },
+];
+$('brani').innerHTML = BRANI.map(b => riga(b)).join('');
+$('sc').innerHTML = [
+  { t: 'Onde corte (dal vivo in cantina)', a: 'nastri_perduti', d: '6:21', m: 'nastro' },
+  { t: 'lucio edit 92', a: 'kappa.tape', d: '3:33', m: 'moire' },
+].map(b => riga(b)).join('');
+$('schede').innerHTML = [['cerca', 'Cerca', 1], ['playlist', 'Playlist'], ['fonoteca', 'Fonoteca'], ['coda', 'Coda']]
+  .map(([i, n, a]) => `<button class="scheda${a ? ' attiva' : ''}" aria-label="${n}"><span data-i="${i}"></span>${n}<i class="riga-luce"></i></button>`).join('');
+document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = SG.icona(e.dataset.i, +e.dataset.s || 24));
+
+document.fonts.ready.then(() => {
+  document.querySelectorAll('canvas.cop[data-m]').forEach(c => {
+    const r = { width: c.offsetWidth, height: c.offsetHeight }, x = c.getContext('2d'), st = c.dataset.st;
+    c.width = r.width; c.height = r.height; x.imageSmoothingEnabled = false;
+    x.drawImage(SG.copertina(c.dataset.m, st, st === 'pixel' ? +c.dataset.r : r.width * 2).base, 0, 0, r.width, r.height);
+  });
+  const fondo = new SG.Statico($('fondo')), metro = SG.metro($('metro'));
+  const mini = new SG.Schermino($('mcop'), SG.copertina('sole', 'pixel', 22));
+  const mosc = new SG.Oscillo($('mosc'), { colore: '#3DFFB0', spessore: 1.5, freq: .6 });
+  const righe = [...document.querySelectorAll('#brani .riga')], schede = [...document.querySelectorAll('.scheda')];
+  const eq = righe.map(r => [...r.querySelectorAll('.eq b')]);
+  let suona = true, corrente = 0, pos = 72, dur = 228, ultimo = 0;
+  righe[0].classList.add('in-onda');
+
+  function suonaBrano(n) {
+    const b = BRANI[n]; corrente = n;
+    righe.forEach((r, k) => r.classList.toggle('in-onda', k === n));
+    righe[n].querySelector('.lampo').animate([{ opacity: 0, transform: 'translateX(-100%)' }, { opacity: 1 }, { opacity: 0, transform: 'translateX(100%)' }], { duration: 480, easing: 'ease-out' });
+    mini.cambia(SG.copertina(b.m, 'pixel', 22), SG.RIDOTTO ? 250 : 480);
+    setTimeout(() => { SG.sdoppia($('mt'), b.t); SG.cercaPagina($('mf'), 'FNT ' + b.fnt); pos = 0; dur = 252; }, 200);
+  }
+  function playPausa() { suona = !suona; $('mplay').innerHTML = SG.icona(suona ? 'pausa' : 'play', 26); $('mplay').setAttribute('aria-label', suona ? 'Pausa' : 'Riproduci'); }
+  function scheda(k) {
+    schede.forEach((e, j) => e.classList.toggle('attiva', j === k));
+    if (!SG.RIDOTTO) schede[k].querySelector('.riga-luce').animate([{ opacity: 1, transform: 'scaleX(.1)' }, { opacity: 1, transform: 'scaleX(1)' }, { opacity: 0, transform: 'scaleX(1) translateY(-14px)' }], { duration: 420, easing: 'ease-out' });
+  }
+
+  SG.anima((t, lvl) => {
+    const L = suona ? lvl : 0, dt = t - ultimo; ultimo = t;
+    S.style.setProperty('--lvl', L.toFixed(3));
+    if (suona) pos += dt;
+    $('mav').style.width = Math.min(100, pos / dur * 100) + '%';
+    metro(L);
+    eq[corrente].forEach((b, k) => b.style.height = (3 + 13 * (suona ? Math.abs(Math.sin(t * (3 + k * 1.7) + k)) * (.35 + .65 * lvl) : .1)) + 'px');
+    fondo.disegna(t, L);
+    mini.disegna(t, L); mosc.disegna(t, L, suona);
+  });
+
+  SG.ciclo(12, [
+    [0.05, () => { if (corrente !== 0) { righe.forEach((r, k) => r.classList.toggle('in-onda', k === 0)); corrente = 0; } }],
+    [2.6, () => SG.tocca(S, righe[1], () => suonaBrano(1), -60)],
+    [5.4, () => SG.tocca(S, $('mplay'), playPausa)],
+    [6.7, () => SG.tocca(S, $('mplay'), playPausa)],
+    [8.3, () => SG.tocca(S, schede[2], () => scheda(2))],
+    [10.0, () => SG.tocca(S, righe[0], () => suonaBrano(0), -60)],
+    [11.0, () => SG.tocca(S, schede[0], () => scheda(0))],
+  ]);
+});
+</script>
+</body>
+</html>

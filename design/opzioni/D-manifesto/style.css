@@ -1,0 +1,60 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500;700&display=swap');
+
+/* D · MANIFESTO: carta, nero, rosso. Il rosso non fa mai testo sulla carta: solo campiture. */
+:root{
+  --carta:#F3EEE3;
+  --carta2:#E4DCCB;
+  --nero:#121212;
+  --grigio:#4A4640;   /* testo secondario su carta, 8:1 */
+  --fumo:#B9B2A6;     /* testo secondario su nero, 8.9:1 */
+  --rosso:#FF4A1C;    /* nero su rosso 6.2:1, rosso su nero 5.6:1 */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#d9d2c4}
+body{font-family:'Archivo',sans-serif;color:var(--nero);-webkit-font-smoothing:antialiased}
+.phone{width:390px;height:844px;position:relative;overflow:hidden;background:var(--carta)}
+.cond{font-stretch:62%}
+.mono{font-family:'IBM Plex Mono',monospace}
+.up{text-transform:uppercase}
+
+/* barra di stato */
+.status{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font:500 12px 'IBM Plex Mono',monospace}
+.status .bat{display:inline-block;width:22px;height:11px;border:2px solid currentColor;position:relative;margin-left:6px;vertical-align:-1px}
+.status .bat::after{content:"";position:absolute;inset:1px 6px 1px 1px;background:currentColor}
+
+/* barra schede */
+.tabs{position:absolute;left:0;right:0;bottom:0;height:64px;display:grid;grid-template-columns:repeat(4,1fr);background:var(--carta);border-top:3px solid var(--nero)}
+.tab{display:flex;flex-direction:column;justify-content:center;padding-left:12px;border-left:1px solid var(--nero)}
+.tab:first-child{border-left:0}
+.tab b{font:700 11px 'IBM Plex Mono',monospace;color:var(--grigio)}
+.tab span{font-weight:800;font-stretch:62%;font-size:19px;text-transform:uppercase;line-height:1;letter-spacing:.01em}
+.tab.on{background:var(--nero);color:var(--carta)}
+.tab.on b{color:var(--rosso)}
+
+/* mini player rosso */
+.mini{position:absolute;left:0;right:0;bottom:64px;height:67px;background:var(--rosso);display:flex;align-items:center;border-top:3px solid var(--carta)}
+.mini .bar{position:absolute;left:64px;top:0;height:4px;width:calc((100% - 64px) * .41);background:var(--nero)}
+.mini .cv{width:64px;height:64px}
+.mini .txt{flex:1;padding:4px 12px 0;min-width:0}
+.mini .t{font-weight:900;font-stretch:62%;font-size:22px;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .a{font:500 12px 'IBM Plex Mono',monospace;margin-top:3px;white-space:nowrap}
+.mini .btn{width:56px;height:64px;display:grid;place-items:center}
+.mini .play{width:64px;background:var(--nero)}
+
+/* bottoni generici */
+.hit{min-width:48px;min-height:48px;display:grid;place-items:center}
+.dots{font-weight:900;font-size:20px;letter-spacing:1px}
+
+/* copertine: solo forme e tre colori, disegnabili con Canvas/Brush in Compose */
+.cv{position:relative;overflow:hidden;flex:none;background:var(--nero)}
+.cv-a{background:radial-gradient(circle at 66% 60%,var(--rosso) 0 33%,transparent 33.6%),var(--nero)}
+.cv-b{background:linear-gradient(var(--rosso),var(--rosso)) no-repeat 72% 50%/38% 38%,repeating-linear-gradient(180deg,var(--nero) 0 12.5%,var(--carta) 12.5% 25%)}
+.cv-c{background:linear-gradient(135deg,var(--rosso) 0 50%,var(--nero) 50%)}
+.cv-d{background:repeating-radial-gradient(circle at 0 100%,var(--nero) 0 10%,var(--rosso) 10% 20%)}
+.cv-e{background:radial-gradient(circle,var(--nero) 0 30%,transparent 32%) 0 0/25% 25%,var(--rosso)}
+.cv-f{background:radial-gradient(circle at 50% 100%,var(--nero) 0 48%,transparent 48.6%),linear-gradient(var(--rosso),var(--rosso)) no-repeat 50% 18%/100% 12%,var(--carta2)}
+.cv-g{background:conic-gradient(var(--nero) 0 25%,var(--rosso) 0 50%,var(--carta) 0 75%,var(--nero) 0)}
+.cv-h{background:var(--rosso);color:var(--nero)}
+.cv-i{background:var(--nero);color:var(--rosso)}
+.cv-j{background:linear-gradient(90deg,var(--rosso) 0 42%,var(--carta) 42% 58%,var(--nero) 58%)}
+.cv .glyph{position:absolute;font-weight:900;font-stretch:62%;line-height:.8}

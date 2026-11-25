@@ -1,0 +1,316 @@
+# Compiti: Fonoteca per Android
+
+Piano in `plan.md`. Ogni compito: test verdi (`.\gradlew.bat testDebugUnitTest`), build verde
+(`.\gradlew.bat assembleDebug`), più la verifica indicata. Dimensioni: S = 1-2 file, M = 3-5 file.
+
+## Fase 0. Prova di fattibilità
+
+- [x] **1. Sorgenti dal PC, senza server** (M) · dipende da: nessuno
+  - ESITO 25/11/2026, tutto verde (`.\gradlew.bat :sorgenti:test -Pdalvivo`):
+    ricerca YouTube Music 1,3 s per brani + album + artisti (in sequenza; in parallelo sarà meno);
+    flusso YouTube risolto da NewPipe Extractor v0.27.1 in 1,9 s, Opus 160 kbps progressivo, Range 206 ok,
+    volume percepito -18,24 dB dal client iOS; SoundCloud ricerca ok, flusso m4a 96 kbps in HLS (Media3 lo suona).
+    Da ricordare: il client ANDROID_VR di YouTube chiede "conferma di non essere un bot", IOS no; SoundCloud
+    restituisce anche anteprime da 30 s dei brani a pagamento, da filtrare.
+  - Modulo Kotlin puro `sorgenti` con NewPipe Extractor v0.27.x e un client InnerTube minimo.
+  - Accettazione: ricerca "brani" su YouTube Music restituisce titolo, artista, album, durata, copertina, id;
+    per un id si ottiene un URL audio (m4a/opus) e `loudnessDb`; per un brano SoundCloud si ottiene un URL audio;
+    i primi 256 KB si scaricano con Range.
+  - Verifica: `.\gradlew.bat :sorgenti:test --tests *Live*` dal PC; esito riportato a Claudio.
+  - File: `settings.gradle.kts`, `sorgenti\build.gradle.kts`, `sorgenti\...\youtubemusic\InnerTube.kt`, `...\Stream.kt`, test.
+
+## Fase 1. Fondamenta
+
+- [x] **2. Progetto Android e firma** (M) · dipende da: 1
+  - ESITO 25/11: AGP 9.5.2, Gradle 9.9.2, compileSdk 37.2 (richiesto da core-ktx 1.19, Compose 1.13, OkHttp 5.5),
+    minSdk 26, target 36; APK di rilascio firmato v2, 2,2 MB; chiave RSA 4096 in keystore\ con copia in
+    `_copia_chiave_firma\` (manca la copia fuori dal PC). Installazione su emulatore in sospeso: virtualizzazione
+    spenta nel BIOS. APK provvisorio (solo ricerca) in `Musica personale\APK da provare\`.
+  - Modulo `app` (minSdk 26, target 36), catalogo versioni, chiave di firma creata con copia di riserva, `.gitignore`.
+  - Accettazione: `assembleDebug` e `assembleRelease` verdi; APK firmato sotto i 10 MB; si installa sull'emulatore.
+  - File: `app\build.gradle.kts`, `gradle\libs.versions.toml`, `AndroidManifest.xml`, `MainActivity.kt`, `keystore\LEGGIMI.txt`.
+- [x] **3. Grafica: tre schermate di prova** (M)
+  - ESITO 25/11: scelti Cromo, Segnale, Frequenza (rifiniti, meno tondi; play rotondo in Cromo e Frequenza),
+    tutti e tre nell'app con tema fisso o rotazione (compito 4b). · dipende da: nessuno (in parallelo a 1-2)
+  - Cerca, Player, Fonoteca in grafite e ottone, Fraunces + IBM Plex, numero FNT come firma; resa a misura di telefono.
+  - Accettazione: PNG delle tre schermate approvati da Claudio; controllo con le critique visive prima di mostrarle.
+  - File: `design\schermate\*.html`, `design\schermate\*.png`.
+- [x] **4. Tema, guscio e database** (M) · dipende da: 2, 3
+  - ESITO 25/11: caratteri OFL incorporati (TTF completi da google/fonts, pesi fissi con fontTools), temi Cromo,
+    Segnale, Frequenza (colori, caratteri, forme, materiali, titoli cromati con lama di luce, sfondi vivi su Canvas),
+    guscio con 4 schede e indicatore a molla, mini player segnaposto, Room v1 (brani, catalogo FNT, playlist, voci,
+    coda) con schema esportato in app\schemas. Test sull'emulatore: 5/5 verdi (50 archiviazioni contemporanee =
+    FNT 1..50). APK 0.1.1 firmato 3,15 MB, installato SOPRA la 0.1.0 senza problemi. Scatti in
+    `prove\2026-11-25 compito 4\`.
+  - Tema Compose dalle schermate approvate, font incorporati, quattro schede (Cerca, Playlist, Fonoteca, Coda) e
+    spazio per il mini player; Room v1 (brani, album, artisti, playlist, voci, coda, archivio FNT) con schema esportato.
+  - Accettazione: l'app si apre con le quattro schede vuote nello stile approvato; test del database verdi.
+  - File: `ui\tema\*.kt`, `ui\Guscio.kt`, `dati\Database.kt`, `dati\Entita.kt`, test.
+
+- [x] **4b. Tre temi e pagina Aspetto** (M) · dipende da: 4
+  - ESITO 25/11: pagina Aspetto con anteprime vive, tema fisso o rotazione (5 tipi, interruttori per tema, fasce
+    orarie), Riduci animazioni (anche automatico se Android ha le animazioni spente). RotazioneTest 8/8 verdi.
+  - PROVA DI CARICO CON 2000 BRANI (25/11, richiesta di Claudio: circa mille preferiti a testa su Spotify).
+    `CaricoTest` sull'emulatore (database su file, build di prova), 6/6 verdi, insieme ai 5 di DatabaseTest:
+    salvataggio 2000 brani in una transazione 0,4-0,6 s, a gruppi da 100 0,4-0,5 s, uno per uno 4,5-4,8 s (da
+    evitare: import sempre a blocchi); accenti ed emoji conservati identici. Playlist "Piaciuti" da 2000 voci:
+    creazione 0,12-0,18 s, riordino 0,14 s, eliminazione in mezzo 0,14 s, aggiunta in testa 0,14 s, lettura
+    0,03 s; posizioni sempre 0..1999 senza buchi. Catalogo FNT: 2000 archiviazioni contemporanee una per una
+    corrette (1..2000, nessun doppione) ma lente, 6-24 s; aggiunta `archiviaTutti` in blocco: 0,35 s, stessi
+    numeri, riattiva i brani tolti, ignora i doppioni. Viste con 2000 righe (indici nuovi su titolo e data,
+    database versione 2 con migrazione automatica 1 → 2 provata): per titolo 0,09 s, per artista 0,10 s, per data
+    0,10 s, ricerca locale 0,013-0,014 s (anche "città"), artisti 0,004 s, album 0,04 s, vista Brani 0,11 s.
+    Variante "misura" (ottimizzata come il rilascio, con comando nascosto per seminare dati, mai distribuita):
+    avvio a freddo 1,0-1,5 s sia vuota sia con 2000 brani archiviati; scorrimento della Fonoteca con 2000 righe e
+    sfondi vivi: Cromo 0% fotogrammi a scatti, Frequenza 0%, Segnale 2,6% poi 0,6% dopo aver sostituito le
+    righe del monitor con una trama ripetuta; mediana 23-26 ms per fotogramma sull'emulatore (limite della sua
+    grafica: con "Riduci animazioni" non cambia), memoria 53-60 MB. Da confermare sul Redmi 12 con l'APK vero.
+    Scatti in `prove\2026-11-25 carico 2000\`.
+  - Rimandato a **4c**: shader AGSL (Android 13+) per glitch vero di Segnale, gocce liquide e vetro di Cromo,
+    onda e sintonia di Frequenza; transizioni al cambio brano (servono il player del compito 6).
+  - Cromo, Segnale, Frequenza (prototipi rifiniti in `design\opzioni-animate\`) come temi intercambiabili sullo
+    stesso scheletro; tema fisso oppure A rotazione con interruttori per togliere o rimettere ogni tema e tipo di
+    rotazione (ogni giorno, a ogni apertura, secondo l'ora, a ogni brano, casuale); anteprima animata; Riduci animazioni.
+  - Accettazione: il cambio di tema è immediato; la logica di rotazione è testata (nessun tema escluso esce, con
+    "casuale" non si ripete il tema appena usato, "secondo l'ora" rispetta le fasce).
+  - File: `ui\tema\Temi.kt`, `ui\tema\Rotazione.kt`, `ui\impostazioni\Aspetto.kt`, test.
+
+- [ ] **4c. Effetti dei temi con il player** (M) · dipende da: 6, 4b
+  - Shader AGSL con ripiego Canvas sui telefoni vecchi; transizione di cambio brano per ogni tema (lampo a stella e
+    cifre FNT che ruotano in Cromo, glitch RGB con "CERCO FNT" in Segnale, copertina che si sintonizza in
+    Frequenza); livello audio vero dal motore (niente permesso microfono); inclinazione dal giroscopio in Cromo.
+  - Accettazione: 60 fotogrammi al secondo sul Redmi 12; con Riduci animazioni solo dissolvenze.
+
+- [x] **4d. Nuova barra delle schede** (S) · dipende da: 4b, **conferma di Claudio**
+  - **Deciso da Claudio il 25/11: tre schede, Home, Cerca, Libreria** (con dentro le playlist). La **Coda** non è
+    più una scheda: si apre dal player e con un tasto sul mini player, come su Spotify. Home è la scheda che si
+    apre all'avvio. Stesso stile per tema (placca, blocchi, lineetta); in Segnale le pagine diventano P100 Home,
+    P200 Cerca, P300 Libreria, P400 Coda.
+  - Accettazione: tre schede; Home all'avvio; indietro riporta alla Home; dal mini player la Coda si apre con un tocco.
+  - ESITO 25/11: fatto in 0.1.3. Barre più morbide e meno marcate su richiesta di Claudio (foto dal Redmi in
+    `prove\2026-11-25 prova Redmi 0.1.2\`): niente blocco pieno in Segnale, velo leggero e linea sottile; placca
+    traslucida in Cromo; lineetta più sottile in Frequenza; bordi di Segnale più tenui. Tastiera aperta: spariscono
+    mini player e schede.
+  - File: `ui\Guscio.kt`, `ui\schermate\*.kt`.
+
+### Punto di controllo: fondamenta
+- [ ] Test e build verdi, aspetto approvato da Claudio.
+
+## Fase 2. Cerca e suona (APK 0.1)
+
+- [x] **5. Schermata Cerca e link incollati** (M) · dipende da: 4
+  - Brani, album, artisti di YouTube Music e sezione SoundCloud; link YouTube, YouTube Music, SoundCloud riconosciuti.
+  - **Requisito di Claudio (25/11, dalla prova 0.1.0 con "salmo")**: ricerca divisa in sezioni **Generale**, Artisti,
+    Album, Brani, Playlist, ognuna ordinabile. **Niente utenti né profili**, né come sezione né dentro Generale
+    (correzione di Claudio del 25/11). Generale è la prima e quella aperta e **capisce cosa si cerca**
+    (seconda precisazione di Claudio, 25/11: "artista, album, brani, playlist" era solo l'esempio di "salmo"):
+    1) in cima il **risultato principale** di qualunque tipo: corrispondenza migliore (esatta, parola intera,
+    parziale; maiuscole, accenti, punteggiatura, "feat."/"con" e parentesi normalizzati), a parità quello che
+    YouTube Music mette in cima nella ricerca senza filtri (popolarità, refusi), poi l'ordine di YouTube Music;
+    2) i **collegati**: brano → il suo album, il suo artista, altre versioni; album → artista e brani dell'album;
+    artista → i suoi album e i brani più ascoltati; playlist → i suoi brani; 3) il **resto** per grado di
+    corrispondenza; 4) "titolo + artista" insieme riconosciuti ("ho paura di uscire salmo" → quel brano).
+    Cinque chiamate InnerTube in parallelo (senza filtri + brani, album, artisti, playlist); SoundCloud a parte.
+    Le sezioni Artisti, Album, Brani, Playlist sono filtri ordinabili.
+  - FATTO NEL MODULO SORGENTI (25/11): `Rilevanza.generale`, `RicercaMista` (scheda in cima, correlati,
+    correzione refusi, lista mista, pagine album e playlist), `Link`. Batteria `RicercaTest` 14/14 verdi su risposte
+    vere salvate (`scripts\scarica_esempi_ricerca.py`): salmo → artista; ho paura di uscire → brano di Salmo, poi album
+    "Playlist" e Salmo, altre versioni; flop → album FLOP; midnite → album; 90min → brano (non il video); salmmo →
+    corretto in salmo → artista; ho paura di uscire salmo → brano; lucio dalla → artista. "Playlist" come album era
+    giusto: è un vero album di Salmo del 2018 (nei sottotitoli si scrive il tipo, "album Playlist"). Difetti da eliminare: "Playlist" mostrato come album; brani di altri artisti che contengono solo la
+    parola (es. "Salmo 91" di Pino Colizzi) in cima. Prove in `prove\2026-11-25 prova Redmi 0.1.0\` e
+    `prove\2026-11-25 emulatore 0.1.0\`.
+  - Copertine vere (Coil). Con la tastiera aperta nascondere mini player e barra delle schede.
+  - Accettazione: risultati entro 2 s; errore di rete con frase chiara; parser dei link testato con esempi salvati.
+  - ESITO 25/11: interfaccia in 0.1.3 (`ui\schermate\Cerca.kt`): ricerca mentre si scrive, sezioni Generale, Artisti,
+    Album, Brani, Playlist con ordinamenti, copertine (Coil), SoundCloud a parte, link incollati (brano, album e
+    playlist di YouTube; brano SoundCloud), tasto Riprova. Corretto un errore: l'annullamento di una ricerca
+    superata veniva mostrato come errore di rete. Altre versioni solo dello stesso artista (o col suo nome nel
+    titolo). Scatti in `prove\2026-11-25 compito 5\`.
+  - File: `ui\cerca\CercaScreen.kt`, `CercaViewModel.kt`, `sorgenti\...\Link.kt`, test.
+- [x] **6. Servizio di riproduzione** (M) · dipende da: 5
+  - MediaLibraryService + ExoPlayer, URL risolti al momento, notifica, schermata di blocco, tasti Bluetooth,
+    focus audio (pausa con chiamate e cuffie staccate), gapless.
+  - Accettazione: un brano cercato suona; a schermo spento continua; dalla notifica pausa e brano successivo.
+  - ESITO 25/11 (0.1.4): MediaLibraryService + ExoPlayer, indirizzi fonoteca:// risolti al momento (Risolutore, cache
+    4 ore) e il successivo preparato in anticipo; SoundCloud in HLS. Sull'emulatore: suona, 60 s a schermo spento
+    continua, notifica di riproduzione, Fonoteca è la sessione dei tasti multimediali (successivo, pausa, play,
+    precedente provati come da cuffie); focus audio e pausa con cuffie staccate attivi. Un 403 occasionale di
+    YouTube su un indirizzo: ora si riprova il brano con un indirizzo nuovo e solo al secondo errore si salta.
+    Tocco su un brano nella ricerca = suona quello, gli altri della lista diventano la coda; play grande = brano,
+    album intero, playlist o brani più ascoltati dell'artista. Mini player vero con avanzamento. Scatti in
+    `prove\2026-11-25 compito 6\`. Da provare sul Redmi: 30 minuti a schermo spento con MIUI (compito 10).
+  - File: `player\ServizioFonoteca.kt`, `player\RisolviStream.kt`, `AndroidManifest.xml`, test.
+- [ ] **7. Player, mini player e coda** (M) · dipende da: 6
+  - Player a schermo intero, mini player, coda con riordino, mescola, suona dopo, aggiungi in coda, svuota;
+    coda e posizione salvate e ripristinate alla riapertura.
+  - Accettazione: chiudere e riaprire l'app riporta coda e brano; test della logica della coda verdi.
+  - File: `ui\player\*.kt`, `ui\coda\*.kt`, `player\Coda.kt`, test.
+- [ ] **8. Album, artisti e radio a fine coda** (M) · dipende da: 7
+  - Pagine album e artista; a fine coda continua con brani simili (YouTube Music).
+  - Accettazione: da un album si suona tutto; finita la coda parte la radio.
+  - File: `sorgenti\...\Album.kt`, `Radio.kt`, `ui\album\*.kt`, `ui\artista\*.kt`.
+- [ ] **8b. Cronologia degli ascolti** (S) · dipende da: 7 · *serve alla Home (compiti 28-30)*
+  - Il player registra in Room ogni ascolto: brano, quando, secondi ascoltati, saltato sì/no (sotto i 30 s o
+    meno di metà brano). Da qui: brani e artisti più ascoltati (per settimana, mese, sempre), ascoltati di recente.
+    Database v3 insieme a preferiti di brani e album e playlist seguite (compito 12), una sola migrazione.
+  - Accettazione: classifiche corrette su dati di prova (anche 50.000 ascolti: un anno di uso), saltati esclusi.
+  - File: `dati\Entita.kt`, `dati\Dao.kt`, `player\Cronologia.kt`, test.
+- [ ] **9. Avviso di aggiornamento nell'app** (M) · dipende da: 4
+  - All'apertura (al massimo ogni 6 ore) legge l'ultimo rilascio; se più nuovo, avviso con novità, *Aggiorna* e
+    *Più tardi*; scarica l'APK e apre l'installazione di Android.
+  - Accettazione: con un rilascio finto più nuovo compare l'avviso e l'installazione parte; confronto versioni testato.
+  - File: `aggiornamenti\ControlloAggiornamenti.kt`, `ui\AvvisoAggiornamento.kt`, `res\xml\file_paths.xml`, test.
+- [ ] **10. Primo avvio e telefoni Xiaomi** (S) · dipende da: 6
+  - Guida a escludere Fonoteca dall'ottimizzazione batteria e ad attivare l'avvio automatico su MIUI/HyperOS.
+  - Accettazione: su un telefono Xiaomi la guida apre la pagina giusta delle impostazioni.
+  - File: `ui\PrimoAvvio.kt`.
+
+### Punto di controllo: APK 0.1 a Claudio
+- [ ] Redmi 12 con PC spento e rete mobile: cerca, suona, 30 minuti a schermo spento, comandi da blocco schermo e Bluetooth.
+
+## Fase 3. Fonoteca e playlist (APK 0.2)
+
+- [ ] **11. Archivia con numero FNT** (M) · dipende da: 8
+  - Download in memoria privata in sottofondo, con avanzamento; etichette e copertina; numero FNT progressivo;
+    archiviazione di un album o di una playlist intera.
+  - Accettazione: un album archiviato suona in modalità aereo; numerazione FNT testata (nessun doppione, nessun salto).
+  - File: `archivio\Archivia.kt`, `archivio\Etichette.kt`, `dati\Catalogo.kt`, test.
+- [ ] **12. Libreria a raccolte** (M) · dipende da: 11, 13 · *riscritto il 25/11 su richiesta di Claudio*
+  - La scheda Fonoteca diventa **Libreria**, divisa in **sezioni come la ricerca** (precisazione di Claudio, 25/11),
+    ma con sezioni sue, fatte di raccolte (non le sezioni Artisti/Album/Brani della ricerca, né le vecchie "sei viste"):
+    - **Generale**: la prima, aperta all'avvio della scheda. Dentro i **Preferiti** (brani col cuore, salvati in
+      locale anche senza account) e un colpo d'occhio sul resto (ultimi album scaricati, album preferiti, playlist).
+    - **Album scaricati**: album archiviati con numero FNT, disponibili offline, con spazio occupato.
+    - **Album preferiti**: album salvati col cuore, anche se non scaricati.
+    - **Playlist**: quelle create da Claudio e quelle che **segue** (di altri, YouTube Music, importate da Spotify),
+      distinguibili con un'etichetta e filtrabili (Tutte, Mie, Seguite).
+  - Ogni sezione: ordinamento (titolo, artista, data di aggiunta, numero FNT dove c'è) e ricerca locale (già
+    provata con 2000 brani: 0,01 s). Elimina con conferma; eliminare un archiviato libera lo spazio.
+  - Database v3 (una sola migrazione 2 → 3, insieme alla cronologia del compito 8b): tabella `preferiti_brani`
+    (brano, quando), tabella `album` (id, titolo, artista, anno, copertina) e `preferiti_album` (album, quando),
+    colonna `seguita` (sì/no) e `autore` sulle playlist. Migrazione provata con dati veri della v2.
+  - Accettazione: le sezioni si aggiornano subito (cuore su brano o album, archiviazione, nuova playlist); con 2000
+    preferiti la Generale scorre fluida; il filtro Mie/Seguite è corretto; eliminare un archiviato libera lo spazio.
+  - File: `ui\libreria\*.kt`, `dati\Entita.kt`, `dati\Dao.kt`, test.
+- [ ] **13. Playlist proprie** (M) · dipende da: 7
+  - Crea, rinomina, aggiungi dal menu di un brano, riordina trascinando, elimina; salva la coda come playlist.
+  - Accettazione: le playlist restano dopo il riavvio; riordino testato.
+  - File: `ui\playlist\*.kt`, `dati\Playlist.kt`, test.
+- [ ] **14. Testi a tempo** (S) · dipende da: 7
+  - Testi da lrclib con scorrimento a tempo e cache locale.
+  - Accettazione: un brano noto mostra il testo sincronizzato; senza rete usa la cache.
+  - File: `sorgenti\...\Lrclib.kt`, `ui\player\Testo.kt`.
+
+## Fase 3b. Home (richiesta di Claudio del 25/11, stile Spotify)
+
+La Home è la prima scheda che si apre. Funziona **senza account**; con l'account (compito 19) si aggiungono i
+consigli dell'account. Tutto ciò che si può viene salvato in locale, così la Home si apre subito e anche offline.
+
+- [ ] **28. Home: ascoltati di recente e consigliati** (M) · dipende da: 8b, 4d
+  - Riga in alto con gli ascoltati di recente; "Consigliati per te" dai semi (brani e artisti più ascoltati) passati
+    a InnerTube: radio/automix del brano (watch playlist, endpoint `next`), "correlati" del brano, feed home di
+    YouTube Music (`FEmusic_home`, anonimo). Da verificare sulle risposte vere prima di scrivere il lettore.
+  - Accettazione: con una cronologia di prova i consigli sono pertinenti e senza doppioni; senza cronologia la Home
+    mostra il feed di YouTube Music; senza rete mostra l'ultima Home salvata.
+  - File: `ui\home\*.kt`, `sorgenti\...\Consigli.kt`, `dati\HomeSalvata.kt`, test.
+- [ ] **29. Novità e "Fuori tema"** (M) · dipende da: 28
+  - **Novità**: uscite recenti (`FEmusic_new_releases`), prima quelle degli artisti ascoltati.
+  - **Fuori tema**: scoperte lontane dai gusti abituali, per esempio i correlati dei correlati escludendo gli
+    artisti già noti e i generi più ascoltati.
+  - Accettazione: nelle Novità gli artisti ascoltati vengono prima; nel Fuori tema nessun artista già ascoltato.
+  - File: `sorgenti\...\Novita.kt`, `ui\home\*.kt`, test.
+- [ ] **30. Raccolte settimanali** (M) · dipende da: 28
+  - "**In ripetizione**": i brani sentiti di più nelle ultime settimane. "**Scoperte della settimana**": brani
+    simili, nuovi per Claudio (mai ascoltati). Altre a piacere, per esempio "Riscoperte" (amati mesi fa, non più
+    ascoltati). Generate da WorkManager il lunedì, salvate in locale (si aprono offline e si possono archiviare).
+  - Accettazione: il lunedì compaiono le nuove; le Scoperte non contengono brani già ascoltati; la generazione
+    regge 50.000 ascolti di cronologia.
+  - File: `home\RaccolteSettimanali.kt`, `dati\Dao.kt`, test.
+
+### Punto di controllo: APK 0.2
+- [ ] Archivio, Libreria a raccolte, offline in modalità aereo, playlist, testi e Home provati sul Redmi.
+
+## Fase 4. Audio (APK 0.3)
+
+- [ ] **15. Equalizzatore 10 bande** (M) · dipende da: 6
+  - 31 Hz a 16 kHz, più o meno 12 dB, preset Piatto, Bassi, Pop, Rock, Elettronica, Voce, Acustico, Notte; pagina Audio.
+  - Accettazione: le bande si sentono in streaming e offline; coefficienti dei filtri testati.
+  - File: `player\audio\Equalizzatore.kt`, `ui\audio\PaginaAudio.kt`, test.
+- [ ] **16. Volume uniforme e timer** (S) · dipende da: 15
+  - Livello da `loudnessDb` (salvato per i brani archiviati), compressione leggera per SoundCloud; timer 15, 30, 45,
+    60 minuti o fine brano, con dissolvenza.
+  - Accettazione: due brani con volume molto diverso suonano allo stesso livello; il timer ferma la musica.
+  - File: `player\audio\VolumeUniforme.kt`, `player\Timer.kt`, test.
+- [ ] **17. Crossfade** (M) · dipende da: 7, 16
+  - Da 2 a 10 secondi o spento (gapless), due player dietro una sola facciata per notifica e Android Auto.
+  - Accettazione: il passaggio è morbido; notifica e blocco schermo mostrano sempre il brano giusto; spento = gapless.
+  - File: `player\Crossfade.kt`, `player\ServizioFonoteca.kt`, test.
+
+### Punto di controllo: APK 0.3
+- [ ] EQ, volume, timer e crossfade provati in cuffia e in Bluetooth.
+
+## Fase 5. Account e import (APK 0.4)
+
+- [ ] **18. Accesso a YouTube Music** (M) · dipende da: 5
+  - Pagina di login dentro l'app; cookie cifrati; esci dall'account; ripiego con richiesta incollata.
+  - Accettazione: dopo il login il nome dell'account compare; nessun cookie nei log.
+  - File: `ui\account\Accesso.kt`, `sorgenti\...\Autenticazione.kt`, `dati\Segreti.kt`.
+- [ ] **19. Libreria dell'account** (M) · dipende da: 18, 13
+  - Playlist di YouTube Music, piaciuti, cronologia, "per te", cuore nel player; nella Home i consigli
+    dell'account si aggiungono a quelli calcolati in locale (compito 28).
+  - Accettazione: le playlist dell'account si aprono e suonano; il cuore si riflette su music.youtube.com.
+  - File: `sorgenti\...\Libreria.kt`, `ui\playlist\Account.kt`.
+- [ ] **20. Import dallo zip di Spotify** (M) · dipende da: 13
+  - Scelta del file, lettura delle playlist, piaciuti e più ascoltati, abbinamento in parallelo, incerti elencati.
+  - Con 1000-2000 piaciuti l'abbinamento fa altrettante ricerche su YouTube Music: parallelismo limitato (4-6),
+    pausa e nuovo tentativo se YouTube rifiuta (429), avanzamento visibile, lavoro in WorkManager che riprende dopo
+    la chiusura dell'app, salvataggio progressivo a blocchi (`salvaTutti`, `impostaBrani`, mai uno per uno).
+  - Accettazione: con uno zip di prova le playlist si ricreano; abbinatore testato su esempi salvati; **prova con
+    2000 piaciuti**: arriva in fondo senza blocchi, riprende se si chiude l'app a metà, nessun doppione.
+  - File: `sorgenti\...\spotify\Esportazione.kt`, `Abbinatore.kt`, `ui\importa\*.kt`, test.
+- [ ] **21. Link di Spotify incollati** (S) · dipende da: 20
+  - Brano, album, playlist pubblica: fino a 25 brani subito, oltre in sottofondo come playlist.
+  - Accettazione: un link di playlist lunga crea la playlist con avanzamento visibile.
+  - File: `sorgenti\...\spotify\Embed.kt`, test.
+
+### Punto di controllo: APK 0.4
+- [ ] Account e import provati con l'account vero di Claudio.
+
+## Fase 6. Android Auto (APK 0.5)
+
+- [ ] **22. Fonoteca sul cruscotto** (M) · dipende da: 12, 13, 6
+  - Albero da sfogliare (Recenti, Fonoteca, Playlist, Offline), ricerca vocale, copertine, comandi del volante.
+  - Accettazione: nel simulatore Desktop Head Unit si sfoglia, si cerca e si suona.
+  - File: `player\AlberoAuto.kt`, `res\xml\automotive_app_desc.xml`, `AndroidManifest.xml`.
+- [ ] **23. Prova in auto** (S) · dipende da: 22
+  - Istruzioni per le "Origini sconosciute" di Android Auto; prova di Claudio in auto.
+  - Accettazione: Fonoteca compare sul cruscotto dell'auto di Claudio.
+  - File: `LEGGIMI.md`.
+
+### Punto di controllo: APK 0.5
+- [ ] Android Auto provato in auto.
+
+## Fase 7. Aggiornamenti automatici e 1.0
+
+- [ ] **24. Repository e rilasci firmati** (M) · dipende da: 2, account GitHub
+  - Repository pubblico; azione che su ogni etichetta di versione compila, testa, firma con la chiave nei segreti e
+    pubblica l'APK con le novità in italiano; numero di versione automatico.
+  - Accettazione: un'etichetta di prova produce un rilascio con l'APK; l'app sul Redmi lo vede.
+  - File: `.github\workflows\rilascio.yml`, `app\build.gradle.kts`.
+- [ ] **25. Aggiornamento automatico di NewPipe Extractor** (M) · dipende da: 24
+  - Controllo giornaliero: versione nuova, aggiorna, compila, test offline obbligatori, test dal vivo informativi,
+    rilascio automatico; se fallisce, avviso a Claudio (segnalazione su GitHub con email).
+  - Accettazione: simulando una versione nuova si arriva da soli a un rilascio e all'avviso nell'app.
+  - File: `.github\workflows\controllo-librerie.yml`, `scripts\aggiorna_librerie.py`.
+- [ ] **26. Errori e aggiornamenti collegati** (S) · dipende da: 9
+  - Se ricerca o riproduzione falliscono più volte e c'è un aggiornamento, l'avviso dice che probabilmente risolve.
+  - Accettazione: con errori simulati compare l'avviso con la frase dedicata.
+  - File: `aggiornamenti\ControlloAggiornamenti.kt`, test.
+- [ ] **27. LEGGIMI e versione 1.0** (S) · dipende da: tutti
+  - Per Claudio e per chi riceve l'app: installazione, permesso di installare app, Xiaomi, aggiornamenti, Android Auto.
+  - Accettazione: i 10 criteri della SPEC verificati e annotati; rilascio 1.0 pubblicato.
+  - File: `LEGGIMI.md`, `SPEC.md`.
+
+### Punto di controllo finale
+- [ ] I 10 criteri di riuscita della SPEC soddisfatti; prova di un conoscente che installa da zero.

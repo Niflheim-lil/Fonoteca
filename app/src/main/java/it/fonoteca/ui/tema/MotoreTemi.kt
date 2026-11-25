@@ -1,0 +1,72 @@
+package it.fonoteca.ui.tema
+
+import it.fonoteca.dati.Preferenze
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import kotlin.random.Random
+
+/**
+ * Tiene il tema corrente mentre l'app è aperta: lo sceglie all'apertura, lo ricontrolla ogni minuto
+ * (rotazioni a tempo), lo cambia al cambio brano e appena l'utente modifica la pagina Aspetto.
+ */
+class MotoreTemi(private val preferenze: Preferenze, private val ambito: CoroutineScope) {
+
+    private val _tema = MutableStateFlow(IdTema.FREQUENZA)
+    val tema: StateFlow<IdTema> = _tema.asStateFlow()
+
+    /** False finché il tema dell'apertura non è stato scelto: intanto si mostra solo il fondo scuro. */
+    private val _pronto = MutableStateFlow(false)
+    val pronto: StateFlow<Boolean> = _pronto.asStateFlow()
+
+    private val _impostazioni = MutableStateFlow(ImpostazioniAspetto())
+    val impostazioni: StateFlow<ImpostazioniAspetto> = _impostazioni.asStateFlow()
+
+    /** Da chiamare una volta all'apertura dell'app (prima di mostrare l'interfaccia, se possibile). */
+    suspend fun avvia() {
+        val imp = preferenze.aspetto.first()
+        _impostazioni.value = imp
+        val scelto = Rotazione.allApertura(imp, LocalDateTime.now(), preferenze.contaApertura(), preferenze.ultimoTema(), Random.Default)
+        _tema.value = scelto
+        preferenze.salvaUltimoTema(scelto)
+        _pronto.value = true
+        ambito.launch {
+            while (isActive) {
+                delay(60_000)
+                imposta(Rotazione.nelTempo(_impostazioni.value, LocalDateTime.now(), _tema.value))
+            }
+        }
+    }
+
+    /** L'utente ha cambiato qualcosa nella pagina Aspetto: si salva e si applica subito. */
+    fun aggiorna(nuove: ImpostazioniAspetto) {
+        val vecchie = _impostazioni.value
+        _impostazioni.value = nuove
+        ambito.launch { preferenze.salvaAspetto(nuove) }
+        val tema = when {
+            nuove.modo == ModoAspetto.FISSO -> nuove.temaFisso
+            // Passando alla rotazione o cambiando il tipo si sceglie subito il tema giusto per adesso.
+            vecchie.modo != nuove.modo || vecchie.tipo != nuove.tipo || vecchie.inRotazione != nuove.inRotazione ||
+                vecchie.perFascia != nuove.perFascia ->
+                Rotazione.allApertura(nuove, LocalDateTime.now(), 0, _tema.value, Random.Default)
+                    .let { if (nuove.tipo == TipoRotazione.APERTURA || nuove.tipo == TipoRotazione.BRANO) _tema.value.takeIf { t -> t in nuove.attivi } ?: it else it }
+            else -> _tema.value
+        }
+        imposta(tema)
+    }
+
+    /** Chiamata dal player a ogni cambio di brano (compito 6). */
+    fun cambioBrano() = imposta(Rotazione.alCambioBrano(_impostazioni.value, _tema.value))
+
+    private fun imposta(t: IdTema) {
+        if (t == _tema.value) return
+        _tema.value = t
+        ambito.launch { preferenze.salvaUltimoTema(t) }
+    }
+}

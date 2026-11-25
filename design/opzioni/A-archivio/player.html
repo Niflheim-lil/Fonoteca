@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Fonoteca, Player</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .tel { background: radial-gradient(130% 55% at 50% 18%, #1E2A3F 0%, #172029 45%, var(--grafite) 80%); }
+  .tel::before { display: none; }
+  .barra { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+  .barra .btn48 { color: var(--testo); }
+  .barra .centro { text-align: center; }
+  .barra .centro .occhiello { font-size: 10.5px; }
+  .barra .centro .da { font-family: 'Fraunces', serif; font-style: italic; font-size: 15px; margin-top: 2px; color: var(--testo); }
+
+  .copertina { margin: 18px auto 0; width: 326px; height: 326px; border-radius: 2px; box-shadow: 0 18px 40px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.5); }
+  .copertina.cv-carbone { background: radial-gradient(circle at 70% 31%, #E8743B 0 19%, rgba(0,0,0,0) 19.3%),
+    repeating-linear-gradient(180deg, rgba(160,190,230,.20) 0 1px, rgba(0,0,0,0) 1px 9px), #18243C; }
+  .copertina .tit { left: 26px; bottom: 58px; color: #DCE7F7; font-size: 52px; line-height: .92; font-style: italic; font-weight: 500; font-variation-settings: "opsz" 144;
+    text-shadow: 3px 2px 0 rgba(120,160,220,.35); letter-spacing: -.02em; }
+  .copertina .aut { left: 28px; bottom: 30px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: .3em; color: #9FB4D4; }
+  .copertina .lato { right: 22px; top: 22px; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .2em; color: #9FB4D4; }
+
+  /* la targhetta di inventario: la firma */
+  .targa-wrap { display: flex; justify-content: center; margin-top: -26px; }
+  .targa { padding: 6px 26px 5px; text-align: center; border-radius: 4px; }
+  .targa .num { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 24px; letter-spacing: .16em; color: var(--su-ottone); text-shadow: 0 1px 0 rgba(255,240,200,.55); line-height: 1.15; }
+  .targa .data { font-family: 'IBM Plex Mono', monospace; font-weight: 500; font-size: 9.5px; letter-spacing: .18em; color: #3A2B10; text-transform: uppercase; }
+  .targa::before, .targa::after { width: 8px; height: 8px; margin-top: -4px; }
+  .targa::before { left: 8px; } .targa::after { right: 8px; }
+
+  .info { display: flex; align-items: flex-start; padding: 22px 8px 0 24px; }
+  .info .testi { flex: 1; min-width: 0; }
+  .info h1 { font-family: 'Fraunces', serif; font-weight: 650; font-size: 30px; line-height: 1.05; font-variation-settings: "opsz" 72; letter-spacing: -.01em; }
+  .info .art { font-size: 17px; margin-top: 6px; color: var(--ottone); font-weight: 500; }
+  .info .alb { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; letter-spacing: .08em; color: var(--testo-2); margin-top: 6px; text-transform: uppercase; }
+  .info .btn48 { color: var(--ottone); margin-top: -4px; }
+
+  /* barra di avanzamento a righello */
+  .righello { margin: 26px 24px 0; position: relative; height: 26px; }
+  .righello .scala { position: absolute; left: 0; right: 0; bottom: 6px; height: 12px;
+    background:
+      repeating-linear-gradient(90deg, rgba(238,234,224,.55) 0 1px, rgba(0,0,0,0) 1px 34.2px) 0 0/100% 12px no-repeat,
+      repeating-linear-gradient(90deg, rgba(238,234,224,.28) 0 1px, rgba(0,0,0,0) 1px 6.84px) 0 6px/100% 6px no-repeat; }
+  .righello .base { position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; background: rgba(238,234,224,.25); }
+  .righello .fatto { position: absolute; left: 0; width: 42.4%; bottom: 4px; height: 4px; background: var(--ottone); border-radius: 1px; }
+  .righello .ago { position: absolute; left: 42.4%; bottom: 0; width: 3px; height: 26px; margin-left: -1.5px; background: var(--ottone-chiaro); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .righello .ago::before { content: ""; position: absolute; left: 50%; top: -5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--ottone-spazzolato); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .tempi { display: flex; justify-content: space-between; margin: 8px 24px 0; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: var(--testo-2); }
+  .tempi b { color: var(--testo); font-weight: 500; }
+
+  .comandi { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 0; }
+  .comandi .btn48 { width: 56px; height: 56px; color: var(--testo); }
+  .comandi .btn48 .i { width: 30px; height: 30px; }
+  .comandi .btn48.piccolo { color: var(--testo-2); }
+  .comandi .btn48.piccolo .i { width: 24px; height: 24px; }
+  .comandi .btn48.attivo { color: var(--ottone); position: relative; }
+  .comandi .btn48.attivo::after { content: ""; position: absolute; bottom: 6px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ottone); }
+  .disco { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--su-ottone);
+    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0 54%, rgba(0,0,0,.12) 55% 56%, rgba(0,0,0,0) 57%), var(--ottone-spazzolato);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.5); }
+  .disco .i { width: 34px; height: 34px; }
+
+  .azioni { display: flex; margin: 28px 16px 0; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+  .azione { flex: 1; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--testo); }
+  .azione + .azione { border-left: 1px solid var(--linea); }
+  .azione span { font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--testo-2); font-weight: 500; }
+  .azione.on { color: var(--ottone); }
+  .azione.on span { color: var(--ottone); }
+  .azione small { font-family: 'IBM Plex Mono', monospace; font-size: 10px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cerca" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></symbol>
+  <symbol id="chiudi" viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></symbol>
+  <symbol id="altro" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 4.8 19.5 12 8 19.2Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pausa" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="prec" viewBox="0 0 24 24"><path d="M18 5.5 9 12l9 6.5ZM5.5 5.5h2.4v13H5.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="succ" viewBox="0 0 24 24"><path d="M6 5.5 15 12l-9 6.5ZM16.1 5.5h2.4v13h-2.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="casuale" viewBox="0 0 24 24"><path d="M3.5 7H7c4 0 5.5 10 9.5 10h3.5M3.5 17H7c1.6 0 2.7-1.6 3.5-3.4M13.5 10.4C14.3 8.6 15.4 7 17 7h3M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></symbol>
+  <symbol id="ripeti" viewBox="0 0 24 24"><path d="M4 11.5V9.5A2.5 2.5 0 0 1 6.5 7H19M16 4l3 3-3 3M20 12.5v2a2.5 2.5 0 0 1-2.5 2.5H5M8 20l-3-3 3-3"/></symbol>
+  <symbol id="cuore" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.7-7.8-10.3A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.5C19.8 15.3 12 20 12 20Z"/></symbol>
+  <symbol id="testo" viewBox="0 0 24 24"><path d="M4.5 6h15M4.5 10.3h15M4.5 14.6h10M4.5 18.9h6.5"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><path d="M3.5 14.5h5M9.5 8h5M15.5 16.5h5" stroke-width="2.6"/></symbol>
+  <symbol id="coda" viewBox="0 0 24 24"><path d="M4 6h13M4 11h13M4 16h6.5"/><path d="M14 13.5 20.5 17 14 20.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3h5M18 6.8l1.6-1.6"/></symbol>
+  <symbol id="giu" viewBox="0 0 24 24"><path d="M6 9.5 12 15.5 18 9.5"/></symbol>
+  <symbol id="playlist" viewBox="0 0 24 24"><path d="M4 6h11M4 10.5h11M4 15h7"/><circle cx="16.5" cy="17.5" r="2.4"/><path d="M18.9 17.5V7.5l2.3 1"/></symbol>
+  <symbol id="cassetto" viewBox="0 0 24 24"><path d="M3.5 4.5h17v15h-17zM3.5 12h17M9.5 8.2h5M9.5 15.8h5"/></symbol>
+  <symbol id="inlocale" viewBox="0 0 24 24"><path d="M12 4v10M7.8 10 12 14.2 16.2 10M5 19h14"/></symbol>
+  <symbol id="nuvola" viewBox="0 0 24 24"><path d="M7.2 18h10a4 4 0 0 0 .5-7.96A5.6 5.6 0 0 0 6.9 9.6 4.2 4.2 0 0 0 7.2 18Z"/></symbol>
+  <symbol id="archivia" viewBox="0 0 24 24"><path d="M3.5 4h17v4.5h-17zM5 8.5V20h14V8.5M10 12h4"/></symbol>
+  <symbol id="ordina" viewBox="0 0 24 24"><path d="M7 4.5v15M4 16.5l3 3 3-3M13 7h7.5M13 12h5.5M13 17h3.5"/></symbol>
+  <symbol id="segnale" viewBox="0 0 24 24"><path d="M3 20h3v-4H3zM9 20h3v-8H9zM15 20h3V8h-3zM21 20h0V4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.5a9.3 9.3 0 0 1 12.4 0M9 16a4.6 4.6 0 0 1 6 0" stroke-width="2.2"/><circle cx="12" cy="19.3" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="batteria" viewBox="0 0 24 24"><path d="M2.5 7.5h17v9h-17zM21 10.5v3" stroke-width="1.6"/><path d="M4.5 9.5h11v5h-11z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+<div class="tel">
+  <div class="stato"><span>9:41</span><span class="dx"><svg class="i"><use href="#wifi"/></svg><svg class="i"><use href="#segnale"/></svg><svg class="i"><use href="#batteria"/></svg></span></div>
+
+  <div class="barra">
+    <span class="btn48"><svg class="i"><use href="#giu"/></svg></span>
+    <div class="centro"><div class="occhiello">In ascolto dalla fonoteca</div><div class="da">Carta carbone</div></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+
+  <div class="cv copertina cv-carbone">
+    <span class="lato">LATO A · 3</span>
+    <span class="tit">Carta<br>carbone</span>
+    <span class="aut">L. VARENNA</span>
+  </div>
+
+  <div class="targa-wrap">
+    <div class="porta targa">
+      <div class="num">FNT 0042</div>
+      <div class="data">Archiviato il 12.11.2026</div>
+    </div>
+  </div>
+
+  <div class="info">
+    <div class="testi">
+      <h1>Lungomare d'inverno</h1>
+      <div class="art">Lucio Varenna</div>
+      <div class="alb">Carta carbone · 1979 · 11 brani</div>
+    </div>
+    <span class="btn48"><svg class="i piena" style="fill:currentColor"><use href="#cuore"/></svg></span>
+  </div>
+
+  <div class="righello">
+    <div class="scala"></div><div class="base"></div><div class="fatto"></div><div class="ago"></div>
+  </div>
+  <div class="tempi"><b>1:47</b><span>4:12</span></div>
+
+  <div class="comandi">
+    <span class="btn48 piccolo attivo"><svg class="i"><use href="#casuale"/></svg></span>
+    <span class="btn48"><svg class="i"><use href="#prec"/></svg></span>
+    <span class="disco"><svg class="i"><use href="#pausa"/></svg></span>
+    <span class="btn48"><svg class="i"><use href="#succ"/></svg></span>
+    <span class="btn48 piccolo"><svg class="i"><use href="#ripeti"/></svg></span>
+  </div>
+
+  <div class="azioni">
+    <div class="azione"><svg class="i"><use href="#testo"/></svg><span>Testo</span></div>
+    <div class="azione on"><svg class="i"><use href="#audio"/></svg><span>Audio</span></div>
+    <div class="azione"><svg class="i"><use href="#coda"/></svg><span>Coda · 14</span></div>
+    <div class="azione"><svg class="i"><use href="#timer"/></svg><span>Timer</span></div>
+  </div>
+  <div class="maniglia"></div>
+</div>
+</body>
+</html>

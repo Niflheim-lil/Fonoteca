@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>G Segnale, tavola v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=VT323&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 1000px; overflow: hidden; }
+  body { position: relative; font-family: 'IBM Plex Sans Condensed', sans-serif; color: #E8FCFF;
+    background: radial-gradient(70% 60% at 50% 60%, #071648 0%, #030817 55%, #02040A 100%); }
+  body::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
+  .testa, .telai { z-index: 1; }
+  .testa { position: absolute; left: 112px; right: 112px; top: 26px; height: 92px; display: flex; align-items: flex-end; gap: 22px; }
+  .lettera { font-family: 'VT323', monospace; font-size: 96px; line-height: .8; background: #5CF2FF; color: #02040A; padding: 10px 16px 0;
+    box-shadow: 0 0 30px rgba(92,242,255,.45); }
+  .nome { font-family: 'VT323', monospace; font-size: 112px; line-height: .7; letter-spacing: .04em; text-transform: uppercase;
+    text-shadow: 2px 0 0 rgba(255,59,92,.55), -2px 0 0 rgba(59,184,255,.55), 0 0 24px rgba(92,242,255,.35); }
+  .concetto { margin-left: 12px; padding-bottom: 0; max-width: 560px; font-size: 19px; line-height: 1.3; color: #B9D6E4; }
+  .palette { margin-left: auto; display: flex; gap: 4px; padding-bottom: 4px; }
+  .palette i { width: 30px; height: 30px; }
+  .telai { position: absolute; left: 0; right: 0; top: 184px; display: flex; justify-content: center; gap: 64px; }
+  .telaio { position: relative; }
+  .etichetta { position: absolute; top: -32px; left: 4px; font-family: 'VT323', monospace; font-size: 23px; color: #8FB4C8; }
+  .etichetta b { font-weight: 400; background: #5CF2FF; color: #02040A; padding: 1px 5px 0; margin-right: 8px; }
+  .scocca { width: 375px; height: 784px; padding: 12px; border-radius: 46px; background: linear-gradient(145deg, #1A2238, #070A14 50%, #10172A);
+    box-shadow: 0 0 0 1px rgba(92,242,255,.16), 0 30px 80px rgba(0,0,0,.7), 0 0 60px rgba(28,75,216,.25); }
+  .vetrino { width: 351px; height: 760px; border-radius: 35px; overflow: hidden; position: relative; background: #02040A; }
+  .vetrino iframe { width: 390px; height: 844px; border: 0; transform: scale(.9); transform-origin: 0 0; display: block; }
+</style>
+</head>
+<body>
+  <div class="testa">
+    <span class="lettera">G</span>
+    <span class="nome">Segnale</span>
+    <p class="concetto">L'app come un monitor a tubo che trasmette la tua musica: righe, sub‑pixel e sfarfallio sempre vivi, e a ogni cambio di brano un glitch vero che si stabilizza.</p>
+    <span class="palette" aria-label="Colori">
+      <i style="background:#02040A;box-shadow:0 0 0 1px #2a3550"></i><i style="background:#1C4BD8"></i><i style="background:#5CF2FF"></i><i style="background:#3DFFB0"></i><i style="background:#E8FCFF"></i><i style="background:#FF6B2C"></i>
+    </span>
+  </div>
+  <div class="telai">
+    <div class="telaio"><span class="etichetta"><b>P100</b>Cerca</span><div class="scocca"><div class="vetrino"><iframe src="cerca.html" title="Cerca"></iframe></div></div></div>
+    <div class="telaio"><span class="etichetta"><b>P042</b>Player</span><div class="scocca"><div class="vetrino"><iframe src="player.html" title="Player"></iframe></div></div></div>
+    <div class="telaio"><span class="etichetta"><b>P300</b>Fonoteca</span><div class="scocca"><div class="vetrino"><iframe src="fonoteca.html" title="Fonoteca"></iframe></div></div></div>
+  </div>
+</body>
+</html>

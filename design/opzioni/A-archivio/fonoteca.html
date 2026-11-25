@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Fonoteca, libreria</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .testa { display: flex; align-items: flex-start; justify-content: space-between; padding: 8px 4px 0 16px; }
+  .testa h1 { font-family: 'Fraunces', serif; font-weight: 650; font-size: 34px; line-height: 1.1; font-variation-settings: "opsz" 96; letter-spacing: -.01em; }
+  .testa .occhiello { margin-top: 3px; letter-spacing: .08em; }
+  .testa .azioni { display: flex; margin-top: 2px; }
+  .testa .btn48 { color: var(--testo); }
+
+  .spazio { margin: 12px 16px 0; }
+  .spazio .dida { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--testo-2); }
+  .spazio .dida b { font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--testo); font-size: 13px; }
+  .spazio .tubo { position: relative; margin-top: 7px; height: 10px; background: var(--grafite-3); border-radius: 1px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+  .spazio .tubo .o { position: absolute; left: 0; top: 0; bottom: 0; width: 11%; background: var(--ottone-spazzolato); }
+  .spazio .tubo .a { position: absolute; left: 11%; top: 0; bottom: 0; width: 23%; background: repeating-linear-gradient(135deg, #59605C 0 2px, #3A403D 2px 5px); }
+  .spazio .tubo::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(0,0,0,0) 0 calc(10% - 1px), rgba(20,23,22,.9) calc(10% - 1px) 10%); }
+  .spazio .leg { display: flex; gap: 14px; margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: .06em; color: var(--testo-2); text-transform: uppercase; }
+  .spazio .leg i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; vertical-align: 0; }
+
+  /* linguette del cassetto */
+  .linguette { display: flex; gap: 3px; padding: 16px 10px 0; }
+  .lin { flex: auto; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 6px 6px 0 0; background: var(--grafite-3); color: var(--testo-2);
+    font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 13px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+  .lin.on { background: var(--carta); color: var(--inchiostro); font-weight: 600; height: 44px; margin-top: -4px; }
+
+  .registro { position: relative; margin: 0 10px; height: 640px; border-radius: 0 0 3px 3px; color: var(--inchiostro);
+    background: linear-gradient(90deg, rgba(0,0,0,0) 0 63px, rgba(169,59,42,.55) 63px 64px, rgba(0,0,0,0) 64px), var(--carta); }
+  .registro .comandi { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 4px 0 12px; border-bottom: 2px solid var(--inchiostro); background: var(--carta-2); }
+  .registro .comandi .ord { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .registro .comandi .ord .i { width: 20px; height: 20px; }
+  .registro .comandi .solo { display: flex; align-items: center; gap: 8px; font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--inchiostro); font-weight: 600; height: 44px; padding: 0 10px; }
+  .interr { width: 34px; height: 18px; border-radius: 9px; border: 1.5px solid var(--inchiostro-2); position: relative; }
+  .interr::after { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--inchiostro-2); }
+  .intest { display: flex; height: 26px; align-items: center; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: var(--timbro); text-transform: uppercase; border-bottom: 1px solid var(--rigo); }
+  .intest span:first-child { width: 64px; text-align: center; }
+  .intest span:nth-child(2) { flex: 1; padding-left: 12px; }
+  .intest span:last-child { padding-right: 14px; }
+
+  .voce { display: flex; align-items: center; height: 60px; border-bottom: 1px solid var(--rigo); }
+  .voce .n { width: 64px; text-align: center; font-family: 'IBM Plex Mono', monospace; line-height: 1.05; }
+  .voce .n small { display: block; font-size: 9.5px; letter-spacing: .14em; color: var(--timbro); font-weight: 600; }
+  .voce .n b { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
+  .voce .cv { width: 42px; height: 42px; margin-left: 12px; }
+  .voce .testi { flex: 1; min-width: 0; padding-left: 12px; }
+  .voce .t { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .voce .s { font-size: 13px; color: var(--inchiostro-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .voce .dx { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-right: 14px; padding-left: 8px; }
+  .voce .dur { font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; }
+  .voce .loc { display: flex; align-items: center; gap: 3px; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--inchiostro-2); }
+  .voce .loc .i { width: 14px; height: 14px; stroke-width: 2.2; }
+  .voce .loc.si { color: #2E5A3A; font-weight: 600; }
+  .voce.suona { background: rgba(214,168,78,.22); }
+  .voce.suona .n b { color: #6E4F12; }
+  .mese { height: 34px; display: flex; align-items: flex-end; padding: 0 0 5px 76px; font-family: 'Fraunces', serif; font-style: italic; font-size: 16px; font-weight: 500; border-bottom: 1px solid var(--rigo); color: var(--inchiostro); }
+  .mese span { margin-left: auto; padding-right: 14px; font-family: 'IBM Plex Mono', monospace; font-style: normal; font-size: 10.5px; letter-spacing: .08em; color: var(--inchiostro-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cerca" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></symbol>
+  <symbol id="chiudi" viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></symbol>
+  <symbol id="altro" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 4.8 19.5 12 8 19.2Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pausa" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="prec" viewBox="0 0 24 24"><path d="M18 5.5 9 12l9 6.5ZM5.5 5.5h2.4v13H5.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="succ" viewBox="0 0 24 24"><path d="M6 5.5 15 12l-9 6.5ZM16.1 5.5h2.4v13h-2.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="casuale" viewBox="0 0 24 24"><path d="M3.5 7H7c4 0 5.5 10 9.5 10h3.5M3.5 17H7c1.6 0 2.7-1.6 3.5-3.4M13.5 10.4C14.3 8.6 15.4 7 17 7h3M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></symbol>
+  <symbol id="ripeti" viewBox="0 0 24 24"><path d="M4 11.5V9.5A2.5 2.5 0 0 1 6.5 7H19M16 4l3 3-3 3M20 12.5v2a2.5 2.5 0 0 1-2.5 2.5H5M8 20l-3-3 3-3"/></symbol>
+  <symbol id="cuore" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.7-7.8-10.3A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.5C19.8 15.3 12 20 12 20Z"/></symbol>
+  <symbol id="testo" viewBox="0 0 24 24"><path d="M4.5 6h15M4.5 10.3h15M4.5 14.6h10M4.5 18.9h6.5"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><path d="M3.5 14.5h5M9.5 8h5M15.5 16.5h5" stroke-width="2.6"/></symbol>
+  <symbol id="coda" viewBox="0 0 24 24"><path d="M4 6h13M4 11h13M4 16h6.5"/><path d="M14 13.5 20.5 17 14 20.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3h5M18 6.8l1.6-1.6"/></symbol>
+  <symbol id="giu" viewBox="0 0 24 24"><path d="M6 9.5 12 15.5 18 9.5"/></symbol>
+  <symbol id="playlist" viewBox="0 0 24 24"><path d="M4 6h11M4 10.5h11M4 15h7"/><circle cx="16.5" cy="17.5" r="2.4"/><path d="M18.9 17.5V7.5l2.3 1"/></symbol>
+  <symbol id="cassetto" viewBox="0 0 24 24"><path d="M3.5 4.5h17v15h-17zM3.5 12h17M9.5 8.2h5M9.5 15.8h5"/></symbol>
+  <symbol id="inlocale" viewBox="0 0 24 24"><path d="M12 4v10M7.8 10 12 14.2 16.2 10M5 19h14"/></symbol>
+  <symbol id="nuvola" viewBox="0 0 24 24"><path d="M7.2 18h10a4 4 0 0 0 .5-7.96A5.6 5.6 0 0 0 6.9 9.6 4.2 4.2 0 0 0 7.2 18Z"/></symbol>
+  <symbol id="archivia" viewBox="0 0 24 24"><path d="M3.5 4h17v4.5h-17zM5 8.5V20h14V8.5M10 12h4"/></symbol>
+  <symbol id="ordina" viewBox="0 0 24 24"><path d="M7 4.5v15M4 16.5l3 3 3-3M13 7h7.5M13 12h5.5M13 17h3.5"/></symbol>
+  <symbol id="segnale" viewBox="0 0 24 24"><path d="M3 20h3v-4H3zM9 20h3v-8H9zM15 20h3V8h-3zM21 20h0V4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.5a9.3 9.3 0 0 1 12.4 0M9 16a4.6 4.6 0 0 1 6 0" stroke-width="2.2"/><circle cx="12" cy="19.3" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="batteria" viewBox="0 0 24 24"><path d="M2.5 7.5h17v9h-17zM21 10.5v3" stroke-width="1.6"/><path d="M4.5 9.5h11v5h-11z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+<div class="tel">
+  <div class="stato"><span>9:41</span><span class="dx"><svg class="i"><use href="#wifi"/></svg><svg class="i"><use href="#segnale"/></svg><svg class="i"><use href="#batteria"/></svg></span></div>
+
+  <div class="testa">
+    <div>
+      <h1>Fonoteca</h1>
+      <div class="occhiello">1.284 schede · ultima <b>FNT 1284</b></div>
+    </div>
+    <div class="azioni">
+      <span class="btn48"><svg class="i"><use href="#cerca"/></svg></span>
+      <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+    </div>
+  </div>
+
+  <div class="spazio">
+    <div class="dida"><span>Spazio occupato <b>6,2 GB</b></span><span>liberi <b>41,8 GB</b></span></div>
+    <div class="tubo"><div class="o"></div><div class="a"></div></div>
+    <div class="leg"><span><i style="background:var(--ottone)"></i>Fonoteca</span><span><i style="background:#59605C"></i>Altre app</span></div>
+  </div>
+
+  <div class="linguette">
+    <span class="lin on">Brani</span><span class="lin">Artisti</span><span class="lin">Album</span><span class="lin">Generi</span><span class="lin">Recenti</span><span class="lin">Offline</span>
+  </div>
+
+  <div class="registro">
+    <div class="comandi">
+      <span class="ord"><svg class="i"><use href="#ordina"/></svg>Per numero, dal più recente</span>
+      <span class="solo"><svg class="i" style="width:20px;height:20px"><use href="#casuale"/></svg>Mescola</span>
+    </div>
+    <div class="intest"><span>N. inv.</span><span>Titolo e autore</span><span>Durata</span></div>
+    <div class="mese">Novembre 2026<span>23 SCHEDE</span></div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1284</b></div><div class="cv cv-sale"></div>
+      <div class="testi"><div class="t">Sale grosso</div><div class="s">Marta Lievi</div></div>
+      <div class="dx"><span class="dur">3:28</span><span class="loc si"><svg class="i"><use href="#inlocale"/></svg>locale</span></div>
+    </div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1283</b></div><div class="cv cv-notte"></div>
+      <div class="testi"><div class="t">Le ore piccole</div><div class="s">Orchestra Tramontana</div></div>
+      <div class="dx"><span class="dur">6:02</span><span class="loc si"><svg class="i"><use href="#inlocale"/></svg>locale</span></div>
+    </div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1282</b></div><div class="cv cv-rame"></div>
+      <div class="testi"><div class="t">Rame</div><div class="s">I Fonografi</div></div>
+      <div class="dx"><span class="dur">4:15</span><span class="loc"><svg class="i"><use href="#nuvola"/></svg>in rete</span></div>
+    </div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1281</b></div><div class="cv cv-olivo"></div>
+      <div class="testi"><div class="t">Olivo saraceno</div><div class="s">Ada Morlacchi</div></div>
+      <div class="dx"><span class="dur">3:51</span><span class="loc si"><svg class="i"><use href="#inlocale"/></svg>locale</span></div>
+    </div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1280</b></div><div class="cv cv-vetro"></div>
+      <div class="testi"><div class="t">Vetri di Murano</div><div class="s">Ninni Calò e la Banda del Lido</div></div>
+      <div class="dx"><span class="dur">2:59</span><span class="loc si"><svg class="i"><use href="#inlocale"/></svg>locale</span></div>
+    </div>
+    <div class="mese">Ottobre 2026<span>61 SCHEDE</span></div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1261</b></div><div class="cv cv-nizza"></div>
+      <div class="testi"><div class="t">Giradischi rosso</div><div class="s">Le Sorelle Bandini</div></div>
+      <div class="dx"><span class="dur">3:14</span><span class="loc si"><svg class="i"><use href="#inlocale"/></svg>locale</span></div>
+    </div>
+    <div class="voce">
+      <div class="n"><small>FNT</small><b>1260</b></div><div class="cv cv-fretta"></div>
+      <div class="testi"><div class="t">Punti di sospensione</div><div class="s">Ettore Sanna</div></div>
+      <div class="dx"><span class="dur">4:46</span><span class="loc"><svg class="i"><use href="#nuvola"/></svg>in rete</span></div>
+    </div>
+  </div>
+
+  <div class="mini">
+    <div class="cv cv-carbone"></div>
+    <div class="testi"><div class="t">Lungomare d'inverno</div><div class="s">Lucio Varenna <span class="fnt">FNT 0042</span></div></div>
+    <span class="btn48"><span class="play"><svg class="i" style="width:20px;height:20px"><use href="#pausa"/></svg></span></span>
+    <span class="btn48"><svg class="i"><use href="#succ"/></svg></span>
+  </div>
+
+  <nav class="schede">
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#cerca"/></svg></span><span class="lb">Cerca</span></div>
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#playlist"/></svg></span><span class="lb">Playlist</span></div>
+    <div class="scheda on"><span class="ic"><svg class="i"><use href="#cassetto"/></svg></span><span class="lb">Fonoteca</span></div>
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#coda"/></svg></span><span class="lb">Coda</span></div>
+  </nav>
+  <div class="maniglia"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Notturno, Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="notturno.css">
+<style>
+  /* luce della copertina: tre fonti morbide + scie da lunga esposizione */
+  .cielo { position: absolute; inset: 0; z-index: 0;
+    background:
+      radial-gradient(60% 34% at 50% 29%, rgba(255,159,67,.55), rgba(255,159,67,0) 70%),
+      radial-gradient(80% 50% at 0% 100%, rgba(58,46,140,.75), rgba(58,46,140,0) 70%),
+      radial-gradient(55% 40% at 100% 62%, rgba(194,58,110,.40), rgba(194,58,110,0) 70%),
+      var(--notte);
+  }
+  .scie { position: absolute; left: -60px; right: -60px; top: 70px; height: 460px; z-index: 1; transform: rotate(-7deg); }
+  .scie i { position: absolute; left: 0; right: 0; border-radius: 6px; filter: blur(1.2px);
+    animation: corri 9s linear infinite alternate; }
+  @keyframes corri { from { transform: translateX(-40px); } to { transform: translateX(40px); } }
+  .vignetta { position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.65)); }
+
+  .sopra { position: relative; z-index: 4; height: 100%; }
+
+  .barra { height: 52px; margin-top: 2px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; }
+  .barra .da { text-align: center; font-size: 13px; color: #DCD6E6; line-height: 1.3; }
+  .barra .da b { display: block; color: var(--faro); font-weight: 600; font-size: 14px; }
+
+  .copertina { position: absolute; left: 45px; top: 94px; width: 300px; height: 300px; border-radius: 10px;
+    box-shadow: 0 0 0 1px rgba(255,220,170,.18), 0 30px 70px rgba(0,0,0,.55), 0 0 90px rgba(255,159,67,.45); }
+
+  .titolo { position: absolute; left: 22px; right: 16px; top: 368px;
+    font-family: var(--display); font-weight: 900; font-size: 84px; line-height: .84; letter-spacing: -.005em;
+    text-transform: uppercase; color: var(--faro);
+    text-shadow: 0 2px 30px rgba(10,6,30,.8), 0 0 2px rgba(10,6,30,.6); }
+
+  .chi { position: absolute; left: 24px; right: 20px; top: 526px; display: flex; align-items: center; gap: 4px; }
+  .chi .nomi { flex: 1; min-width: 0; }
+  .chi .artista { font-size: 19px; font-weight: 600; }
+  .chi .album { font-size: 14px; color: #CFC9DB; margin-top: 3px; }
+  .cuore { color: var(--c1); filter: drop-shadow(0 0 8px rgba(255,159,67,.6)); }
+  .timbro { height: 48px; display: flex; align-items: center; }
+  .timbro span { display: block; padding: 6px 10px 5px; border: 1.5px solid rgba(255,178,91,.75); border-radius: 6px;
+    font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: .09em; color: #FFC98F; line-height: 1;
+    background: rgba(255,178,91,.08); box-shadow: 0 0 16px rgba(255,178,91,.18); }
+
+  .avanzamento { position: absolute; left: 24px; right: 24px; top: 602px; }
+  .binario { position: relative; height: 3px; border-radius: 2px; background: rgba(244,239,230,.18); }
+  .binario .fatto { position: absolute; left: 0; top: 0; bottom: 0; width: 45%; border-radius: 2px;
+    background: linear-gradient(90deg, rgba(255,159,67,.35), #FFB25B 70%, #FFE3B0); box-shadow: 0 0 10px rgba(255,178,91,.8); }
+  .binario .testa { position: absolute; left: 45%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+    background: #FFF6EA; box-shadow: 0 0 0 4px rgba(255,178,91,.25), 0 0 18px #FFB25B; }
+  .tempi { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13.5px; color: #CFC9DB; font-variant-numeric: tabular-nums; }
+
+  .comandi { position: absolute; left: 16px; right: 16px; top: 652px; height: 88px; display: flex; align-items: center; justify-content: space-between; }
+  .comandi .lieve { color: #CFC9DB; }
+  .comandi .acceso { color: var(--sodio); position: relative; }
+  .comandi .acceso::after { content: ''; position: absolute; bottom: 6px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--sodio); box-shadow: 0 0 6px var(--sodio); }
+  .comandi .salto { width: 64px; height: 64px; }
+  .comandi .play { width: 84px; height: 84px; border-radius: 50%; background: var(--faro); color: #170F33; display: grid; place-items: center;
+    box-shadow: 0 0 0 8px rgba(244,239,230,.06), 0 0 50px rgba(255,159,67,.55); }
+
+  .extra { position: absolute; left: 12px; right: 12px; bottom: 18px; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .extra button { height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; color: #CFC9DB; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="schermo">
+  <div class="cielo"></div>
+  <div class="scie" aria-hidden="true">
+    <i style="top:28px;height:2px;background:linear-gradient(90deg,transparent,rgba(255,227,176,.0) 10%,rgba(255,227,176,.7) 45%,transparent 80%);animation-duration:11s"></i>
+    <i style="top:70px;height:5px;background:linear-gradient(90deg,transparent 5%,rgba(255,159,67,.55) 35%,rgba(255,200,140,.9) 60%,transparent 95%);"></i>
+    <i style="top:118px;height:2px;background:linear-gradient(90deg,transparent 20%,rgba(194,58,110,.8) 50%,transparent 85%);animation-duration:7s"></i>
+    <i style="top:176px;height:9px;filter:blur(3px);background:linear-gradient(90deg,transparent,rgba(255,159,67,.45) 30%,rgba(255,159,67,.0) 50%,rgba(255,159,67,.5) 75%,transparent);animation-duration:13s"></i>
+    <i style="top:222px;height:3px;background:linear-gradient(90deg,transparent 0,rgba(255,240,220,.65) 25%,transparent 55%,rgba(255,178,91,.7) 80%,transparent);animation-duration:8s"></i>
+    <i style="top:268px;height:2px;background:linear-gradient(90deg,transparent 30%,rgba(120,100,255,.7) 60%,transparent 90%);animation-duration:10s"></i>
+    <i style="top:300px;height:6px;filter:blur(2.5px);background:linear-gradient(90deg,transparent 10%,rgba(194,58,110,.55) 40%,transparent 70%);"></i>
+    <i style="top:352px;height:2px;background:linear-gradient(90deg,transparent 45%,rgba(255,200,140,.75) 75%,transparent 98%);animation-duration:6s"></i>
+    <i style="top:410px;height:4px;filter:blur(2px);background:linear-gradient(90deg,transparent 50%,rgba(194,58,110,.6) 80%,transparent);animation-duration:12s"></i>
+  </div>
+  <div class="vignetta"></div>
+
+  <div class="sopra">
+    <div class="stato"><span>23:47</span><span class="icone">
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="4.3" y="5.5" width="3" height="6.5" rx="1"/><rect x="8.6" y="3" width="3" height="9" rx="1"/><rect x="12.9" y="0" width="3" height="12" rx="1"/></svg>
+      <svg width="24" height="12" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="currentColor" opacity=".6"/><rect x="2" y="2" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="21.5" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".6"/></svg>
+    </span></div>
+
+    <div class="barra">
+      <button class="tocco" aria-label="Riduci"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg></button>
+      <div class="da">Dalla playlist<b>Notturni in macchina</b></div>
+      <button class="tocco" aria-label="Altre azioni"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+    </div>
+
+    <div class="cop cop-sodio copertina"><span class="palo"></span><span class="strada"></span></div>
+
+    <h1 class="titolo">Luce di<br>sodio</h1>
+
+    <div class="chi">
+      <div class="nomi"><div class="artista">Lucio Ardenti</div><div class="album">Autostrade interiori, 2024</div></div>
+      <button class="tocco cuore" aria-label="Ti piace"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.3s-7.6-4.6-9.2-9.3C1.7 7.6 4 4.6 7.2 4.6c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.2 0 5.5 3 4.4 6.4-1.6 4.7-9.2 9.3-9.2 9.3z"/></svg></button>
+      <button class="timbro" aria-label="Archiviato come FNT 0042"><span>FNT 0042</span></button>
+    </div>
+
+    <div class="avanzamento">
+      <div class="binario"><div class="fatto"></div><div class="testa"></div></div>
+      <div class="tempi"><span>1:42</span><span>3:48</span></div>
+    </div>
+
+    <div class="comandi">
+      <button class="tocco acceso" aria-label="Casuale attivo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21"/><path d="M3 17h3.5c1.6 0 2.8-1.3 3.8-3M13.7 10c1-1.7 2.2-3 3.8-3H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></svg></button>
+      <button class="tocco salto" aria-label="Precedente"><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M18 5.5v13L8.5 12z"/><rect x="5" y="5.5" width="2.4" height="13" rx="1"/></svg></button>
+      <button class="play" aria-label="Pausa"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg></button>
+      <button class="tocco salto" aria-label="Successivo"><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5.5v13l9.5-6.5z"/><rect x="16.6" y="5.5" width="2.4" height="13" rx="1"/></svg></button>
+      <button class="tocco lieve" aria-label="Ripeti"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19"/><path d="M16 3l3 3-3 3"/><path d="M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5"/><path d="M8 21l-3-3 3-3"/></svg></button>
+    </div>
+
+    <div class="extra">
+      <button><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 6h14M5 10.5h14M5 15h9M5 19.5h6"/></svg>Testo</button>
+      <button><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.2" fill="#06070B"/><circle cx="12" cy="8" r="2.2" fill="#06070B"/><circle cx="18" cy="12.5" r="2.2" fill="#06070B"/></svg>Audio</button>
+      <button><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h8"/><path d="M15.5 14v6l5-3z" fill="currentColor"/></svg>Coda</button>
+      <button><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg>Timer</button>
+    </div>
+  </div>
+
+  <div class="grana"></div>
+</div>
+</body>
+</html>

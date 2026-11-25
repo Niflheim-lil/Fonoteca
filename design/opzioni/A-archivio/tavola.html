@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Fonoteca, direzione A Archivio</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { width: 1600px; height: 1000px; overflow: hidden; }
+  body { background:
+    radial-gradient(90% 70% at 50% 100%, rgba(214,168,78,.10), rgba(0,0,0,0) 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, rgba(0,0,0,0) 1px 4px), #0F1110; }
+  .testata { position: absolute; left: 64px; right: 64px; top: 38px; height: 104px; display: flex; align-items: flex-end; gap: 36px; border-bottom: 1px solid #2E3431; padding-bottom: 18px; }
+  .lettera { width: 84px; height: 84px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 6px; }
+  .lettera b { font-family: 'Fraunces', serif; font-size: 58px; font-weight: 650; color: var(--su-ottone); line-height: 1; text-shadow: 0 1px 0 rgba(255,240,200,.5); }
+  .titolo h1 { font-family: 'Fraunces', serif; font-weight: 650; font-size: 54px; line-height: 1; letter-spacing: -.015em; font-variation-settings: "opsz" 144; color: var(--testo); }
+  .titolo h1 em { font-weight: 400; color: var(--ottone); }
+  .titolo p { font-size: 17px; color: var(--testo-2); margin-top: 10px; max-width: 720px; }
+  .campioni { margin-left: auto; display: flex; gap: 10px; align-items: flex-end; }
+  .campione { width: 70px; }
+  .campione i { display: block; height: 46px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+  .campione span { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: var(--testo-2); margin-top: 6px; letter-spacing: .04em; }
+  .campione span b { display: block; color: var(--testo); font-weight: 500; font-family: 'IBM Plex Sans', sans-serif; font-size: 11.5px; letter-spacing: 0; }
+  .telefoni { position: absolute; top: 172px; left: 0; right: 0; display: flex; justify-content: center; gap: 70px; }
+  .tel-fr { width: 367px; height: 795px; padding: 0; border-radius: 40px; background: #050606; box-shadow: 0 0 0 9px #050606, 0 0 0 10px #3A403D, 0 30px 60px rgba(0,0,0,.6); overflow: hidden; position: relative; }
+  .tel-fr iframe { width: 390px; height: 844px; border: 0; transform: scale(.9420); transform-origin: 0 0; display: block; }
+</style>
+</head>
+<body>
+  <div class="testata">
+    <div class="porta lettera"><b>A</b></div>
+    <div class="titolo">
+      <h1>Archivio <em>· grafite e ottone</em></h1>
+      <p>Una fonoteca vera: ogni brano archiviato riceve il suo numero di inventario, la libreria è un registro su carta, l'ottone è la targhetta che lo firma.</p>
+    </div>
+    <div class="campioni">
+      <div class="campione"><i style="background:#141716"></i><span><b>Grafite</b>#141716</span></div>
+      <div class="campione"><i style="background:var(--ottone-spazzolato)"></i><span><b>Ottone</b>#D6A84E</span></div>
+      <div class="campione"><i style="background:#EBE3D1"></i><span><b>Carta</b>#EBE3D1</span></div>
+      <div class="campione"><i style="background:#A93B2A"></i><span><b>Timbro</b>#A93B2A</span></div>
+    </div>
+  </div>
+  <div class="telefoni">
+    <div class="tel-fr"><iframe src="cerca.html" scrolling="no"></iframe></div>
+    <div class="tel-fr"><iframe src="player.html" scrolling="no"></iframe></div>
+    <div class="tel-fr"><iframe src="fonoteca.html" scrolling="no"></iframe></div>
+  </div>
+</body>
+</html>

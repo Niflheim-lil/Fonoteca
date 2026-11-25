@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Neon, fonoteca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="neon.css">
+<style>
+  .capo { position: absolute; left: 20px; right: 10px; top: 42px; z-index: 10; display: flex; align-items: center; justify-content: space-between; }
+  .capo h1 { font-size: 46px; line-height: 1.1; }
+  .capo .tocco { color: var(--testo); }
+  .conti { position: absolute; left: 20px; right: 20px; top: 104px; z-index: 10; }
+  .conti .righe { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--tenue); }
+  .conti b { color: var(--testo); font-weight: 600; }
+  .conti .off { display: inline-flex; align-items: center; gap: 5px; }
+  .conti .off svg { color: var(--ciano); filter: drop-shadow(0 0 4px var(--ciano)); }
+  .spazio { position: relative; height: 4px; margin-top: 9px; border-radius: 4px; background: rgba(255,255,255,.1); }
+  .spazio i { position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 4px; background: linear-gradient(90deg, var(--magenta), var(--ciano)); box-shadow: 0 0 8px rgba(34,228,255,.6); }
+
+  .viste { position: absolute; left: 0; right: 0; top: 146px; height: 48px; z-index: 10; display: flex; gap: 0; padding: 0 10px; justify-content: space-between; }
+  .viste button { position: relative; height: 48px; padding: 0 6px; font-size: 13px; font-weight: 500; color: var(--tenue); white-space: nowrap; transition: color .25s; }
+  .viste button.attiva { color: #fff; font-weight: 600; }
+  .viste .tubo { position: absolute; bottom: 4px; height: 3px; border-radius: 3px; background: #FFE6F4;
+    box-shadow: 0 0 4px var(--c1), 0 0 calc(4px + 10px * var(--L)) var(--c1);
+    transition: left .5s cubic-bezier(.3,1.35,.5,1), width .5s cubic-bezier(.3,1.35,.5,1); }
+  .viste::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 5px; height: 1px; background: var(--linea); z-index: -1; }
+
+  .ordine { position: absolute; left: 20px; right: 14px; top: 200px; height: 40px; z-index: 10; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--tenue); }
+  .ordine b { color: var(--testo); font-weight: 600; }
+  .casuale { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: #fff; --fondo-carta: #130E3A; }
+
+  .vetrina { position: absolute; left: 0; right: 0; top: 244px; bottom: 150px; z-index: 5; overflow: hidden;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 30px), transparent);
+            mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 30px), transparent); }
+  .vista { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+
+  .riga { position: relative; height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 4px 0 18px; }
+  .num { width: 44px; flex: none; line-height: 1; }
+  .num small { display: block; font-size: 9px; letter-spacing: .16em; color: var(--tenue); font-weight: 600; }
+  .num b { font-family: var(--neon); font-weight: 400; font-size: 22px; color: #C9C2F0; letter-spacing: .03em; }
+  .riga .cop { width: 46px; height: 46px; }
+  .riga .t { flex: 1; min-width: 0; }
+  .riga .t b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .t span { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--tenue); margin-top: 2px; white-space: nowrap; }
+  .riga .t svg { color: var(--ciano); flex: none; }
+  .riga .eq { display: none; }
+  .riga.suona .t .eq { display: inline-flex; }
+  .riga.suona::before { content: ''; position: absolute; left: 8px; right: 8px; top: 4px; bottom: 4px; border-radius: 16px; z-index: -1;
+    border: 1px solid color-mix(in srgb, var(--c1) calc(25% + 45% * var(--L)), transparent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c1) calc(var(--L) * 22%), transparent), transparent 75%); }
+  /* il numero del brano che suona e' un'insegna accesa */
+  .riga.suona .num b { color: #FFF4FA; text-shadow: 0 0 calc(5px * var(--L)) var(--c1), 0 0 calc(14px * var(--L)) var(--c1), 0 0 calc(28px * var(--L) * (.4 + var(--lv))) var(--c1); }
+
+  .griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; padding: 6px 16px 0; }
+  .al .cop { width: 100%; aspect-ratio: 1; border-radius: 18px; }
+  .al .cornice { position: relative; border-radius: 18px; }
+  .al .cornice::after { content: ''; position: absolute; inset: -1px; border-radius: 19px; pointer-events: none;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c1) calc(var(--L) * 70%), transparent), transparent 35%, transparent 65%, color-mix(in srgb, var(--c2) calc(var(--L) * 70%), transparent));
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); padding: 1.5px; }
+  .al b { display: block; font-size: 14px; font-weight: 600; margin-top: 8px; }
+  .al span { display: block; font-size: 12px; color: var(--tenue); margin-top: 1px; }
+  .al span em { font-style: normal; font-family: var(--neon); font-size: 13.5px; color: #D9D3FA; letter-spacing: .03em; }
+</style>
+</head>
+<body>
+<div class="schermo" id="sch">
+  <!--SCENA-->
+  <!--STATO-->
+  <header class="capo"><h1 class="insegna" id="insegna">Fonoteca</h1><button class="tocco" aria-label="Cerca nella Fonoteca" id="lente"></button></header>
+  <div class="conti">
+    <div class="righe"><span><b>312</b> brani archiviati</span><span class="off" id="offc"><b>186</b> offline, <b>2,4 GB</b> su 8 GB</span></div>
+    <div class="spazio"><i></i></div>
+  </div>
+  <nav class="viste" id="viste">
+    <span class="tubo"></span>
+    <button class="attiva" data-v="brani">Brani</button><button data-v="artisti">Artisti</button><button data-v="album">Album</button><button data-v="generi">Generi</button><button data-v="recenti">Recenti</button><button data-v="offline">Offline</button>
+  </nav>
+  <div class="ordine"><span id="ordtxt">Per <b>numero FNT</b>, dal più recente</span><button class="casuale bordo-luce" id="cas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c2 0 3.2.9 4.3 2.6l2.9 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21"/><path d="M18 14l3 3-3 3"/><path d="M3 17h3.2c1.4 0 2.4-.4 3.2-1.2M14.5 8.2c.8-.8 1.8-1.2 3.2-1.2H21"/><path d="M18 4l3 3-3 3"/></svg>Casuale</button></div>
+
+  <div class="vetrina">
+    <div class="vista" id="brani"></div>
+    <div class="vista" id="album" style="opacity:0;visibility:hidden"></div>
+  </div>
+  <!--MINI-->
+  <!--SCHEDE-->
+</div>
+
+<script src="neon.js"></script>
+<script>
+(function () {
+  const N = Neon, $ = id => document.getElementById(id);
+  const sch = $('sch');
+  const MINI = `<div class="mini bordo-luce" id="mini"><div class="disco-mini"><div class="cop" id="mcop"></div></div>
+    <div class="t"><b>Insegna rossa</b><span><span class="eq" id="meq"><i></i><i></i><i></i><i></i></span>Lucio Vela</span></div>
+    <button class="play" aria-label="Pausa" id="mplay"></button><div class="avanza"><i id="mav"></i></div></div>`;
+  sch.innerHTML = sch.innerHTML.replace('<!--SCENA-->', N.SCENA).replace('<!--STATO-->', N.STATO).replace('<!--MINI-->', MINI).replace('<!--SCHEDE-->', N.schede('fonoteca'));
+  $('lente').innerHTML = N.ICO.cerca(24); $('mplay').innerHTML = N.ICO.pausa(22);
+  $('mcop').innerHTML = N.cover('volto', N.B.insegna.c1, N.B.insegna.c2);
+  $('offc').insertAdjacentHTML('afterbegin', N.ICO.offline(14));
+
+  const ELENCO = [
+    ['0042', 'Insegna rossa', 'Lucio Vela', 'volto #FF2E9A #22E4FF', 1],
+    ['0041', 'Piscine di notte', 'Mira Solenne', 'palma #FF6A3D #8A5CFF', 1],
+    ['0040', 'Fari sul Tevere', 'Gli Ultravioletti', 'auto #C6FF3A #3D7BFF', 0],
+    ['0039', 'Mani alzate', 'Kasa Dorea', 'mano #FF5A5F #2EF2C4', 1],
+    ['0038', 'Lucciole al casello', 'Lucio Vela', 'profilo #FFB23D #8A5CFF', 1],
+    ['0037', 'Microfono aperto', 'Nina Calce', 'microfono #B05CFF #FF7AC8', 0],
+    ['0036', 'Freccia verde', 'Ottobre Elettrico', 'freccia #C6FF3A #22E4FF', 1],
+    ['0035', 'Onde corte', 'Radio Ruggine', 'onde #FF5A5F #8A5CFF', 0],
+    ['0034', 'Sala prove 4', 'I Fusibili', 'mano #22E4FF #FF2E9A', 0],
+    ['0033', 'Corsia di sorpasso', 'Lucio Vela, Mira Solenne', 'freccia #FF5A5F #2EF2C4', 1],
+    ['0032', 'Vetro e cloro', 'Mira Solenne', 'palma #B05CFF #2EF2C4', 1],
+    ['0031', 'Ultimo tram', 'Gli Ultravioletti', 'auto #FFB23D #3D7BFF', 0],
+  ];
+  $('brani').innerHTML = ELENCO.map(([n, t, a, c, off], k) => `<div class="riga${k === 0 ? ' suona' : ''}"><div class="num"><small>FNT</small><b>${n}</b></div><div class="cop" data-cop="${c}"></div>
+    <div class="t"><b>${t}</b><span>${k === 0 ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${off ? N.ICO.offline(13) : ''}${a}</span></div><button class="tocco piu" aria-label="Altre azioni"></button></div>`).join('');
+  const ALBUM = [
+    ['Ultima corsa', 'Lucio Vela', '0038', '0042', 'volto #FF2E9A #22E4FF'],
+    ['Cloro', 'Mira Solenne', '0032', '0041', 'palma #FF6A3D #8A5CFF'],
+    ['Lungotevere', 'Gli Ultravioletti', '0031', '0040', 'auto #C6FF3A #3D7BFF'],
+    ['Luci basse', 'Kasa Dorea', '0033', '0039', 'mano #FF5A5F #2EF2C4'],
+    ['Sala prove', 'I Fusibili', '0021', '0034', 'microfono #B05CFF #FF7AC8'],
+    ['Frequenze', 'Radio Ruggine', '0019', '0035', 'onde #FFB23D #22E4FF'],
+  ];
+  $('album').innerHTML = '<div class="griglia">' + ALBUM.map(([t, a, da, al, c]) => `<div class="al"><div class="cornice"><div class="cop" data-cop="${c}"></div></div><b>${t}</b><span>${a}</span><span>${+al - +da + 1} brani da <em>FNT ${da}</em></span></div>`).join('') + '</div>';
+  N.copertine();
+  document.querySelectorAll('.piu').forEach(b => b.innerHTML = N.ICO.piu(20));
+
+  const nav = sch.querySelector('.schede'); N.posaTubo(nav);
+  const viste = $('viste'), tubo = viste.querySelector('.tubo');
+  function posa(nome) {
+    viste.querySelectorAll('button').forEach(b => b.classList.toggle('attiva', b.dataset.v === nome));
+    const a = viste.querySelector('.attiva'); tubo.style.left = (a.offsetLeft + 6) + 'px'; tubo.style.width = (a.offsetWidth - 12) + 'px';
+  }
+  posa('brani');
+
+  /* scorrimento della lista: in Compose una LazyColumn con animateScrollBy */
+  let scorri = 0, scorriDa = 0, scorriA = 0, scorriT0 = 0, scorriDur = 1, vistaAttiva = 'brani';
+  function scorriVerso(y, dur) { scorriDa = scorri; scorriA = y; scorriT0 = N.st.t; scorriDur = dur; }
+  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+  /* passaggio tra viste: la vecchia si spegne, la nuova si accende riquadro dopo riquadro */
+  function vai(nome) {
+    const da = $(vistaAttiva), a = $(nome === 'album' ? 'album' : 'brani');
+    posa(nome); $('ordtxt').innerHTML = nome === 'album' ? 'Per <b>numero FNT</b>, 6 album' : 'Per <b>numero FNT</b>, dal più recente';
+    da.animate([{ opacity: 1, filter: 'none', transform: `translateY(${-scorri}px)` }, { opacity: 0, filter: 'brightness(.2)', transform: `translateY(${-scorri}px) scale(.97)` }], { duration: N.RM ? 200 : 280, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => {
+      da.style.visibility = 'hidden'; da.getAnimations().forEach(x => x.cancel()); da.style.opacity = 0;
+      vistaAttiva = a.id; scorri = 0; scorriA = 0; scorriDa = 0;
+      a.style.visibility = 'visible'; a.style.opacity = 1;
+      const pezzi = a.id === 'album' ? a.querySelectorAll('.al') : a.querySelectorAll('.riga');
+      pezzi.forEach((p, k) => p.animate(N.RM ? [{ opacity: 0 }, { opacity: 1 }] : [
+        { opacity: 0, transform: 'translateY(26px) scale(.96)', filter: 'brightness(2.2) saturate(.5)' },
+        { opacity: 1, transform: 'none', filter: 'brightness(1.5)', offset: .4 },
+        { opacity: .45, offset: .5 }, { opacity: 1, filter: 'none', transform: 'none' }], { duration: 560, delay: k * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }));
+    }, N.RM ? 200 : 290);
+  }
+
+  /* entrata nella Fonoteca dalla barra schede: l'insegna del titolo si accende */
+  let accT = -9;
+  const ACC = [[0, .05], [.1, .05], [.12, 1], [.18, .1], [.3, .1], [.32, 1], [.4, .45], [.48, 1]];
+  function entra() {
+    N.attivaScheda(nav, 'fonoteca'); accT = N.st.t; $('insegna').getAnimations().forEach(x => x.cancel());
+    vai('brani');
+  }
+  function esci() {
+    [$(vistaAttiva), $('insegna')].forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }));
+    setTimeout(() => N.attivaScheda(nav, 'cerca'), 320);
+  }
+
+  const meq = [...document.querySelectorAll('.eq i')];
+  let ang = 0;
+  N.ogniFrame(s => {
+    if (scorriDur) { const x = Math.min(1, (s.t - scorriT0) / scorriDur); scorri = scorriDa + (scorriA - scorriDa) * ease(x); }
+    $(vistaAttiva).style.transform = `translateY(${-scorri}px)`;
+    meq.forEach((i, k) => i.style.height = (20 + 80 * Math.min(1, s.lv * (.6 + .5 * Math.abs(Math.sin(s.t * (5 + k * 1.3) + k))))) + '%');
+    ang += s.dt * (N.RM ? 0 : 40); $('mcop').style.transform = 'rotate(' + ang.toFixed(1) + 'deg)';
+    $('mav').style.width = (42 + (s.t % 60) / 228 * 100) + '%';
+    // l'insegna "Fonoteca" si accende con lo sfarfallio, poi resta accesa
+    const x = s.t - accT, luce = N.RM ? 1 : (x < 0 ? 1 : x > .5 ? 1 : ACC.reduce((v, [tt, vv], k) => x >= tt ? vv : v, 0));
+    $('insegna').style.setProperty('--L', (luce * s.L).toFixed(3));
+  });
+
+  /* ciclo sfasato di 3 s rispetto alla Cerca, cosi' le due schermate non si svuotano insieme */
+  N.ciclo(12, [
+    [0.4, () => N.tocca(viste.querySelector('[data-v="brani"]'), () => vai('brani'))],
+    [2.55, esci],
+    [3.05, () => N.tocca(nav.querySelector('[data-s="fonoteca"]'), entra)],
+    [5.0, () => scorriVerso(250, 2.6)],
+    [8.1, () => N.tocca(viste.querySelector('[data-v="album"]'), () => vai('album'))],
+    [10.1, () => scorriVerso(130, 1.8)],
+  ]);
+  N.avvia();
+})();
+</script>
+</body>
+</html>

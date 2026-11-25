@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=390">
+<title>Fonoteca · Libreria</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.scroll{position:absolute;top:28px;left:0;right:0;bottom:131px;overflow:hidden}
+.hd{padding:2px 20px 0}
+.hd .lab{display:flex;justify-content:space-between;font:500 12px 'IBM Plex Mono',monospace;color:var(--grigio);height:18px;align-items:center}
+.hd h1{font-weight:900;font-stretch:62%;font-size:90px;line-height:.8;letter-spacing:-.015em;text-transform:uppercase;margin:8px 0 0 -3px}
+
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;margin:12px 20px 0;border-top:6px solid var(--nero)}
+.stat{padding:6px 0 0 10px;border-left:1px solid var(--nero);height:56px}
+.stat:first-child{border-left:0;padding-left:0}
+.stat b{display:block;font-weight:900;font-stretch:62%;font-size:36px;line-height:.9}
+.stat span{font:500 11px 'IBM Plex Mono',monospace;color:var(--grigio)}
+
+.disk{padding:6px 20px 0}
+.disk .l{display:flex;justify-content:space-between;font:700 11px 'IBM Plex Mono',monospace}
+.disk .l span:last-child{color:var(--grigio);font-weight:500}
+.disk .b{height:12px;background:var(--carta2);margin-top:5px;position:relative}
+.disk .b i{position:absolute;left:0;top:0;bottom:0;width:25%;background:var(--nero)}
+.disk .b em{position:absolute;left:25%;top:0;bottom:0;width:6px;background:var(--rosso)}
+
+.views{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 20px 0;border-top:2px solid var(--nero);border-left:2px solid var(--nero)}
+.v{height:48px;display:flex;align-items:center;gap:7px;padding-left:10px;border-right:2px solid var(--nero);border-bottom:2px solid var(--nero)}
+.v b{font:700 10px 'IBM Plex Mono',monospace;color:var(--grigio)}
+.v span{font-weight:800;font-stretch:62%;font-size:20px;text-transform:uppercase}
+.v.on{background:var(--nero);color:var(--carta)}
+.v.on b{color:var(--rosso)}
+
+.sort{display:flex;justify-content:space-between;align-items:center;height:48px;padding:0 20px}
+.sort .o{font:700 11px 'IBM Plex Mono',monospace}
+.sort .o i{font-style:normal;color:var(--grigio);font-weight:500}
+.sort .tg{display:flex;align-items:center;gap:8px;font:700 11px 'IBM Plex Mono',monospace;height:48px}
+
+.off{width:20px;height:20px;flex:none;display:grid;place-items:center;background:var(--nero)}
+.off.no{background:transparent;border:2px solid var(--grigio)}
+
+.row{height:58px;display:flex;align-items:center;padding:0 20px;border-top:1px solid var(--nero)}
+.row .fnt{width:62px;flex:none}
+.row .fnt small{display:block;font:700 9px 'IBM Plex Mono',monospace;color:var(--grigio);letter-spacing:.1em}
+.row .fnt b{display:block;font-weight:900;font-stretch:62%;font-size:30px;line-height:.85}
+.row .cv{width:44px;height:44px}
+.row .tx{flex:1;min-width:0;padding:0 10px 0 12px}
+.row .t{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:13px;color:var(--grigio);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row .d{font:500 13px 'IBM Plex Mono',monospace;width:40px;text-align:right}
+</style></head>
+<body>
+<div class="phone">
+  <div class="status"><span>21:07</span><span>5G <i class="bat"></i></span></div>
+  <div class="scroll">
+    <div class="hd">
+      <div class="lab"><span>ARCHIVIO PERSONALE</span><span>FNT 0001 › 1284</span></div>
+      <h1>Fonoteca</h1>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b>1284</b><span>brani</span></div>
+      <div class="stat"><b>96</b><span>artisti</span></div>
+      <div class="stat"><b>141</b><span>album</span></div>
+    </div>
+
+    <div class="disk">
+      <div class="l"><span>OFFLINE 6,2 GB · 412 BRANI</span><span>liberi 18,4 GB</span></div>
+      <div class="b"><i></i><em></em></div>
+    </div>
+
+    <div class="views">
+      <div class="v on"><b>01</b><span>Brani</span></div>
+      <div class="v"><b>02</b><span>Artisti</span></div>
+      <div class="v"><b>03</b><span>Album</span></div>
+      <div class="v"><b>04</b><span>Generi</span></div>
+      <div class="v"><b>05</b><span>Recenti</span></div>
+      <div class="v"><b>06</b><span>Offline</span></div>
+    </div>
+
+    <div class="sort">
+      <div class="o">ORDINE <i>per numero FNT ↓</i></div>
+      <div class="tg"><span class="off no"></span>SOLO OFFLINE</div>
+    </div>
+
+    <div class="row"><div class="fnt"><small>FNT</small><b>1284</b></div><div class="cv cv-f"></div><div class="tx"><div class="t">Vetri rotti al sole</div><div class="s">Marta Ressi</div></div><span class="off"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1V9M2.5 5.5L6 9L9.5 5.5" fill="none" stroke="#F3EEE3" stroke-width="2"/></svg></span><div class="d">3:44</div></div>
+    <div class="row"><div class="fnt"><small>FNT</small><b>1283</b></div><div class="cv cv-j"></div><div class="tx"><div class="t">Ottobre a Testaccio</div><div class="s">I Cani del Porto</div></div><span class="off"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1V9M2.5 5.5L6 9L9.5 5.5" fill="none" stroke="#F3EEE3" stroke-width="2"/></svg></span><div class="d">4:12</div></div>
+    <div class="row"><div class="fnt"><small>FNT</small><b>1282</b></div><div class="cv cv-i"><span class="glyph" style="font-size:58px;left:5px;top:2px">8</span></div><div class="tx"><div class="t">Sirena</div><div class="s">Bassifondi</div></div><span class="off no"></span><div class="d">2:58</div></div>
+    <div class="row"><div class="fnt"><small>FNT</small><b>1281</b></div><div class="cv cv-e"></div><div class="tx"><div class="t">Carta carbone</div><div class="s">Nadia Fiore</div></div><span class="off"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1V9M2.5 5.5L6 9L9.5 5.5" fill="none" stroke="#F3EEE3" stroke-width="2"/></svg></span><div class="d">3:30</div></div>
+    <div class="row"><div class="fnt"><small>FNT</small><b>1280</b></div><div class="cv cv-d"></div><div class="tx"><div class="t">Una casa sul Tevere</div><div class="s">Lucio Verani</div></div><span class="off"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1V9M2.5 5.5L6 9L9.5 5.5" fill="none" stroke="#F3EEE3" stroke-width="2"/></svg></span><div class="d">4:51</div></div>
+    <div class="row"><div class="fnt"><small>FNT</small><b>1279</b></div><div class="cv cv-g"></div><div class="tx"><div class="t">Neon e polvere</div><div class="s">Tiburtina Club</div></div><span class="off no"></span><div class="d">6:20</div></div>
+  </div>
+
+  <div class="mini">
+    <div class="bar"></div>
+    <div class="cv cv-a"></div>
+    <div class="txt"><div class="t">Notte di lamiera</div><div class="a">Lucio Verani · FNT 0042</div></div>
+    <div class="btn" aria-label="Successivo"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 3L15 11L3 19Z" fill="#121212"/><rect x="16" y="3" width="3.5" height="16" fill="#121212"/></svg></div>
+    <div class="btn play" aria-label="Pausa"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="4" y="3" width="5" height="16" fill="#FF4A1C"/><rect x="13" y="3" width="5" height="16" fill="#FF4A1C"/></svg></div>
+  </div>
+  <nav class="tabs">
+    <div class="tab"><b>01</b><span>Cerca</span></div>
+    <div class="tab"><b>02</b><span>Playlist</span></div>
+    <div class="tab on"><b>03</b><span>Fonoteca</span></div>
+    <div class="tab"><b>04</b><span>Coda</span></div>
+  </nav>
+</div>
+</body></html>

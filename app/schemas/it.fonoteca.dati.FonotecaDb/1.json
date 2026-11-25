@@ -1,0 +1,353 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "204cf96f5b956966ea641985f666290c",
+    "entities": [
+      {
+        "tableName": "brani",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`chiave` TEXT NOT NULL, `fonte` TEXT NOT NULL, `idFonte` TEXT NOT NULL, `titolo` TEXT NOT NULL, `artisti` TEXT NOT NULL, `artistaPrincipale` TEXT NOT NULL, `album` TEXT, `albumId` TEXT, `anno` TEXT, `genere` TEXT, `durataSecondi` INTEGER, `copertina` TEXT, `loudnessDb` REAL, `aggiuntoIl` INTEGER NOT NULL, PRIMARY KEY(`chiave`))",
+        "fields": [
+          {
+            "fieldPath": "chiave",
+            "columnName": "chiave",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fonte",
+            "columnName": "fonte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idFonte",
+            "columnName": "idFonte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titolo",
+            "columnName": "titolo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artisti",
+            "columnName": "artisti",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistaPrincipale",
+            "columnName": "artistaPrincipale",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "album",
+            "columnName": "album",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "albumId",
+            "columnName": "albumId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "anno",
+            "columnName": "anno",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "genere",
+            "columnName": "genere",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "durataSecondi",
+            "columnName": "durataSecondi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "copertina",
+            "columnName": "copertina",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "loudnessDb",
+            "columnName": "loudnessDb",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "aggiuntoIl",
+            "columnName": "aggiuntoIl",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "chiave"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_brani_artistaPrincipale",
+            "unique": false,
+            "columnNames": [
+              "artistaPrincipale"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_brani_artistaPrincipale` ON `${TABLE_NAME}` (`artistaPrincipale`)"
+          },
+          {
+            "name": "index_brani_album",
+            "unique": false,
+            "columnNames": [
+              "album"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_brani_album` ON `${TABLE_NAME}` (`album`)"
+          }
+        ]
+      },
+      {
+        "tableName": "catalogo",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fnt` INTEGER NOT NULL, `chiaveBrano` TEXT NOT NULL, `archiviatoIl` INTEGER NOT NULL, `file` TEXT, `byte` INTEGER NOT NULL, `formato` TEXT, `rimossoIl` INTEGER, PRIMARY KEY(`fnt`), FOREIGN KEY(`chiaveBrano`) REFERENCES `brani`(`chiave`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "fnt",
+            "columnName": "fnt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chiaveBrano",
+            "columnName": "chiaveBrano",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archiviatoIl",
+            "columnName": "archiviatoIl",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "file",
+            "columnName": "file",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "byte",
+            "columnName": "byte",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "formato",
+            "columnName": "formato",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rimossoIl",
+            "columnName": "rimossoIl",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "fnt"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_catalogo_chiaveBrano",
+            "unique": true,
+            "columnNames": [
+              "chiaveBrano"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_catalogo_chiaveBrano` ON `${TABLE_NAME}` (`chiaveBrano`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "brani",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "chiaveBrano"
+            ],
+            "referencedColumns": [
+              "chiave"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "playlist",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nome` TEXT NOT NULL, `origine` TEXT NOT NULL, `creataIl` INTEGER NOT NULL, `modificataIl` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nome",
+            "columnName": "nome",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origine",
+            "columnName": "origine",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creataIl",
+            "columnName": "creataIl",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modificataIl",
+            "columnName": "modificataIl",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "voci_playlist",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlistId` INTEGER NOT NULL, `posizione` INTEGER NOT NULL, `chiaveBrano` TEXT NOT NULL, PRIMARY KEY(`playlistId`, `posizione`), FOREIGN KEY(`playlistId`) REFERENCES `playlist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`chiaveBrano`) REFERENCES `brani`(`chiave`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "playlistId",
+            "columnName": "playlistId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "posizione",
+            "columnName": "posizione",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chiaveBrano",
+            "columnName": "chiaveBrano",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "playlistId",
+            "posizione"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_voci_playlist_chiaveBrano",
+            "unique": false,
+            "columnNames": [
+              "chiaveBrano"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_voci_playlist_chiaveBrano` ON `${TABLE_NAME}` (`chiaveBrano`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "playlist",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "playlistId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "brani",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "chiaveBrano"
+            ],
+            "referencedColumns": [
+              "chiave"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "coda",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`posizione` INTEGER NOT NULL, `chiaveBrano` TEXT NOT NULL, PRIMARY KEY(`posizione`), FOREIGN KEY(`chiaveBrano`) REFERENCES `brani`(`chiave`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "posizione",
+            "columnName": "posizione",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chiaveBrano",
+            "columnName": "chiaveBrano",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "posizione"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_coda_chiaveBrano",
+            "unique": false,
+            "columnNames": [
+              "chiaveBrano"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_coda_chiaveBrano` ON `${TABLE_NAME}` (`chiaveBrano`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "brani",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "chiaveBrano"
+            ],
+            "referencedColumns": [
+              "chiave"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '204cf96f5b956966ea641985f666290c')"
+    ]
+  }
+}

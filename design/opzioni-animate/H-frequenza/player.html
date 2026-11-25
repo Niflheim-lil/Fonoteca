@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Frequenza, Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="frequenza.css">
+<style>
+  .barra { position: absolute; top: 46px; left: 8px; right: 8px; height: 52px; display: flex; align-items: center; justify-content: space-between; }
+  .barra .da { text-align: center; line-height: 1.3; }
+  .barra .da small { display: block; font: 500 10px var(--mono); letter-spacing: .16em; color: var(--testo2); }
+  .barra .da b { font: 600 14px var(--display); letter-spacing: .04em; }
+
+  /* quadrante: copertina quadrata con due angoli smussati, cornice olografica e tacche su quattro lati */
+  .palco { position: absolute; left: 19px; top: 100px; width: 352px; height: 352px; }
+  .palco > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  .tacche { width: 352px; height: 352px; }
+  .alone { width: 270px; height: 270px; }
+  .bordo { --s: 22px; width: 302px; height: 302px; overflow: hidden;
+    clip-path: polygon(var(--s) 0, 100% 0, 100% calc(100% - var(--s)), calc(100% - var(--s)) 100%, 0 100%, 0 var(--s)); }
+  .bordo::before { content: ''; position: absolute; left: -50%; top: -50%; width: 200%; height: 200%;
+    background: conic-gradient(#86F0FF, #BBA6FF, #FF97E0, #FFE4A0, #86F0FF, #BBA6FF, #FF97E0, #FFE4A0, #86F0FF); animation: gira 9s linear infinite; }
+  .bordo::after { --s: 21px; content: ''; position: absolute; inset: 2px; background: #07071A;
+    clip-path: polygon(var(--s) 0, 100% 0, 100% calc(100% - var(--s)), calc(100% - var(--s)) 100%, 0 100%, 0 var(--s)); }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  .fermo .bordo::before { animation-play-state: paused; }
+  .calmo .bordo::before { animation: none; }
+  .disco { display: block; }
+
+  .scala { position: absolute; left: 30px; right: 30px; top: 466px; height: 30px; overflow: hidden;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+  .scala::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--linea2); }
+  .nastro { position: absolute; left: 0; top: 0; height: 30px; will-change: transform; }
+  .nastro i { position: absolute; bottom: 0; width: 1px; height: 7px; background: rgba(201,184,255,.6); }
+  .nastro i.lungo { height: 13px; width: 1.5px; background: rgba(230,224,255,.95); }
+  .nastro span { position: absolute; top: 0; transform: translateX(-50%); font: 500 10px var(--mono); color: var(--testo2); letter-spacing: .06em; }
+  .scala.cerca .nastro { animation: tremola .09s steps(2) infinite; }
+  @keyframes tremola { 50% { opacity: .55; filter: blur(.6px); } }
+  .ago { position: absolute; left: 50%; bottom: 0; width: 2px; height: 21px; margin-left: -1px; background: var(--magenta);
+    box-shadow: 0 0 8px var(--magenta), 0 0 2px #fff; }
+  .ago::before { content: ''; position: absolute; left: -3px; top: -4px; width: 8px; height: 8px; background: var(--magenta); transform: rotate(45deg); }
+
+  .info { position: absolute; left: 24px; right: 12px; top: 512px; display: flex; align-items: flex-start; gap: 6px; }
+  .info .nomi { flex: 1; min-width: 0; }
+  .titolo { font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.1; letter-spacing: .005em; white-space: nowrap; }
+  .chi { margin-top: 6px; font-size: 15px; color: #D5D1F2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chi b { color: var(--testo); font-weight: 700; }
+  .cuore { color: var(--magenta); margin-top: -4px; }
+  .cuore .ic { width: 26px; height: 26px; }
+  .cuore svg { fill: var(--magenta); stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(255,79,179,.7)); }
+
+  .riga-targa { position: absolute; left: 24px; right: 24px; top: 582px; display: flex; align-items: center; gap: 12px; }
+  .riga-targa .ombra { filter: drop-shadow(0 4px 14px rgba(201,184,255,.3)); }
+  .riga-targa .nota { font-size: 12.5px; color: var(--testo2); display: flex; align-items: center; gap: 6px; }
+  .riga-targa .nota .ic { width: 16px; height: 16px; color: var(--ciano); }
+
+  .avanzamento { position: absolute; left: 24px; right: 24px; top: 634px; }
+  .binario { position: relative; height: 3px; background: rgba(243,241,255,.14); }
+  .binario .fatto { position: absolute; left: 0; top: 0; bottom: 0; box-shadow: 0 0 10px rgba(201,184,255,.6); }
+  .binario .testa { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #fff; transform: rotate(45deg);
+    box-shadow: 0 0 0 3px rgba(201,184,255,.28), 0 0 14px rgba(255,166,230,.9); }
+  .righello { display: flex; justify-content: space-between; height: 6px; margin-top: 4px; }
+  .righello i { width: 1px; height: 3px; background: rgba(201,184,255,.35); }
+  .righello i:nth-child(5n+1) { height: 6px; background: rgba(201,184,255,.6); }
+  .tempi { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: #CFCBEA; }
+
+  .comandi { position: absolute; left: 12px; right: 12px; top: 676px; height: 88px; display: flex; align-items: center; justify-content: space-between; }
+  .comandi .lieve { color: #CFCBEA; }
+  .comandi .acceso { color: var(--ciano); position: relative; }
+  .comandi .acceso::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; margin-left: -2px; background: var(--ciano); transform: rotate(45deg); box-shadow: 0 0 6px var(--ciano); }
+  .comandi .salto { width: 60px; height: 60px; }
+  .comandi .salto .ic { width: 28px; height: 28px; }
+  .play { width: 88px; height: 88px; display: grid; place-items: center; position: relative; }
+  .play .ombra { filter: drop-shadow(0 0 18px rgba(255,79,179,.5)) drop-shadow(0 10px 18px rgba(70,34,154,.6)); }
+  .play .tasto-holo { width: 82px; height: 82px; }
+  .play .tasto-holo .ic { width: 32px; height: 32px; }
+  .play .scintilla { position: absolute; left: 2px; top: 0; width: 22px; height: 22px; animation: scintilla 5s ease-in-out infinite; }
+  @keyframes scintilla { 0%, 70%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 80% { opacity: 1; transform: scale(1) rotate(45deg); } 90% { opacity: 0; transform: scale(.4) rotate(90deg); } }
+  .calmo .play .scintilla { display: none; }
+
+  .extra { position: absolute; left: 16px; right: 16px; bottom: 20px; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--linea); padding-top: 4px; }
+  .extra button { height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    font: 600 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase; color: #CFCBEA; }
+  .extra .ic { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="sfondo"></canvas>
+  <div class="stato"><span>23:47</span><span class="dx">
+    <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#F3F1FF"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#F3F1FF"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#F3F1FF"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#F3F1FF" opacity=".4"/></svg>
+    <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="#F3F1FF" opacity=".5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.6" fill="#F3F1FF"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill="#F3F1FF" opacity=".5"/></svg>
+  </span></div>
+  <div class="contenuto">
+    <header class="barra">
+      <button class="tocca" aria-label="Chiudi"><i data-i="giu"></i></button>
+      <div class="da"><small>IN ONDA DALLA PLAYLIST</small><b>Notturni in tangenziale</b></div>
+      <button class="tocca" aria-label="Altro"><i data-i="altro"></i></button>
+    </header>
+
+    <div class="palco" aria-hidden="true">
+      <canvas class="tacche"></canvas>
+      <div class="alone"></div>
+      <div class="bordo"></div>
+      <canvas class="disco"></canvas>
+    </div>
+
+    <div class="scala" aria-hidden="true"><div class="nastro"></div><i class="ago"></i></div>
+
+    <div class="info">
+      <div class="nomi">
+        <h1 class="titolo">Onde corte</h1>
+        <p class="chi"><b class="art">Lucio Vela</b> · <span class="alb">Frequenze di notte, 2025</span></p>
+      </div>
+      <button class="tocca cuore" aria-label="Preferito"><i data-i="cuore"></i></button>
+    </div>
+
+    <div class="riga-targa">
+      <span class="ombra"><span class="targa holo"><small>FNT</small><b class="num">0042</b></span></span>
+      <span class="nota"><i data-i="offline"></i>archiviato, ascolto offline</span>
+    </div>
+
+    <div class="avanzamento">
+      <div class="binario"><div class="fatto holo"></div><div class="testa"></div></div>
+      <div class="righello"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="tempi mono"><span class="ora">1:42</span><span class="tot">3:38</span></div>
+    </div>
+
+    <div class="comandi">
+      <button class="tocca acceso" aria-label="Casuale"><i data-i="casuale"></i></button>
+      <button class="tocca salto prec" aria-label="Precedente"><i data-i="prec"></i></button>
+      <button class="play" aria-label="Pausa">
+        <span class="ombra"><span class="tasto-holo holo ottagono"><i data-i="pausa"></i></span></span>
+        <svg class="scintilla" viewBox="0 0 24 24"><path d="M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z" fill="#fff"/></svg>
+      </button>
+      <button class="tocca salto succ" aria-label="Successivo"><i data-i="succ"></i></button>
+      <button class="tocca lieve" aria-label="Ripeti"><i data-i="ripeti"></i></button>
+    </div>
+
+    <nav class="extra">
+      <button><i data-i="testo"></i>Testo</button>
+      <button><i data-i="audio"></i>Audio</button>
+      <button><i data-i="coda"></i>Coda</button>
+      <button><i data-i="timer"></i>Timer</button>
+    </nav>
+  </div>
+  <div class="home"></div>
+</div>
+
+<script src="frequenza.js"></script>
+<script>
+(function () {
+  const s = document.getElementById('s');
+  const dito = F.avvia(s);
+  const $ = q => s.querySelector(q);
+  const sf = new F.Sfondo($('.sfondo'), { y: .322, amp: 30, linee: 9, passo: 8, alfa: .6, piatto: true, larg: .85,
+    macchie: null });
+  const disco = new F.CopertinaViva($('.disco'), 288, { smusso: 20, dur: 860 });
+  const b0 = F.lettore.brano;
+  disco.imposta(b0.cop, false); sf.colori(b0.cop, false);
+
+  /* scala di sintonia: ogni brano archiviato e' una "stazione" FNT */
+  const PASSO = 13, nastro = $('.nastro'), largScala = 330;
+  let html = '';
+  for (let n = 20; n <= 70; n++) {
+    html += `<i class="${n % 5 ? '' : 'lungo'}" style="left:${n * PASSO}px"></i>`;
+    if (n % 5 === 0) html += `<span style="left:${n * PASSO}px">${String(n).padStart(4, '0')}</span>`;
+  }
+  nastro.innerHTML = html;
+  const metti = (fnt, anima) => {
+    const x = largScala / 2 - (+fnt) * PASSO;
+    nastro.style.transition = anima ? (F.calmo ? 'transform .3s ease' : 'transform .95s cubic-bezier(.25,1.45,.35,1)') : 'none';
+    nastro.style.transform = `translateX(${x}px)`;
+  };
+  metti(b0.fnt, false);
+
+  /* targhetta: il numero "scorre" come un contatore di frequenza e si ferma sul nuovo */
+  const num = $('.num');
+  const rulla = fnt => {
+    if (F.calmo) { num.textContent = fnt; return; }
+    const t0 = performance.now();
+    (function giro() {
+      const p = (performance.now() - t0) / 520;
+      if (p >= 1) { num.textContent = fnt; return; }
+      num.textContent = fnt.split('').map((c, i) => p > .3 + i * .17 ? c : Math.floor(Math.random() * 10)).join('');
+      requestAnimationFrame(giro);
+    })();
+  };
+
+  const scala = $('.scala'), playIc = $('.play .tasto-holo i'), tot = $('.tot');
+  let tCambio = -1e9;
+  F.lettore.su((b, nuovo) => {
+    if (nuovo) {
+      tCambio = performance.now();
+      disco.imposta(b.cop, true); sf.colori(b.cop, true);
+      F.cambiaTesto($('.info .nomi'), () => {
+        $('.titolo').textContent = b.titolo; $('.art').textContent = b.artista; $('.alb').textContent = `${b.album}, ${b.anno}`;
+      });
+      setTimeout(() => { rulla(b.fnt); tot.textContent = F.mmss(b.durata); }, 180);
+      metti(b.fnt, true); scala.classList.add('cerca'); setTimeout(() => scala.classList.remove('cerca'), 650);
+    }
+    playIc.dataset.i = F.lettore.suona ? 'pausa' : 'play'; F.disegnaIcone($('.play'));
+    s.classList.toggle('fermo', !F.lettore.suona);
+  });
+
+  /* tacche sui quattro lati del quadrante: si muovono col livello audio */
+  const an = $('.tacche'), AW = 352; an.width = an.height = AW * F.DPR; const ac = an.getContext('2d');
+  const HOLO = ['#86F0FF', '#BBA6FF', '#FF97E0', '#FFE4A0'].map(F.hex);
+  const PER = 27, MEZZO = 158, LATO = 240; // tacche per lato, distanza dal centro, tratto utile
+  const dir = [[0, -1], [1, 0], [0, 1], [-1, 0]], lungo = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const tacche = [];
+  for (let l = 0; l < 4; l++) for (let k = 0; k < PER; k++) {
+    const u = -LATO / 2 + k * LATO / (PER - 1), n = (l * PER + k) / (4 * PER), f = n * 8 % 4, h = Math.floor(f);
+    tacche.push({ l, u, col: F.mix(HOLO[h], HOLO[(h + 1) % 4], f - h), q: n * Math.PI * 2 });
+  }
+  function anello(now, liv) {
+    const t = F.calmo ? 0 : now / 1000, det = F.calmo ? 0 : Math.max(0, Math.min(1, 1 - (now - tCambio) / 900)), rnd = F.rng(Math.floor(now / 45));
+    ac.setTransform(F.DPR, 0, 0, F.DPR, 0, 0); ac.clearRect(0, 0, AW, AW); ac.lineCap = 'butt'; ac.lineWidth = 1.5;
+    const C = AW / 2;
+    for (const tk of tacche) {
+      const [dx, dy] = dir[tk.l], [ex, ey] = lungo[tk.l];
+      const v = liv * (.5 + .5 * Math.sin(tk.q * 3 + t * 1.7)) * (.55 + .45 * Math.sin(tk.q * 8 - t * 2.6));
+      const L = 5 + v * 14 + det * rnd() * 16;
+      const x0 = C + dx * MEZZO + ex * tk.u, y0 = C + dy * MEZZO + ey * tk.u;
+      ac.strokeStyle = F.rgba(tk.col, .45 + .55 * Math.min(1, v + det * .5));
+      ac.beginPath(); ac.moveTo(x0, y0); ac.lineTo(x0 + dx * L, y0 + dy * L); ac.stroke();
+    }
+    // squadrette d'angolo fisse, come un mirino
+    ac.strokeStyle = 'rgba(230,224,255,.85)'; ac.lineWidth = 1.5; const E = 172, S = 14;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ac.beginPath(); ac.moveTo(C + sx * E, C + sy * (E - S)); ac.lineTo(C + sx * E, C + sy * E); ac.lineTo(C + sx * (E - S), C + sy * E); ac.stroke();
+    }
+  }
+
+  const alone = $('.alone'), fatto = $('.binario .fatto'), testa = $('.binario .testa'), ora = $('.ora');
+  let ultimoSec = -1;
+  F.ogniFrame(now => {
+    const liv = F.lettore.passo(now);
+    sf.disegna(now, liv); disco.disegna(now); anello(now, liv);
+    const P = sf.cc || F.pal(F.lettore.brano.cop);
+    alone.style.boxShadow = `0 0 ${50 + liv * 50}px ${F.rgba(P[1], .35 + liv * .3)}, 0 0 ${120 + liv * 60}px ${F.rgba(P[0], .16 + liv * .14)}`;
+    const b = F.lettore.brano, q = F.lettore.pos / b.durata * 100;
+    fatto.style.width = q + '%'; testa.style.left = q + '%';
+    const sec = Math.floor(F.lettore.pos); if (sec !== ultimoSec) { ultimoSec = sec; ora.textContent = F.mmss(sec); }
+  });
+
+  /* dimostrazione automatica, ciclo di 12 secondi */
+  const succ = $('.succ'), play = $('.play');
+  F.programma(12, [
+    { t: 3.35, f: () => dito.vai(succ) },
+    { t: 4.0, f: () => { dito.premi(succ); F.lettore.vai(1); } },
+    { t: 5.9, f: () => dito.vai(play) },
+    { t: 6.5, f: () => { dito.premi(play); F.lettore.premi(); } },
+    { t: 7.35, f: () => dito.vai(play, 150) },
+    { t: 7.55, f: () => { dito.premi(play); F.lettore.premi(); } },
+    { t: 8.0, f: () => F.lettore.vai(1) },
+    { t: 11.3, f: () => dito.vai(succ) },
+    { t: 11.95, f: () => { dito.premi(succ); F.lettore.vai(1); } },
+  ]);
+})();
+</script>
+</body>
+</html>

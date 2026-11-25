@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Fonoteca, Cerca</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .testa { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 10px; }
+  .testa h1 { font-family: 'Fraunces', serif; font-weight: 650; font-size: 34px; line-height: 1; font-variation-settings: "opsz" 96; letter-spacing: -.01em; }
+  .testa .occhiello { padding-bottom: 4px; }
+
+  .campo { margin: 10px 16px 0; }
+  .campo .cartellino { height: 50px; display: flex; align-items: center; padding-left: 12px; }
+  .campo .cartellino .i { color: var(--inchiostro-2); }
+  .campo .dig { flex: 1; font-family: 'IBM Plex Mono', monospace; font-size: 19px; font-weight: 500; padding-left: 10px; letter-spacing: .02em; }
+  .campo .dig::after { content: ""; display: inline-block; width: 2px; height: 21px; background: var(--timbro); vertical-align: -4px; margin-left: 2px; }
+  .campo .btn48 { color: var(--inchiostro-2); width: 46px; height: 46px; }
+
+  .filtri { display: flex; gap: 5px; padding: 10px 16px 0; }
+  .filtro { height: 34px; padding: 0 8.5px; display: flex; align-items: center; border-radius: 3px; border: 1px solid var(--linea);
+    font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 500; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--testo-2); }
+  .filtro.on { background: var(--carta); color: var(--inchiostro); border-color: var(--carta); font-weight: 600; }
+
+  /* scheda di catalogo dell'artista */
+  .scheda-cat { position: relative; margin: 12px 16px 0; height: 110px; border-radius: 3px; color: var(--inchiostro); overflow: hidden;
+    background:
+      linear-gradient(90deg, rgba(0,0,0,0) 0 15px, rgba(169,59,42,.55) 15px 16px, rgba(0,0,0,0) 16px),
+      repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 27px, rgba(120,140,170,.28) 27px 28px),
+      var(--carta);
+    background-position: 0 0, 0 9px, 0 0;
+    box-shadow: 0 1px 0 rgba(255,255,255,.15) inset, 0 3px 10px rgba(0,0,0,.45); }
+  .scheda-cat .cont { position: absolute; left: 28px; top: 9px; right: 92px; }
+  .scheda-cat .rif { display: flex; gap: 10px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--timbro); font-weight: 600; }
+  .scheda-cat .rif span:last-child { color: var(--inchiostro-2); font-weight: 500; }
+  .scheda-cat .nome { font-family: 'Fraunces', serif; font-size: 28px; font-weight: 650; line-height: 1.05; margin-top: 5px; font-variation-settings: "opsz" 72; letter-spacing: -.01em; }
+  .scheda-cat .descr { font-size: 13px; color: var(--inchiostro-2); margin-top: 6px; }
+  .scheda-cat .conta { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .06em; margin-top: 6px; color: var(--inchiostro); font-weight: 500; }
+  .ritratto { position: absolute; right: 16px; top: 12px; width: 60px; height: 72px; border-radius: 2px;
+    background: radial-gradient(circle at 50% 38%, #6B5A43 0 22%, rgba(0,0,0,0) 23%), radial-gradient(ellipse at 50% 100%, #6B5A43 0 42%, rgba(0,0,0,0) 43%), linear-gradient(180deg, #CDBB97, #A99067);
+    box-shadow: 0 0 0 3px #F6F0E2, 0 1px 4px 3px rgba(0,0,0,.25); filter: contrast(1.05); }
+  .timbro { position: absolute; right: 8px; bottom: 12px; transform: rotate(-9deg); border: 2px solid var(--timbro); color: var(--timbro); border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 9.5px; letter-spacing: .1em; padding: 2px 5px 1px; text-transform: uppercase; opacity: .92; background: rgba(235,227,209,.85); }
+  .foro { position: absolute; left: 50%; bottom: -7px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--grafite); box-shadow: inset 0 2px 2px rgba(0,0,0,.6); }
+
+  .album { display: flex; gap: 10px; padding: 4px 16px 0; }
+  .album .el { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 7px 8px; background: var(--grafite-2); border: 1px solid var(--linea); border-radius: 3px; min-height: 60px; }
+  .album .cv { width: 48px; height: 48px; }
+  .album .tt { font-family: 'Fraunces', serif; font-weight: 600; font-size: 14.5px; line-height: 1.15; font-variation-settings: "opsz" 24; }
+  .album .ss { font-size: 12.5px; color: var(--testo-2); margin-top: 3px; }
+
+  /* sezione SoundCloud: un fondo esterno, col cartellino appeso */
+  .esterno { display: flex; align-items: center; gap: 10px; padding: 0 16px; margin: 14px 0 0; }
+  .esterno .cartello { position: relative; display: flex; align-items: center; height: 26px; padding: 0 10px 0 22px; background: var(--carta-2); color: var(--inchiostro);
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%); }
+  .esterno .cartello::before { content: ""; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--grafite); }
+  .esterno h2 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 21px; font-variation-settings: "opsz" 36; }
+  .esterno .filo { flex: 1; height: 1px; background: repeating-linear-gradient(90deg, var(--linea) 0 4px, rgba(0,0,0,0) 4px 8px); }
+  .riga .ascolti { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--testo-2); }
+  .hl { color: var(--testo); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cerca" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></symbol>
+  <symbol id="chiudi" viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></symbol>
+  <symbol id="altro" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 4.8 19.5 12 8 19.2Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pausa" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="prec" viewBox="0 0 24 24"><path d="M18 5.5 9 12l9 6.5ZM5.5 5.5h2.4v13H5.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="succ" viewBox="0 0 24 24"><path d="M6 5.5 15 12l-9 6.5ZM16.1 5.5h2.4v13h-2.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="casuale" viewBox="0 0 24 24"><path d="M3.5 7H7c4 0 5.5 10 9.5 10h3.5M3.5 17H7c1.6 0 2.7-1.6 3.5-3.4M13.5 10.4C14.3 8.6 15.4 7 17 7h3M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></symbol>
+  <symbol id="ripeti" viewBox="0 0 24 24"><path d="M4 11.5V9.5A2.5 2.5 0 0 1 6.5 7H19M16 4l3 3-3 3M20 12.5v2a2.5 2.5 0 0 1-2.5 2.5H5M8 20l-3-3 3-3"/></symbol>
+  <symbol id="cuore" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.7-7.8-10.3A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.5C19.8 15.3 12 20 12 20Z"/></symbol>
+  <symbol id="testo" viewBox="0 0 24 24"><path d="M4.5 6h15M4.5 10.3h15M4.5 14.6h10M4.5 18.9h6.5"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><path d="M3.5 14.5h5M9.5 8h5M15.5 16.5h5" stroke-width="2.6"/></symbol>
+  <symbol id="coda" viewBox="0 0 24 24"><path d="M4 6h13M4 11h13M4 16h6.5"/><path d="M14 13.5 20.5 17 14 20.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3h5M18 6.8l1.6-1.6"/></symbol>
+  <symbol id="giu" viewBox="0 0 24 24"><path d="M6 9.5 12 15.5 18 9.5"/></symbol>
+  <symbol id="playlist" viewBox="0 0 24 24"><path d="M4 6h11M4 10.5h11M4 15h7"/><circle cx="16.5" cy="17.5" r="2.4"/><path d="M18.9 17.5V7.5l2.3 1"/></symbol>
+  <symbol id="cassetto" viewBox="0 0 24 24"><path d="M3.5 4.5h17v15h-17zM3.5 12h17M9.5 8.2h5M9.5 15.8h5"/></symbol>
+  <symbol id="inlocale" viewBox="0 0 24 24"><path d="M12 4v10M7.8 10 12 14.2 16.2 10M5 19h14"/></symbol>
+  <symbol id="nuvola" viewBox="0 0 24 24"><path d="M7.2 18h10a4 4 0 0 0 .5-7.96A5.6 5.6 0 0 0 6.9 9.6 4.2 4.2 0 0 0 7.2 18Z"/></symbol>
+  <symbol id="archivia" viewBox="0 0 24 24"><path d="M3.5 4h17v4.5h-17zM5 8.5V20h14V8.5M10 12h4"/></symbol>
+  <symbol id="ordina" viewBox="0 0 24 24"><path d="M7 4.5v15M4 16.5l3 3 3-3M13 7h7.5M13 12h5.5M13 17h3.5"/></symbol>
+  <symbol id="segnale" viewBox="0 0 24 24"><path d="M3 20h3v-4H3zM9 20h3v-8H9zM15 20h3V8h-3zM21 20h0V4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.5a9.3 9.3 0 0 1 12.4 0M9 16a4.6 4.6 0 0 1 6 0" stroke-width="2.2"/><circle cx="12" cy="19.3" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="batteria" viewBox="0 0 24 24"><path d="M2.5 7.5h17v9h-17zM21 10.5v3" stroke-width="1.6"/><path d="M4.5 9.5h11v5h-11z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+<div class="tel">
+  <div class="stato"><span>9:41</span><span class="dx"><svg class="i"><use href="#wifi"/></svg><svg class="i"><use href="#segnale"/></svg><svg class="i"><use href="#batteria"/></svg></span></div>
+
+
+  <div class="campo">
+    <div class="porta">
+      <div class="cartellino">
+        <svg class="i"><use href="#cerca"/></svg>
+        <span class="dig">lucio</span>
+        <span class="btn48"><svg class="i"><use href="#chiudi"/></svg></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="filtri">
+    <span class="filtro on">Tutto</span><span class="filtro">Brani</span><span class="filtro">Album</span><span class="filtro">Artisti</span><span class="filtro">SoundCloud</span>
+  </div>
+
+  <div class="scheda-cat">
+    <div class="cont">
+      <div class="rif"><span>Scheda artista</span><span>Art. 0007</span></div>
+      <div class="nome">Lucio Varenna</div>
+      <div class="descr">Cantautore, Genova. Dal 1974 al 1991.</div>
+      <div class="conta">4 ALBUM · 61 BRANI · 23 FNT</div>
+    </div>
+    <div class="ritratto"></div>
+    <div class="timbro">In fonoteca</div>
+    <div class="foro"></div>
+  </div>
+
+  <div class="sez"><h2>Brani</h2><a>Tutti e 38</a></div>
+  <div class="riga">
+    <div class="cv cv-carbone"></div>
+    <div class="testi"><div class="t">Lungomare d'inverno</div><div class="s"><span class="hl">Lucio Varenna</span> · Carta carbone</div></div>
+    <div class="meta"><span class="fnt tag">FNT 0042</span><span class="dur">4:12</span></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+  <div class="riga">
+    <div class="cv cv-stagione"></div>
+    <div class="testi"><div class="t">Le stanze di via Nizza</div><div class="s"><span class="hl">Lucio Varenna</span> · Fuori stagione</div></div>
+    <div class="meta"><span class="fnt tag">FNT 0118</span><span class="dur">3:47</span></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+  <div class="riga">
+    <div class="cv cv-ferrante"><span>L</span></div>
+    <div class="testi"><div class="t">Nessuna fretta</div><div class="s"><span class="hl">Lucio Ferrante Trio</span> · Singolo</div></div>
+    <div class="meta"><span class="dur">5:03</span></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+
+  <div class="sez"><h2>Album</h2><a>Tutti e 6</a></div>
+  <div class="album">
+    <div class="el"><div class="cv cv-carbone"></div><div><div class="tt">Carta carbone</div><div class="ss">1979 · 11 brani</div></div></div>
+    <div class="el"><div class="cv cv-trieste"></div><div><div class="tt">Ottobre a Trieste</div><div class="ss">1986 · 9 brani</div></div></div>
+  </div>
+
+  <div class="esterno"><span class="cartello">Fondo esterno</span><h2>SoundCloud</h2><span class="filo"></span></div>
+  <div class="riga">
+    <div class="cv cv-sc1"></div>
+    <div class="testi"><div class="t">Notturno per sintetizzatore</div><div class="s">lucio.notturno · <span class="ascolti">12,4 mila</span></div></div>
+    <div class="meta"><span class="dur">6:21</span></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+  <div class="riga">
+    <div class="cv cv-sc2"></div>
+    <div class="testi"><div class="t">Lucidi (versione dal vivo)</div><div class="s">collettivo.vela · <span class="ascolti">3.106</span></div></div>
+    <div class="meta"><span class="dur">4:40</span></div>
+    <span class="btn48"><svg class="i"><use href="#altro"/></svg></span>
+  </div>
+
+  <div class="mini">
+    <div class="cv cv-carbone"></div>
+    <div class="testi"><div class="t">Lungomare d'inverno</div><div class="s">Lucio Varenna <span class="fnt">FNT 0042</span></div></div>
+    <span class="btn48"><span class="play"><svg class="i" style="width:20px;height:20px"><use href="#pausa"/></svg></span></span>
+    <span class="btn48"><svg class="i"><use href="#succ"/></svg></span>
+  </div>
+
+  <nav class="schede">
+    <div class="scheda on"><span class="ic"><svg class="i"><use href="#cerca"/></svg></span><span class="lb">Cerca</span></div>
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#playlist"/></svg></span><span class="lb">Playlist</span></div>
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#cassetto"/></svg></span><span class="lb">Fonoteca</span></div>
+    <div class="scheda"><span class="ic"><svg class="i"><use href="#coda"/></svg></span><span class="lb">Coda</span></div>
+  </nav>
+  <div class="maniglia"></div>
+</div>
+</body>
+</html>

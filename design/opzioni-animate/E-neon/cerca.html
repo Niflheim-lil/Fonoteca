@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Neon, cerca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="neon.css">
+<style>
+  .campo { position: absolute; left: 16px; right: 16px; top: 46px; height: 54px; z-index: 10; border-radius: 18px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px;
+    --fondo-carta: #110C33;
+    box-shadow: 0 0 calc(22px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 28%), transparent); }
+  .campo .lente { color: var(--testo); flex: none; }
+  .campo .q { flex: 1; font-size: 19px; font-weight: 500; display: flex; align-items: center; height: 30px; }
+  .campo .cursore { width: 2px; height: 24px; margin-left: 2px; border-radius: 2px; background: var(--magenta); box-shadow: 0 0 8px var(--magenta); animation: lampeggia 1s steps(1) infinite; }
+  @keyframes lampeggia { 50% { opacity: 0; } }
+
+  .risultati { position: absolute; left: 0; right: 0; top: 112px; bottom: 150px; z-index: 5; }
+
+  .artista { position: relative; margin: 0 16px; height: 104px; border-radius: 24px; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 12px;
+    --fondo-carta: #130D3A; }
+  .artista .ritr { position: relative; width: 80px; height: 80px; flex: none; }
+  .artista .ritr .cop { position: absolute; inset: 4px; border-radius: 50%; }
+  .artista .ritr .giro { position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from var(--a, 0deg), var(--c1), transparent 30%, transparent 50%, var(--c2) 65%, transparent 90%, var(--c1));
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+            mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    filter: drop-shadow(0 0 calc(6px * var(--L)) var(--c1)); opacity: calc(.4 + .6 * var(--L)); }
+  .artista .txt { flex: 1; min-width: 0; position: relative; z-index: 2; }
+  .artista small { font-size: 10.5px; letter-spacing: .16em; font-weight: 600; color: var(--tenue); text-transform: uppercase; }
+  .artista .nome { font-size: 31px; line-height: 1.12; margin-top: 2px; }
+  .artista .det { font-size: 12px; color: var(--tenue); margin-top: 2px; }
+  .artista .vai { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; position: relative; z-index: 2;
+    background: radial-gradient(circle at 50% 40%, #2A1E6A, #150F40);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c1) calc(40% + 60% * var(--L)), #3A3470), 0 0 calc(18px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 60%), transparent); }
+  /* la luce che sfiora l'artista */
+  .artista .sfioro { position: absolute; top: -40px; bottom: -40px; left: 0; width: 120px; z-index: 1; pointer-events: none; mix-blend-mode: screen; opacity: 0;
+    background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--c2) 30%, transparent) 35%, rgba(255,255,255,.28) 50%, color-mix(in srgb, var(--c1) 30%, transparent) 65%, transparent); }
+
+  .sez { display: flex; align-items: center; justify-content: space-between; margin: 16px 16px 6px; height: 22px; }
+  .sez h2 { font-family: var(--neon); font-weight: 400; font-size: 22px; letter-spacing: .01em; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .sez a { font-size: 12.5px; color: var(--magenta); font-weight: 600; text-decoration: none; }
+  .chip-sc { font-family: var(--ui); font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #FFD9C2; padding: 3px 9px; border-radius: 99px;
+    border: 1px solid rgba(255,138,76,.75); box-shadow: 0 0 10px rgba(255,138,76,.35); }
+
+  .riga { position: relative; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 4px 0 16px; }
+  .riga .cop { width: 44px; height: 44px; }
+  .riga .t { flex: 1; min-width: 0; }
+  .riga .t b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .t span { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--tenue); margin-top: 2px; white-space: nowrap; overflow: hidden; }
+  .riga .dur { font-size: 12.5px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+  .riga.suona::before { content: ''; position: absolute; left: 8px; right: 8px; top: 3px; bottom: 3px; border-radius: 14px; z-index: -1;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c1) calc(var(--L) * 22%), transparent), transparent 70%); }
+  .riga.suona .t b { color: #fff; text-shadow: 0 0 calc(10px * var(--L)) var(--c1); }
+  .riga .t .eq { display: none; }
+  .riga.suona .t .eq { display: inline-flex; }
+  .onda-sc { display: inline-flex; align-items: center; gap: 1.5px; height: 12px; }
+  .onda-sc i { width: 2px; border-radius: 1px; background: #FF8A4C; opacity: .85; }
+
+  .album { display: flex; gap: 12px; padding: 0 16px; }
+  .album .al { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 64px; padding: 0 10px 0 4px; border-radius: 16px; --fondo-carta: #100B2E; }
+  .album .cop { width: 54px; height: 54px; border-radius: 12px; }
+  .album b { display: block; font-size: 13.5px; font-weight: 600; }
+  .album span { font-size: 11.5px; color: var(--tenue); }
+</style>
+</head>
+<body>
+<div class="schermo" id="sch">
+  <!--SCENA-->
+  <!--STATO-->
+  <div class="campo bordo-luce">
+    <span class="lente" id="lente"></span>
+    <div class="q"><span id="q">lucio</span><i class="cursore"></i></div>
+    <button class="tocco" aria-label="Cancella ricerca"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+
+  <div class="risultati" id="ris">
+    <div class="artista bordo-luce ent" id="artista">
+      <div class="ritr"><div class="giro" id="giro"></div><div class="cop" data-cop="volto #FF2E9A #22E4FF"></div></div>
+      <div class="txt"><small>Artista</small><div class="nome insegna">Lucio Vela</div><div class="det">23 brani e 2 album salvati</div></div>
+      <button class="vai" aria-label="Riproduci Lucio Vela" id="vai"></button>
+      <div class="sfioro" id="sfioro"></div>
+    </div>
+
+    <div class="sez ent"><h2>Brani</h2><a href="#">Vedi tutti</a></div>
+    <div class="riga ent" data-b="insegna"><div class="cop" data-cop="volto #FF2E9A #22E4FF"></div><div class="t"><b>Insegna rossa</b><span><span class="eq"><i></i><i></i><i></i></span>Lucio Vela</span></div><span class="dur">3:48</span><button class="tocco piu" aria-label="Altre azioni"></button></div>
+    <div class="riga ent" data-b="lucciole" id="r2"><div class="cop" data-cop="profilo #FFB23D #8A5CFF"></div><div class="t"><b>Lucciole al casello</b><span><span class="eq"><i></i><i></i><i></i></span>Lucio Vela</span></div><span class="dur">4:05</span><button class="tocco piu" aria-label="Altre azioni"></button></div>
+    <div class="riga ent" data-b="corsia"><div class="cop" data-cop="freccia #FF5A5F #2EF2C4"></div><div class="t"><b>Corsia di sorpasso</b><span><span class="eq"><i></i><i></i><i></i></span>Lucio Vela, Mira Solenne</span></div><span class="dur">3:21</span><button class="tocco piu" aria-label="Altre azioni"></button></div>
+
+    <div class="sez ent"><h2>Album</h2></div>
+    <div class="album ent">
+      <div class="al bordo-luce"><div class="cop" data-cop="profilo #FF2E9A #22E4FF"></div><div><b>Ultima corsa</b><span>2025, 11 brani</span></div></div>
+      <div class="al bordo-luce"><div class="cop" data-cop="mano #FF5A5F #2EF2C4"></div><div><b>Luci basse</b><span>2023, 9 brani</span></div></div>
+    </div>
+
+    <div class="sez ent"><h2>Anche su <span class="chip-sc">SoundCloud</span></h2></div>
+    <div class="riga ent"><div class="cop" data-cop="onde #FF8A4C #8A5CFF"></div><div class="t"><b>Insegna rossa (demo in sala prove)</b><span><span class="onda-sc" data-onda="14"></span>lucio_vela</span></div><span class="dur">2:51</span><button class="tocco piu" aria-label="Altre azioni"></button></div>
+    <div class="riga ent"><div class="cop" data-cop="microfono #FF8A4C #FF2E9A"></div><div class="t"><b>Lucio Vela dal vivo al Faro Club</b><span><span class="onda-sc" data-onda="14"></span>nottefonda_dj</span></div><span class="dur">58:20</span><button class="tocco piu" aria-label="Altre azioni"></button></div>
+  </div>
+
+  <!--MINI-->
+  <!--SCHEDE-->
+</div>
+
+<script src="neon.js"></script>
+<script>
+(function () {
+  const N = Neon, $ = id => document.getElementById(id);
+  const sch = $('sch');
+  const MINI = `<div class="mini bordo-luce" id="mini"><div class="disco-mini"><div class="cop" id="mcop"></div></div>
+    <div class="t"><b id="mtit">Insegna rossa</b><span><span class="eq" id="meq"><i></i><i></i><i></i><i></i></span><span id="mart">Lucio Vela</span></span></div>
+    <button class="play" aria-label="Pausa" id="mplay"></button><div class="avanza"><i id="mav"></i></div></div>`;
+  sch.innerHTML = sch.innerHTML.replace('<!--SCENA-->', N.SCENA).replace('<!--STATO-->', N.STATO).replace('<!--MINI-->', MINI).replace('<!--SCHEDE-->', N.schede('cerca'));
+  N.copertine();
+  $('lente').innerHTML = N.ICO.cerca(22); $('vai').innerHTML = N.ICO.play(24); $('mplay').innerHTML = N.ICO.pausa(22);
+  document.querySelectorAll('.piu').forEach(b => b.innerHTML = N.ICO.piu(20));
+  document.querySelectorAll('[data-onda]').forEach(o => { let h = ''; for (let k = 0; k < 14; k++) h += `<i style="height:${3 + Math.round(9 * Math.abs(Math.sin(k * 1.7 + o.textContent.length)))}px"></i>`; o.innerHTML = h; });
+  const nav = sch.querySelector('.schede'); N.posaTubo(nav);
+
+  /* mini player */
+  let pos = 80;
+  function mini(b) { $('mcop').innerHTML = N.cover(b.tipo, b.c1, b.c2); $('mtit').textContent = b.titolo; $('mart').textContent = b.artista; }
+  mini(N.B.insegna);
+  function suona(chiave) {
+    const b = N.B[chiave];
+    document.querySelectorAll('.riga[data-b]').forEach(r => r.classList.toggle('suona', r.dataset.b === chiave));
+    const parti = ['#mtit', '#mart', '#mcop'].map(s => sch.querySelector(s));
+    if (!N.RM) parti.forEach(el => el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(-10px)' }], { duration: 220, fill: 'forwards' }));
+    N.cambia(b, () => { mini(b); pos = 0;
+      parti.forEach(el => el.animate([{ opacity: 0, transform: N.RM ? 'none' : 'translateX(14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' })); });
+  }
+  document.querySelector('.riga[data-b="insegna"]').classList.add('suona');
+
+  /* ingresso a cascata: ogni risultato si accende come un tubo, uno dopo l'altro */
+  const ent = [...document.querySelectorAll('.ent')];
+  function cascata() {
+    ent.forEach((el, k) => {
+      el.getAnimations().forEach(x => x.cancel());
+      const d = 70 * k;
+      if (N.RM) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: d, fill: 'both' }); return; }
+      el.animate([
+        { opacity: 0, transform: 'translateY(22px)', filter: 'brightness(2.4) saturate(.4)' },
+        { opacity: .9, transform: 'translateY(-2px)', filter: 'brightness(1.6)', offset: .45 },
+        { opacity: .55, offset: .55 },
+        { opacity: 1, transform: 'none', filter: 'none' }], { duration: 560, delay: d, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    });
+  }
+  function spegni() { ent.forEach((el, k) => el.getAnimations().forEach(x => x.cancel()) || el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 300, delay: k * 18, fill: 'forwards' })); }
+  function scrivi() {
+    ent.forEach(el => { el.getAnimations().forEach(x => x.cancel()); el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 10, fill: 'forwards' }); });
+    const q = $('q'), parola = 'lucio'; q.textContent = '';
+    for (let k = 1; k <= parola.length; k++) setTimeout(() => q.textContent = parola.slice(0, k), k * 110);
+  }
+  function sfiora() {
+    if (N.RM) return;
+    $('sfioro').animate([{ opacity: 0, transform: 'translateX(-140px) skewX(-12deg)' }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .8 }, { opacity: 0, transform: 'translateX(400px) skewX(-12deg)' }],
+      { duration: 1500, easing: 'cubic-bezier(.45,0,.3,1)' });
+  }
+
+  /* barrette del mini player e anello che gira attorno al ritratto */
+  const meq = [...document.querySelectorAll('.eq i')];
+  let a = 0, ang = 0;
+  N.ogniFrame(s => {
+    meq.forEach((i, k) => i.style.height = (20 + 80 * Math.min(1, s.lv * (.6 + .5 * Math.abs(Math.sin(s.t * (5 + k * 1.3) + k))))) + '%');
+    a += s.dt * (N.RM ? 0 : 50); $('giro').style.setProperty('--a', a.toFixed(1) + 'deg');
+    ang += s.dt * (N.RM ? 0 : 40) * s.play; $('mcop').style.transform = 'rotate(' + ang.toFixed(1) + 'deg)';
+    if (s.playing && !s.trans) pos += s.dt;
+    $('mav').style.width = Math.min(100, pos / s.brano.sec * 100 + 2) + '%';
+  });
+
+  N.ciclo(12, [
+    [0.0, scrivi],
+    [0.7, cascata],
+    [2.2, sfiora], [6.2, sfiora], [9.9, sfiora],
+    [4.3, () => N.tocca($('r2'), () => suona('lucciole'), { dx: -40 })],
+    [7.9, () => N.tocca($('vai'), () => suona('insegna'))],
+    [11.7, spegni],
+  ]);
+  N.avvia();
+})();
+</script>
+</body>
+</html>

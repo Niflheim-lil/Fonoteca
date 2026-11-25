@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Cromo, tavola</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Silkscreen&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="cromo.css">
+<style>
+  html, body { width: 1600px; height: 1000px; background: #08071A; }
+  .tavola { position: relative; width: 1600px; height: 1000px; overflow: hidden; isolation: isolate;
+    background:
+      radial-gradient(30% 40% at 62% 40%, rgba(180,156,255,.22), transparent 70%),
+      radial-gradient(35% 45% at 8% 100%, rgba(139,232,255,.16), transparent 70%),
+      radial-gradient(30% 40% at 100% 85%, rgba(255,155,216,.16), transparent 70%), #08071A; }
+  .tavola::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5;
+    background-image: radial-gradient(rgba(238,240,248,.16) 1px, transparent 1.3px); background-size: 26px 26px; }
+  .col { position: absolute; left: 48px; top: 60px; width: 304px; height: 880px; display: flex; flex-direction: column; }
+  .lettera { font-size: 15px; color: var(--fumo); font-weight: 600; }
+  .nome { font-family: var(--display); font-weight: 800; font-size: 68px; line-height: 1; margin-top: 14px; letter-spacing: -.02em; position: relative; display: inline-block; }
+  .astro { position: absolute; left: 252px; top: -30px; width: 52px; height: 52px; animation: astro 9s linear infinite; }
+  @keyframes astro { 0%,100% { transform: rotate(0) scale(1); } 50% { transform: rotate(45deg) scale(.8); } }
+  @media (prefers-reduced-motion: reduce) { .astro { animation: none; } }
+  .idea { font-size: 18px; line-height: 1.5; color: #E2E0F0; margin-top: 22px; }
+  .mov { margin-top: 22px; font-size: 14.5px; line-height: 1.45; color: var(--fumo); }
+  .mov li { list-style: none; padding-left: 18px; position: relative; margin-bottom: 7px; }
+  .mov li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 8px; height: 8px; background: var(--lilla); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+  .mov b { color: var(--cromo); font-weight: 700; }
+  .sotto { margin-top: auto; }
+  .colori { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .c { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fumo); line-height: 1.25; }
+  .c i { width: 32px; height: 32px; border-radius: 9px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .c b { display: block; color: var(--cromo); font-weight: 700; }
+  .caratteri { margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); display: grid; gap: 10px; }
+  .caratteri div { line-height: 1.1; }
+  .caratteri small { display: block; font-size: 12.5px; color: var(--fumo); margin-top: 3px; font-family: var(--testo); font-weight: 500; }
+
+  .telefoni { position: absolute; left: 380px; top: 50px; display: flex; gap: 26px; }
+  .posto { width: 381px; height: 870px; position: relative; }
+  .tel { position: absolute; left: 0; top: 0; width: 410px; height: 864px; transform: scale(.928); transform-origin: 0 0; border-radius: 56px; padding: 10px;
+    background: linear-gradient(160deg, #F4F3FA, #8E89AC 22%, #2B2645 48%, #9B96B8 74%, #E9E7F4);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 40px 80px rgba(0,0,0,.6), 0 0 90px rgba(180,156,255,.14); }
+  .tel iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: 46px; background: #08071A; }
+  .didascalia { position: absolute; left: 0; right: 0; top: 818px; text-align: center; font-size: 14px; color: var(--fumo); }
+  .didascalia b { color: var(--cromo); font-weight: 700; }
+  .posto.centro { margin-top: -18px; }
+</style>
+</head>
+<body>
+<div class="tavola" id="tav">
+  <div class="col">
+    <div class="lettera">Direzione F, per Fonoteca</div>
+    <div style="position:relative"><div class="nome cromato">Cromo</div>
+      <svg class="astro" viewBox="-50 -50 100 100"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#C9C5E0"/><stop offset=".52" stop-color="#4C4768"/><stop offset="1" stop-color="#E8E5F8"/></linearGradient></defs><path d="M0-48C5-5 5-5 48 0 5 5 5 5 0 48-5 5-5 5-48 0-5-5-5-5 0-48z" fill="url(#ag)"/></svg></div>
+    <p class="idea">Un lettore di CD del Duemila rifatto oggi: scritte di cromo, dischi che cambiano colore quando inclini il telefono, gocce di metallo liquido che respirano con la musica.</p>
+    <ul class="mov">
+      <li><b>Fondo</b> gocce di metallo che si muovono piano e si gonfiano sul ritmo</li>
+      <li><b>Cambio brano</b> lampo a stella, il titolo si fonde e si riforma</li>
+      <li><b>Tocco</b> la bolla di cromo si schiaccia, la goccia scivola fra le schede</li>
+      <li><b>Archivio</b> il numero FNT arriva con un bagliore</li>
+    </ul>
+    <div class="sotto">
+      <div class="colori">
+        <div class="c"><i style="background:#08071A"></i><span><b>Abisso</b>#08071A</span></div>
+        <div class="c"><i style="background:#EEF0F8"></i><span><b>Cromo</b>#EEF0F8</span></div>
+        <div class="c"><i style="background:#A7A3C7"></i><span><b>Fumo</b>#A7A3C7</span></div>
+        <div class="c"><i style="background:#B49CFF"></i><span><b>Lilla</b>#B49CFF</span></div>
+        <div class="c"><i style="background:#8BE8FF"></i><span><b>Ciano</b>#8BE8FF</span></div>
+        <div class="c"><i style="background:#FF9BD8"></i><span><b>Rosa</b>#FF9BD8</span></div>
+        <div class="c" style="grid-column: span 2"><i class="holo" style="width:84px"></i><span><b>Iride</b>segue l'inclinazione del telefono</span></div>
+      </div>
+      <div class="caratteri">
+        <div style="font-family:var(--display);font-weight:700;font-size:22px">Unbounded<small>titoli e targhetta FNT</small></div>
+        <div style="font-weight:700;font-size:18px">Manrope<small>testi, elenchi, comandi</small></div>
+        <div style="font-family:var(--pixel);font-size:15px;color:#C9BCFF">Silkscreen 0042<small>dettagli in pixel, numeri nell'elenco</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="telefoni">
+    <div class="posto"><div class="tel"><iframe src="cerca.html" scrolling="no" title="Cerca"></iframe></div><div class="didascalia"><b>Cerca</b>, risultati per "lucio"</div></div>
+    <div class="posto centro"><div class="tel"><iframe src="player.html" scrolling="no" title="Player"></iframe></div><div class="didascalia"><b>Player</b>, il CD gira e cambia colore</div></div>
+    <div class="posto"><div class="tel"><iframe src="fonoteca.html" scrolling="no" title="Fonoteca"></iframe></div><div class="didascalia"><b>Fonoteca</b>, ogni brano con il suo numero</div></div>
+  </div>
+</div>
+<script src="cromo.js"></script>
+</body>
+</html>

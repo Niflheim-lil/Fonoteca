@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Cromo, fonoteca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Silkscreen&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="cromo.css">
+<style>
+  .testa { position: absolute; left: 20px; right: 8px; top: 48px; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+  .testa h1 { font-family: var(--display); font-weight: 800; font-size: 31px; letter-spacing: -.01em; padding-right: 4px; }
+  .testa .ico { color: var(--cromo); }
+
+  .spazio { position: absolute; left: 14px; right: 14px; top: 110px; height: 72px; border-radius: 22px; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 14px; }
+  .globo { width: 46px; height: 46px; flex: none; }
+  .spazio .mezzo { flex: 1; min-width: 0; }
+  .spazio b { font-size: 14.5px; font-weight: 700; }
+  .spazio b em { font-style: normal; color: var(--fumo); font-weight: 600; }
+  .spazio .barra { height: 7px; border-radius: 4px; background: rgba(255,255,255,.1); margin-top: 8px; overflow: hidden; }
+  .spazio .barra i { display: block; height: 100%; width: 32%; border-radius: 4px; box-shadow: 0 0 10px rgba(180,156,255,.6); }
+  .spazio .off { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 700; color: var(--ciano); }
+
+  .viste { position: absolute; left: 10px; right: 10px; top: 190px; height: 48px; display: flex; justify-content: space-between; }
+  .vista-b { position: relative; z-index: 1; height: 48px; padding: 0 8px; font-size: 14px; font-weight: 700; color: var(--fumo); transition: color .3s; }
+  .vista-b.attiva { color: var(--inchiostro); }
+  .pillola { position: absolute; top: 8px; height: 32px; border-radius: 16px; z-index: 0;
+    background: linear-gradient(180deg, #FFFFFF 0%, #DAD7EC 40%, #9893B8 55%, #E7E4F6 72%, #FFFFFF 100%);
+    box-shadow: inset 0 -2px 6px rgba(180,156,255,.6), 0 0 16px rgba(180,156,255,.35);
+    transition: left .26s cubic-bezier(.6,0,.2,1), width .26s cubic-bezier(.6,0,.2,1); }
+
+  .conta { position: absolute; left: 20px; right: 20px; top: 244px; font-size: 13px; color: var(--fumo); font-weight: 600; display: flex; justify-content: space-between; }
+  .conta span:last-child { font-family: var(--pixel); font-size: 11px; color: #C9BCFF; }
+
+  .area { position: absolute; left: 0; right: 0; top: 268px; bottom: 0; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px); }
+  .elenco { position: absolute; inset: 0; overflow: hidden; padding: 0 12px 180px; }
+  .riga { height: 62px; display: flex; align-items: center; gap: 12px; padding-left: 6px; border-radius: 16px; position: relative; overflow: hidden; }
+  .riga .n { width: 44px; font-family: var(--pixel); font-size: 13px; color: #C9BCFF; flex: none; }
+  .riga .cop { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+  .riga .cop svg { width: 100%; height: 100%; display: block; }
+  .riga .tt { flex: 1; min-width: 0; }
+  .riga .tt b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .tt span { font-size: 13px; color: var(--fumo); }
+  .riga .o { width: 20px; display: grid; place-items: center; flex: none; }
+  .riga .ico { color: var(--fumo); }
+  .riga.suona { background: linear-gradient(90deg, rgba(180,156,255,.16), rgba(139,232,255,.05)); box-shadow: inset 0 0 0 1px rgba(180,156,255,.25); }
+  .riga.suona .tt b { color: var(--ciano); }
+  .riga.nuova .tt span { color: var(--ciano); font-weight: 700; }
+  .riga .targa { height: 24px; padding: 0 7px; font-size: 10.5px; border-radius: 6px; gap: 4px; flex: none; }
+  .riga .targa .sigla { font-size: 7.5px; }
+  .gruppo { font-family: var(--display); font-size: 13px; font-weight: 600; color: var(--fumo); padding: 10px 6px 6px; }
+
+  .griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 8px 6px 0; }
+  .alb { text-align: left; }
+  .alb .cdb { position: relative; width: 150px; height: 150px; margin: 0 auto; }
+  .alb .cdb .cd .arte { inset: 26%; }
+  .alb b { display: block; font-size: 14.5px; font-weight: 700; margin-top: 10px; padding-left: 8px; }
+  .alb span { display: block; font-size: 12.5px; color: var(--fumo); padding-left: 8px; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="fondo" id="fondo"></canvas><div class="fondo-css"></div><div class="puntini"></div>
+  <div id="stato"></div>
+  <header class="testa"><h1 class="cromato">Fonoteca</h1><button class="ico" aria-label="Ordina" id="ordina"></button></header>
+
+  <div class="spazio vetro">
+    <svg class="globo" id="globo" viewBox="-25 -25 50 50"></svg>
+    <div class="mezzo"><b>3,8 GB <em>occupati su 12 GB</em></b><div class="barra"><i class="holo"></i></div></div>
+    <div class="off"><span id="pixoff"></span>86 offline</div>
+  </div>
+
+  <div class="viste" id="viste"><div class="pillola" id="pillola"></div></div>
+  <div class="conta"><span id="conta">214 brani, in ordine di numero</span><span>FNT</span></div>
+
+  <div class="area" id="area"></div>
+</div>
+
+<script src="cromo.js"></script>
+<script>
+const $ = q => document.querySelector(q), S = $('#s'), C = Cromo;
+$('#stato').outerHTML = C.statoHTML;
+$('#ordina').innerHTML = C.ICO.ordina;
+$('#pixoff').innerHTML = C.pix(C.PIX.offline, 2.5, '#8BE8FF');
+const offIco = C.pix(C.PIX.offline, 2, '#8BE8FF');
+
+const NOMI = ['Brani', 'Artisti', 'Album', 'Generi', 'Recenti', 'Offline'];
+$('#viste').insertAdjacentHTML('beforeend', NOMI.map((n, i) => `<button class="vista-b${i ? '' : ' attiva'}">${n}</button>`).join(''));
+const bottoni = [...document.querySelectorAll('.vista-b')], pill = $('#pillola');
+let vCur = 0;
+const misura = k => ({ l: bottoni[k].offsetLeft, w: bottoni[k].offsetWidth });
+const posa = k => { const m = misura(k); pill.style.left = m.l + 'px'; pill.style.width = m.w + 'px'; };
+async function pillola(k) {                   // la pillola di cromo si allunga come una goccia e si ritira
+  bottoni[vCur].classList.remove('attiva');
+  const a = misura(vCur), b = misura(k);
+  if (!C.ridotto) { const l = Math.min(a.l, b.l), r = Math.max(a.l + a.w, b.l + b.w); pill.style.left = l + 'px'; pill.style.width = (r - l) + 'px'; await C.wait(200); }
+  pill.style.left = b.l + 'px'; pill.style.width = b.w + 'px';
+  bottoni[k].classList.add('attiva'); vCur = k;
+}
+
+const BR = [
+  ['Satellite di carta', 'Neve Orbitale', 1, 1], ['Lettere al Duemila', 'Mara Quarzo', 5, 0], ['Gelatina blu', 'I Riflessi', 3, 1],
+  ['Vetro liquido', 'Lucio Selene', 0, 1], ['Quattro punte', 'Lucio Selene', 1, 1], ['Cuore di quarzo', 'Mara Quarzo', 2, 0],
+  ["Bolla d'argento", 'Lucio Selene', 3, 1], ['Ologramma tenero', 'Neve Orbitale', 6, 0], ["Modem d'estate", 'I Riflessi', 4, 1],
+  ['Lucidalabbra', 'Crisalide', 2, 0], ['Cassetta numero sei', 'Banda Orbitale', 5, 1], ['Pianeta in vetrina', 'Mara Quarzo', 6, 0],
+];
+const riga = (n, t, a, arte, off, cls = '') => `<div class="riga ${cls}"><span class="n">${C.fnt(n)}</span><div class="cop">${C.arte(arte)}</div><div class="tt"><b>${t}</b><span>${a}</span></div><span class="o">${off ? offIco : ''}</span><button class="ico" aria-label="Altre azioni">${C.ICO.altro}</button></div>`;
+const VISTE = {
+  brani: () => `<div class="elenco">${BR.map((b, i) => riga(39 + i, b[0], b[1], b[2], b[3], 39 + i === 42 ? 'suona' : '')).join('')}</div>`,
+  album: () => `<div class="elenco"><div class="griglia">${[['Millennio gentile', 'Lucio Selene', 5], ['Superfici', 'Lucio Selene', 6], ["Pixel d'amore", 'Mara Quarzo', 2], ['Orbite basse', 'Neve Orbitale', 4]].map(([t, a, n]) =>
+    `<div class="alb"><div class="cdb"><div class="cd"><div class="solchi"></div><div class="arte">${C.arte(n)}</div><div class="foro"></div></div><div class="riflesso"></div></div><b>${t}</b><span>${a}</span></div>`).join('')}</div></div>`,
+  recenti: () => `<div class="elenco"><div class="gruppo">Oggi</div><div id="slot"></div>${[[56, 'Pixel di neve', 'Crisalide', 6, 1], [55, 'Onde corte', 'Neve Orbitale', 4, 0]].map(r => riga(...r)).join('')}<div class="gruppo">Ieri</div>${[[54, 'Ultimo modem', 'I Riflessi', 3, 1], [53, 'Cromatina', 'Mara Quarzo', 5, 1], [52, 'Notte a 56k', 'Banda Orbitale', 1, 0]].map(r => riga(...r)).join('')}</div>`,
+};
+const CONTA = { brani: '214 brani, in ordine di numero', album: '31 album', recenti: 'Archiviati di recente' };
+const area = $('#area');
+let vista = null;
+async function mostra(nome, subito) {
+  const vecchia = area.firstElementChild;
+  if (vecchia) {
+    [...vecchia.querySelectorAll('.riga, .alb, .gruppo')].slice(0, 9).forEach((r, i) =>
+      r.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: C.ridotto ? 'none' : 'translateX(-28px) scaleY(.7)' }], { duration: 220, delay: i * 22, fill: 'forwards', easing: 'cubic-bezier(.5,0,1,.5)' }));
+    await C.wait(C.ridotto ? 220 : 380); vecchia.remove();
+  }
+  area.insertAdjacentHTML('beforeend', VISTE[nome]()); vista = nome; $('#conta').textContent = CONTA[nome];
+  const el = area.firstElementChild;
+  if (subito) return;
+  if (nome === 'album') {
+    [...el.querySelectorAll('.alb')].forEach((a, i) => {
+      a.querySelector('.cdb').animate(C.ridotto ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'translateX(220px) rotate(300deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, delay: i * 90, easing: 'cubic-bezier(.2,1,.3,1)', fill: 'backwards' });
+      a.querySelectorAll('b, span').forEach(t => t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 300 + i * 90, fill: 'backwards' }));
+    });
+  } else {
+    [...el.querySelectorAll('.riga, .gruppo')].slice(0, 9).forEach((r, i) =>
+      r.animate([{ opacity: 0, transform: C.ridotto ? 'none' : 'translateX(30px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 40, easing: 'cubic-bezier(.2,1,.3,1)', fill: 'backwards' }));
+  }
+  C.luccica();
+}
+/* il CD di ogni album gira piano */
+let angA = 0;
+C.su((t, dt) => {
+  angA += dt * 25 * (C.ridotto ? .3 : 1);
+  document.querySelectorAll('.alb .cd').forEach((c, i) => c.style.transform = `rotate(${angA * (i % 2 ? -1 : 1) + i * 40}deg)`);
+  // globo a reticolo che ruota (spazio occupato)
+  let g = '<circle r="21" fill="none" stroke="#8BE8FF" stroke-width="1.1"/>';
+  for (let k = 0; k < 4; k++) { const ph = t * .9 + k * Math.PI / 4, rx = Math.abs(Math.cos(ph)) * 21; g += `<ellipse rx="${rx.toFixed(2)}" ry="21" fill="none" stroke="#B49CFF" stroke-width=".9" opacity="${(.45 + .5 * Math.abs(Math.sin(ph))).toFixed(2)}"/>`; }
+  g += '<ellipse rx="21" ry="7" fill="none" stroke="#8BE8FF" stroke-width=".8" opacity=".7"/><path d="M-19-9h38M-19 9h38" stroke="#8BE8FF" stroke-width=".7" opacity=".5"/>';
+  $('#globo').innerHTML = g;
+});
+
+C.fondo($('#fondo'), [[1.03, .04, .14, 0], [.96, -.01, .06, 2], [-.05, .3, .1, 4], [1.05, .55, .09, 1], [-.02, .9, .14, 3]], .55);
+const schede = C.schede(S, 2);
+const mini = C.mini(S, C.BRANI[0], 102);
+
+function scorriA(el, y, ms) {
+  if (C.ridotto) ms = Math.min(ms, 400);
+  const y0 = el.scrollTop, t0 = performance.now();
+  return new Promise(res => { (function f(n) { const p = Math.min(1, (n - t0) / ms), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; el.scrollTop = y0 + (y - y0) * e; p < 1 ? requestAnimationFrame(f) : res(); })(t0); });
+}
+async function archivia() {                    // un brano appena archiviato prende il suo numero
+  const slot = $('#slot'); if (!slot) return;
+  slot.innerHTML = `<div class="riga nuova" style="height:0;opacity:0"><div class="targa"><i class="viti"></i><span class="num">0057</span></div><div class="cop">${C.arte(0)}</div><div class="tt"><b>Specchio d'acqua</b><span>Archiviato adesso</span></div><span class="o">${offIco}</span><button class="ico" aria-label="Altre azioni">${C.ICO.altro}</button></div>`;
+  const r = slot.firstElementChild;
+  r.animate([{ height: '0px', opacity: 0 }, { height: '62px', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,1,.3,1)', fill: 'forwards' });
+  await C.wait(380);
+  const tg = r.querySelector('.targa').getBoundingClientRect(), q = S.getBoundingClientRect();
+  C.stella(S, tg.left - q.left + tg.width / 2, tg.top - q.top + tg.height / 2, 190); C.luccica();
+  r.querySelector('.targa').animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 500, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+}
+
+/* dimostrazione automatica */
+const dito = C.dito(S);
+(async function demo() {
+  dito.parti(330, 900);
+  posa(0); document.fonts.ready.then(() => posa(vCur)); await mostra('brani', true);
+  while (true) {
+    await C.wait(300);
+    await scorriA(area.querySelector('.elenco'), 120, 2400);
+    await dito.tocca(bottoni[2], () => { pillola(2); mostra('album'); });
+    await C.wait(300); dito.via();
+    await C.wait(600); mini.cambia(C.BRANI[1]);
+    await C.wait(1500);
+    await dito.tocca(bottoni[4], () => { pillola(4); mostra('recenti'); });
+    await C.wait(300); dito.via();
+    await C.wait(500); await archivia();
+    await C.wait(1000); mini.cambia(C.BRANI[2]);
+    await C.wait(900);
+    await dito.tocca(bottoni[0], () => { pillola(0); mostra('brani'); });
+    await C.wait(450); area.querySelector('.elenco').scrollTop = 0;
+    await C.wait(400); dito.via();
+    await C.wait(400);
+  }
+})();
+</script>
+</body>
+</html>

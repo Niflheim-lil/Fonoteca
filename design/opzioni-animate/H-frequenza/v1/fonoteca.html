@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Frequenza, Fonoteca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="frequenza.css">
+<style>
+  .testa { position: absolute; left: 20px; right: 10px; top: 52px; height: 52px; display: flex; align-items: center; justify-content: space-between; }
+  .testa h1 { font-family: var(--display); font-weight: 700; font-size: 34px; letter-spacing: -.015em; line-height: 1.1;
+    filter: drop-shadow(0 2px 14px rgba(201,184,255,.25)); }
+  .conti { position: absolute; left: 20px; right: 20px; top: 108px; display: flex; justify-content: space-between; font-size: 13px; color: var(--testo2); }
+  .conti b { color: var(--testo); font-weight: 700; }
+  .conti .off { display: flex; align-items: center; gap: 5px; }
+  .conti .off .ic { width: 16px; height: 16px; color: var(--ciano); }
+  .spazio { position: absolute; left: 20px; right: 20px; top: 134px; height: 6px; border-radius: 3px; background: rgba(243,241,255,.12); overflow: hidden; }
+  .spazio div { width: 30%; height: 100%; border-radius: 3px; }
+  .spazio-nota { position: absolute; left: 20px; right: 20px; top: 146px; font-size: 11.5px; color: var(--testo2); }
+  .spazio-nota .mono { color: #DAD6F5; }
+
+  .viste { position: absolute; left: 6px; right: 6px; top: 170px; height: 48px; display: flex; justify-content: space-between; }
+  .viste button { flex: none; height: 48px; padding: 0 7px; font-size: 14px; font-weight: 700; color: #A9A5CF; transition: color .3s; }
+  .viste button.su { color: var(--testo); }
+  .viste .linea { position: absolute; left: 0; bottom: 4px; height: 3px; width: 10px; border-radius: 2px; transform-origin: 0 0;
+    transition: transform .5s cubic-bezier(.3,1.3,.4,1), width .5s cubic-bezier(.3,1.3,.4,1); box-shadow: 0 0 10px rgba(201,184,255,.7); }
+  .viste .linea.salta { animation: fantasma .4s ease-out; }
+  .viste::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 1px; background: var(--linea); z-index: -1; }
+  .ordine { position: absolute; left: 20px; right: 12px; top: 226px; height: 40px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--testo2); }
+  .ordine b { color: var(--testo); }
+  .ordine .ord { display: flex; align-items: center; gap: 6px; }
+  .ordine .ord .ic { width: 16px; height: 16px; }
+  .ordine .cas { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 700; font-size: 13px; color: var(--testo); }
+  .ordine .cas .ic { width: 18px; height: 18px; color: var(--ciano); }
+
+  .area { position: absolute; left: 0; right: 0; top: 270px; bottom: 0; overflow: hidden;
+    -webkit-mask: linear-gradient(180deg, transparent, #000 14px); mask: linear-gradient(180deg, transparent, #000 14px); }
+  .vista { position: absolute; left: 0; right: 0; top: 0; }
+  .vista[hidden] { display: none; }
+  .elenco { list-style: none; will-change: transform; }
+  .elenco li { height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 4px 0 14px; position: relative; }
+  .fnt { width: 48px; flex: none; font-family: var(--mono); line-height: 1.05; color: #B7B3DA; text-align: left; padding-left: 4px; }
+  .fnt small { display: block; font-size: 9.5px; letter-spacing: .16em; }
+  .fnt b { font-size: 15px; font-weight: 700; color: #E4E0FF; letter-spacing: .04em; }
+  .elenco canvas { border-radius: 9px; flex: none; display: block; }
+  .elenco .tx { flex: 1; min-width: 0; }
+  .elenco .tx b { display: block; font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .elenco .tx span { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: #B7B3DA; margin-top: 2px; white-space: nowrap; }
+  .elenco .tx .ic { width: 15px; height: 15px; color: var(--ciano); }
+  .elenco .tocca { color: #B7B3DA; }
+  .elenco li.in-onda { background: linear-gradient(90deg, rgba(201,184,255,.16), rgba(201,184,255,.02)); border-radius: 0 16px 16px 0; margin-right: 10px; }
+  .elenco li.in-onda::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 2px 2px 0; background: var(--holo); }
+  .elenco li.in-onda .fnt { padding: 4px 0 4px 6px; border-radius: 7px; background: var(--holo); color: var(--inchiostro); width: 50px; }
+  .elenco li.in-onda .fnt b { color: var(--inchiostro); }
+  .elenco .tx .eq { display: none; gap: 2px; align-items: flex-end; height: 12px; }
+  .eq i { width: 2.5px; border-radius: 1px; background: #FFB3E2; height: 4px; }
+  .elenco li.in-onda .tx .eq { display: flex; }
+
+  .griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 4px 16px 0; }
+  .griglia canvas { border-radius: 14px; display: block; width: 100%; }
+  .griglia b { display: block; font-size: 14px; font-weight: 700; margin-top: 8px; }
+  .griglia span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #B7B3DA; margin-top: 2px; }
+  .griglia .ic { width: 14px; height: 14px; color: var(--ciano); }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="sfondo"></canvas>
+  <div class="stato"><span>23:47</span><span class="dx">
+    <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#F3F1FF"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#F3F1FF"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#F3F1FF"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#F3F1FF" opacity=".4"/></svg>
+    <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="#F3F1FF" opacity=".5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.6" fill="#F3F1FF"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill="#F3F1FF" opacity=".5"/></svg>
+  </span></div>
+
+  <div class="contenuto">
+    <div class="testa"><h1 class="cromo">Fonoteca</h1><button class="tocca" aria-label="Cerca nella Fonoteca"><i data-i="cerca"></i></button></div>
+    <div class="conti"><span><b>312</b> brani archiviati</span><span class="off"><i data-i="offline"></i><b>186</b> offline</span></div>
+    <div class="spazio"><div class="holo"></div></div>
+    <div class="spazio-nota">Spazio occupato <span class="mono">2,4 GB</span> su 8 GB</div>
+
+    <nav class="viste">
+      <span class="linea holo"></span><button class="su" data-v="brani">Brani</button><button data-v="artisti">Artisti</button><button data-v="album">Album</button><button data-v="generi">Generi</button><button data-v="recenti">Recenti</button><button data-v="offline">Offline</button>
+    </nav>
+
+    <div class="ordine"><span class="ord"><i data-i="ordina"></i>Ordinati per <b>numero FNT</b></span><button class="cas vetro"><i data-i="casuale"></i>Casuale</button></div>
+
+    <div class="area">
+      <div class="vista v-brani"><ul class="elenco"></ul></div>
+      <div class="vista v-album" hidden><div class="griglia"></div></div>
+      <div class="disturbo"><i></i></div>
+    </div>
+  </div>
+
+  <div class="mini">
+    <canvas class="sint"></canvas>
+    <canvas class="cv"></canvas>
+    <div class="testi"><span class="tt">Onde corte</span><span class="ta">Lucio Vela</span></div>
+    <button class="tp" aria-label="Pausa"><span class="tasto-holo holo"><i data-i="pausa"></i></span></button>
+    <div class="avanza"><div class="fatto holo"></div></div>
+  </div>
+
+  <nav class="schede">
+    <span class="indic holo"></span>
+    <button data-s="cerca"><i data-i="cerca"></i>Cerca</button>
+    <button data-s="playlist"><i data-i="playlist"></i>Playlist</button>
+    <button class="su" data-s="fonoteca"><i data-i="fonoteca"></i>Fonoteca</button>
+    <button data-s="coda"><i data-i="coda"></i>Coda</button>
+  </nav>
+  <div class="home"></div>
+</div>
+
+<script src="frequenza.js"></script>
+<script>
+(function () {
+  const s = document.getElementById('s'), $ = q => s.querySelector(q);
+  const brani = [
+    ['0045', 'Luna a 33 giri', 'Lucio Vela', 'luna', 1],
+    ['0044', 'Segnale debole', 'I Sintonici', 'segnale', 1],
+    ['0043', 'Vetro liquido', 'Mira Solano', 'vetro', 0],
+    ['0042', 'Onde corte', 'Lucio Vela', 'onda', 1],
+    ['0041', 'Cuore a 8 bit', 'Gemma Quarzo', 'pixel', 1],
+    ['0040', 'Stella cromata', 'Mira Solano', 'cromo', 0],
+    ['0039', 'Cerchi sull’acqua', 'Le Ore Piccole', 'riflessi', 1],
+    ['0038', 'Orizzonte viola', 'I Sintonici', 'orizzonte', 0],
+    ['0037', 'Bolle di sapone', 'Gemma Quarzo', 'bolle', 1],
+    ['0036', 'Nastro magnetico', 'Teo Ruido', 'nastro', 1],
+    ['0035', 'Sabbia di vetro', 'Le Ore Piccole', 'sabbia', 0],
+    ['0034', 'Faro sul molo', 'Lucio Vela', 'faro', 1],
+    ['0033', 'Mira, di notte', 'Mira Solano', 'mira', 0],
+  ];
+  $('.elenco').innerHTML = brani.map(([n, t, a, c, off]) =>
+    `<li data-n="${n}"><span class="fnt"><small>FNT</small><b>${n}</b></span><canvas data-c="${c}" data-s="44"></canvas>` +
+    `<div class="tx"><b>${t}</b><span>${off ? '<i data-i="offline"></i>' : ''}<span class="eq"><i></i><i></i><i></i></span>${a}</span></div>` +
+    `<button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></li>`).join('');
+  const album = [
+    ['Frequenze di notte', 'Lucio Vela, 2025', 'onda', 1], ['Cromo', 'Mira Solano, 2024', 'cromo', 0],
+    ['Banda FM', 'I Sintonici, 2023', 'segnale', 1], ['Lato B', 'Lucio Vela, 2025', 'luna', 1],
+    ['Cuori a 8 bit', 'Gemma Quarzo, 2022', 'pixel', 0], ['Le Ore Piccole, live', 'Le Ore Piccole, 2021', 'riflessi', 1],
+  ];
+  $('.griglia').innerHTML = album.map(([t, a, c, off]) =>
+    `<div><canvas data-c="${c}" data-s="171"></canvas><b>${t}</b><span>${off ? '<i data-i="offline"></i>' : ''}${a}</span></div>`).join('');
+
+  const dito = F.avvia(s);
+  const sf = new F.Sfondo($('.sfondo'), { y: .095, amp: 14, linee: 6, passo: 7, alfa: .34, scossa: 26 });
+  sf.colori(F.lettore.brano.cop, false);
+  const mini = new F.Mini($('.mini'));
+
+  const righe = [...s.querySelectorAll('.elenco li')];
+  const segna = b => righe.forEach(r => r.classList.toggle('in-onda', r.dataset.n === b.fnt));
+  segna(F.lettore.brano);
+  F.lettore.su((b, nuovo) => { if (nuovo) { sf.colori(b.cop, true); segna(b); } });
+
+  // indicatore della barra schede
+  const indic = $('.indic'), tabF = s.querySelectorAll('.schede button')[2];
+  indic.style.transition = 'none'; indic.style.transform = `translateX(${tabF.offsetLeft + tabF.offsetWidth / 2 - 17}px)`;
+
+  // viste
+  const viste = [...s.querySelectorAll('.viste button')], elenco = $('.elenco');
+  const linea = $('.viste .linea');
+  const lineaSu = (btn, anima) => {
+    linea.style.transition = anima ? '' : 'none';
+    linea.style.width = (btn.offsetWidth - 14) + 'px'; linea.style.transform = `translateX(${btn.offsetLeft + 7}px)`;
+    if (anima && !F.calmo) { linea.classList.remove('salta'); void linea.offsetWidth; linea.classList.add('salta'); }
+  };
+  lineaSu(viste[0], false);
+  const vaiVista = v => {
+    viste.forEach(b => b.classList.toggle('su', b.dataset.v === v)); lineaSu(viste.find(b => b.dataset.v === v), true);
+    F.cambiaScena($('.area'), $('.area .disturbo'), () => {
+      $('.v-brani').hidden = v !== 'brani'; $('.v-album').hidden = v !== 'album';
+      if (v === 'brani') { elenco.getAnimations().forEach(a => a.cancel()); }
+    });
+  };
+  const scorri = () => {
+    elenco.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-248px)' }],
+      { duration: F.calmo ? 900 : 1500, easing: 'cubic-bezier(.12,.62,.18,1)', fill: 'forwards' });
+  };
+
+  F.ogniFrame(now => {
+    const liv = F.lettore.passo(now);
+    sf.disegna(now, liv); mini.disegna(now, liv);
+    const r = s.querySelector('.elenco li.in-onda');
+    if (r) r.querySelectorAll('.eq i').forEach((b, k) => {
+      const v = F.calmo ? .5 : Math.min(1, liv * (.6 + .5 * Math.abs(Math.sin(now / 1000 * (3 + k * 1.9) + k))));
+      b.style.height = (3 + v * 9).toFixed(1) + 'px';
+    });
+  });
+
+  const chipAlbum = viste[2], chipBrani = viste[0];
+  F.programma(12, [
+    { t: 4.0, f: () => F.lettore.vai(1) },
+    { t: 5.0, f: () => dito.vai(chipAlbum) },
+    { t: 5.6, f: () => { dito.premi(chipAlbum); vaiVista('album'); } },
+    { t: 8.0, f: () => F.lettore.vai(1) },
+    { t: 8.9, f: () => dito.vai(chipBrani) },
+    { t: 9.5, f: () => { dito.premi(chipBrani); vaiVista('brani'); } },
+    { t: 10.25, f: () => { dito.trascina(250, 650, 250, 440, 380); } },
+    { t: 10.67, f: scorri },
+    { t: 11.95, f: () => F.lettore.vai(1) },
+  ]);
+})();
+</script>
+</body>
+</html>

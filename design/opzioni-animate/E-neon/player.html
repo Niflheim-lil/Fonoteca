@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Neon, player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="neon.css">
+<style>
+  .testa { position: absolute; top: 40px; left: 8px; right: 8px; height: 52px; z-index: 10; display: flex; align-items: center; justify-content: space-between; }
+  .testa .da { text-align: center; font-size: 12px; color: var(--tenue); line-height: 1.35; }
+  .testa .da b { display: block; color: var(--testo); font-weight: 600; font-size: 13.5px; }
+
+  .zona { position: absolute; left: 25px; top: 98px; width: 340px; height: 340px; z-index: 5; }
+  .zona canvas { position: absolute; inset: 0; width: 340px; height: 340px; }
+  .disco { position: absolute; left: 52px; top: 52px; width: 236px; height: 236px; border-radius: 50%; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,.6); will-change: transform; }
+  .disco .ruota { position: absolute; inset: 0; will-change: transform; }
+  .disco .ruota .cop { position: absolute; inset: 0; border-radius: 50%; }
+  .disco .solchi { position: absolute; inset: 0; border-radius: 50%;
+    background: repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,0) 0 3px, rgba(255,255,255,.045) 3.5px 4px); }
+  .disco .buio { position: absolute; inset: 0; background: #04020F; opacity: calc((1 - var(--L)) * .82); }
+  .disco .riflesso { position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 300deg, transparent 0deg, rgba(255,255,255,.16) 18deg, transparent 40deg, transparent 180deg, rgba(255,255,255,.08) 200deg, transparent 222deg); }
+  .disco .foro { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #07051A;
+    box-shadow: 0 0 0 5px rgba(7,5,26,.5), 0 0 0 6px rgba(255,255,255,.18); }
+
+  .info { position: absolute; left: 28px; right: 20px; top: 452px; z-index: 10; }
+  .targa { display: inline-flex; align-items: baseline; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; align-items: center;
+    border: 1.5px solid color-mix(in srgb, var(--c2) calc(35% + 65% * var(--L)), #3A3470);
+    box-shadow: 0 0 calc(12px * var(--L)) color-mix(in srgb, var(--c2) calc(var(--L) * 70%), transparent), inset 0 0 calc(8px * var(--L)) color-mix(in srgb, var(--c2) calc(var(--L) * 50%), transparent); }
+  .targa span { font-size: 10.5px; font-weight: 600; letter-spacing: .14em; color: var(--tenue); }
+  .targa b { font-family: var(--neon); font-weight: 400; font-size: 19px; letter-spacing: .06em; color: #F2FEFF;
+    text-shadow: 0 0 calc(6px * var(--L)) var(--c2), 0 0 calc(16px * var(--L)) var(--c2); }
+  .riga-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  h1 { font-size: 38px; line-height: 1.08; white-space: nowrap; overflow: visible; padding: 2px 0; min-width: 0; flex: 1; }
+  .cuore { color: var(--magenta); flex: none; }
+  .cuore svg { filter: drop-shadow(0 0 calc(7px * var(--L)) var(--magenta)); }
+  .chi { font-size: 16px; font-weight: 600; margin-top: 4px; }
+  .album { font-size: 13px; color: var(--tenue); margin-top: 3px; }
+  .cambio { will-change: transform, opacity; }
+
+  .avanz { position: absolute; left: 28px; right: 28px; top: 606px; z-index: 10; }
+  .barra { position: relative; height: 4px; border-radius: 4px; background: rgba(255,255,255,.13); }
+  .barra .pieno { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c1), var(--c2));
+    box-shadow: 0 0 calc(10px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 90%), transparent); }
+  .barra .pomo { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c2) 45%, transparent), 0 0 calc(14px * var(--L)) var(--c2); }
+  .tempi { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12.5px; color: var(--tenue); font-variant-numeric: tabular-nums; font-weight: 500; }
+
+  .comandi { position: absolute; left: 14px; right: 14px; top: 660px; z-index: 10; display: flex; align-items: center; justify-content: space-between; }
+  .comandi .tocco { color: var(--testo); }
+  .comandi .sec { color: var(--tenue); }
+  .comandi .sec.on { color: var(--testo); position: relative; }
+  .comandi .sec.on::after { content: ''; position: absolute; bottom: 6px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--c2); box-shadow: 0 0 6px var(--c2); }
+  .grande { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; color: #fff; position: relative;
+    background: radial-gradient(circle at 50% 40%, #241A5E, #120D35 70%);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c1) calc(45% + 55% * var(--L)), #3A3470),
+      0 0 calc(6px + 26px * var(--L) * (.5 + var(--lv))) color-mix(in srgb, var(--c1) calc(var(--L) * 70%), transparent),
+      inset 0 0 calc(14px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 50%), transparent);
+    transition: transform .12s; }
+  .grande::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c2) calc(var(--L) * 70%), transparent); opacity: calc(.4 + .6 * var(--lv)); }
+
+  .extra { position: absolute; left: 10px; right: 10px; top: 756px; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .extra button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--tenue); font-weight: 500; }
+  .extra button svg { color: var(--testo); }
+  .maniglia { position: absolute; left: 50%; bottom: 8px; width: 120px; height: 4px; margin-left: -60px; border-radius: 4px; background: rgba(255,255,255,.35); z-index: 10; }
+</style>
+</head>
+<body>
+<div class="schermo" id="sch">
+  <!--SCENA-->
+  <!--STATO-->
+  <header class="testa">
+    <button class="tocco" aria-label="Chiudi" style="color:var(--testo)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="da">Dalla playlist<b>Notti al neon</b></div>
+    <button class="tocco" aria-label="Altre azioni" style="color:var(--testo)" id="piu"></button>
+  </header>
+
+  <div class="zona"><canvas id="anello" width="680" height="680"></canvas>
+    <div class="disco" id="disco"><div class="ruota" id="ruota"><div class="cop" id="arte"></div><div class="solchi"></div></div><div class="buio"></div><div class="riflesso"></div><div class="foro"></div></div>
+  </div>
+
+  <section class="info">
+    <div class="targa cambio"><span>FNT</span><b id="fnt">0042</b></div>
+    <div class="riga-t">
+      <h1 class="insegna cambio" id="titolo">Insegna rossa</h1>
+      <button class="tocco cuore" aria-label="Preferito"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.3s-7.6-4.6-7.6-10.4a4.3 4.3 0 017.6-2.8 4.3 4.3 0 017.6 2.8c0 5.8-7.6 10.4-7.6 10.4z"/></svg></button>
+    </div>
+    <div class="chi cambio" id="chi">Lucio Vela</div>
+    <div class="album cambio" id="album">Ultima corsa, 2025</div>
+  </section>
+
+  <div class="avanz">
+    <div class="barra"><i class="pieno" id="pieno"></i><b class="pomo" id="pomo"></b></div>
+    <div class="tempi"><span id="ora">1:42</span><span id="tot">3:48</span></div>
+  </div>
+
+  <div class="comandi">
+    <button class="tocco sec on" aria-label="Casuale"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c2 0 3.2.9 4.3 2.6l2.9 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21"/><path d="M18 14l3 3-3 3"/><path d="M3 17h3.2c1.4 0 2.4-.4 3.2-1.2M14.5 8.2c.8-.8 1.8-1.2 3.2-1.2H21"/><path d="M18 4l3 3-3 3"/></svg></button>
+    <button class="tocco" aria-label="Precedente" id="prec"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="4.5" y="5" width="2.4" height="14" rx="1.1"/><path d="M19.5 6.2v11.6c0 .8-.9 1.3-1.6.8L9.6 13c-.6-.4-.6-1.4 0-1.8l8.3-5.7c.7-.5 1.6 0 1.6.7z"/></svg></button>
+    <button class="grande" aria-label="Pausa" id="play"></button>
+    <button class="tocco" aria-label="Successivo" id="succ"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="17.1" y="5" width="2.4" height="14" rx="1.1"/><path d="M4.5 6.2v11.6c0 .8.9 1.3 1.6.8l8.3-5.6c.6-.4.6-1.4 0-1.8L6.1 5.5c-.7-.5-1.6 0-1.6.7z"/></svg></button>
+    <button class="tocco sec" aria-label="Ripeti"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9.5A3.5 3.5 0 017.5 6H19"/><path d="M16 3l3 3-3 3"/><path d="M20 13v1.5a3.5 3.5 0 01-3.5 3.5H5"/><path d="M8 21l-3-3 3-3"/></svg></button>
+  </div>
+
+  <nav class="extra">
+    <button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 6h14M5 10.5h14M5 15h9M5 19.5h6"/></svg>Testo</button>
+    <button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.2" fill="#07051A"/><circle cx="12" cy="8.5" r="2.2" fill="#07051A"/><circle cx="18" cy="15.5" r="2.2" fill="#07051A"/></svg>Audio</button>
+    <button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h8"/><path d="M15.5 14v6l5-3z" fill="currentColor"/></svg>Coda</button>
+    <button><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6A8 8 0 019.4 4.5a8 8 0 1010.1 10.1z"/></svg>Timer</button>
+  </nav>
+  <div class="maniglia"></div>
+</div>
+
+<script src="neon.js"></script>
+<script>
+(function () {
+  const N = Neon, $ = id => document.getElementById(id);
+  const sch = $('sch');
+  sch.innerHTML = sch.innerHTML.replace('<!--SCENA-->', N.SCENA).replace('<!--STATO-->', N.STATO);
+  $('piu').innerHTML = N.ICO.piu(24);
+
+  const CODA = [N.B.insegna, N.B.piscine, N.B.fari, N.B.mani];
+  let i = 0, pos = 102;           // secondi gia' ascoltati del brano in corso
+  const playBtn = $('play');
+  const iconaPlay = () => { playBtn.innerHTML = N.st.playing ? N.ICO.pausa(32) : N.ICO.play(32); playBtn.setAttribute('aria-label', N.st.playing ? 'Pausa' : 'Riproduci'); };
+  iconaPlay();
+
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  function adatta(el, max) { let f = max; el.style.fontSize = f + 'px'; while (el.scrollWidth > el.clientWidth && f > 26) { f -= 1; el.style.fontSize = f + 'px'; } }
+  function mostra(b) {
+    $('arte').innerHTML = N.cover(b.tipo, b.c1, b.c2);
+    $('fnt').textContent = b.fnt; $('titolo').textContent = b.titolo; $('chi').textContent = b.artista;
+    $('album').textContent = b.album + ', ' + b.anno; $('tot').textContent = b.durata;
+    adatta($('titolo'), 38);
+  }
+  mostra(CODA[0]);
+
+  /* cambio di brano: testi escono in alto, la luce si spegne, al buio arriva il disco nuovo, l'insegna si riaccende */
+  function prossimo() {
+    const nuovo = CODA[(i + 1) % CODA.length];
+    const testi = document.querySelectorAll('.info .cambio');
+    if (!N.RM) {
+      testi.forEach((el, k) => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 230, delay: k * 25, easing: 'ease-in', fill: 'forwards' }));
+      $('disco').animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }], { duration: 300, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' });
+      N.st.spin = 7;                 // il disco accelera mentre si spegne
+    }
+    N.cambia(nuovo, b => {
+      i = (i + 1) % CODA.length; pos = 0; mostra(b);
+      if (N.RM) { testi.forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 })); return; }
+      testi.forEach((el, k) => el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 60 + k * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }));
+      $('disco').animate([{ transform: 'scale(.9) rotate(-25deg)' }, { transform: 'scale(1.03)', offset: .7 }, { transform: 'scale(1)' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+      N.st.spin = 1; onde.push({ t: N.st.t, forte: 1 });
+    });
+  }
+  function playPausa() { N.st.playing = !N.st.playing; iconaPlay(); }
+
+  /* ---------- anello di luce e spettro (canvas: in Compose e' un Canvas con sweepGradient) ---------- */
+  const cv = $('anello'), ctx = cv.getContext('2d');
+  const C = 340, R = 134, NR = 90;
+  const onde = []; let ultimoBattito = -1, ang = 0;
+  N.ogniFrame(s => {
+    // rotazione del disco: un giro ogni 9 s, rallenta in pausa
+    ang += s.dt * (N.RM ? 0 : 40) * s.play * s.spin;
+    $('ruota').style.transform = 'rotate(' + ang.toFixed(2) + 'deg)';
+    if (s.playing && !s.trans) pos += s.dt;
+    const tot = s.brano.sec, p = Math.min(1, pos / tot);
+    $('pieno').style.width = (p * 100) + '%'; $('pomo').style.left = (p * 100) + '%'; $('ora').textContent = fmt(pos);
+
+    const b = Math.floor(s.t / N.BEAT);
+    if (b !== ultimoBattito) { ultimoBattito = b; if (s.play > .5 && !N.RM) onde.push({ t: s.t, forte: .5 }); }
+
+    const L = s.L, lv = s.lv, c1 = s.brano.c1, c2 = s.brano.c2;
+    ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, C, C); ctx.translate(C / 2, C / 2);
+    // onde d'urto a ogni battito (e una forte al cambio di brano)
+    for (let k = onde.length - 1; k >= 0; k--) {
+      const age = (s.t - onde[k].t) / (onde[k].forte > .8 ? 1.1 : .9);
+      if (age > 1) { onde.splice(k, 1); continue; }
+      ctx.beginPath(); ctx.arc(0, 0, R + 4 + age * (onde[k].forte > .8 ? 46 : 30), 0, Math.PI * 2);
+      ctx.strokeStyle = onde[k].forte > .8 ? c2 : c1; ctx.globalAlpha = (1 - age) * .55 * onde[k].forte * L; ctx.lineWidth = 2 * (1 - age) + .5; ctx.stroke();
+    }
+    // raggi dello spettro
+    const rot = s.t * .15;
+    ctx.lineCap = 'round';
+    for (let k = 0; k < NR; k++) {
+      const a = k / NR * Math.PI * 2 + rot, v = N.RM ? .15 : N.banda(k, NR, s.t, lv);
+      const r0 = R + 9, r1 = r0 + 3 + v * 24;
+      const m = .5 + .5 * Math.cos(a - Math.PI);   // a sinistra c1, a destra c2
+      ctx.strokeStyle = m > .5 ? c1 : c2; ctx.globalAlpha = L * (.35 + .65 * v) * (.55 + .45 * Math.abs(m - .5) * 2);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+    }
+    // il tubo al neon: alone largo, tubo colorato, anima bianca
+    const g = ctx.createConicGradient(Math.PI * .5 + rot * .5, 0, 0);
+    g.addColorStop(0, c2); g.addColorStop(.25, c1); g.addColorStop(.5, c1); g.addColorStop(.75, c2); g.addColorStop(1, c2);
+    ctx.globalAlpha = L; ctx.strokeStyle = g;
+    ctx.shadowColor = c1; ctx.shadowBlur = 10 + 26 * lv * L;
+    ctx.lineWidth = 3 + 3.5 * lv; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.globalAlpha = .55 * L; ctx.lineWidth = 12 + 10 * lv; ctx.strokeStyle = g;
+    ctx.globalAlpha = .12 * L; ctx.stroke();
+    ctx.globalAlpha = .85 * L; ctx.lineWidth = 1.1; ctx.strokeStyle = '#FFF4FB'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+    // tubo spento: resta il vetro grigio, cosi' l'anello si legge anche al buio
+    ctx.globalAlpha = (1 - L) * .5; ctx.strokeStyle = '#4A4380'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    // lo spin rientra piano dopo il cambio
+    if (!s.trans) s.spin += (1 - s.spin) * Math.min(1, s.dt * 3);
+  });
+
+  /* ---------- dimostrazione: 12 s ---------- */
+  N.ciclo(12, [
+    [3.4, () => N.tocca($('succ'), prossimo)],
+    [7.4, () => N.tocca($('succ'), prossimo)],
+    [9.3, () => N.tocca(playBtn, playPausa)],
+    [10.6, () => N.tocca(playBtn, playPausa)],
+    [11.65, () => N.tocca($('succ'), prossimo)],
+  ]);
+  N.avvia();
+})();
+</script>
+</body>
+</html>

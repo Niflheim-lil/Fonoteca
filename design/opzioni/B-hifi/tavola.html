@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Fonoteca Hi-Fi</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hifi.css">
+<style>
+html,body{background:#D8D2C6}
+body{width:1600px;height:1000px;overflow:hidden;position:relative}
+.side{position:absolute;left:48px;top:98px;width:340px;bottom:131px;display:flex;flex-direction:column}
+.side .lab{font-size:13px}
+h1{font-size:118px;font-weight:850;font-stretch:118%;letter-spacing:-.04em;line-height:.9;margin-top:18px}
+h1 i{font-style:normal;color:var(--sig)}
+.concept{font-size:19px;line-height:1.42;margin-top:22px;color:var(--ink);max-width:340px}
+.sw{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:30px}
+.sw div{height:58px;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.sw span{display:block;font-family:var(--mono);font-size:11px;margin-top:6px;color:var(--ink-2)}
+.fonts{margin-top:26px;display:flex;flex-direction:column;gap:8px}
+.fonts b{font-size:22px;font-weight:700}
+.fonts .m{font-family:var(--mono);font-size:19px;font-weight:500}
+.grill{margin-top:auto;height:120px;border-radius:6px;position:relative;
+  background:radial-gradient(circle,#4A463F 1.6px,transparent 2px) 0 0/9px 9px,linear-gradient(160deg,#EEECE7,#C4C0B8);
+  box-shadow:0 0 0 1px #A39C8F,inset 0 1px 0 #fff}
+.grill .badge{position:absolute;right:14px;bottom:12px;background:var(--face);padding:8px 10px;border-radius:3px;display:flex;gap:8px;align-items:center;box-shadow:0 0 0 1px #A39C8F}
+.phones{position:absolute;left:418px;top:106px;display:flex;gap:22px}
+.ph{width:363px}
+.frame{width:363px;height:763px;padding:10px;border-radius:38px;background:linear-gradient(150deg,#3A3834,#1C1B19);box-shadow:0 20px 40px rgba(50,35,10,.28),inset 0 0 0 1px #57534C}
+.vp{width:343.2px;height:742.7px;border-radius:29px;overflow:hidden;position:relative;background:var(--chassis)}
+.vp iframe{position:absolute;left:0;top:0;width:390px;height:844px;border:0;transform:scale(.88);transform-origin:0 0}
+.cap{display:flex;align-items:center;gap:10px;margin:18px 0 0 6px}
+.cap .mono{font-size:13px;color:var(--ink-2)}
+.cap .lab{font-size:13px;color:var(--ink)}
+</style></head><body>
+<div class="side">
+  <div class="lab">Fonoteca &middot; direzione B</div>
+  <h1>Hi&#8209;Fi<i>.</i></h1>
+  <p class="concept">L&rsquo;app come un apparecchio da salotto anni &rsquo;70: tasti a pianoforte, scala di sintonia per i filtri, VU&#8209;meter ad ago, un solo arancio segnale e un numero di catalogo FNT per ogni brano archiviato.</p>
+  <div class="sw">
+    <div style="background:#E6E2D8"></div><div style="background:#F3F0E8"></div><div style="background:#1C1B19"></div><div style="background:#E4531B"></div><div style="background:#F3E8C8"></div>
+  </div>
+  <div class="sw" style="margin-top:0"><span>E6E2D8</span><span>F3F0E8</span><span>1C1B19</span><span>E4531B</span><span>F3E8C8</span></div>
+  <div class="fonts"><b>Archivo, largo e stretto</b><span class="m">IBM Plex Mono 0042</span></div>
+  <div class="grill"><div class="badge"><span class="led on"></span><span class="lab k">Modello FN&middot;1</span></div></div>
+</div>
+<div class="phones">
+  <div class="ph"><div class="frame"><div class="vp"><iframe src="cerca.html" scrolling="no"></iframe></div></div><div class="cap"><span class="mono">01</span><span class="lab">Cerca</span></div></div>
+  <div class="ph"><div class="frame"><div class="vp"><iframe src="player.html" scrolling="no"></iframe></div></div><div class="cap"><span class="mono">02</span><span class="lab">Player</span></div></div>
+  <div class="ph"><div class="frame"><div class="vp"><iframe src="fonoteca.html" scrolling="no"></iframe></div></div><div class="cap"><span class="mono">03</span><span class="lab">Fonoteca</span></div></div>
+</div>
+</body></html>

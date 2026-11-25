@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Fonoteca Libreria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hifi.css">
+<style>
+.head{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 0 18px;height:70px}
+.head h1{font-size:32px;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1}
+.head .sub{margin-top:7px}
+.knobw{display:flex;align-items:center;gap:10px}
+.knobl{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.knobl .lab{font-size:10.5px}
+.knobl .lab.on{color:var(--sig-ink);font-weight:750}
+.knob{width:52px;height:52px;border-radius:50%;position:relative;flex:none;
+  background:repeating-conic-gradient(#BDB9B1 0 4deg,#ECEBE7 4deg 8deg);box-shadow:0 3px 6px rgba(0,0,0,.25),0 0 0 1px #8C8578}
+.knob::before{content:"";position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFFFFF,#D2CFC8 60%,#B7B3AA);box-shadow:inset 0 -1px 2px rgba(0,0,0,.2)}
+.knob::after{content:"";position:absolute;left:50%;top:9px;width:3px;height:14px;margin-left:-1.5px;border-radius:2px;background:var(--sig);transform-origin:50% 17px;transform:rotate(-38deg)}
+/* misuratore dello spazio */
+.meter{margin:8px 16px 0;padding:10px 12px 8px;background:var(--face);border:1px solid var(--line);border-radius:6px;box-shadow:inset 0 1px 0 #fff}
+.meter .top{display:flex;justify-content:space-between;align-items:baseline}
+.meter .v{font-family:var(--mono);font-size:13px;font-weight:600}
+.meter .v span{color:var(--ink-2);font-weight:400}
+.segs{display:grid;grid-template-columns:repeat(32,1fr);gap:2px;margin-top:8px;height:11px}
+.segs i{background:#D3CDC0;border-radius:1px;box-shadow:inset 0 1px 1px rgba(0,0,0,.18)}
+.segs i.on{background:var(--sig);box-shadow:0 0 3px rgba(228,83,27,.55)}
+.segs i.pk{background:#2A2825}
+.gb{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--ink-2);margin-top:4px}
+/* selettore delle viste: banco di tasti */
+.vlabel{display:flex;align-items:center;gap:10px;margin:12px 16px 6px}
+.vlabel .rule{flex:1;height:1px;background:var(--line)}
+.views{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0 16px;padding:4px;background:var(--recess);border-radius:6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.15)}
+.views .key{height:48px;flex-direction:column;gap:6px;border-radius:4px}
+.views .key .lab{font-size:10.5px;letter-spacing:.06em;color:var(--ink)}
+.views .key.on .lab{font-weight:780}
+.views .key .led{width:5px;height:5px}
+.listhead{display:flex;justify-content:space-between;align-items:center;padding:0 16px;height:34px;margin-top:6px}
+.legend{display:flex;gap:6px;align-items:center}
+.legend .lab{font-size:10.5px}
+.frow{display:flex;align-items:center;height:56px;padding:0 0 0 14px;gap:10px;position:relative}
+.frow + .frow::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--line-2)}
+.frow .meta{flex:1;min-width:0}
+.frow .t{font-size:14.5px}
+.frow .s{font-size:12.5px}
+.fnt{width:38px;flex:none;display:flex;flex-direction:column;gap:2px}
+.fnt span{font-size:9.5px;font-stretch:75%;font-weight:650;letter-spacing:.18em;color:var(--ink-2)}
+.fnt b{font-family:var(--mono);font-size:14px;font-weight:600}
+.off{width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid var(--ink-2)}
+.off.on{border-color:#B8410F;background:var(--sig);box-shadow:0 0 4px rgba(228,83,27,.6)}
+.frow .more{width:40px}
+.frow.playing{background:var(--face);box-shadow:inset 3px 0 0 var(--sig)}
+.frow.playing .fnt b{color:var(--sig-ink)}
+</style>
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7"/><path d="M18 18.5V6l3-1"/><circle cx="16" cy="18.5" r="2"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4v16M8 4v16M12 4v16"/><path d="M15.5 4.8l4.3 15"/><path d="M2.5 20.5h19"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 6h18M3 11h11M3 16h11"/><path d="M17 13.5v6l4.5-3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx=".6"/><rect x="14" y="4.5" width="4" height="15" rx=".6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><rect x="4.5" y="5" width="2.6" height="14" rx=".5"/><path d="M19.5 5v14L8.5 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><rect x="16.9" y="5" width="2.6" height="14" rx=".5"/><path d="M4.5 5v14l11-7z"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.8-1.3 3.8-3M13.7 10c1-1.7 2.2-3 3.8-3H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 013-3h13M20 13v2a3 3 0 01-3 3H4"/><path d="M17 3l3 3-3 3M7 21l-3-3 3-3"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.5 2.5C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v14M4 13h4M4 17h4M16 13h4M16 17h4"/></symbol>
+  <symbol id="i-eq" viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="12" width="5" height="3" rx=".8" fill="currentColor"/><rect x="9.5" y="6" width="5" height="3" rx=".8" fill="currentColor"/><rect x="15.5" y="15" width="5" height="3" rx=".8" fill="currentColor"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M5 5a10 10 0 000 14M19 5a10 10 0 010 14"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h1M5 9v6M8 6v12M11 9v6M14 4v16M17 8v8M20 10.5v3M23 12h-1"/></symbol>
+  <symbol id="s-sig" viewBox="0 0 16 12"><rect x="0" y="8" width="3" height="4" fill="currentColor"/><rect x="4.3" y="5.5" width="3" height="6.5" fill="currentColor"/><rect x="8.6" y="3" width="3" height="9" fill="currentColor"/><rect x="12.9" y="0" width="3" height="12" fill="currentColor"/></symbol>
+  <symbol id="s-wifi" viewBox="0 0 16 12"><path d="M8 11.5L.8 4.3a10.2 10.2 0 0114.4 0z" fill="currentColor"/></symbol>
+  <symbol id="s-bat" viewBox="0 0 24 12"><rect x=".7" y=".7" width="20" height="10.6" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.5" y="2.5" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="21.7" y="4" width="1.8" height="4" rx=".6" fill="currentColor"/></symbol>
+</svg>
+<main class="screen">
+<div class="status"><span>9:41</span><span class="ic"><svg><use href="#s-sig"/></svg><svg><use href="#s-wifi"/></svg><svg style="width:24px"><use href="#s-bat"/></svg></span></div>
+<div class="scroll">
+<div class="head">
+  <div><h1>Fonoteca</h1><div class="lab sub">1.284 brani &middot; 212 album</div></div>
+  <div class="knobw" aria-label="Ordine">
+    <div class="knobl"><span class="lab on">N&deg; catalogo</span><span class="lab">Titolo</span><span class="lab">Aggiunti</span></div>
+    <div class="knob"></div>
+  </div>
+</div>
+<div class="meter">
+  <div class="top"><span class="lab k">Spazio sul telefono</span><span class="v">18,4 GB <span>di 64</span></span></div>
+  <div class="segs"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="gb"><span>0</span><span>16</span><span>32</span><span>48</span><span>64 GB</span></div>
+</div>
+<div class="vlabel"><span class="lab">Vista</span><span class="rule"></span></div>
+<div class="views">
+  <button class="key on"><span class="led on"></span><span class="lab">Brani</span></button>
+  <button class="key"><span class="led"></span><span class="lab">Artisti</span></button>
+  <button class="key"><span class="led"></span><span class="lab">Album</span></button>
+  <button class="key"><span class="led"></span><span class="lab">Generi</span></button>
+  <button class="key"><span class="led"></span><span class="lab">Recenti</span></button>
+  <button class="key"><span class="led"></span><span class="lab">Offline</span></button>
+</div>
+<div class="listhead"><span class="lab k">Ultimi archiviati</span><span class="legend"><span class="off on"></span><span class="lab">sul telefono</span><span class="off" style="margin-left:6px"></span><span class="lab">in rete</span></span></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0047</b></div><div class="cov c-sky"></div><div class="meta"><div class="t">Acqua di fiume</div><div class="s">Orchestra Cardellino</div></div><span class="off on" title="Salvato sul telefono"></span><span class="dur">3:58</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0046</b></div><div class="cov c-dots"></div><div class="meta"><div class="t">Viale dei Pini, ore sette</div><div class="s">Marta Lucioli</div></div><span class="off on" title="Salvato sul telefono"></span><span class="dur">4:21</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0045</b></div><div class="cov c-sun"></div><div class="meta"><div class="t">Rame</div><div class="s">I Fratelli Sabbia</div></div><span class="off" title="Solo in rete"></span><span class="dur">2:47</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0044</b></div><div class="cov c-check"></div><div class="meta"><div class="t">Ballo per nessuno</div><div class="s">Nadia Corvi</div></div><span class="off on" title="Salvato sul telefono"></span><span class="dur">5:03</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0043</b></div><div class="cov c-bars"></div><div class="meta"><div class="t">La radio di mio padre</div><div class="s">Ettore Valsecchi</div></div><span class="off on" title="Salvato sul telefono"></span><span class="dur">3:36</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow playing"><div class="fnt"><span>FNT</span><b>0042</b></div><div class="cov c-antracite"></div><div class="meta"><div class="t">Lucciole a Fregene</div><div class="s">Lucio Ferraresi</div></div><span class="off on" title="Salvato sul telefono"></span><span class="bars"><i style="height:9px"></i><i style="height:14px"></i><i style="height:6px"></i></span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0041</b></div><div class="cov c-stripe"></div><div class="meta"><div class="t">Termini, binario 24</div><div class="s">Banda Ortica</div></div><span class="off" title="Solo in rete"></span><span class="dur">3:15</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0040</b></div><div class="cov c-cone"></div><div class="meta"><div class="t">Polvere di gesso</div><div class="s">Clara Vento</div></div><span class="off on" title="Salvato sul telefono"></span><span class="dur">4:40</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+<div class="frow"><div class="fnt"><span>FNT</span><b>0039</b></div><div class="cov c-grid"></div><div class="meta"><div class="t">Sette vite</div><div class="s">Duo Malaspina</div></div><span class="off" title="Solo in rete"></span><span class="dur">3:02</span><button class="more" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button></div>
+</div>
+<div class="mini">
+  <div class="cov c-antracite"></div>
+  <div class="meta"><div class="t">Lucciole a Fregene</div><div class="s">Lucio Ferraresi &middot; <span class="mono" style="font-size:11.5px">FNT 0042</span></div></div>
+  <button class="key sig" aria-label="Pausa"><svg class="i f"><use href="#i-pause"/></svg></button>
+  <button class="key" aria-label="Successivo"><svg class="i f"><use href="#i-next"/></svg></button>
+</div>
+<nav class="tabs">
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-search"/></svg><span class="lab">Cerca</span></button>
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-list"/></svg><span class="lab">Playlist</span></button>
+<button class="key tab on"><span class="led on"></span><svg class="i"><use href="#i-lib"/></svg><span class="lab">Fonoteca</span></button>
+<button class="key tab"><span class="led"></span><svg class="i"><use href="#i-queue"/></svg><span class="lab">Coda</span></button>
+</nav>
+</main>
+</body></html>

@@ -1,0 +1,101 @@
+package it.fonoteca.player
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import it.fonoteca.MainActivity
+import it.fonoteca.R
+import it.fonoteca.sorgenti.Rete
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Il cuore della riproduzione: gira in un servizio in primo piano, così la musica continua a schermo spento.
+ * Notifica, schermata di blocco, tasti delle cuffie e del Bluetooth arrivano da Media3 tramite la sessione.
+ * Più avanti la stessa sessione servirà ad Android Auto (compito 22).
+ */
+class ServizioFonoteca : MediaLibraryService() {
+    private var sessione: MediaLibrarySession? = null
+    private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Brani già riprovati una volta dopo un errore (si svuota a ogni nuova coda). */
+    private val riprovati = mutableSetOf<String>()
+
+    override fun onCreate() {
+        super.onCreate()
+        Rete.inizializza()
+        // Ogni indirizzo fonoteca:// viene risolto nell'URL vero al momento di caricarlo.
+        val dati = ResolvingDataSource.Factory(
+            OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER),
+            Risolutore,
+        )
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dati))
+            // Focus audio: pausa con le chiamate e le altre app; abbassa il volume con le notifiche.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            // Cuffie staccate o Bluetooth che si spegne: pausa.
+            .setHandleAudioBecomingNoisy(true)
+            // Rete e processore restano svegli mentre suona a schermo spento.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        player.addListener(object : Player.Listener {
+            // Appena cambia brano si prepara già l'indirizzo del successivo: passaggio senza pause.
+            override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
+                if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
+                preparaSuccessivo(player)
+            }
+            override fun onPlayerError(errore: androidx.media3.common.PlaybackException) {
+                val voce = player.currentMediaItem ?: return
+                voce.localConfiguration?.uri?.let(Risolutore::dimentica)
+                // Primo errore su questo brano (es. 403 di YouTube su un indirizzo): si chiede un indirizzo nuovo e si
+                // riprova dallo stesso punto. Al secondo errore si passa al successivo invece di fermarsi.
+                if (riprovati.add(voce.mediaId)) {
+                    android.util.Log.w("Servizio", "Errore su ${voce.mediaId}, riprovo con un indirizzo nuovo", errore)
+                    player.seekTo(player.currentMediaItemIndex, player.currentPosition); player.prepare(); player.play()
+                } else if (player.hasNextMediaItem()) {
+                    android.util.Log.w("Servizio", "Errore ripetuto su ${voce.mediaId}, passo al successivo")
+                    player.seekToNextMediaItem(); player.prepare(); player.play()
+                }
+            }
+        })
+        val apriApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        sessione = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {})
+            .setSessionActivity(apriApp)
+            .build()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
+    }
+
+    private fun preparaSuccessivo(player: Player) {
+        val i = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+        val uri = player.getMediaItemAt(i).localConfiguration?.uri ?: return
+        ambito.launch { runCatching { Risolutore.indirizzo(uri) } }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = sessione
+
+    /** Se l'utente chiude l'app dalle recenti mentre è in pausa, il servizio si ferma; se suona, continua. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = sessione?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+    }
+
+    override fun onDestroy() {
+        sessione?.run { player.release(); release() }
+        sessione = null
+        ambito.cancel()
+        super.onDestroy()
+    }
+}

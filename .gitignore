@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+keystore/*.jks
+keystore/*.properties
+
+# Esclusi dal controllo di versione
+/app/build/
+/sorgenti/build/
+/build/
+.kotlin/
+/prove/
+*.apk

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Segnale, Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="segnale.css">
+<style>
+  .testata.pl { height: 56px; padding: 0 6px; }
+  .testata.pl .centro { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .testata.pl .tt { font-size: 21px; padding: 3px 7px 1px; }
+  .testata.pl .da { font-size: 14px; color: var(--grigio); line-height: 1; }
+  .testata.pl .da b { color: var(--fosforo); font-weight: 600; }
+  #stato-onda.pausa { background: var(--ciano); }
+
+  /* il tubo: l'unica cornice curva della schermata */
+  .tubo { position: absolute; left: 30px; top: 88px; width: 330px; height: 330px; padding: 9px; border-radius: 22px;
+    background: linear-gradient(160deg, #0B1638, #03060F 60%); border: 1px solid rgba(92,242,255,.22);
+    box-shadow: 0 0 calc(24px + var(--lvl) * 36px) rgba(28,75,216,calc(.25 + var(--lvl) * .35)), inset 0 0 0 1px rgba(0,0,0,.6); }
+  .tubo canvas.cop { width: 312px; height: 312px; border-radius: 12px / 14px; }
+  .tubo .vetro-c { position: absolute; inset: 9px; border-radius: 12px / 14px; pointer-events: none;
+    background:
+      radial-gradient(70% 30% at 30% 8%, rgba(232,252,255,.12), transparent 70%),
+      radial-gradient(140% 120% at 50% 50%, transparent 58%, rgba(0,0,0,.7) 100%),
+      repeating-linear-gradient(to bottom, rgba(0,0,0,.3) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(255,40,60,.11) 0 1px, rgba(40,255,120,.09) 1px 2px, rgba(60,90,255,.13) 2px 3px);
+    box-shadow: inset 0 0 26px 6px rgba(0,0,0,.65); }
+  .sovra { position: absolute; left: 21px; bottom: 21px; display: flex; font-size: 27px; box-shadow: 0 0 0 2px var(--nero); }
+  .sovra .tt-b { padding: 3px 7px 0; }
+  .sovra .num { background: var(--nero); color: var(--ciano); padding: 3px 7px 0; min-width: 62px; text-shadow: 0 0 8px rgba(92,242,255,.7); }
+  .sovra .cursore { background: var(--nero); color: var(--ciano); padding: 3px 5px 0 0; animation: lampeggia 1.1s steps(1) infinite; }
+  @keyframes lampeggia { 50% { opacity: 0 } }
+  .ricerca { position: absolute; right: 21px; top: 21px; font-size: 22px; background: var(--nero); color: var(--fosforo); padding: 3px 7px 0; opacity: 0; }
+
+  /* oscilloscopio con reticolo e tacche d'angolo */
+  .osc { position: absolute; left: 30px; top: 428px; width: 330px; height: 52px; border: 1px solid rgba(61,255,176,.22);
+    background-color: rgba(2,10,14,.6);
+    background-image: linear-gradient(rgba(61,255,176,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(61,255,176,.08) 1px, transparent 1px);
+    background-size: 100% 12.5px, 16.4px 100%; background-position: 0 -1px, -1px 0; }
+  .osc::before, .osc::after { content: ''; position: absolute; width: 8px; height: 8px; border: 2px solid var(--onda); opacity: .8; }
+  .osc::before { left: -2px; top: -2px; border-width: 2px 0 0 2px; }
+  .osc::after { right: -2px; bottom: -2px; border-width: 0 2px 2px 0; }
+  .osc canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .osc .et { position: absolute; top: 4px; font-size: 16px; color: rgba(61,255,176,.8); }
+  .osc .et.sx { left: 8px; } .osc .et.dx { right: 8px; }
+
+  .info { position: absolute; left: 30px; right: 18px; top: 490px; display: flex; align-items: flex-end; gap: 6px; }
+  .info .nomi { flex: 1; min-width: 0; }
+  .info .tbox { height: 72px; display: flex; align-items: flex-end; }
+  .titolo { font-family: var(--tt); font-weight: 400; font-size: 42px; line-height: .86; letter-spacing: .02em; text-transform: uppercase;
+    text-shadow: 0 0 14px rgba(92,242,255,.4); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-top: 4px; }
+  .artista { font-size: 17px; font-weight: 600; line-height: 1.2; margin-top: 6px; }
+  .album { font-size: 14px; color: var(--grigio); line-height: 1.2; margin-top: 2px; }
+  .cuore { color: var(--grigio); margin-bottom: 2px; }
+  .cuore.amato { color: var(--arancio); filter: drop-shadow(0 0 6px rgba(255,107,44,.75)); }
+
+  .avanz { position: absolute; left: 30px; right: 30px; top: 616px; }
+  .pista { position: relative; height: 20px; padding-top: 6px; }
+  .pista b { position: absolute; top: 2px; width: 4px; height: 16px; margin-left: -2px; background: var(--arancio); box-shadow: 0 0 8px var(--arancio); }
+  .tempi { display: flex; justify-content: space-between; font-size: 22px; color: var(--grigio); margin-top: 3px; }
+  .tempi #ora { color: var(--fosforo); }
+
+  .comandi { position: absolute; left: 18px; right: 18px; top: 670px; height: 80px; display: flex; align-items: center; justify-content: space-between; }
+  .comandi .btn { color: var(--fosforo); }
+  .comandi .btn.grande { width: 56px; height: 56px; }
+  .comandi .spento { color: var(--grigio); }
+  .comandi .acceso { color: var(--ciano); }
+  .comandi .acceso::after { content: ''; position: absolute; bottom: 4px; left: 21px; width: 6px; height: 4px; background: var(--ciano); }
+  .play { width: 80px; height: 80px; filter: drop-shadow(0 0 calc(8px + var(--lvl) * 16px) rgba(92,242,255,.6)); }
+  .play .blocco { width: 80px; height: 80px; display: grid; place-items: center; background: var(--ciano); color: var(--nero); --g: 5px;
+    box-shadow: inset 0 -5px 0 rgba(2,4,10,.2); }
+
+  .strumenti { position: absolute; left: 18px; right: 18px; top: 760px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .strumenti button { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-family: var(--tt); font-size: 18px; letter-spacing: .04em; text-transform: uppercase; color: var(--grigio); }
+  .maniglia { position: absolute; left: 50%; top: 832px; width: 120px; height: 4px; margin-left: -60px; background: rgba(232,252,255,.45); }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="fondo" id="fondo"></canvas>
+  <div class="contenuto">
+    <div id="stato"></div>
+    <div class="testata pl">
+      <button class="btn" aria-label="Riduci il player" data-i="giu"></button>
+      <div class="centro">
+        <span class="tt tt-o" id="stato-onda">IN ONDA</span>
+        <div class="da">dalla playlist <b>Notti lunghe</b></div>
+      </div>
+      <button class="btn" aria-label="Altre azioni" data-i="puntini"></button>
+    </div>
+
+    <div class="tubo">
+      <canvas class="cop" id="cop"></canvas>
+      <div class="vetro-c"></div>
+      <div class="ricerca tt" id="ricerca">CERCO FNT 0043</div>
+      <div class="sovra tt"><span class="tt-b">FNT</span><span class="num" id="fnt">0042</span><span class="cursore">▌</span></div>
+    </div>
+
+    <div class="osc"><canvas id="osc"></canvas><span class="tt et sx">CH1</span><span class="tt et dx" id="db">-6 dB</span></div>
+
+    <div class="info">
+      <div class="nomi">
+        <div class="tbox"><h1 class="titolo sdoppia" id="tit">Onde corte</h1></div>
+        <div class="artista" id="art">Lucio Varenna</div>
+        <div class="album" id="alb">Onde corte, 1979</div>
+      </div>
+      <button class="btn cuore" id="cuore" aria-label="Mi piace" data-i="cuore"></button>
+    </div>
+
+    <div class="avanz">
+      <div class="pista"><div class="segmenti"><i id="pieno"></i></div><b id="testina"></b></div>
+      <div class="tempi tt"><span id="ora">01:12</span><span id="tot">03:48</span></div>
+    </div>
+
+    <div class="comandi">
+      <button class="btn spento" aria-label="Casuale" data-i="casuale"></button>
+      <button class="btn grande" aria-label="Precedente" data-i="prec" data-s="36"></button>
+      <button class="play" id="play" aria-label="Pausa"><span class="blocco gradino2" id="playico" data-i="pausa" data-s="36"></span></button>
+      <button class="btn grande" id="succ" aria-label="Successivo" data-i="succ" data-s="36"></button>
+      <button class="btn acceso" aria-label="Ripeti" data-i="ripeti"></button>
+    </div>
+
+    <div class="strumenti">
+      <button><span data-i="testo"></span>Testo</button>
+      <button><span data-i="audio"></span>Audio</button>
+      <button><span data-i="coda"></span>Coda</button>
+      <button><span data-i="timer"></span>Timer</button>
+    </div>
+    <div class="maniglia"></div>
+  </div>
+  <div class="crt"><i class="righe"></i><i class="subpixel"></i><i class="banda"></i><i class="sfarfallio"></i><i class="vetro"></i></div>
+</div>
+<script src="segnale.js"></script>
+<script>
+const $ = id => document.getElementById(id), S = $('s');
+$('stato').outerHTML = SG.barraStato();
+document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = SG.icona(e.dataset.i, +e.dataset.s || 24));
+
+const BRANI = [
+  { t: 'Onde corte', a: 'Lucio Varenna', al: 'Onde corte, 1979', fnt: '0042', dur: 228, da: 72, m: 'sole', amato: false },
+  { t: 'Lucciole su via Etnea', a: 'Lucio Varenna', al: 'Segnale debole, 1983', fnt: '0043', dur: 252, da: 15, m: 'lucciole', amato: true },
+  { t: 'Canale 9', a: 'Le Antenne', al: 'Notte in diretta, 1986', fnt: '0044', dur: 185, da: 40, m: 'anelli', amato: false },
+];
+let i = 0, pos = BRANI[0].da, suona = true, ultimo = 0;
+const mm = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+$('tit').dataset.t = BRANI[0].t;
+
+document.fonts.ready.then(() => {
+  const sch = new SG.Schermino($('cop'), SG.copertina(BRANI[0].m, 'pixel', 104));
+  const osc = new SG.Oscillo($('osc'), { colore: '#3DFFB0', spessore: 2 });
+  const fondo = new SG.Statico($('fondo')); fondo.zona = [.04, .55];   // lo strappo resta sopra il titolo
+  BRANI.forEach(b => SG.copertina(b.m, 'pixel', 104));   // pronte in memoria
+
+  function mostraCuore() { const c = $('cuore'), a = BRANI[i].amato; c.classList.toggle('amato', a); c.innerHTML = SG.icona(a ? 'cuorePieno' : 'cuore'); }
+  function cambia(n) {
+    i = n % BRANI.length; const b = BRANI[i];
+    sch.cambia(SG.copertina(b.m, 'pixel', 104), SG.RIDOTTO ? 300 : 560);
+    if (!SG.RIDOTTO) { $('ricerca').textContent = 'CERCO FNT ' + b.fnt; $('ricerca').animate([{ opacity: 1 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: 640, easing: 'steps(4)' }); }
+    setTimeout(() => {
+      SG.sdoppia($('tit'), b.t); $('art').textContent = b.a; $('alb').textContent = b.al;
+      SG.cercaPagina($('fnt'), b.fnt); pos = b.da; $('tot').textContent = mm(b.dur); mostraCuore();
+    }, SG.RIDOTTO ? 0 : 230);
+  }
+  function playPausa() {
+    suona = !suona; $('playico').innerHTML = SG.icona(suona ? 'pausa' : 'play', 36); $('play').setAttribute('aria-label', suona ? 'Pausa' : 'Riproduci');
+    const o = $('stato-onda'); o.textContent = suona ? 'IN ONDA' : 'IN PAUSA'; o.classList.toggle('pausa', !suona);
+  }
+
+  SG.anima((t, lvl) => {
+    const L = suona ? lvl : 0, dt = t - ultimo; ultimo = t;
+    S.style.setProperty('--lvl', L.toFixed(3));
+    if (suona) pos += dt;
+    const b = BRANI[i], f = Math.min(1, pos / b.dur), w = Math.round(f * 330 / 8) * 8;   // si riempie a segmenti interi
+    $('pieno').style.width = w + 'px'; $('testina').style.left = w + 'px'; $('ora').textContent = mm(pos);
+    $('db').textContent = suona ? Math.round(20 * Math.log10(Math.max(.05, lvl))) + ' dB' : '-inf dB';
+    const p = sch.g0 >= 0 ? (performance.now() - sch.g0) / sch.dur : 2, I = p < 1 ? Math.sin(p * Math.PI) : 0;
+    fondo.strappo = I; fondo.disegna(t, L);
+    sch.disegna(t, L); osc.disegna(t, L, suona, I);
+  });
+
+  // dimostrazione automatica, ogni 12 secondi
+  SG.ciclo(12, [
+    [0.05, () => { BRANI[2].amato = false; }],
+    [3.9, () => SG.tocca(S, $('succ'), () => cambia(i + 1))],
+    [6.0, () => SG.tocca(S, $('play'), playPausa)],
+    [7.3, () => SG.tocca(S, $('play'), playPausa)],
+    [8.4, () => cambia(i + 1)],
+    [10.0, () => SG.tocca(S, $('cuore'), () => { BRANI[i].amato = !BRANI[i].amato; mostraCuore();
+      if (!SG.RIDOTTO) $('cuore').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'steps(3)' }); })],
+    [11.9, () => SG.tocca(S, $('succ'), () => cambia(i + 1))],
+  ]);
+});
+</script>
+</body>
+</html>

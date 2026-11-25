@@ -1,0 +1,13 @@
+CHIAVE DI FIRMA DI FONOTECA - NON PERDERLA
+
+fonoteca.jks       la chiave con cui sono firmati tutti gli APK di Fonoteca
+firma.properties   le sue password (generate a caso il 25/11/2026)
+
+Perche' conta: Android installa un aggiornamento sopra la versione vecchia SOLO se e' firmato con la stessa chiave.
+Se la chiave si perde, chi ha Fonoteca deve disinstallarla (perdendo libreria e playlist) e reinstallarla.
+
+Copie:
+1. questa cartella (non va su GitHub: e' esclusa da .gitignore);
+2. Desktop\trials\Musica personale\_copia_chiave_firma\ (stesso disco: serve solo contro le cancellazioni);
+3. chiavetta esterna di Claudio (copiata il 25/11/2026);
+4. segreti del repository GitHub, quando lo creiamo (compito 24).

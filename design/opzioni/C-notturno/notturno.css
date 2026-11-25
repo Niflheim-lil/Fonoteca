@@ -1,0 +1,180 @@
+/* Fonoteca, direzione C "Notturno"
+   Fondo di notte; la luce la porta la copertina in riproduzione (variabili --c1, --c2, --c3). */
+
+:root {
+  --notte: #06070B;       /* fondo */
+  --notte-2: #10121B;     /* superfici appena sollevate */
+  --faro: #F4EFE6;        /* testo principale, bianco caldo da faro */
+  --nebbia: #A3A7B5;      /* testo secondario */
+  --sodio: #FFB25B;       /* colore dell'app: lampione al sodio */
+  --linea: rgba(244, 239, 230, 0.10);
+
+  /* palette della copertina in riproduzione: "Luce di sodio" */
+  --c1: #FF9F43;          /* luce */
+  --c2: #3A2E8C;          /* profondo */
+  --c3: #C23A6E;          /* riflesso */
+
+  --display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --testo: 'Instrument Sans', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { font-family: var(--testo); color: var(--faro); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+
+/* ---------- telefono ---------- */
+.schermo {
+  position: relative;
+  width: 390px; height: 844px;
+  overflow: hidden;
+  background: var(--notte);
+  isolation: isolate;
+}
+
+/* grana da pellicola: in Compose una texture di rumore ripetuta, alfa 6-8% */
+.grana {
+  position: absolute; inset: 0; z-index: 50; pointer-events: none;
+  opacity: .16; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+.stato {
+  position: relative; z-index: 5;
+  height: 32px; padding: 0 22px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 13px; font-weight: 600; letter-spacing: .02em;
+}
+.stato .icone { display: flex; gap: 6px; align-items: center; }
+
+/* ---------- luce ambientale dalla copertina ---------- */
+.alone {
+  position: absolute; z-index: 0; pointer-events: none; border-radius: 50%;
+}
+
+/* ---------- copertine (forme CSS) ---------- */
+.cop { position: relative; overflow: hidden; border-radius: 6px; flex: none; background: #111; }
+.cop::after { /* bordo di luce interno */
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+}
+
+/* Luce di sodio: lampione su notte indaco */
+.cop-sodio {
+  background:
+    radial-gradient(circle at 64% 34%, #FFE3B0 0 7%, #FFB25B 9%, rgba(255,159,67,.55) 18%, rgba(255,159,67,0) 44%),
+    linear-gradient(180deg, #1B1650 0%, #3A2E8C 55%, #7A2F6E 100%);
+}
+.cop-sodio .palo { position: absolute; left: 64%; top: 36%; width: 3%; height: 70%; background: #0B0920; }
+.cop-sodio .strada { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(180deg, #120E33, #06050F); }
+.cop-sodio .strada::before { content: ''; position: absolute; left: 0; right: 0; top: 28%; height: 4%; background: repeating-linear-gradient(90deg, #FFB25B 0 12%, transparent 12% 22%); opacity: .8; }
+
+/* Notte sulla Pontina: scie rosse di fanali */
+.cop-pontina { background: linear-gradient(160deg, #0A0A10 0%, #1A0C14 100%); }
+.cop-pontina i { position: absolute; left: -20%; width: 140%; border-radius: 9px; transform: rotate(-14deg); }
+.cop-pontina i:nth-child(1) { top: 48%; height: 5%; background: linear-gradient(90deg, transparent, #FF3B3B 40%, #FFB0A0 70%, transparent); filter: blur(.5px); }
+.cop-pontina i:nth-child(2) { top: 58%; height: 3%; background: linear-gradient(90deg, transparent, #E0245E 30%, #FF6F61 80%, transparent); opacity: .8; }
+.cop-pontina i:nth-child(3) { top: 30%; height: 2%; background: linear-gradient(90deg, transparent, #FFF1D6 60%, transparent); opacity: .6; }
+
+/* Casello 23: numero grande su verde petrolio */
+.cop-casello { background: linear-gradient(200deg, #0F5B57 0%, #06302F 70%); display: grid; place-items: center; }
+.cop-casello b { font-family: var(--display); font-weight: 900; color: #CFF5D8; letter-spacing: -.02em; line-height: .8; }
+.cop-casello::before { content: ''; position: absolute; left: 0; right: 0; top: 14%; height: 10%; background: repeating-linear-gradient(90deg, #F2D14B 0 14%, #111 14% 28%); }
+
+/* Lucida follia: anelli magenta */
+.cop-follia { background: repeating-radial-gradient(circle at 30% 70%, #E0457B 0 6%, #5B1E78 6% 12%, #1B0B2E 12% 18%); }
+
+/* Mareggiata: onde blu e schiuma */
+.cop-mare { background:
+  repeating-linear-gradient(172deg, rgba(220,240,255,.0) 0 14%, rgba(220,240,255,.55) 14% 15%, rgba(220,240,255,0) 15% 22%),
+  linear-gradient(180deg, #0B2A4A, #1C5F8C 60%, #8FD3E8); }
+
+/* Via dei Fori: colonne di travertino sotto la luna */
+.cop-fori { background:
+  radial-gradient(circle at 74% 20%, #F6E7C8 0 7%, rgba(246,231,200,.25) 9%, transparent 16%),
+  linear-gradient(180deg, transparent 0 40%, #D9B98A 40% 47%, transparent 47%),
+  repeating-linear-gradient(90deg, transparent 0 9%, #B8955F 9% 17%, transparent 17% 26%) 0 100% / 100% 53% no-repeat,
+  linear-gradient(180deg, #0A1230, #24305E); }
+
+/* Neon Tiburtina: griglia ciano e rosa */
+.cop-neon { background:
+  linear-gradient(0deg, rgba(0,229,255,.55) 1.5px, transparent 1.5px) 0 0 / 100% 20%,
+  linear-gradient(90deg, rgba(0,229,255,.35) 1.5px, transparent 1.5px) 0 0 / 20% 100%,
+  linear-gradient(180deg, #2A0A3D, #FF3CAC); }
+
+/* Sabbia nera: tipografica, grigio caldo */
+.cop-sabbia { background: radial-gradient(circle at 50% 34%, #0D0B09 0 17%, rgba(234,219,196,.85) 19%, rgba(234,219,196,0) 30%), radial-gradient(circle at 50% 120%, #8A7A66, #2A241E 70%); }
+.cop-sabbia::before { content: ''; position: absolute; left: 12%; right: 12%; top: 66%; height: 2px; background: #EADBC4; opacity: .7; }
+
+/* Ultima corsa: autobus notturno, finestrini */
+.cop-corsa { background: linear-gradient(180deg, #121624 0 55%, #FF7A1A 55% 58%, #121624 58%); }
+.cop-corsa::before { content: ''; position: absolute; left: 10%; right: 10%; top: 30%; height: 16%; background: repeating-linear-gradient(90deg, #FFE08A 0 16%, transparent 16% 22%); opacity: .9; }
+
+/* Autostrade interiori (album): corsie in prospettiva */
+.cop-autostrade { background:
+  conic-gradient(from 180deg at 50% 38%, transparent 0 160deg, rgba(255,178,91,.95) 175deg 185deg, transparent 200deg),
+  linear-gradient(180deg, #1B1650 0%, #3A2E8C 38%, #0C0A22 38%, #06050F 100%); }
+.cop-autostrade::before { content: ''; position: absolute; left: 0; right: 0; top: 30%; height: 10%; background: radial-gradient(ellipse at 50% 100%, rgba(255,210,150,.9), transparent 60%); }
+
+/* Dal vivo al Monk: occhio di bue */
+.cop-monk { background:
+  conic-gradient(from 160deg at 50% -10%, transparent 0 8deg, rgba(255,236,200,.55) 14deg 30deg, transparent 36deg),
+  radial-gradient(circle at 50% 100%, #B3261E, #3A0A0A 70%); }
+.cop-monk::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: radial-gradient(circle, #1A0505 38%, transparent 40%) 0 0 / 14% 60%; }
+
+/* SoundCloud demo: carta e scrittura */
+.cop-demo { background: linear-gradient(160deg, #3C4658, #1D2330); display: grid; place-items: center; }
+.cop-demo b { font-family: var(--display); font-weight: 600; color: #DDE3EE; font-size: 13px; transform: rotate(-8deg); letter-spacing: .04em; }
+
+/* Ritratto artista: SVG nel markup */
+.ritratto { border-radius: 50%; overflow: hidden; flex: none; }
+.ritratto svg { width: 100%; height: 100%; }
+
+/* ---------- elementi comuni ---------- */
+.tocco { min-width: 48px; min-height: 48px; display: grid; place-items: center; border-radius: 50%; }
+
+.sezione { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: .01em; color: var(--faro); }
+
+.riga {
+  display: flex; align-items: center; gap: 14px;
+  height: 56px;
+}
+.riga .testi { flex: 1; min-width: 0; }
+.riga .t1 { font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.riga .t2 { font-size: 13.5px; color: var(--nebbia); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.durata { font-size: 13.5px; color: var(--nebbia); font-variant-numeric: tabular-nums; }
+.piu { color: var(--nebbia); margin-right: -12px; }
+
+/* mini player: si tinge con la copertina */
+.mini {
+  position: absolute; z-index: 10; left: 10px; right: 10px; bottom: 82px;
+  height: 64px; border-radius: 14px; overflow: hidden;
+  display: flex; align-items: center; gap: 12px; padding: 0 6px 0 10px;
+  background:
+    radial-gradient(120% 180% at 0% 50%, rgba(255,159,67,.38), transparent 60%),
+    linear-gradient(90deg, #2A2160, #1A1440 60%, #120E2C);
+  box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 40px rgba(255,159,67,.12);
+}
+.mini .testi { flex: 1; min-width: 0; }
+.mini .t1 { font-size: 15px; font-weight: 600; }
+.mini .t2 { font-size: 13px; color: #D9D2E8; margin-top: 1px; }
+.mini .avanz { position: absolute; left: 0; bottom: 0; height: 2px; width: 45%; background: linear-gradient(90deg, rgba(255,178,91,.4), #FFD9A8); box-shadow: 0 0 8px #FFB25B; }
+.mini .play { width: 48px; height: 48px; border-radius: 50%; background: var(--faro); color: #120E2C; display: grid; place-items: center; }
+
+/* barra schede */
+.schede {
+  position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; height: 80px;
+  padding: 4px 8px 16px;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: linear-gradient(180deg, rgba(6,7,11,0) 0%, rgba(6,7,11,.92) 22%, #06070B 50%);
+}
+.scheda { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; color: var(--nebbia); font-size: 12.5px; font-weight: 500; position: relative; }
+.scheda.attiva { color: var(--faro); font-weight: 600; }
+.scheda.attiva svg { color: var(--sodio); filter: drop-shadow(0 0 6px rgba(255,178,91,.7)); }
+.scheda.attiva::before { content: ''; position: absolute; top: 2px; width: 22px; height: 3px; border-radius: 2px; background: var(--sodio); box-shadow: 0 0 10px 2px rgba(255,178,91,.55); }
+
+/* sfumatura che fa sparire la lista sotto il mini player */
+.dissolvenza { position: absolute; z-index: 9; left: 0; right: 0; bottom: 140px; height: 70px; background: linear-gradient(180deg, rgba(6,7,11,0), #06070B); pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

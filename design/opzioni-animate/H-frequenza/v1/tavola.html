@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Frequenza, tavola</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="frequenza.css">
+<style>
+  html, body { background: #07071A; overflow: hidden; }
+  .tavola { position: relative; width: 1600px; height: 1000px; overflow: hidden; isolation: isolate; color: var(--testo); font-family: var(--tf);
+    background:
+      radial-gradient(40% 50% at 62% 30%, rgba(255,79,179,.16), transparent 70%),
+      radial-gradient(45% 55% at 12% 100%, rgba(70,34,154,.5), transparent 70%),
+      radial-gradient(35% 45% at 100% 80%, rgba(92,242,255,.10), transparent 70%),
+      #07071A; }
+  .onde { position: absolute; left: 0; top: 0; width: 1600px; height: 1000px; z-index: -1; opacity: .5; }
+
+  .col { position: absolute; left: 48px; top: 60px; width: 304px; height: 880px; display: flex; flex-direction: column; }
+  .lettera { font: 500 12px var(--mono); letter-spacing: .18em; color: var(--testo2); }
+  .nome { font-family: var(--display); font-weight: 700; font-size: 43px; line-height: 1.05; margin-top: 12px; letter-spacing: -.02em;
+    filter: drop-shadow(0 3px 20px rgba(201,184,255,.3)); }
+  .idea { font-size: 18px; line-height: 1.5; color: #E2DEFA; margin-top: 20px; }
+  .idea b { color: #FFB3E2; font-weight: 700; }
+  .mov { margin-top: 26px; list-style: none; font-size: 14px; line-height: 1.35; color: #CFCBEA; }
+  .mov li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linea); }
+  .mov li span { font: 700 11px/1.7 var(--mono); color: var(--ciano); flex: none; width: 20px; }
+  .mov li b { color: var(--testo); font-weight: 700; }
+  .sotto { margin-top: auto; }
+  .colori { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 10px; }
+  .colori .c { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--testo2); line-height: 1.25; }
+  .colori .c i { width: 32px; height: 32px; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+  .colori .c b { display: block; color: var(--testo); font-weight: 700; }
+  .colori .c .mono { font-size: 12px; }
+  .caratteri { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
+  .caratteri div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .caratteri small { font-size: 12.5px; color: var(--testo2); }
+  .caratteri .d { font-family: var(--display); font-weight: 700; font-size: 20px; }
+  .caratteri .t { font-weight: 700; font-size: 17px; }
+  .caratteri .m { font-family: var(--mono); font-weight: 700; font-size: 15px; }
+
+  .telefoni { position: absolute; left: 380px; top: 46px; display: flex; gap: 24px; }
+  .posto { width: 381px; height: 870px; position: relative; }
+  .tel { position: absolute; left: 0; top: 0; width: 410px; height: 864px; transform: scale(.928); transform-origin: 0 0;
+    border-radius: 54px; padding: 10px; background: #14132B;
+    box-shadow: inset 0 0 0 1.5px #2E2B52, 0 40px 80px rgba(0,0,0,.6); }
+  .tel::before { content: ''; position: absolute; inset: -1px; border-radius: 55px; padding: 1.5px; background: var(--cromo);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .35; }
+  .tel iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: 44px; background: #07071A; }
+  .didascalia { position: absolute; left: 0; right: 0; top: 818px; text-align: center; font-size: 14px; color: var(--testo2); }
+  .didascalia b { color: var(--testo); font-weight: 700; }
+  .posto.centro { margin-top: -14px; }
+  .posto.centro .tel { box-shadow: inset 0 0 0 1.5px #3A3360, 0 40px 90px rgba(0,0,0,.6), 0 0 120px rgba(255,79,179,.22); }
+</style>
+</head>
+<body>
+<div class="tavola">
+  <svg class="onde" viewBox="0 0 1600 1000" aria-hidden="true">
+    <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#5CF2FF" stop-opacity="0"/><stop offset=".3" stop-color="#5CF2FF"/><stop offset=".7" stop-color="#FF4FB3"/><stop offset="1" stop-color="#FF4FB3" stop-opacity="0"/></linearGradient></defs>
+    <g fill="none" stroke="url(#g)" stroke-width="1" opacity=".55">
+      <path d="M0 520 C200 470 300 570 500 520 S800 470 1000 520 S1300 570 1600 520"/>
+      <path d="M0 530 C200 490 300 585 500 532 S800 488 1000 532 S1300 585 1600 532" opacity=".7"/>
+      <path d="M0 542 C200 510 300 600 500 545 S800 505 1000 545 S1300 600 1600 545" opacity=".45"/>
+    </g>
+  </svg>
+
+  <div class="col">
+    <div class="lettera">DIREZIONE H, PER FONOTECA</div>
+    <div class="nome cromo">Frequenza</div>
+    <p class="idea">La musica come una frequenza che <b>si sintonizza</b>. La notte e la luce delle copertine fanno da fondo, le cose preziose sono olografiche, e a ogni cambio passa un lampo di segnale. Poi tutto torna pulito.</p>
+    <ul class="mov">
+      <li><span>01</span><div><b>Onda di fondo</b> che respira piano e prende i colori della copertina</div></li>
+      <li><span>02</span><div><b>Tacche e onda a tempo</b> col livello della musica</div></li>
+      <li><span>03</span><div><b>Cambio brano</b>: la copertina si sintonizza, la scala FNT scorre</div></li>
+      <li><span>04</span><div><b>Tocco</b>: un anello olografico che si allarga</div></li>
+      <li><span>05</span><div><b>Cambio scheda o vista</b>: un lampo RGB di un terzo di secondo</div></li>
+    </ul>
+    <div class="sotto">
+      <div class="colori">
+        <div class="c"><i style="background:#07071A"></i><span><b>Notte</b><span class="mono">#07071A</span></span></div>
+        <div class="c"><i style="background:#46229A"></i><span><b>Viola</b><span class="mono">#46229A</span></span></div>
+        <div class="c"><i style="background:#FF4FB3"></i><span><b>Magenta</b><span class="mono">#FF4FB3</span></span></div>
+        <div class="c"><i style="background:#5CF2FF"></i><span><b>Ciano</b><span class="mono">#5CF2FF</span></span></div>
+        <div class="c"><i style="background:#F3F1FF"></i><span><b>Luce</b><span class="mono">#F3F1FF</span></span></div>
+        <div class="c"><i class="holo"></i><span><b>Olografico</b>play, FNT, barre</span></div>
+      </div>
+      <div class="caratteri">
+        <div><span class="d">Unbounded</span><small>titoli</small></div>
+        <div><span class="t">Manrope</span><small>testi e comandi</small></div>
+        <div><span class="m">JetBrains Mono</span><small>FNT e tempi</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="telefoni">
+    <div class="posto"><div class="tel"><iframe src="cerca.html" title="Cerca"></iframe></div>
+      <div class="didascalia"><b>Cerca</b>, risultati per "lucio"</div></div>
+    <div class="posto centro"><div class="tel"><iframe src="player.html" title="Player"></iframe></div>
+      <div class="didascalia"><b>Player</b>, la copertina si sintonizza</div></div>
+    <div class="posto"><div class="tel"><iframe src="fonoteca.html" title="Fonoteca"></iframe></div>
+      <div class="didascalia"><b>Fonoteca</b>, ogni brano ha la sua frequenza FNT</div></div>
+  </div>
+</div>
+<script>
+  // tavola.html?foto: fermo immagine senza il dito della dimostrazione
+  if (/foto/.test(location.search)) document.querySelectorAll('iframe').forEach(f => f.src += '?foto');
+</script>
+</body>
+</html>

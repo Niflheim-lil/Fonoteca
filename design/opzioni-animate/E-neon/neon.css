@@ -1,0 +1,163 @@
+/* Fonoteca, direzione E "Neon"
+   Due luci di scena, una a sinistra (--c1) e una a destra (--c2), prendono i colori del brano che suona.
+   --L  = quanto e' accesa l'insegna (0 spenta, 1 accesa): si spegne e si riaccende a ogni cambio di brano.
+   --lv = livello audio simulato (0..1): in Android arriva dal nostro motore audio, senza microfono.
+   I testi non dipendono mai da --L: si spengono solo le luci, mai le lettere. */
+
+:root {
+  --notte: #07051A;      /* fondo, blu notte */
+  --notte-2: #0F0B2E;    /* superfici */
+  --viola: #2A1563;      /* profondita' */
+  --magenta: #FF2E9A;    /* colore dell'app */
+  --ciano: #22E4FF;      /* seconda luce */
+  --testo: #F5F1FF;
+  --tenue: #ADA6D8;      /* testo secondario, AA su --notte */
+  --linea: rgba(173, 166, 216, .16);
+
+  --c1: #FF2E9A;
+  --c2: #22E4FF;
+  --L: 1;
+  --lv: 0;
+
+  --neon: 'Tilt Neon', 'Sora', sans-serif;
+  --ui: 'Sora', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--notte); }
+body { font-family: var(--ui); color: var(--testo); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+
+.schermo { position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--notte); isolation: isolate; }
+
+/* ---------- la scena: aloni che respirano e due fasci di luce ---------- */
+.scena { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.scena .alone { position: absolute; border-radius: 50%; will-change: transform; }
+.scena .alone.a {
+  width: 620px; height: 620px; left: -330px; top: -170px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c1) 55%, transparent), color-mix(in srgb, var(--c1) 12%, transparent) 55%, transparent);
+  opacity: calc(.25 + .55 * var(--L) + .2 * var(--lv) * var(--L));
+  animation: respiro-a 9s ease-in-out infinite alternate;
+}
+.scena .alone.b {
+  width: 640px; height: 640px; right: -360px; bottom: -120px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c2) 45%, transparent), color-mix(in srgb, var(--c2) 10%, transparent) 55%, transparent);
+  opacity: calc(.2 + .6 * var(--L));
+  animation: respiro-b 11s ease-in-out infinite alternate;
+}
+.scena .alone.v {
+  width: 520px; height: 520px; left: 20px; top: 300px;
+  background: radial-gradient(closest-side, rgba(66, 30, 150, .55), transparent);
+  animation: respiro-a 13s ease-in-out infinite alternate-reverse;
+}
+@keyframes respiro-a { from { transform: translate(0, 0) scale(1); } to { transform: translate(40px, 50px) scale(1.18); } }
+@keyframes respiro-b { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(-50px, -70px) scale(.92); } }
+
+/* fasci: un cono di luce che parte da un angolo in alto e oscilla piano */
+.scena .fascio {
+  position: absolute; top: -40px; width: 900px; height: 1100px; mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle at 50% 0, #000 0, rgba(0,0,0,.6) 45%, transparent 85%);
+          mask-image: radial-gradient(circle at 50% 0, #000 0, rgba(0,0,0,.6) 45%, transparent 85%);
+  opacity: calc(var(--L) * (.30 + .28 * var(--lv)));
+  will-change: transform;
+}
+.scena .fascio.sx {
+  left: -520px; transform-origin: 50% 0;
+  background: conic-gradient(from 135deg at 50% 0, transparent 0deg, color-mix(in srgb, var(--c1) 70%, transparent) 16deg, color-mix(in srgb, var(--c1) 30%, white 8%) 22deg, color-mix(in srgb, var(--c1) 70%, transparent) 28deg, transparent 44deg);
+  animation: fascio-sx 12s ease-in-out infinite alternate;
+}
+.scena .fascio.dx {
+  right: -520px; transform-origin: 50% 0;
+  background: conic-gradient(from 181deg at 50% 0, transparent 0deg, color-mix(in srgb, var(--c2) 65%, transparent) 16deg, color-mix(in srgb, var(--c2) 30%, white 8%) 22deg, color-mix(in srgb, var(--c2) 65%, transparent) 28deg, transparent 44deg);
+  animation: fascio-dx 14s ease-in-out infinite alternate;
+}
+@keyframes fascio-sx { from { transform: rotate(-9deg); } to { transform: rotate(7deg); } }
+@keyframes fascio-dx { from { transform: rotate(8deg); } to { transform: rotate(-8deg); } }
+
+.grana {
+  position: absolute; inset: 0; z-index: 60; pointer-events: none; opacity: .10; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* ---------- barra di stato ---------- */
+.stato { position: absolute; left: 0; right: 0; top: 0; z-index: 20; height: 38px; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.stato .icone { display: flex; gap: 6px; align-items: center; }
+
+/* ---------- testo al neon ---------- */
+.insegna { font-family: var(--neon); font-weight: 400; color: #FFF8FD; letter-spacing: .005em;
+  text-shadow:
+    0 0 calc(2px + 3px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 100%), transparent),
+    0 0 calc(12px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 90%), transparent),
+    0 0 calc(30px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 60%), transparent); }
+
+/* bordo "luce da due lati": magenta a sinistra, ciano a destra */
+.bordo-luce {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--fondo-carta, #100C30), var(--fondo-carta, #100C30)) padding-box,
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--c1) calc(30% + 60% * var(--L)), transparent),
+      rgba(173,166,216,.12) 32%, rgba(173,166,216,.12) 68%,
+      color-mix(in srgb, var(--c2) calc(30% + 60% * var(--L)), transparent)) border-box;
+}
+
+/* ---------- copertine ---------- */
+.cop { position: relative; flex: none; overflow: hidden; border-radius: 10px; background: #0A0722; }
+.cop svg { width: 100%; height: 100%; }
+.cop::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+
+/* ---------- mini player ---------- */
+.mini {
+  position: absolute; left: 12px; right: 12px; bottom: 80px; z-index: 30; height: 64px; border-radius: 20px;
+  display: flex; align-items: center; gap: 12px; padding: 0 8px 0 10px;
+  --fondo-carta: #120D35;
+  box-shadow: 0 14px 30px rgba(0,0,0,.55), 0 0 calc(26px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 30%), transparent);
+}
+.mini .disco-mini { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; flex: none; position: relative;
+  box-shadow: 0 0 0 2px #120D35, 0 0 0 3.5px color-mix(in srgb, var(--c1) calc(40% + 50% * var(--L)), transparent),
+    0 0 calc(4px + 14px * var(--lv) * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 80%), transparent); }
+.mini .disco-mini .cop { width: 100%; height: 100%; border-radius: 50%; }
+.mini .disco-mini::after { content: ''; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #07051A; box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+.mini .t { flex: 1; min-width: 0; }
+.mini .t b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .t span { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--tenue); margin-top: 2px; }
+.mini .play { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff;
+  background: radial-gradient(circle, #1C1450 0 60%, #120D35);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c1) calc(40% + 60% * var(--L)), transparent), 0 0 calc(16px * var(--L)) color-mix(in srgb, var(--c1) calc(var(--L) * 55%), transparent); }
+.mini .avanza { position: absolute; left: 22px; right: 22px; bottom: -1px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.10); overflow: hidden; }
+.mini .avanza i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: 0 0 8px var(--c1); }
+
+/* barrette che seguono il ritmo */
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: none; }
+.eq i { width: 2.5px; height: 30%; border-radius: 1px; background: var(--c1); box-shadow: 0 0 calc(5px * var(--L)) var(--c1); }
+
+/* ---------- barra schede ---------- */
+.schede { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; height: 76px; padding: 4px 8px 14px;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: linear-gradient(180deg, rgba(7,5,26,0) 0, rgba(7,5,26,.92) 30%, #07051A 60%); }
+.scheda { position: relative; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 11.5px; font-weight: 500; color: var(--tenue); transition: color .25s; }
+.scheda svg { transition: filter .25s, transform .2s; }
+.scheda.attiva { color: #fff; font-weight: 600; }
+.scheda.attiva svg { filter: drop-shadow(0 0 calc(5px * var(--L)) var(--c1)); }
+.schede .tubo { position: absolute; top: 2px; height: 3px; width: 28px; border-radius: 3px; background: #FFE6F4;
+  box-shadow: 0 0 4px var(--c1), 0 0 calc(4px + 12px * var(--L)) var(--c1), 0 0 calc(22px * var(--L)) var(--c1);
+  transition: left .45s cubic-bezier(.3,1.4,.5,1); }
+
+/* ---------- pulsanti generici ---------- */
+.tocco { min-width: 48px; min-height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--tenue); }
+.premuto { transform: scale(.9); transition: transform .12s; }
+.premuto svg { filter: drop-shadow(0 0 8px var(--c1)) !important; }
+
+/* ---------- dito della dimostrazione ---------- */
+.dito { position: absolute; z-index: 100; width: 46px; height: 46px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,.22) 70%);
+  border: 2px solid rgba(255,255,255,.85); box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.onda { position: absolute; z-index: 99; width: 60px; height: 60px; border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--c1); box-shadow: 0 0 14px var(--c1), inset 0 0 10px var(--c1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .scena .alone, .scena .fascio { animation: none !important; }
+}

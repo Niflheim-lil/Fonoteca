@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="Fonoteca prova 2000" tools:replace="android:label">
+        <!-- Solo nella variante "misura": per misurare lo scorrimento e la memoria anche sulla versione ottimizzata. -->
+        <profileable android:shell="true" />
+        <receiver android:name="it.fonoteca.misura.Semina" android:exported="true" />
+        <provider
+            android:name="it.fonoteca.misura.SeminaAllAvvio"
+            android:authorities="it.fonoteca.misura.semina"
+            android:exported="false" />
+    </application>
+</manifest>

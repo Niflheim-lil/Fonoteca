@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Frequenza, Cerca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="frequenza.css">
+<style>
+  .scena { position: absolute; inset: 0; will-change: transform; }
+  .pane { position: absolute; inset: 0; }
+  .pane[hidden] { display: none; }
+
+  .campo { position: absolute; left: 16px; right: 16px; top: 54px; height: 54px; border-radius: 27px; display: flex; align-items: center; background: linear-gradient(180deg, rgba(40,32,96,.82), rgba(22,18,60,.82));
+    padding: 0 4px 0 18px; gap: 10px; border-color: rgba(201,184,255,.34); box-shadow: 0 0 0 4px rgba(201,184,255,.07), inset 0 1px 0 rgba(255,255,255,.1); }
+  .campo > .ic { color: #D9D3FF; }
+  .q { flex: 1; font-size: 18px; font-weight: 600; display: flex; align-items: center; }
+  .caret { display: inline-block; width: 2px; height: 22px; margin-left: 2px; background: var(--magenta); border-radius: 1px; animation: lampeggia 1.05s steps(1) infinite; box-shadow: 0 0 8px var(--magenta); }
+  @keyframes lampeggia { 50% { opacity: 0; } }
+  .campo .tocca { color: var(--testo2); }
+
+  .artista { position: absolute; left: 16px; right: 16px; top: 122px; height: 92px; border-radius: 20px; background: rgba(20,16,54,.6); display: flex; align-items: center; gap: 14px; padding: 0 10px 0 12px; overflow: hidden; }
+  .artista::before { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 140% at 0% 50%, rgba(255,63,164,.28), transparent 70%), radial-gradient(60% 120% at 100% 50%, rgba(77,99,255,.22), transparent 70%); z-index: -1; }
+  .artista .avatar { border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 0 22px rgba(255,63,164,.45); }
+  .artista .chi { flex: 1; min-width: 0; }
+  .artista small { font: 500 10px var(--mono); letter-spacing: .16em; color: var(--testo2); }
+  .artista h3 { font-family: var(--display); font-weight: 700; font-size: 21px; line-height: 1.15; margin-top: 2px; }
+  .artista p { font-size: 12.5px; color: #C2BEE3; margin-top: 3px; }
+  .tp-art { width: 56px; height: 56px; display: grid; place-items: center; flex: none; }
+  .tp-art .tasto-holo { width: 50px; height: 50px; }
+  .tp-art .ic { width: 22px; height: 22px; }
+
+  .s-brani { position: absolute; left: 0; right: 0; top: 230px; }
+  .righe { list-style: none; margin-top: 6px; }
+  .riga { height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 20px; }
+  .riga canvas { border-radius: 9px; flex: none; display: block; }
+  .riga .tx { flex: 1; min-width: 0; }
+  .riga .tx b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .tx span { display: block; font-size: 12.5px; color: #B7B3DA; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .dur { font-size: 12.5px; color: #CFCBEA; width: 36px; text-align: right; }
+  .riga .tocca { color: #B7B3DA; }
+  .riga.in-onda .tx b { color: #FFB3E2; }
+  .eq { display: none; width: 36px; height: 16px; justify-content: flex-end; align-items: flex-end; gap: 3px; }
+  .eq i { width: 3px; border-radius: 2px; background: var(--holo); height: 4px; }
+  .riga.in-onda .dur { display: none; }
+  .riga.in-onda .eq { display: flex; }
+
+  .s-album { position: absolute; left: 0; right: 0; top: 432px; }
+  .album { display: flex; gap: 12px; margin: 10px 16px 0; }
+  .album > div { flex: 1; display: flex; align-items: center; gap: 10px; padding: 7px; border-radius: 14px; }
+  .album canvas { border-radius: 9px; flex: none; display: block; }
+  .album b { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.2; }
+  .album span { display: block; font-size: 12px; color: #B7B3DA; margin-top: 2px; }
+
+  .sc { position: absolute; left: 12px; right: 12px; top: 538px; border-radius: 20px; padding: 10px 0 4px; }
+  .sc .testa { display: flex; align-items: center; gap: 8px; padding: 0 14px 4px 14px; }
+  .sc .testa h2 { font-family: var(--display); font-weight: 600; font-size: 14px; }
+  .sc .tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11px; font-weight: 700;
+    color: #9FF6FF; border: 1px solid rgba(159,246,255,.4); background: rgba(159,246,255,.08); }
+  .sc .tag .ic { width: 15px; height: 15px; }
+  .sc .testa .nota { margin-left: auto; font-size: 11.5px; color: var(--testo2); }
+  .sc .riga { padding-left: 14px; height: 56px; }
+  .forma { display: flex; align-items: center; gap: 1.5px; height: 12px; margin-top: 4px; }
+  .forma i { width: 2px; border-radius: 1px; background: rgba(159,246,255,.6); }
+
+  /* scheda Playlist (per mostrare il cambio di scheda) */
+  .pl-testa { position: absolute; left: 20px; right: 12px; top: 58px; display: flex; align-items: center; justify-content: space-between; }
+  .pl-testa h1 { font-family: var(--display); font-weight: 700; font-size: 32px; letter-spacing: -.01em; }
+  .nuova { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 22px; font-size: 13.5px; font-weight: 700; }
+  .nuova .ic { width: 20px; height: 20px; }
+  .pl-sotto { position: absolute; left: 20px; top: 108px; font-size: 13px; color: var(--testo2); }
+  .pl-righe { position: absolute; left: 0; right: 0; top: 140px; list-style: none; }
+  .pl-righe li { height: 76px; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 20px; }
+  .pl-righe canvas { border-radius: 12px; display: block; }
+  .pl-righe b { display: block; font-size: 16px; font-weight: 700; }
+  .pl-righe span { display: block; font-size: 12.5px; color: #B7B3DA; margin-top: 3px; }
+  .pl-righe .tx { flex: 1; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="sfondo"></canvas>
+  <div class="stato"><span>23:47</span><span class="dx">
+    <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#F3F1FF"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#F3F1FF"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#F3F1FF"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#F3F1FF" opacity=".4"/></svg>
+    <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="#F3F1FF" opacity=".5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.6" fill="#F3F1FF"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill="#F3F1FF" opacity=".5"/></svg>
+  </span></div>
+
+  <div class="contenuto">
+    <div class="scena">
+      <section class="pane p-cerca">
+        <div class="campo vetro"><i data-i="cerca"></i><span class="q">lucio<i class="caret"></i></span><button class="tocca" aria-label="Cancella"><i data-i="x"></i></button></div>
+
+        <div class="artista vetro">
+          <canvas class="avatar" data-c="lucio" data-s="66"></canvas>
+          <div class="chi"><small>ARTISTA</small><h3>Lucio Vela</h3><p>23 brani e 4 album in Fonoteca</p></div>
+          <button class="tp-art" aria-label="Riproduci Lucio Vela"><span class="tasto-holo holo"><i data-i="play"></i></span></button>
+        </div>
+
+        <div class="s-brani">
+          <div class="sez"><h2>Brani</h2><a>Vedi tutti</a></div>
+          <ul class="righe">
+            <li class="riga" data-t="Onde corte"><canvas data-c="onda" data-s="44"></canvas><div class="tx"><b>Onde corte</b><span>Lucio Vela</span></div><span class="dur mono">3:38</span><span class="eq"><i></i><i></i><i></i><i></i></span><button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></li>
+            <li class="riga" data-t="Luna a 33 giri"><canvas data-c="luna" data-s="44"></canvas><div class="tx"><b>Luna a 33 giri</b><span>Lucio Vela</span></div><span class="dur mono">4:21</span><span class="eq"><i></i><i></i><i></i><i></i></span><button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></li>
+            <li class="riga" data-t="Lucciole in tangenziale"><canvas data-c="nastro" data-s="44"></canvas><div class="tx"><b>Lucciole in tangenziale</b><span>Lucio Vela, Mira Solano</span></div><span class="dur mono">3:05</span><span class="eq"><i></i><i></i><i></i><i></i></span><button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></li>
+          </ul>
+        </div>
+
+        <div class="s-album">
+          <div class="sez"><h2>Album</h2><a>Vedi tutti</a></div>
+          <div class="album">
+            <div class="vetro"><canvas data-c="onda" data-s="52"></canvas><p><b>Frequenze di notte</b><span>2025, 11 brani</span></p></div>
+            <div class="vetro"><canvas data-c="faro" data-s="52"></canvas><p><b>Dal vivo al Faro</b><span>2022, live</span></p></div>
+          </div>
+        </div>
+
+        <div class="sc vetro">
+          <div class="testa"><span class="tag"><i data-i="nuvola"></i>SoundCloud</span><h2>Anche fuori catalogo</h2></div>
+          <div class="riga"><canvas data-c="sabbia" data-s="40"></canvas><div class="tx"><b>Onde corte, prova in cantina</b><span class="forma" data-n="1"></span></div><span class="dur mono">2:51</span><button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></div>
+          <div class="riga"><canvas data-c="riflessi" data-s="40"></canvas><div class="tx"><b>Onde corte, remix notturno</b><span class="forma" data-n="2"></span></div><span class="dur mono">5:20</span><button class="tocca" aria-label="Altro"><i data-i="altro"></i></button></div>
+        </div>
+      </section>
+
+      <section class="pane p-playlist" hidden>
+        <div class="pl-testa"><h1>Playlist</h1><button class="nuova vetro"><i data-i="piu"></i>Nuova</button></div>
+        <p class="pl-sotto">5 playlist, 118 brani</p>
+        <ul class="pl-righe">
+          <li><canvas data-c="onda" data-s="60"></canvas><div class="tx"><b>Notturni in tangenziale</b><span>24 brani, 1 h 32 min</span></div><button class="tocca"><i data-i="altro"></i></button></li>
+          <li><canvas data-c="cromo" data-s="60"></canvas><div class="tx"><b>Cromo e vetro</b><span>31 brani, 2 h 05 min</span></div><button class="tocca"><i data-i="altro"></i></button></li>
+          <li><canvas data-c="segnale" data-s="60"></canvas><div class="tx"><b>Segnali deboli</b><span>18 brani, 1 h 04 min</span></div><button class="tocca"><i data-i="altro"></i></button></li>
+          <li><canvas data-c="pixel" data-s="60"></canvas><div class="tx"><b>Cuori a 8 bit</b><span>27 brani, 1 h 41 min</span></div><button class="tocca"><i data-i="altro"></i></button></li>
+          <li><canvas data-c="bolle" data-s="60"></canvas><div class="tx"><b>Da tenere offline</b><span>18 brani, 1 h 10 min</span></div><button class="tocca"><i data-i="altro"></i></button></li>
+        </ul>
+      </section>
+    </div>
+    <div class="disturbo"><i></i></div>
+  </div>
+
+  <div class="mini">
+    <canvas class="sint"></canvas>
+    <canvas class="cv"></canvas>
+    <div class="testi"><span class="tt">Luna a 33 giri</span><span class="ta">Lucio Vela</span></div>
+    <button class="tp" aria-label="Pausa"><span class="tasto-holo holo"><i data-i="pausa"></i></span></button>
+    <div class="avanza"><div class="fatto holo"></div></div>
+  </div>
+
+  <nav class="schede">
+    <span class="indic holo"></span>
+    <button class="su" data-s="cerca"><i data-i="cerca"></i>Cerca</button>
+    <button data-s="playlist"><i data-i="playlist"></i>Playlist</button>
+    <button data-s="fonoteca"><i data-i="fonoteca"></i>Fonoteca</button>
+    <button data-s="coda"><i data-i="coda"></i>Coda</button>
+  </nav>
+  <div class="home"></div>
+</div>
+
+<script src="frequenza.js"></script>
+<script>
+(function () {
+  const s = document.getElementById('s'), $ = q => s.querySelector(q);
+  // forme d'onda finte dei brani SoundCloud
+  s.querySelectorAll('.forma').forEach(f => {
+    const r = F.rng(+f.dataset.n * 31); let h = '';
+    for (let k = 0; k < 46; k++) h += `<i style="height:${(2 + Math.abs(Math.sin(k * .45 + r() * 2)) * 10 * (0.4 + r() * .6)).toFixed(1)}px"></i>`;
+    f.innerHTML = h;
+  });
+  const dito = F.avvia(s);
+  F.lettore.i = 3; F.lettore.pos = 64;
+  const sf = new F.Sfondo($('.sfondo'), { y: .135, amp: 16, linee: 7, passo: 7, alfa: .42, scossa: 30 });
+  sf.colori(F.lettore.brano.cop, false);
+  const mini = new F.Mini($('.mini'));
+
+  // righe in ascolto: barre che seguono il livello
+  const righe = [...s.querySelectorAll('.p-cerca .riga[data-t]')];
+  const segna = b => righe.forEach(r => r.classList.toggle('in-onda', r.dataset.t === b.titolo));
+  segna(F.lettore.brano);
+  F.lettore.su((b, nuovo) => { if (nuovo) { sf.colori(b.cop, true); segna(b); } });
+
+  // barra schede
+  const schede = [...s.querySelectorAll('.schede button')], indic = $('.indic');
+  const indicSu = (btn, anima) => {
+    const x = btn.offsetLeft + btn.offsetWidth / 2 - 17;
+    indic.style.transition = anima ? '' : 'none'; indic.style.transform = `translateX(${x}px)`;
+    if (anima && !F.calmo) { indic.classList.remove('salta'); void indic.offsetWidth; indic.classList.add('salta'); }
+  };
+  indicSu(schede[0], false);
+  const vaiScheda = nome => {
+    const btn = schede.find(b => b.dataset.s === nome);
+    schede.forEach(b => b.classList.toggle('su', b === btn)); indicSu(btn, true);
+    F.cambiaScena($('.scena'), $('.disturbo'), () => {
+      $('.p-cerca').hidden = nome !== 'cerca'; $('.p-playlist').hidden = nome !== 'playlist';
+    });
+  };
+
+  F.ogniFrame(now => {
+    const liv = F.lettore.passo(now);
+    sf.disegna(now, liv); mini.disegna(now, liv);
+    const r = s.querySelector('.riga.in-onda');
+    if (r) r.querySelectorAll('.eq i').forEach((b, k) => {
+      const v = F.calmo ? .5 : Math.min(1, liv * (.6 + .5 * Math.abs(Math.sin(now / 1000 * (3 + k * 1.7) + k))));
+      b.style.height = (3 + v * 13).toFixed(1) + 'px';
+    });
+  });
+
+  const tpArt = $('.tp-art'), tabPl = schede[1], tabCe = schede[0];
+  F.programma(12, [
+    { t: 3.35, f: () => dito.vai(tpArt) },
+    { t: 4.0, f: () => { dito.premi(tpArt); F.lettore.scegli(0); } },
+    { t: 5.6, f: () => dito.vai(tabPl) },
+    { t: 6.2, f: () => { dito.premi(tabPl); vaiScheda('playlist'); } },
+    { t: 8.0, f: () => F.lettore.vai(1) },
+    { t: 9.4, f: () => dito.vai(tabCe) },
+    { t: 10.0, f: () => { dito.premi(tabCe); vaiScheda('cerca'); } },
+    { t: 11.95, f: () => F.lettore.vai(1) },
+  ]);
+})();
+</script>
+</body>
+</html>

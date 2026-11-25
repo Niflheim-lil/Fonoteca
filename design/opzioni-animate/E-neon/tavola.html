@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Neon, tavola</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Tilt+Neon&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="neon.css">
+<style>
+  html, body { width: 1600px; height: 1000px; background: #07051A; }
+  .tavola { position: relative; width: 1600px; height: 1000px; overflow: hidden; isolation: isolate; background: #07051A; }
+  .tavola .scena .alone.a { width: 1100px; height: 1100px; left: -500px; top: -400px; }
+  .tavola .scena .alone.b { width: 1200px; height: 1200px; right: -500px; bottom: -500px; }
+  .tavola .scena .alone.v { width: 900px; height: 900px; left: 500px; top: 300px; }
+  .tavola .scena .fascio { width: 1800px; height: 1600px; opacity: .22; }
+  .tavola .scena .fascio.sx { left: -1100px; }
+  .tavola .scena .fascio.dx { right: -1100px; }
+
+  .col { position: absolute; left: 48px; top: 56px; width: 300px; height: 888px; display: flex; flex-direction: column; z-index: 5; }
+  .lettera { font-size: 15px; color: var(--tenue); font-weight: 500; letter-spacing: .02em; }
+  .nome { font-size: 120px; line-height: 1; margin-top: 4px; margin-left: -4px; animation: ronzio 7s steps(1) infinite; }
+  @keyframes ronzio { 0%, 100% { --L: 1; } 71% { --L: .25; } 72% { --L: 1; } 73.5% { --L: .1; } 75% { --L: 1; } }
+  @property --L { syntax: '<number>'; inherits: true; initial-value: 1; }
+  .idea { font-size: 17.5px; line-height: 1.5; color: #E7E1FA; margin-top: 18px; }
+  .idea b { color: #fff; font-weight: 600; }
+  .moti { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--linea); display: grid; gap: 9px; }
+  .moti div { display: grid; grid-template-columns: 14px 1fr; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--tenue); }
+  .moti div::before { content: ''; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--magenta); box-shadow: 0 0 8px var(--magenta); }
+  .moti div:nth-child(even)::before { background: var(--ciano); box-shadow: 0 0 8px var(--ciano); }
+  .moti b { color: var(--testo); font-weight: 600; }
+  .sotto { margin-top: auto; }
+  .colori { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .c { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--tenue); line-height: 1.25; }
+  .c i { width: 32px; height: 32px; border-radius: 9px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+  .c b { display: block; color: var(--testo); font-weight: 600; }
+  .c.glow i { box-shadow: 0 0 14px currentColor; }
+  .caratteri { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--linea); display: flex; gap: 22px; align-items: flex-end; }
+  .caratteri .d { font-family: var(--neon); font-size: 30px; line-height: 1; color: #fff; text-shadow: 0 0 10px var(--magenta); }
+  .caratteri .t { font-size: 17px; font-weight: 600; }
+  .caratteri small { display: block; font-size: 12px; color: var(--tenue); margin-top: 4px; font-family: var(--ui); text-shadow: none; }
+
+  .telefoni { position: absolute; left: 376px; top: 46px; display: flex; gap: 26px; z-index: 5; }
+  .posto { width: 381px; height: 836px; position: relative; }
+  .tel { position: absolute; left: 0; top: 0; width: 410px; height: 864px; transform: scale(.928); transform-origin: 0 0;
+    border-radius: 56px; padding: 10px; background: #120F26;
+    box-shadow: inset 0 0 0 1.5px #2D2752, inset 0 0 0 4px #0B0920, 0 40px 80px rgba(0,0,0,.6); }
+  .tel iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: 46px; background: #07051A; }
+  .posto.centro { margin-top: -18px; }
+  .posto.centro .tel { box-shadow: inset 0 0 0 1.5px #3D2F6A, inset 0 0 0 4px #0B0920, 0 40px 90px rgba(0,0,0,.6), -30px 0 120px rgba(255,46,154,.22), 30px 0 120px rgba(34,228,255,.18); }
+  .didascalia { position: absolute; left: 0; right: 0; top: 818px; text-align: center; font-size: 14px; color: var(--tenue); }
+  .didascalia b { color: var(--testo); font-weight: 600; }
+  .posto.centro .didascalia { top: 836px; }
+</style>
+</head>
+<body>
+<div class="tavola">
+  <div class="scena"><div class="alone v"></div><div class="alone a"></div><div class="alone b"></div><div class="fascio sx"></div><div class="fascio dx"></div></div>
+
+  <div class="col">
+    <div class="lettera">Direzione E, per Fonoteca</div>
+    <div class="nome insegna">Neon</div>
+    <p class="idea">La luce è la materia. <b>Due luci di scena</b>, una per lato, prendono i colori del brano che suona e illuminano copertine, disco e comandi. A ogni cambio di brano <b>l'insegna si spegne e si riaccende</b> con i colori nuovi.</p>
+    <div class="moti">
+      <div><span><b>Fondo</b>: aloni che respirano, fasci che oscillano piano</span></div>
+      <div><span><b>Ritmo</b>: anello del disco, raggi, onde a ogni battito</span></div>
+      <div><span><b>Cambio brano</b>: buio, disco nuovo, sfarfallio, luce piena</span></div>
+      <div><span><b>Tocco</b>: un'onda di luce dove si preme</span></div>
+      <div><span><b>Cerca e Fonoteca</b>: risultati a cascata, viste che si accendono</span></div>
+    </div>
+    <div class="sotto">
+      <div class="colori">
+        <div class="c"><i style="background:#07051A"></i><span><b>Notte</b>#07051A</span></div>
+        <div class="c"><i style="background:#2A1563"></i><span><b>Viola</b>#2A1563</span></div>
+        <div class="c glow" style="color:#FF2E9A"><i style="background:#FF2E9A"></i><span><b>Magenta</b><span style="color:var(--tenue)">#FF2E9A</span></span></div>
+        <div class="c glow" style="color:#22E4FF"><i style="background:#22E4FF"></i><span><b>Ciano</b><span style="color:var(--tenue)">#22E4FF</span></span></div>
+        <div class="c"><i style="background:#F5F1FF"></i><span><b>Testo</b>#F5F1FF</span></div>
+        <div class="c"><i style="background:linear-gradient(90deg,#FFB23D,#8A5CFF)"></i><span><b>Luce del brano</b>cambia a ogni brano</span></div>
+      </div>
+      <div class="caratteri">
+        <div class="d">Tilt Neon<small>titoli, numeri FNT</small></div>
+        <div class="t">Sora<small>testi, elenchi, comandi</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="telefoni">
+    <div class="posto"><div class="tel"><iframe src="cerca.html" title="Cerca" scrolling="no"></iframe></div><div class="didascalia"><b>Cerca</b>, i risultati si accendono a cascata</div></div>
+    <div class="posto centro"><div class="tel"><iframe src="player.html" title="Player" scrolling="no"></iframe></div><div class="didascalia"><b>Player</b>, il disco gira e l'anello batte il tempo</div></div>
+    <div class="posto"><div class="tel"><iframe src="fonoteca.html" title="Fonoteca" scrolling="no"></iframe></div><div class="didascalia"><b>Fonoteca</b>, il numero che suona è acceso</div></div>
+  </div>
+  <div class="grana"></div>
+</div>
+</body>
+</html>

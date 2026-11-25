@@ -1,0 +1,114 @@
+/* Fonoteca, direzione B "Hi-Fi": apparecchio da salotto, scuola funzionalista */
+:root{
+  --chassis:#E6E2D8;   /* bianco sporco caldo, il mobile */
+  --face:#F3F0E8;      /* pannello frontale */
+  --paper:#FAF8F3;     /* finestre e campi */
+  --recess:#D9D4C8;    /* zone incassate */
+  --line:#B3AC9E;      /* filetti */
+  --line-2:#D2CCBF;
+  --ink:#1C1B19;       /* serigrafia nera */
+  --ink-2:#524E47;     /* serigrafia secondaria (6,3:1 sul mobile) */
+  --tick:#8A847A;
+  --sig:#E4531B;       /* arancio segnale */
+  --sig-ink:#A9380B;   /* arancio per testi su chiaro (4,9:1) */
+  --alu-hi:#F5F4F1;
+  --alu-lo:#C9C6BF;
+  --vu:#F3E8C8;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --sans:'Archivo',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#CFCAC0}
+body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.f{fill:currentColor;stroke:none}
+
+.screen{width:390px;height:844px;position:relative;overflow:hidden;background:var(--chassis)}
+
+/* serigrafia: piccole maiuscole strette */
+.lab{font-stretch:75%;font-weight:600;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2);line-height:1}
+.lab.k{color:var(--ink)}
+.mono{font-family:var(--mono)}
+
+/* barra di stato */
+.status{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 20px 0 22px;font-family:var(--mono);font-size:13px;font-weight:500}
+.status .ic{display:flex;gap:6px;align-items:center}
+.status svg{width:16px;height:12px}
+
+/* tasti a pianoforte */
+.key{display:flex;align-items:center;justify-content:center;position:relative;
+  background:linear-gradient(#FCFBF8,#E8E4DA);border:1px solid #A39C8F;border-radius:5px;
+  box-shadow:0 2px 0 #A49D90,0 4px 6px rgba(60,45,20,.12),inset 0 1px 0 #fff;color:var(--ink)}
+.key.on{transform:translateY(2px);background:linear-gradient(#E9E5DB,#E1DCD1);
+  box-shadow:0 0 0 #A49D90,inset 0 2px 3px rgba(0,0,0,.13)}
+.key.sig{background:linear-gradient(#F0672B,#DD4D16);border-color:#963710;color:#141311;
+  box-shadow:0 2px 0 #8E330E,0 4px 8px rgba(160,60,10,.25),inset 0 1px 0 rgba(255,255,255,.35)}
+.led{width:6px;height:6px;border-radius:50%;background:#C4BEB1;box-shadow:inset 0 1px 1px rgba(0,0,0,.3);flex:none}
+.led.on{background:#FF6B2C;box-shadow:0 0 0 2px rgba(228,83,27,.16),0 0 6px 1px rgba(255,107,44,.75)}
+
+/* area scorrevole, mini player e schede */
+.scroll{position:absolute;top:28px;left:0;right:0;bottom:152px;overflow:hidden;border-bottom:1px solid var(--line-2)}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:72px;background:var(--recess);border-top:1px solid var(--line);
+  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:7px 10px 11px}
+.tab{flex-direction:column;gap:4px;height:54px}
+.tab .lab{font-size:11.5px;letter-spacing:.12em;color:var(--ink)}
+.tab .led{position:absolute;top:7px;left:9px}
+.tab.on{color:var(--ink)}
+
+.mini{position:absolute;left:8px;right:8px;bottom:80px;height:64px;border-radius:7px;
+  background:linear-gradient(var(--alu-hi),#DAD7D0);border:1px solid #A39D91;
+  box-shadow:0 6px 14px rgba(50,35,10,.16),inset 0 1px 0 #fff;
+  display:flex;align-items:center;gap:10px;padding:0 6px 0 9px;overflow:hidden}
+.mini::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:42%;background:var(--sig)}
+.mini::before{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:#C9C3B6}
+.mini .meta{flex:1;min-width:0}
+.mini .t{font-size:14px;font-weight:650}
+.mini .s{font-size:12px;margin-top:2px}
+.mini .key{width:48px;height:48px}
+.mini .key svg{width:20px;height:20px}
+
+/* testi */
+.t{font-size:15px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.s{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.dur{font-family:var(--mono);font-size:13px;color:var(--ink-2);flex:none}
+.more{width:44px;height:48px;display:grid;place-items:center;flex:none;color:var(--ink-2)}
+
+/* intestazioni di sezione come sul pannello */
+.sect{display:flex;align-items:center;gap:10px;padding:0 16px;height:30px;margin-top:8px}
+.sect .rule{flex:1;height:1px;background:var(--line)}
+.sect .n{font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+
+/* righe brani */
+.row{display:flex;align-items:center;height:58px;padding:0 4px 0 16px;gap:12px;position:relative}
+.row + .row::before{content:"";position:absolute;top:0;left:72px;right:16px;height:1px;background:var(--line-2)}
+.row .meta{flex:1;min-width:0}
+.cov{width:44px;height:44px;border-radius:3px;flex:none;position:relative;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.12)}
+.tag{font-family:var(--mono);font-size:10.5px;font-weight:600;border:1.2px solid var(--ink);padding:1px 4px;border-radius:2px;color:var(--ink);letter-spacing:.02em;flex:none}
+.playing .t{color:var(--sig-ink)}
+.bars{display:flex;gap:2px;align-items:flex-end;height:14px;flex:none}
+.bars i{width:3px;background:var(--sig);display:block}
+
+/* copertine fatte in CSS */
+.c-antracite{background:#2B2A28}
+.c-antracite::before{content:"";position:absolute;left:12%;right:12%;top:38%;aspect-ratio:1;border-radius:50%;background:#7A4A2B}
+.c-antracite::after{content:"";position:absolute;left:0;right:0;top:36%;height:4%;background:var(--sig)}
+.c-rings{background:repeating-radial-gradient(circle at 30% 70%,#1F3B4D 0 6%,#E9DFC9 6% 12%)}
+.c-stripe{background:repeating-linear-gradient(135deg,#2E5E8C 0 14%,#EFE7D6 14% 28%)}
+.c-sun{background:linear-gradient(#EFC35A 0 58%,#B8432A 58%)}
+.c-sun::before{content:"";position:absolute;left:22%;width:56%;aspect-ratio:1;top:30%;border-radius:50%;background:#B8432A;box-shadow:0 0 0 4px #EFC35A inset}
+.c-dots{background:radial-gradient(circle,#1C1B19 22%,transparent 24%) 0 0/20% 20%,#D9E4D4}
+.c-bars{background:linear-gradient(90deg,#1C1B19 0 8%,transparent 8% 14%,#1C1B19 14% 18%,transparent 18% 30%,#1C1B19 30% 44%,transparent 44% 50%,#1C1B19 50% 53%,transparent 53% 66%,#1C1B19 66% 76%,transparent 76% 84%,#1C1B19 84% 88%,transparent 88%),#9FC7B8}
+.c-sky{background:linear-gradient(#2F6E73,#C9B48A)}
+.c-sky::before{content:"";position:absolute;width:22%;aspect-ratio:1;border-radius:50%;background:#F6EEDC;right:20%;top:22%}
+.c-cone{background:conic-gradient(from 200deg at 50% 100%,#E4531B 0 40deg,#1C1B19 40deg 80deg,#F2EBDD 80deg 120deg,#6D7F4B 120deg 160deg,#F2EBDD 160deg)}
+.c-check{background:conic-gradient(#3B2F5E 25%,#F0E7D8 0 50%,#3B2F5E 0 75%,#F0E7D8 0) 0 0/33.4% 33.4%}
+.c-grid{background:linear-gradient(#F4EEE1 0 0) 50%/62% 62% no-repeat,linear-gradient(90deg,#B23A2E 50%,#20406A 50%)}
+.c-type{background:#E9E0CB;display:grid;place-items:center;font-weight:900;font-stretch:125%;color:#1C1B19;letter-spacing:-.04em}
+.c-wave{background:radial-gradient(ellipse 60% 40% at 50% 100%,#E4531B 0 98%,transparent 100%),repeating-linear-gradient(#2C3E35 0 10%,#3E5A4B 10% 20%)}
+.c-moss{background:linear-gradient(90deg,#55603A 0 50%,#C9BF9A 50%)}
+.c-moss::before{content:"";position:absolute;inset:25%;border-radius:50% 50% 0 0;background:#1C1B19}
+.c-sc{background:linear-gradient(160deg,#4B4A46,#1F1E1C)}
+.c-sc::before{content:"";position:absolute;left:12%;right:12%;top:30%;bottom:30%;
+  background:repeating-linear-gradient(90deg,#F3E8C8 0 2px,transparent 2px 4px);
+  -webkit-mask:radial-gradient(ellipse 50% 50% at 50% 50%,#000 60%,transparent 62%);mask:radial-gradient(ellipse 50% 50% at 50% 50%,#000 60%,transparent 62%)}

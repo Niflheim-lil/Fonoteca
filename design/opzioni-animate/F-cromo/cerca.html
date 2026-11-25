@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Cromo, cerca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Oxanium:wght@600;700;800&family=Silkscreen&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="cromo.css">
+<style>
+  .campo { position: absolute; left: var(--g); right: var(--g); top: 52px; height: 52px; display: flex; align-items: center; padding: 0 2px 0 16px; gap: 12px; z-index: 5; }
+  .campo .lente { color: var(--lilla); display: grid; }
+  .campo .scritto { flex: 1; font-size: 18px; font-weight: 600; letter-spacing: .02em; display: flex; align-items: center; }
+  .campo .caret { width: 9px; height: 2px; margin: 12px 0 0 3px; background: var(--ciano); box-shadow: 0 0 8px var(--ciano); animation: lamp 1s steps(1) infinite; align-self: center; }
+  @keyframes lamp { 50% { opacity: 0; } }
+  .campo .ico { color: var(--fumo); }
+
+  .scorri { position: absolute; left: 0; right: 0; top: 116px; bottom: 0; overflow: hidden; padding: 4px var(--g) 190px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px); }
+  .risultato { transition: opacity .3s, transform .45s cubic-bezier(.2,1,.3,1); }
+  .nascosto { opacity: 0; transform: translateX(26px); }
+
+  .artista { --c: 14px; position: relative; height: 104px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 12px; }
+  .artista .filo-holo { position: absolute; left: 14px; right: 0; top: 0; height: 2px; z-index: 4; }
+  .avatar { --c: 10px; position: relative; width: 80px; height: 80px; flex: none; }
+  .avatar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(8,7,26,.18) 3px 4px); }
+  .avatar svg { position: absolute; inset: 0; }
+  .artista .testi { flex: 1; min-width: 0; }
+  .artista small { display: block; font-size: 12px; color: var(--fumo); font-weight: 600; letter-spacing: .04em; line-height: 16px; }
+  .artista .nome { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 28px; white-space: nowrap; display: inline-block; padding-right: 2px; }
+  .artista .conta { font-size: 13px; color: var(--fumo); line-height: 18px; }
+  .artista .bolla { width: 52px; height: 52px; flex: none; }
+  .artista .bolla svg { width: 24px; height: 24px; }
+
+  .sez { display: flex; align-items: baseline; justify-content: space-between; margin: 24px 0 4px; }
+  .sez h2 { font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: .02em; }
+  .sez a { font-size: 13px; font-weight: 700; color: var(--lilla); letter-spacing: .02em; }
+
+  .brano { position: relative; height: 60px; display: flex; align-items: center; gap: 12px; }
+  .brano .tt { flex: 1; min-width: 0; }
+  .brano .tt b { display: block; font-size: 15.5px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brano .tt span { font-size: 13px; color: var(--fumo); line-height: 18px; }
+  .brano .dur { font-size: 13px; color: var(--fumo); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .brano .ico { color: var(--fumo); margin-right: -12px; }
+  .brano::before { content: ""; position: absolute; inset: 0 -8px; opacity: 0; transition: opacity .6s; background: var(--iride); background-size: 300% 100%; z-index: -1; }
+  .brano.lampo::before { opacity: .22; transition: opacity .1s; }
+  .brano.suona .tt b { color: var(--ciano); }
+  .brano.suona::after { content: ""; position: absolute; left: -16px; top: 14px; bottom: 14px; width: 3px; background: var(--ciano); box-shadow: 0 0 10px var(--ciano); }
+
+  .album-riga { display: flex; gap: 18px; margin-top: 8px; }
+  .album { width: 164px; }
+  .album .custodia { width: 124px; height: 124px; }
+  .album b { display: block; font-size: 15px; font-weight: 600; margin-top: 10px; line-height: 20px; }
+  .album span { font-size: 13px; color: var(--fumo); line-height: 18px; }
+
+  .sc { --c: 14px; --bordo: rgba(255,230,163,.3); position: relative; margin-top: 28px; padding: 8px 12px 4px; }
+  .sc .testa-sc { display: flex; align-items: center; gap: 10px; height: 36px; }
+  .sc .testa-sc b { font-family: var(--display); font-size: 16px; font-weight: 700; }
+  .sc .testa-sc span { font-size: 12.5px; color: var(--fumo); margin-left: auto; }
+  .sc .forma-onda { display: flex; align-items: center; gap: 2px; height: 14px; margin-top: 3px; }
+  .sc .forma-onda i { width: 2px; background: rgba(255,230,163,.6); }
+  .sc .brano .ico { margin-right: -10px; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="fondo" id="fondo"></canvas><div class="fondo-css"></div><div class="puntini"></div>
+  <div id="stato"></div>
+
+  <div class="campo vetro">
+    <span class="lente" id="lente"></span>
+    <div class="scritto"><span id="scritto">lucio</span><i class="caret"></i></div>
+    <button class="ico" aria-label="Cancella la ricerca" id="canc"></button>
+  </div>
+
+  <div class="scorri" id="scorri">
+    <div class="artista vetro risultato">
+      <div class="filo-holo holo"></div>
+      <div class="avatar fr holo"><svg viewBox="0 0 80 80" width="80" height="80"><path d="M24 80V70l4-6 8-4v-4l-5-6-2-9 2-10 7-6h6l7 6 2 10-2 9-5 6v4l8 4 4 6v10z" fill="#1B1442" opacity=".88"/><path d="M42 24l6 5 2 8" stroke="#fff" stroke-width="1.6" fill="none" opacity=".7"/></svg></div>
+      <div class="testi"><small>Artista</small><div class="nome cromato">Lucio Selene</div><div class="conta">38 brani nella tua Fonoteca</div></div>
+      <button class="bolla" aria-label="Riproduci Lucio Selene" id="play-art"></button>
+    </div>
+
+    <div class="sez risultato"><h2>Brani</h2><a>Vedi tutti</a></div>
+    <div id="brani"></div>
+
+    <div class="sez risultato"><h2>Album</h2><a>Vedi tutti</a></div>
+    <div class="album-riga risultato" id="album"></div>
+
+    <section class="sc vetro risultato">
+      <div class="testa-sc"><span id="nuvola" style="margin:0;display:grid"></span><b>Da SoundCloud</b><span>non ancora in Fonoteca</span></div>
+      <div id="sc"></div>
+    </section>
+  </div>
+</div>
+
+<script src="cromo.js"></script>
+<script>
+const $ = q => document.querySelector(q), S = $('#s'), C = Cromo;
+$('#stato').outerHTML = C.statoHTML;
+$('#lente').innerHTML = C.ICO.cerca; $('#canc').innerHTML = C.ICO.chiudi; $('#play-art').innerHTML = C.ICO.play;
+$('#nuvola').innerHTML = C.pix(C.PIX.nuvola, 2.4, '#FFE6A3');
+
+const risultati = [C.BRANI[0], C.BRANI[1], { t: 'Lucio e la luna', a: 'Banda Orbitale', d: '2:57', arte: 4 }, C.BRANI[3]];
+$('#brani').innerHTML = risultati.map((b, i) => `<div class="brano risultato${i === 0 ? ' suona' : ''}"><div class="cop-q">${C.arte(b.arte)}</div><div class="tt"><b>${b.t}</b><span>${b.a}</span></div><span class="dur">${b.d}</span><button class="ico" aria-label="Altre azioni">${C.ICO.altro}</button></div>`).join('');
+$('#album').innerHTML = [['Millennio gentile', 'Lucio Selene, 2025', 5], ['Superfici', 'Lucio Selene, 2022', 6]].map(([t, a, n]) =>
+  `<div class="album"><div class="custodia"><div class="disco"><div class="cd"><div class="solchi"></div><div class="arte">${C.arte(n)}</div><div class="foro"></div></div><div class="riflesso"></div></div><div class="cop">${C.arte(n)}</div></div><b>${t}</b><span>${a}</span></div>`).join('');
+const onda = s => Array.from({ length: 34 }, (_, i) => `<i style="height:${Math.round(3 + 11 * Math.abs(Math.sin(i * .7 + s) * Math.cos(i * .21 + s)))}px"></i>`).join('');
+$('#sc').innerHTML = [['Vetro liquido (chitarra e voce)', 'lucioselene', '3:02', 0, 1], ['Lucio, remix di mezzanotte', 'crisalide.dj', '5:40', 6, 2]].map(([t, a, d, n, s]) =>
+  `<div class="brano"><div class="cop-q">${C.arte(n)}</div><div class="tt"><b>${t}</b><div class="forma-onda">${onda(s)}</div></div><span class="dur">${d}</span><button class="ico" aria-label="Altre azioni">${C.ICO.altro}</button></div>`).join('');
+
+/* gocce piccole, ai margini, scure: non disturbano l'elenco */
+C.fondo($('#fondo'), [[1.04, .03, .12, 0], [.97, -.01, .05, 2], [-.06, .44, .1, 4], [1.06, .64, .07, 1], [.04, 1.0, .11, 3]], .5);
+const schede = C.schede(S, 0);
+const mini = C.mini(S, C.BRANI[0], 102);
+
+const scorri = $('#scorri');
+function scorriA(y, ms) {
+  if (C.ridotto) ms = Math.min(ms, 400);
+  const y0 = scorri.scrollTop, t0 = performance.now();
+  return new Promise(res => { (function f(n) { const p = Math.min(1, (n - t0) / ms), e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; scorri.scrollTop = y0 + (y - y0) * e; p < 1 ? requestAnimationFrame(f) : res(); })(t0); });
+}
+const ris = [...document.querySelectorAll('.risultato')];
+async function digita(parola) {
+  ris.forEach(r => r.classList.add('nascosto'));
+  const el = $('#scritto'); el.textContent = '';
+  for (const c of parola) { await C.wait(110); el.textContent += c; }
+  await C.wait(140);
+  ris.forEach((r, i) => setTimeout(() => r.classList.remove('nascosto'), i * 55));
+  C.luccica();
+}
+const segna = i => document.querySelectorAll('#brani .brano').forEach((b, k) => b.classList.toggle('suona', k === i));
+
+/* dimostrazione automatica */
+const dito = C.dito(S);
+let giro = 0;
+(async function demo() {
+  dito.parti(300, 900);
+  while (true) {
+    if (giro++) await digita('lucio'); else { ris.forEach(r => r.classList.remove('nascosto')); await C.wait(2300); }
+    await C.wait(500);
+    const riga = document.querySelectorAll('#brani .brano')[1];
+    await dito.tocca(riga, () => { riga.classList.add('lampo'); setTimeout(() => riga.classList.remove('lampo'), 260); segna(1); mini.cambia(C.BRANI[1]); });
+    await C.wait(500); dito.via();
+    await C.wait(700);
+    scorriA(330, 2200);
+    await C.wait(1100); document.querySelectorAll('.album').forEach((a, i) => setTimeout(() => a.classList.add('fuori'), i * 220));
+    await C.wait(1300);
+    segna(-1); mini.cambia(C.BRANI[2]);                    // il brano successivo parte da solo
+    await C.wait(700);
+    await dito.tocca(mini.bolla, () => mini.play(false));
+    await C.wait(500);
+    await dito.tocca(mini.bolla, () => mini.play(true));
+    await C.wait(500);
+    await dito.tocca(schede.tabs[2], () => schede.vai(2));
+    await C.wait(700);
+    await dito.tocca(schede.tabs[0], () => schede.vai(0));
+    await C.wait(300); dito.via();
+    document.querySelectorAll('.album').forEach(a => a.classList.remove('fuori'));
+    await scorriA(0, 1100);
+    segna(3); mini.cambia(C.BRANI[3]);
+    await C.wait(900);
+  }
+})();
+</script>
+</body>
+</html>

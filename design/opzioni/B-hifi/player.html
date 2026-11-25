@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Fonoteca Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hifi.css">
+<style>
+.bar{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 10px}
+.bar .key{width:48px;height:48px}
+.bar .mid{text-align:center}
+.bar .mid .s{font-size:12.5px;margin-top:5px}
+.coverwrap{display:flex;justify-content:center;margin-top:4px}
+.big{width:300px;height:300px;position:relative;overflow:hidden;background:#2B2A28;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 14px 28px rgba(40,25,5,.28)}
+.big .disc{position:absolute;left:36px;right:36px;top:118px;aspect-ratio:1;border-radius:50%;background:#7A4A2B}
+.big .disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 6px,rgba(0,0,0,.10) 6px 7px)}
+.big .band{position:absolute;left:0;right:0;top:108px;height:10px;background:var(--sig)}
+.big .ttl{position:absolute;left:22px;top:24px;color:#F1E9D6;font-weight:800;font-stretch:118%;font-size:21px;letter-spacing:.02em;line-height:1.05;text-transform:uppercase}
+.big .by{position:absolute;right:22px;top:26px;color:#BFB6A3;font-size:10px;font-stretch:75%;letter-spacing:.2em;font-weight:600;text-align:right;line-height:1.5;text-transform:uppercase}
+.strip{width:300px;margin:8px auto 0;display:flex;justify-content:space-between}
+.vus{display:flex;gap:12px;justify-content:center;margin:12px 16px 0;padding:6px;background:var(--recess);border-radius:6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.18)}
+.vus .vu{width:165px;height:71px;display:block}
+.vu text{font-family:var(--mono);font-size:8px}
+.vu .vv{font-family:var(--sans);font-size:11px;font-weight:700;font-stretch:120%;letter-spacing:.1em}
+.vu .vl{font-family:var(--sans);font-size:11px;font-weight:700}
+.info{padding:14px 20px 0}
+.info h1{font-size:26px;font-weight:760;letter-spacing:-.015em;line-height:1.1}
+.info .a{font-size:16px;font-weight:600;color:var(--sig-ink);margin-top:4px}
+.info .s{font-size:14px;margin-top:2px}
+.prog{margin:12px 20px 0}
+.track{position:relative;height:34px}
+.rail{position:absolute;left:0;right:0;top:11px;height:5px;border-radius:3px;background:#C3BDB0;box-shadow:inset 0 1px 1px rgba(0,0,0,.22)}
+.rail i{position:absolute;left:0;top:0;bottom:0;width:42.5%;border-radius:3px;background:var(--sig)}
+.scale{position:absolute;left:0;right:0;top:22px;height:9px;background:
+  repeating-linear-gradient(90deg,var(--ink-2) 0 1px,transparent 1px 10%) 0 0/100% 9px no-repeat,
+  repeating-linear-gradient(90deg,var(--tick) 0 1px,transparent 1px 2.5%) 0 0/100% 5px no-repeat}
+.scale::after{content:"";position:absolute;right:0;top:0;width:1px;height:9px;background:var(--ink-2)}
+.cap{position:absolute;left:42.5%;top:0;width:16px;height:28px;margin-left:-8px;border-radius:3px;border:1px solid #857E72;
+  background:linear-gradient(90deg,#FDFDFB,#CFCBC3 48%,#B9B5AD 52%,#F1F0EC);box-shadow:0 2px 3px rgba(0,0,0,.25)}
+.cap::after{content:"";position:absolute;left:3px;right:3px;top:13px;height:2px;background:var(--sig)}
+.times{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;font-weight:500;margin-top:2px}
+.times .r{color:var(--ink-2)}
+.transport{margin:14px 16px 0;display:grid;grid-template-columns:56px 1fr 104px 1fr 56px;gap:6px}
+.transport .key{height:62px}
+.transport .key svg{width:24px;height:24px}
+.transport .key.sig svg{width:30px;height:30px}
+.transport .key .led{position:absolute;top:7px;right:7px}
+.tl{display:grid;grid-template-columns:56px 1fr 104px 1fr 56px;gap:6px;margin:7px 16px 0;text-align:center}
+.tl .lab{font-size:10.5px;letter-spacing:.12em}
+.aux{margin:16px 16px 0;display:flex;gap:5px;height:56px}
+.aux .key{flex-direction:column;gap:4px;width:48px;height:56px}
+.aux .key .lab{font-size:10.5px;letter-spacing:.1em;color:var(--ink)}
+.aux .key svg{width:20px;height:20px}
+.aux .heart{color:var(--sig)}
+.aux .heart svg{fill:var(--sig)}
+.stamp{flex:1;height:56px;border:1.5px solid var(--ink);border-radius:3px;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;position:relative}
+.stamp b{font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:.04em}
+.stamp::before{content:"";position:absolute;left:4px;top:4px;width:6px;height:6px;background:var(--sig)}
+</style>
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7"/><path d="M18 18.5V6l3-1"/><circle cx="16" cy="18.5" r="2"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4v16M8 4v16M12 4v16"/><path d="M15.5 4.8l4.3 15"/><path d="M2.5 20.5h19"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 6h18M3 11h11M3 16h11"/><path d="M17 13.5v6l4.5-3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx=".6"/><rect x="14" y="4.5" width="4" height="15" rx=".6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><rect x="4.5" y="5" width="2.6" height="14" rx=".5"/><path d="M19.5 5v14L8.5 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><rect x="16.9" y="5" width="2.6" height="14" rx=".5"/><path d="M4.5 5v14l11-7z"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.8-1.3 3.8-3M13.7 10c1-1.7 2.2-3 3.8-3H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 013-3h13M20 13v2a3 3 0 01-3 3H4"/><path d="M17 3l3 3-3 3M7 21l-3-3 3-3"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.5 2.5C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v14M4 13h4M4 17h4M16 13h4M16 17h4"/></symbol>
+  <symbol id="i-eq" viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="12" width="5" height="3" rx=".8" fill="currentColor"/><rect x="9.5" y="6" width="5" height="3" rx=".8" fill="currentColor"/><rect x="15.5" y="15" width="5" height="3" rx=".8" fill="currentColor"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M5 5a10 10 0 000 14M19 5a10 10 0 010 14"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h1M5 9v6M8 6v12M11 9v6M14 4v16M17 8v8M20 10.5v3M23 12h-1"/></symbol>
+  <symbol id="s-sig" viewBox="0 0 16 12"><rect x="0" y="8" width="3" height="4" fill="currentColor"/><rect x="4.3" y="5.5" width="3" height="6.5" fill="currentColor"/><rect x="8.6" y="3" width="3" height="9" fill="currentColor"/><rect x="12.9" y="0" width="3" height="12" fill="currentColor"/></symbol>
+  <symbol id="s-wifi" viewBox="0 0 16 12"><path d="M8 11.5L.8 4.3a10.2 10.2 0 0114.4 0z" fill="currentColor"/></symbol>
+  <symbol id="s-bat" viewBox="0 0 24 12"><rect x=".7" y=".7" width="20" height="10.6" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.5" y="2.5" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="21.7" y="4" width="1.8" height="4" rx=".6" fill="currentColor"/></symbol>
+</svg>
+<main class="screen">
+<div class="status"><span>9:41</span><span class="ic"><svg><use href="#s-sig"/></svg><svg><use href="#s-wifi"/></svg><svg style="width:24px"><use href="#s-bat"/></svg></span></div>
+
+<div class="bar">
+  <button class="key" aria-label="Chiudi"><svg class="i"><use href="#i-down"/></svg></button>
+  <div class="mid"><div class="lab k">In riproduzione</div><div class="s">dalla ricerca &laquo;lucio&raquo;</div></div>
+  <button class="key" aria-label="Altro"><svg class="i"><use href="#i-more"/></svg></button>
+</div>
+<div class="coverwrap"><div class="big"><div class="band"></div><div class="disc"></div>
+  <div class="ttl">Marrone<br>antracite</div><div class="by">Lucio<br>Ferraresi<br>1979</div></div></div>
+<div class="vus"><svg class="vu" viewBox="0 0 171 74" aria-label="Indicatore di livello L">
+<defs><clipPath id="clL"><rect x="0" y="0" width="171" height="74" rx="4"/></clipPath>
+<radialGradient id="glL" cx="50%" cy="110%" r="90%"><stop offset="0" stop-color="#FBF3DC"/><stop offset="1" stop-color="#EBDDB5"/></radialGradient></defs>
+<g clip-path="url(#clL)">
+<rect width="171" height="74" fill="url(#glL)"/>
+<path d="M40.9 51.9A60 60 0 0 1 104 34.9" fill="none" stroke="#2A2825" stroke-width="1"/>
+<path d="M104 34.9A60 60 0 0 1 128.7 50.3" fill="none" stroke="#E4531B" stroke-width="4"/>
+<line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-44 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-40 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-36 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-32 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-28 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-24 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-20 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-16 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-12 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-8 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-4 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(0 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(4 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(8 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(12 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(16 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-48 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-48 85.5 92)" fill="#2A2825">20</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-30 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-30 85.5 92)" fill="#2A2825">10</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-20 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-20 85.5 92)" fill="#2A2825">7</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-12 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-12 85.5 92)" fill="#2A2825">5</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-2 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-2 85.5 92)" fill="#2A2825">3</text><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1" transform="rotate(4 85.5 92)"/><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1" transform="rotate(11 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1.4" transform="rotate(18 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(18 85.5 92)" fill="#B8400F">0</text><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1" transform="rotate(27 85.5 92)"/><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1" transform="rotate(36 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1.4" transform="rotate(46 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(46 85.5 92)" fill="#B8400F">3</text>
+<text x="22" y="66" fill="#2A2825" class="vl">L</text>
+<text x="150" y="66" text-anchor="end" fill="#2A2825" class="vv">VU</text>
+<line x1="85.5" y1="92" x2="85.5" y2="17" stroke="#1C1B19" stroke-width="1.6" transform="rotate(-9 85.5 92)"/>
+<circle cx="85.5" cy="92" r="20" fill="#2A2825"/>
+</g>
+<rect x=".5" y=".5" width="170" height="73" rx="4" fill="none" stroke="#8F887B"/>
+</svg><svg class="vu" viewBox="0 0 171 74" aria-label="Indicatore di livello R">
+<defs><clipPath id="clR"><rect x="0" y="0" width="171" height="74" rx="4"/></clipPath>
+<radialGradient id="glR" cx="50%" cy="110%" r="90%"><stop offset="0" stop-color="#FBF3DC"/><stop offset="1" stop-color="#EBDDB5"/></radialGradient></defs>
+<g clip-path="url(#clR)">
+<rect width="171" height="74" fill="url(#glR)"/>
+<path d="M40.9 51.9A60 60 0 0 1 104 34.9" fill="none" stroke="#2A2825" stroke-width="1"/>
+<path d="M104 34.9A60 60 0 0 1 128.7 50.3" fill="none" stroke="#E4531B" stroke-width="4"/>
+<line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-44 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-40 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-36 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-32 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-28 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-24 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-20 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-16 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-12 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-8 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(-4 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(0 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(4 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(8 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(12 85.5 92)"/><line x1="85.5" y1="27" x2="85.5" y2="32" stroke="#6b665d" stroke-width=".7" transform="rotate(16 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-48 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-48 85.5 92)" fill="#2A2825">20</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-30 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-30 85.5 92)" fill="#2A2825">10</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-20 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-20 85.5 92)" fill="#2A2825">7</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-12 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-12 85.5 92)" fill="#2A2825">5</text><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1.4" transform="rotate(-2 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(-2 85.5 92)" fill="#2A2825">3</text><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1" transform="rotate(4 85.5 92)"/><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#2A2825" stroke-width="1" transform="rotate(11 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1.4" transform="rotate(18 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(18 85.5 92)" fill="#B8400F">0</text><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1" transform="rotate(27 85.5 92)"/><line x1="85.5" y1="28" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1" transform="rotate(36 85.5 92)"/><line x1="85.5" y1="25" x2="85.5" y2="32" stroke="#B8400F" stroke-width="1.4" transform="rotate(46 85.5 92)"/><text x="85.5" y="19" text-anchor="middle" transform="rotate(46 85.5 92)" fill="#B8400F">3</text>
+<text x="22" y="66" fill="#2A2825" class="vl">R</text>
+<text x="150" y="66" text-anchor="end" fill="#2A2825" class="vv">VU</text>
+<line x1="85.5" y1="92" x2="85.5" y2="17" stroke="#1C1B19" stroke-width="1.6" transform="rotate(-2 85.5 92)"/>
+<circle cx="85.5" cy="92" r="20" fill="#2A2825"/>
+</g>
+<rect x=".5" y=".5" width="170" height="73" rx="4" fill="none" stroke="#8F887B"/>
+</svg></div>
+<div class="info">
+  <h1>Lucciole a Fregene</h1>
+  <div class="a">Lucio Ferraresi</div>
+  <div class="s">Marrone antracite &middot; lato A, brano 3</div>
+</div>
+<div class="prog">
+  <div class="track"><div class="rail"><i></i></div><div class="scale"></div><div class="cap"></div></div>
+  <div class="times"><span>1:47</span><span class="r">4:12</span></div>
+</div>
+<div class="transport">
+  <button class="key" aria-label="Casuale"><span class="led"></span><svg class="i"><use href="#i-shuffle"/></svg></button>
+  <button class="key" aria-label="Precedente"><svg class="i f"><use href="#i-prev"/></svg></button>
+  <button class="key sig" aria-label="Pausa"><svg class="i f"><use href="#i-pause"/></svg></button>
+  <button class="key" aria-label="Successivo"><svg class="i f"><use href="#i-next"/></svg></button>
+  <button class="key on" aria-label="Ripeti"><span class="led on"></span><svg class="i"><use href="#i-repeat"/></svg></button>
+</div>
+<div class="tl"><span class="lab">Casuale</span><span class="lab">Prec.</span><span class="lab">Pausa</span><span class="lab">Succ.</span><span class="lab">Ripeti</span></div>
+<div class="aux">
+  <button class="key heart on" aria-label="Mi piace"><svg class="i"><use href="#i-heart"/></svg><span class="lab">Piace</span></button>
+  <div class="stamp" aria-label="Archiviato come FNT 0042"><b>FNT 0042</b><span class="lab">In archivio</span></div>
+  <button class="key"><svg class="i"><use href="#i-text"/></svg><span class="lab">Testo</span></button>
+  <button class="key"><svg class="i"><use href="#i-eq"/></svg><span class="lab">Audio</span></button>
+  <button class="key"><svg class="i"><use href="#i-queue"/></svg><span class="lab">Coda</span></button>
+  <button class="key"><svg class="i"><use href="#i-timer"/></svg><span class="lab">Timer</span></button>
+</div>
+</main>
+</body></html>

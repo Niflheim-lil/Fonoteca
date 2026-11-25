@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Segnale, Fonoteca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="segnale.css">
+<style>
+  .spazio { margin: 2px 16px 0; }
+  .spazio .r { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; color: var(--grigio); line-height: 1.2; }
+  .spazio .r b { color: var(--fosforo); font-weight: 600; }
+  .spazio .r .tt { font-size: 20px; color: var(--fosforo); }
+  .tacche { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; height: 8px; margin-top: 6px; }
+  .tacche i { background: rgba(92,242,255,.14); }
+  .tacche i.on { background: var(--ciano); box-shadow: 0 0 5px rgba(92,242,255,.6); }
+
+  .viste { display: flex; gap: 4px; padding: 0 16px; margin-top: 8px; }
+  .vista-b { height: 48px; display: flex; align-items: center; font-size: 14.5px; font-weight: 600; color: var(--grigio); flex: 1 1 auto; }
+  .vista-b span { display: grid; place-items: center; width: 100%; height: 34px; padding: 0 6px; background: rgba(92,242,255,.07); }
+  .vista-b.attiva span { background: var(--ciano); color: var(--nero); box-shadow: 0 0 12px rgba(92,242,255,.45); }
+
+  .conta { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 0 16px; height: 40px; font-size: 13.5px; color: var(--grigio); }
+  .conta b { color: var(--fosforo); font-weight: 700; }
+  .conta button { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 12px; color: var(--ciano); font-size: 13.5px; font-weight: 600; }
+
+  .finestra { position: absolute; left: 0; right: 0; top: 206px; bottom: 146px; overflow: hidden;
+    box-shadow: inset 0 1px 0 rgba(92,242,255,.14); }
+  .vista { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 20px; transform-origin: 50% 50%; }
+  .vista::-webkit-scrollbar { display: none; }
+  .linea { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--fosforo);
+    box-shadow: 0 0 14px 3px var(--ciano); opacity: 0; pointer-events: none; z-index: 2; }
+
+  .riga { display: flex; align-items: center; height: 60px; padding: 0 4px 0 16px; gap: 10px; position: relative; }
+  .riga .n { font-family: var(--tt); font-size: 24px; line-height: 1; color: var(--ciano); width: 50px; flex: none; padding: 3px 0 1px 5px; }
+  .riga.in-onda .n { background: var(--ciano); color: var(--nero); box-shadow: 0 0 10px rgba(92,242,255,.5); }
+  .riga canvas.cop { width: 42px; height: 42px; flex: none; }
+  .riga .x { flex: 1; min-width: 0; }
+  .riga .t { font-size: 16px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga.in-onda .t { color: var(--ciano); }
+  .riga .a { font-size: 13.5px; color: var(--grigio); line-height: 1.2; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga .off { width: 20px; color: var(--ciano); flex: none; }
+  .riga .dur { font-family: var(--tt); font-size: 21px; color: var(--grigio); width: 36px; text-align: right; flex: none; }
+  .riga .btn { color: var(--grigio); width: 44px; }
+  .riga::after { content: ''; position: absolute; left: 76px; right: 16px; bottom: 0; height: 1px;
+    background: repeating-linear-gradient(90deg, rgba(92,242,255,.16) 0 2px, transparent 2px 6px); }
+
+  .griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; padding: 12px 16px 0; }
+  .griglia canvas.cop { width: 100%; aspect-ratio: 1; }
+  .griglia .t { font-size: 16px; font-weight: 700; line-height: 1.2; margin-top: 8px; }
+  .griglia .a { font-size: 13px; color: var(--grigio); line-height: 1.2; margin-top: 1px; }
+  .griglia .fr { color: var(--ciano); font-size: 19px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="schermo" id="s">
+  <canvas class="fondo" id="fondo"></canvas>
+  <div class="contenuto">
+    <div id="stato"></div>
+    <div class="testata"><span class="pag">P300</span><span class="nome">Fonoteca</span><span class="segnale" id="metro"></span></div>
+
+    <div class="spazio">
+      <div class="r"><span>Spazio occupato <b>3,2 GB</b> di 16 GB</span><span><span class="tt">214</span> brani offline</span></div>
+      <div class="tacche" id="tacche"></div>
+    </div>
+
+    <div class="viste" id="viste"></div>
+    <div class="conta"><span><b id="quanti">1.284 brani</b> in archivio</span><button><span data-i="ordina" data-s="18"></span>Per numero</button></div>
+
+    <div class="finestra">
+      <div class="vista" id="vista"></div>
+      <i class="linea" id="linea"></i>
+    </div>
+  </div>
+
+  <div class="mini gradino" id="mini">
+    <canvas class="cop" id="mcop"></canvas>
+    <div class="testi"><div class="t sdoppia" id="mt">Onde corte</div><div class="a"><span class="tt" id="mf">FNT 0042</span> Lucio Varenna</div></div>
+    <canvas class="osc" id="mosc"></canvas>
+    <button class="btn" id="mplay" aria-label="Pausa" data-i="pausa" data-s="24"></button>
+    <div class="avanz"><i id="mav"></i></div>
+  </div>
+  <nav class="schede" id="schede"></nav>
+
+  <div class="crt"><i class="righe"></i><i class="subpixel"></i><i class="banda"></i><i class="sfarfallio"></i><i class="vetro"></i></div>
+</div>
+<script src="segnale.js"></script>
+<script>
+const $ = id => document.getElementById(id), S = $('s');
+$('stato').outerHTML = SG.barraStato();
+$('tacche').innerHTML = Array.from({ length: 32 }, (_, k) => `<i${k < 7 ? ' class="on"' : ''}></i>`).join('');
+const VISTE = ['Brani', 'Artisti', 'Album', 'Generi', 'Recenti', 'Offline'];
+$('viste').innerHTML = VISTE.map((v, k) => `<button class="vista-b${k ? '' : ' attiva'}"><span>${v}</span></button>`).join('');
+$('schede').innerHTML = [['cerca', 'Cerca'], ['playlist', 'Playlist'], ['fonoteca', 'Fonoteca', 1], ['coda', 'Coda']]
+  .map(([i, n, a]) => `<button class="scheda${a ? ' attiva' : ''}" aria-label="${n}"><span data-i="${i}"></span>${n}<i class="riga-luce"></i></button>`).join('');
+
+const M = ['monte', 'ritratto', 'onda', 'tunnel', 'griglia', 'anelli', 'sole', 'lucciole', 'anelli', 'moire', 'onda', 'monte', 'nastro', 'griglia'];
+const BRANI = [
+  ['0036', 'Neve sul ripetitore', 'Le Antenne', '3:21', 1], ['0037', 'Ultima corsa notturna', 'Bea Corsini', '4:02', 0],
+  ['0038', 'Frequenze basse', 'Duo Marconi', '3:44', 1], ['0039', 'Tutto il cielo in un cavo', 'Bea Corsini', '2:58', 1],
+  ['0040', 'Polvere di nastro', 'I Fari Spenti', '5:10', 0], ['0041', 'Sintonia', 'Lucio Varenna', '3:33', 1],
+  ['0042', 'Onde corte', 'Lucio Varenna', '3:48', 1], ['0043', 'Lucciole su via Etnea', 'Lucio Varenna', '4:12', 1],
+  ['0044', 'Canale 9', 'Le Antenne', '3:05', 0], ['0045', 'Mare in bianco e nero', 'Nadia Rèvola', '4:27', 1],
+  ['0046', 'Interferenze', 'Duo Marconi', '3:12', 0], ['0047', 'La stanza blu', 'Nadia Rèvola', '3:59', 1],
+  ['0048', 'Cassetta numero due', 'I Fari Spenti', '2:41', 0], ['0049', 'Fuori onda', 'Bea Corsini', '3:36', 1],
+];
+const htmlBrani = BRANI.map(([n, t, a, d, o], k) => `<div class="riga${n === '0042' ? ' in-onda' : ''}"><span class="n">${n}</span>
+  <canvas class="cop" data-m="${M[k]}" data-r="21"></canvas><div class="x"><div class="t">${t}</div><div class="a">${a}</div></div>
+  <span class="off" ${o ? 'aria-label="Salvato sul telefono"' : ''}>${o ? SG.icona('locale', 18) : ''}</span><span class="dur">${d}</span>
+  <button class="btn" aria-label="Altre azioni">${SG.icona('puntini', 24)}</button></div>`).join('');
+const ALBUM = [['Onde corte', 'Lucio Varenna', 9, '0036 a 0044', 'sole'], ['Notte in diretta', 'Le Antenne', 11, '0118 a 0128', 'anelli'],
+  ['Mare in bianco e nero', 'Nadia Rèvola', 8, '0045 a 0052', 'onda'], ['Frequenze basse', 'Duo Marconi', 10, '0201 a 0210', 'tunnel']];
+const htmlAlbum = '<div class="griglia">' + ALBUM.map(([t, a, n, f, m]) => `<div><canvas class="cop" data-m="${m}" data-st="retino"></canvas>
+  <div class="t">${t}</div><div class="a">${a}, ${n} brani</div><div class="tt fr">FNT ${f}</div></div>`).join('') + '</div>';
+document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = SG.icona(e.dataset.i, +e.dataset.s || 24));
+
+function disegnaCopertine(root) {
+  root.querySelectorAll('canvas.cop[data-m]').forEach(c => {
+    const r = { width: c.offsetWidth, height: c.offsetHeight }, x = c.getContext('2d'), st = c.dataset.st || 'pixel';
+    c.width = r.width; c.height = r.height; x.imageSmoothingEnabled = false;
+    x.drawImage(SG.copertina(c.dataset.m, st, st === 'pixel' ? +c.dataset.r : Math.round(r.width * 2)).base, 0, 0, r.width, r.height);
+  });
+}
+
+document.fonts.ready.then(() => {
+  const V = $('vista'); V.innerHTML = htmlBrani; disegnaCopertine(V);
+  const fondo = new SG.Statico($('fondo')), metro = SG.metro($('metro'));
+  const MB = [['Onde corte', 'sole', '0042', 'Lucio Varenna'], ['Canale 9', 'anelli', '0044', 'Le Antenne'], ['Mare in bianco e nero', 'onda', '0045', 'Nadia Rèvola']];
+  const mini = new SG.Schermino($('mcop'), SG.copertina('sole', 'pixel', 22));
+  const mosc = new SG.Oscillo($('mosc'), { colore: '#3DFFB0', spessore: 1.5, freq: .6 });
+  const bott = [...document.querySelectorAll('.vista-b')];
+  let suona = true, pos = 72, ultimo = 0, mi = 0;
+
+  function scorri(a, ms) {   // scorrimento morbido della lista
+    const da = V.scrollTop, t0 = performance.now();
+    (function p() { const k = Math.min(1, (performance.now() - t0) / ms), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      V.scrollTop = da + (a - da) * e; if (k < 1) requestAnimationFrame(p); })();
+  }
+  function vista(k) {   // cambio vista come un cambio di canale
+    bott.forEach((b, j) => b.classList.toggle('attiva', j === k));
+    const nuovo = k === 2 ? htmlAlbum : htmlBrani;
+    $('quanti').textContent = k === 2 ? '96 album' : '1.284 brani';
+    const scambia = () => { V.innerHTML = nuovo; V.scrollTop = 0; disegnaCopertine(V); };
+    if (SG.RIDOTTO) { V.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 }).onfinish = () => { scambia(); V.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); }; return; }
+    V.animate([{ transform: 'scaleY(1)', filter: 'brightness(1)' }, { transform: 'scaleY(.012)', filter: 'brightness(3)', offset: .75 }, { transform: 'scale(.0,.004)', filter: 'brightness(6)' }],
+      { duration: 240, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+      scambia();
+      $('linea').animate([{ opacity: 1, transform: 'scaleX(1)' }, { opacity: 1, transform: 'scaleX(.3)' }, { opacity: 0, transform: 'scaleX(1)' }], { duration: 300 });
+      fondo.strappo = 1; setTimeout(() => fondo.strappo = 0, 260);
+      V.animate([{ transform: 'scale(1,.004)', filter: 'brightness(6)' }, { transform: 'scaleY(.04)', filter: 'brightness(3)', offset: .25 },
+        { transform: 'scaleY(1.03)', filter: 'brightness(1.4)', offset: .8 }, { transform: 'scaleY(1)', filter: 'brightness(1)' }], { duration: 340, easing: 'ease-out', fill: 'forwards' });
+    };
+  }
+  function cambiaMini() {
+    mi = (mi + 1) % MB.length; const [t, m, f, a] = MB[mi];
+    mini.cambia(SG.copertina(m, 'pixel', 22), SG.RIDOTTO ? 250 : 480);
+    setTimeout(() => { SG.sdoppia($('mt'), t); SG.cercaPagina($('mf'), 'FNT ' + f); $('mf').nextSibling.textContent = ' ' + a; pos = 0; }, 200);
+  }
+
+  SG.anima((t, lvl) => {
+    const L = suona ? lvl : 0, dt = t - ultimo; ultimo = t;
+    S.style.setProperty('--lvl', L.toFixed(3));
+    if (suona) pos += dt;
+    $('mav').style.width = Math.min(100, pos / 228 * 100) + '%';
+    metro(L);
+    fondo.disegna(t, L); mini.disegna(t, L); mosc.disegna(t, L, suona);
+  });
+
+  SG.ciclo(12, [
+    [0.3, () => scorri(250, 3400)],
+    [4.1, () => SG.tocca(S, bott[2], () => vista(2))],
+    [6.0, () => scorri(150, 1400)],
+    [7.6, () => cambiaMini()],
+    [8.7, () => SG.tocca(S, bott[0], () => vista(0))],
+    [10.0, () => scorri(120, 1500)],
+    [11.6, () => cambiaMini()],
+  ]);
+});
+</script>
+</body>
+</html>

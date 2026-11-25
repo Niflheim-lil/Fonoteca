@@ -1,0 +1,141 @@
+/* G · Segnale v2: l'app come un monitor a tubo che trasmette la musica.
+   Il tubo (cornice e copertina del player) e' curvo; l'interfaccia dentro e' squadrata come il televideo. */
+:root {
+  --nero: #02040A;      /* fondo del tubo spento */
+  --pannello: #071433;  /* blu tubo, pannelli */
+  --blu: #1C4BD8;       /* blu segnale */
+  --ciano: #5CF2FF;     /* fosforo ciano, colore dell'app */
+  --fosforo: #E8FCFF;   /* testi */
+  --grigio: #8FB4C8;    /* testi secondari */
+  --onda: #3DFFB0;      /* traccia dell'oscilloscopio */
+  --arancio: #FF6B2C;   /* unico colore caldo: in onda, cuore, scheda attiva, testina */
+  --lvl: 0;             /* livello audio, aggiornato a ogni fotogramma */
+  --testo: 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
+  --tt: 'VT323', ui-monospace, monospace;
+  --g: 4px;             /* gradino dei bordi a pixel */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { min-height: 100vh; display: grid; place-items: center; font-family: var(--testo);
+  color: var(--fosforo); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; }
+svg { display: block; shape-rendering: crispEdges; }
+
+/* bordo a gradino di pixel (un gradino) e a doppio gradino */
+.gradino { clip-path: polygon(0 var(--g), var(--g) var(--g), var(--g) 0, calc(100% - var(--g)) 0, calc(100% - var(--g)) var(--g), 100% var(--g),
+  100% calc(100% - var(--g)), calc(100% - var(--g)) calc(100% - var(--g)), calc(100% - var(--g)) 100%, var(--g) 100%, var(--g) calc(100% - var(--g)), 0 calc(100% - var(--g))); }
+.gradino2 { clip-path: polygon(
+  0 calc(2 * var(--g)), var(--g) calc(2 * var(--g)), var(--g) var(--g), calc(2 * var(--g)) var(--g), calc(2 * var(--g)) 0,
+  calc(100% - 2 * var(--g)) 0, calc(100% - 2 * var(--g)) var(--g), calc(100% - var(--g)) var(--g), calc(100% - var(--g)) calc(2 * var(--g)), 100% calc(2 * var(--g)),
+  100% calc(100% - 2 * var(--g)), calc(100% - var(--g)) calc(100% - 2 * var(--g)), calc(100% - var(--g)) calc(100% - var(--g)), calc(100% - 2 * var(--g)) calc(100% - var(--g)), calc(100% - 2 * var(--g)) 100%,
+  calc(2 * var(--g)) 100%, calc(2 * var(--g)) calc(100% - var(--g)), var(--g) calc(100% - var(--g)), var(--g) calc(100% - 2 * var(--g)), 0 calc(100% - 2 * var(--g))); }
+
+.schermo { position: relative; width: 390px; height: 844px; overflow: hidden; isolation: isolate;
+  background: radial-gradient(120% 70% at 50% 34%, #07154A 0%, #030A1E 52%, var(--nero) 100%); }
+.fondo { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 0; }
+.contenuto { position: absolute; inset: 0; z-index: 2; }
+
+/* ---------- strati del tubo (sopra tutto, mai cliccabili) ---------- */
+.crt { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.crt > i { position: absolute; inset: 0; }
+.crt .righe { background: repeating-linear-gradient(to bottom, rgba(0,0,0,.24) 0 1px, transparent 1px 3px); }
+.crt .subpixel { background: repeating-linear-gradient(90deg, rgba(255,50,70,.045) 0 1px, rgba(50,255,140,.045) 1px 2px, rgba(70,100,255,.06) 2px 3px);
+  mix-blend-mode: screen; }
+.crt .banda { inset: auto 0 auto 0; top: -170px; height: 170px;
+  background: linear-gradient(to bottom, transparent, rgba(92,242,255,.035) 55%, rgba(232,252,255,.085) 93%, rgba(232,252,255,.02) 97%, transparent);
+  animation: banda 7.5s linear infinite; }
+@keyframes banda { to { transform: translateY(1014px); } }
+.crt .sfarfallio { background: rgba(120,220,255,.03); animation: sfarfallio 2.9s steps(1) infinite; }
+@keyframes sfarfallio { 0% { opacity: .25 } 6% { opacity: .9 } 8% { opacity: .35 } 37% { opacity: .7 } 39% { opacity: .1 }
+  68% { opacity: .8 } 70% { opacity: .3 } 91% { opacity: .55 } }
+.crt .vetro { border-radius: 26px / 30px;
+  box-shadow: inset 0 0 60px 14px rgba(0,0,0,.6), inset 0 0 0 1px rgba(92,242,255,.07);
+  background: radial-gradient(150% 105% at 50% 50%, transparent 66%, rgba(0,0,0,.5) 100%),
+              radial-gradient(70% 26% at 24% 4%, rgba(232,252,255,.05), transparent 70%); }
+
+/* ---------- barra di stato Android ---------- */
+.stato { height: 28px; display: flex; justify-content: space-between; align-items: center; padding: 2px 24px 0;
+  font-family: var(--tt); font-size: 19px; letter-spacing: .03em; }
+.stato .icone { display: flex; gap: 8px; align-items: center; }
+
+/* ---------- televideo ---------- */
+.tt { font-family: var(--tt); font-size: 21px; line-height: 1; letter-spacing: .02em; font-weight: 400; }
+.tt-b { background: var(--ciano); color: var(--nero); padding: 2px 5px 0; }
+.tt-o { background: var(--arancio); color: var(--nero); padding: 2px 5px 0; }
+.tt-c { color: var(--ciano); }
+.testata { height: 48px; display: flex; align-items: center; gap: 0; padding: 0 16px; }
+.testata .pag { font-family: var(--tt); font-size: 24px; line-height: 1; background: var(--ciano); color: var(--nero); padding: 3px 6px 1px; }
+.testata .nome { font-family: var(--tt); font-size: 30px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; padding: 2px 0 0 10px;
+  text-shadow: 0 0 10px rgba(92,242,255,.35); }
+.segnale { margin-left: auto; display: flex; align-items: flex-end; gap: 2px; height: 18px; }
+.segnale b { width: 4px; background: rgba(92,242,255,.18); }
+.segnale b.on { background: var(--ciano); box-shadow: 0 0 6px rgba(92,242,255,.7); }
+
+/* titoletti di sezione: testo a sinistra, numero di pagina a destra, filetto a puntini in mezzo */
+.sez { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 32px; }
+.sez h2 { font-family: var(--tt); font-weight: 400; font-size: 25px; line-height: 1; letter-spacing: .03em; text-transform: uppercase; padding-top: 2px; }
+.sez::after { content: ''; order: 2; flex: 1; height: 2px; background: repeating-linear-gradient(90deg, rgba(92,242,255,.28) 0 2px, transparent 2px 6px); }
+.sez .tt { order: 3; font-size: 19px; color: var(--grigio); padding-top: 2px; }
+
+/* ---------- pulsanti e tocco ---------- */
+.btn { width: 48px; height: 48px; display: grid; place-items: center; position: relative; flex: none; }
+.premuto { animation: premi .32s steps(4, end); }
+@keyframes premi { 0% { transform: scale(1) } 30% { transform: scale(.88); filter: brightness(1.9) } 100% { transform: scale(1) } }
+.anello { position: absolute; z-index: 8; width: 20px; height: 20px; margin: -10px 0 0 -10px;
+  border: 2px solid var(--ciano); box-shadow: 0 0 10px var(--ciano), inset 0 0 6px rgba(92,242,255,.6); pointer-events: none; }
+/* il dito della demo non fa parte dell'interfaccia */
+.dito { position: absolute; z-index: 9; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(232,252,255,.45), rgba(232,252,255,.14) 58%, transparent 72%);
+  border: 2px solid rgba(232,252,255,.7); pointer-events: none; }
+
+/* ---------- copertine ---------- */
+canvas.cop { display: block; image-rendering: pixelated; background: var(--nero); }
+
+/* ---------- testo in transizione: canali separati per un istante ---------- */
+.sdoppia { position: relative; }
+.sdoppia.attivo::before, .sdoppia.attivo::after { content: attr(data-t); position: absolute; inset: 0; pointer-events: none;
+  white-space: inherit; overflow: hidden; }
+.sdoppia.attivo::before { color: #FF3B5C; mix-blend-mode: screen; animation: canaleR .42s steps(6) both; }
+.sdoppia.attivo::after { color: #3BB8FF; mix-blend-mode: screen; animation: canaleB .42s steps(6) both; }
+@keyframes canaleR { 0% { transform: translate(-9px,0); clip-path: inset(0 0 55% 0) } 40% { transform: translate(5px,1px); clip-path: inset(30% 0 20% 0) }
+  80% { transform: translate(-2px,0); clip-path: inset(0) } 100% { transform: none; opacity: 0 } }
+@keyframes canaleB { 0% { transform: translate(9px,0); clip-path: inset(45% 0 0 0) } 40% { transform: translate(-6px,-1px); clip-path: inset(10% 0 50% 0) }
+  80% { transform: translate(2px,0); clip-path: inset(0) } 100% { transform: none; opacity: 0 } }
+
+/* ---------- barre a segmenti ---------- */
+.segmenti { position: relative; height: 8px; background: repeating-linear-gradient(90deg, rgba(92,242,255,.18) 0 6px, transparent 6px 8px); }
+.segmenti i { position: absolute; left: 0; top: 0; bottom: 0; display: block;
+  background: repeating-linear-gradient(90deg, var(--ciano) 0 6px, transparent 6px 8px); filter: drop-shadow(0 0 4px rgba(92,242,255,.7)); }
+
+/* ---------- mini player ---------- */
+.mini { position: absolute; left: 8px; right: 8px; bottom: 82px; height: 64px; z-index: 3;
+  background: var(--pannello); display: flex; align-items: center; gap: 12px; padding: 0 4px 4px 8px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(92,242,255,.3), inset 0 2px 0 rgba(92,242,255,.5); }
+.mini canvas.cop { width: 44px; height: 44px; flex: none; }
+.mini .testi { flex: 1; min-width: 0; }
+.mini .t { font-size: 15.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .a { font-size: 13px; color: var(--grigio); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .a .tt { font-size: 17px; color: var(--ciano); margin-right: 4px; }
+.mini canvas.osc { width: 56px; height: 30px; flex: none; }
+.mini .avanz { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 3px;
+  background: repeating-linear-gradient(90deg, rgba(92,242,255,.18) 0 4px, transparent 4px 6px); }
+.mini .avanz i { display: block; height: 100%; width: 30%; background: repeating-linear-gradient(90deg, var(--ciano) 0 4px, transparent 4px 6px); }
+
+/* ---------- barra schede: quattro blocchi del televideo ---------- */
+.schede { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; padding: 6px 8px 14px; z-index: 3;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--nero); }
+.scheda { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--grigio); background: rgba(92,242,255,.06); font-family: var(--tt); font-size: 18px; letter-spacing: .04em; text-transform: uppercase;
+  min-height: 56px; overflow: hidden; transition: background .12s steps(2), color .12s steps(2); }
+.scheda.attiva { color: var(--nero); background: var(--ciano); box-shadow: 0 0 14px rgba(92,242,255,.35); }
+.scheda::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--arancio); opacity: 0; }
+.scheda.attiva::before { opacity: 1; }
+.scheda .riga-luce { position: absolute; left: 0; right: 0; height: 2px; top: 50%; background: var(--fosforo);
+  box-shadow: 0 0 10px var(--ciano); opacity: 0; }
+
+/* ---------- versione calma ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .crt .banda, .crt .sfarfallio { animation: none; opacity: 0; }
+  .sdoppia.attivo::before, .sdoppia.attivo::after { display: none; }
+  .cursore, .campo .q i, .artista .scia { animation: none !important; }
+}
