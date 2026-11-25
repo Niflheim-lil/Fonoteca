@@ -285,7 +285,8 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
 @Composable
 private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
     val tema = LocalTema.current
-    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
+    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             when (e) {
                 is Elemento.DiArtista -> CopertinaArtista(e.artista.copertina, 92.dp)
@@ -305,7 +306,8 @@ private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
 @Composable
 private fun CartaAlbum(a: Album) {
     val tema = LocalTema.current
-    Column(Modifier.width(132.dp)) {
+    val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
+    Column(Modifier.width(132.dp).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }) {
         Copertina(a.copertina, 132.dp)
         Spacer(Modifier.height(6.dp))
         Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -317,10 +319,11 @@ private fun CartaAlbum(a: Album) {
 @Composable
 fun RigaElemento(e: Elemento, conTipo: Boolean = false, etichetta: String? = null, alTocco: (() -> Unit)? = null) {
     val tema = LocalTema.current
+    val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
     when (e) {
         is Elemento.DiBrano -> RigaBrano(null, e.brano.titolo, dettagliDi(e), e.brano.durataSecondi, e.brano.copertina,
             etichetta = etichetta ?: if (e.video) "VIDEO" else if (conTipo) "BRANO" else null, alTocco = alTocco)
-        else -> Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClickLabel = "Apri ${e.nome}") { }, verticalAlignment = Alignment.CenterVertically) {
+        else -> Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }, verticalAlignment = Alignment.CenterVertically) {
             if (e is Elemento.DiArtista) CopertinaArtista(e.artista.copertina, 48.dp) else Copertina(copertinaDi(e), 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -365,4 +368,11 @@ private fun suonaInit() { riproduzioneCorrente = it.fonoteca.player.LocalRiprodu
 private fun suona(lista: List<Brano>, scelto: Brano) {
     val i = lista.indexOfFirst { it.id == scelto.id && it.fonte == scelto.fonte }
     riproduzioneCorrente?.suona(if (i >= 0) lista else listOf(scelto) + lista, if (i >= 0) i else 0)
+}
+
+fun destinazione(e: Elemento): it.fonoteca.ui.pagine.Destinazione = when (e) {
+    is Elemento.DiAlbum -> it.fonoteca.ui.pagine.Destinazione.DiAlbum(e.album.id, e.album)
+    is Elemento.DiArtista -> it.fonoteca.ui.pagine.Destinazione.DiArtista(e.artista.id, e.artista.nome)
+    is Elemento.DiPlaylist -> it.fonoteca.ui.pagine.Destinazione.DiPlaylist(e.playlist.id, e.playlist.titolo)
+    is Elemento.DiBrano -> it.fonoteca.ui.pagine.Destinazione.DiAlbum(e.brano.albumId ?: "", null)
 }

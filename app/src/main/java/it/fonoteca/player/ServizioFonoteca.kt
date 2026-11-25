@@ -55,6 +55,7 @@ class ServizioFonoteca : MediaLibraryService() {
             override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
                 preparaSuccessivo(player)
+                radioSeServe(player)
             }
             override fun onPlayerError(errore: androidx.media3.common.PlaybackException) {
                 val voce = player.currentMediaItem ?: return
@@ -76,6 +77,28 @@ class ServizioFonoteca : MediaLibraryService() {
             .setSessionActivity(apriApp)
             .build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
+    }
+
+    /** Semi già usati per la radio, per non chiedere due volte la stessa. */
+    private val semiRadio = mutableSetOf<String>()
+
+    /**
+     * Radio a fine coda: arrivati al penultimo brano (senza "ripeti"), si aggiungono brani simili all'ultimo brano
+     * di YouTube Music in coda, senza doppioni. La musica non si ferma.
+     */
+    private fun radioSeServe(player: Player) {
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
+        if (player.currentMediaItemIndex < player.mediaItemCount - 2) return
+        val seme = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it) }.firstOrNull { it.mediaId.startsWith("yt:") } ?: return
+        val videoId = seme.mediaId.removePrefix("yt:")
+        if (!semiRadio.add(videoId)) return
+        val presenti = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+        ambito.launch {
+            val nuovi = runCatching { it.fonoteca.sorgenti.YouTubeMusic().radio(videoId) }.getOrDefault(emptyList())
+                .map(Riproducibile::voce).filter { it.mediaId !in presenti }.take(25)
+            if (nuovi.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { player.addMediaItems(nuovi) }
+            android.util.Log.d("Servizio", "Radio da $videoId: ${nuovi.size} brani aggiunti")
+        }
     }
 
     private fun preparaSuccessivo(player: Player) {

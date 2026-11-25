@@ -38,6 +38,10 @@ import it.fonoteca.ui.player.SchermataPlayer
 import it.fonoteca.ui.schermate.SchermataHome
 import it.fonoteca.ui.schermate.SchermataLibreria
 import it.fonoteca.ui.tema.*
+import it.fonoteca.ui.pagine.Destinazione
+import it.fonoteca.ui.pagine.LocalNavigazione
+import it.fonoteca.ui.pagine.Navigazione
+import it.fonoteca.ui.pagine.PaginaDestinazione
 
 /** Tre schede (decisione di Claudio del 25/11): Home, Cerca, Libreria. La Coda si apre dal mini player. */
 enum class Scheda(val nome: String, val pagina: String, val icona: ImageVector) {
@@ -55,10 +59,15 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
     val tema = LocalTema.current
     var scheda by rememberSaveable { mutableStateOf(Scheda.HOME) }
     var pagina by rememberSaveable { mutableStateOf(Pagina.NESSUNA) }
+    // Pagine aperte sopra la scheda (album, artisti, playlist): indietro le chiude una alla volta.
+    val pila = remember { mutableStateListOf<Destinazione>() }
+    val navigazione = remember { Navigazione(apri = { pila.add(it); pagina = Pagina.NESSUNA }, indietro = { if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) }) }
     BackHandler(enabled = pagina == Pagina.NESSUNA && scheda != Scheda.HOME) { scheda = Scheda.HOME }
+    BackHandler(enabled = pagina == Pagina.NESSUNA && pila.isNotEmpty()) { pila.removeAt(pila.lastIndex) }
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    CompositionLocalProvider(LocalNavigazione provides navigazione) {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
         AnimatedContent(pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
@@ -80,10 +89,10 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                 }
                 Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     AnimatedContent(
-                        targetState = scheda, modifier = Modifier.weight(1f),
+                        targetState = scheda to pila.lastOrNull(), modifier = Modifier.weight(1f),
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
-                    ) { s ->
-                        when (s) {
+                    ) { (s, d) ->
+                        if (d != null) PaginaDestinazione(d) else when (s) {
                             Scheda.HOME -> SchermataHome(apriAspetto)
                             Scheda.CERCA -> SchermataCerca(apriAspetto)
                             Scheda.LIBRERIA -> SchermataLibreria(apriAspetto)
@@ -91,11 +100,12 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                     }
                     if (!tastieraAperta) {
                         MiniPlayerVuoto(apriCoda = { pagina = Pagina.CODA }, apriPlayer = { pagina = Pagina.PLAYER })
-                        BarraSchede(scheda) { scheda = it }
+                        BarraSchede(scheda) { scheda = it; pila.clear() }
                     }
                 }
             }
         }
+    }
     }
 }
 

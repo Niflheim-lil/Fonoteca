@@ -42,6 +42,14 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
     fun braniAlbum(album: Album): List<Brano> =
         RicercaMista.braniPagina(chiama("browse", buildJsonObject { put("browseId", album.id) }), album = album)
 
+    fun paginaArtista(id: String): PaginaArtista = Pagine.artista(chiama("browse", buildJsonObject { put("browseId", id) }), id)
+    fun paginaAlbum(id: String): PaginaAlbum = Pagine.album(chiama("browse", buildJsonObject { put("browseId", id) }), id)
+
+    /** Brani simili a [videoId], per continuare quando la coda finisce. */
+    fun radio(videoId: String): List<Brano> = Pagine.radio(chiama("next", buildJsonObject {
+        put("videoId", videoId); put("playlistId", "RDAMVM$videoId"); put("isAudioOnly", true)
+    }))
+
     /** I brani di una playlist (browseId VL...). */
     fun braniPlaylist(id: String): List<Brano> =
         RicercaMista.braniPagina(chiama("browse", buildJsonObject { put("browseId", if (id.startsWith("VL")) id else "VL$id") }))
