@@ -84,7 +84,8 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                     val azioni = LocalAzioniBrano.current
                     SchermataCoda(chiudi = { pagina = Pagina.PLAYER }) { brani -> it.fonoteca.ui.player.AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                 }
-                Pagina.TESTO, Pagina.AUDIO, Pagina.TIMER -> {
+                Pagina.TESTO -> it.fonoteca.ui.player.SchermataTesto(chiudi = { pagina = Pagina.PLAYER })
+                Pagina.AUDIO, Pagina.TIMER -> {
                     if (!pagineExtra(p) { pagina = it }) {
                         BackHandler { pagina = Pagina.PLAYER }
                         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
