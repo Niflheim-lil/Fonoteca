@@ -34,6 +34,9 @@ class ServizioFonoteca : MediaLibraryService() {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** Brani già riprovati una volta dopo un errore (si svuota a ogni nuova coda). */
     private val riprovati = mutableSetOf<String>()
+    /** Equalizzatore, volume uniforme, compressione, dissolvenze (compiti 15-17). */
+    private val processore = it.fonoteca.player.audio.ProcessoreFonoteca()
+    @Volatile private var audio = it.fonoteca.dati.ImpostazioniAudio()
 
     override fun onCreate() {
         super.onCreate()
@@ -44,7 +47,15 @@ class ServizioFonoteca : MediaLibraryService() {
             androidx.media3.datasource.DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER)),
             Risolutore,
         )
-        val player = ExoPlayer.Builder(this)
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(processore))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dati))
             // Focus audio: pausa con le chiamate e le altre app; abbassa il volume con le notifiche.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
@@ -58,6 +69,11 @@ class ServizioFonoteca : MediaLibraryService() {
             override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
                 chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                volumeDelBrano(voce)
+                // Timer "a fine brano": il brano è finito, ci si ferma qui.
+                if (it.fonoteca.player.audio.TimerSpegnimento.aFineBrano && motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    player.pause(); it.fonoteca.player.audio.TimerSpegnimento.annulla()
+                }
                 apriAscolto(voce)
                 preparaSuccessivo(player)
                 radioSeServe(player)
@@ -81,6 +97,22 @@ class ServizioFonoteca : MediaLibraryService() {
         sessione = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {})
             .setSessionActivity(apriApp)
             .build()
+        // Impostazioni audio: valgono subito, anche a metà brano.
+        val app = application as it.fonoteca.FonotecaApp
+        ambito.launch {
+            app.preferenze.audio.collect { a ->
+                audio = a
+                processore.eqAttivo = a.eqAttivo; processore.guadagni = a.guadagni; processore.compressione = a.compressione
+                if (!a.volumeUniforme) processore.guadagnoBranoDb = 0f
+            }
+        }
+        // Dissolvenze e timer, 10 volte al secondo.
+        ambito.launch(Dispatchers.Main) {
+            while (true) {
+                kotlinx.coroutines.delay(100)
+                processore.dissolvenza = fattoreDissolvenza(player)
+            }
+        }
         // Ogni 2 secondi, mentre suona, si annota fin dove è arrivato l'ascolto (serve alla cronologia).
         ambito.launch(Dispatchers.Main) {
             while (true) {
@@ -114,6 +146,39 @@ class ServizioFonoteca : MediaLibraryService() {
                 app.db.ascolti().registra(it.fonoteca.dati.Ascolto(chiaveBrano = brano.chiave(), inizio = a.inizio, secondi = secondi, saltato = saltato))
             }.onFailure { android.util.Log.w("Servizio", "Ascolto non registrato", it) }
         }
+    }
+
+    // ---------------------------------------------------------------- Audio (compiti 15-17)
+
+    /** Volume uniforme: il volume percepito del brano (salvato se archiviato, o appena risolto) → guadagno. */
+    private fun volumeDelBrano(voce: MediaItem?) {
+        val chiave = voce?.mediaId ?: return
+        if (!audio.volumeUniforme) { processore.guadagnoBranoDb = 0f; return }
+        val app = application as it.fonoteca.FonotecaApp
+        ambito.launch {
+            var loud = app.db.brani().trova(chiave)?.loudnessDb ?: Risolutore.loudness(chiave)
+            if (loud == null) { kotlinx.coroutines.delay(2500); loud = Risolutore.loudness(chiave) }
+            processore.guadagnoBranoDb = it.fonoteca.player.audio.guadagnoUniforme(loud)
+        }
+    }
+
+    /** Dissolvenza tra i brani (all'inizio e alla fine) e timer di spegnimento (ultimi 10 s, poi pausa). */
+    private fun fattoreDissolvenza(player: Player): Float {
+        val t = it.fonoteca.player.audio.TimerSpegnimento
+        var f = 1f
+        if (t.scadenzaMs > 0) {
+            val resta = t.scadenzaMs - System.currentTimeMillis()
+            if (resta <= 0) { player.pause(); t.annulla() } else if (resta < 10_000) f = resta / 10_000f
+        }
+        val dur = player.duration; val pos = player.currentPosition
+        if (t.aFineBrano && dur > 0) f = minOf(f, ((dur - pos) / 8000f).coerceIn(0f, 1f))
+        val d = audio.dissolvenzaSecondi * 1000L
+        if (d > 0 && dur > 0 && player.isPlaying) {
+            val entrata = (pos.toFloat() / (d / 2)).coerceIn(0f, 1f)
+            val uscita = if (player.hasNextMediaItem()) ((dur - pos).toFloat() / d).coerceIn(0f, 1f) else 1f
+            f *= minOf(entrata, uscita).coerceAtLeast(0.05f)
+        }
+        return f
     }
 
     /** Semi già usati per la radio, per non chiedere due volte la stessa. */

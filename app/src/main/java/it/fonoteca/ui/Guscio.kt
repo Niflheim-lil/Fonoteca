@@ -57,7 +57,7 @@ enum class Pagina { NESSUNA, PLAYER, CODA, TESTO, AUDIO, TIMER }
 
 /** Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede. */
 @Composable
-fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -> Unit) -> Boolean = { _, _ -> false }) {
+fun Guscio(apriAspetto: () -> Unit) {
     val tema = LocalTema.current
     var scheda by rememberSaveable { mutableStateOf(Scheda.HOME) }
     var pagina by rememberSaveable { mutableStateOf(Pagina.NESSUNA) }
@@ -85,16 +85,8 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                     SchermataCoda(chiudi = { pagina = Pagina.PLAYER }) { brani -> it.fonoteca.ui.player.AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                 }
                 Pagina.TESTO -> it.fonoteca.ui.player.SchermataTesto(chiudi = { pagina = Pagina.PLAYER })
-                Pagina.AUDIO, Pagina.TIMER -> {
-                    if (!pagineExtra(p) { pagina = it }) {
-                        BackHandler { pagina = Pagina.PLAYER }
-                        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                            Testata(p.name.lowercase().replaceFirstChar { it.uppercase() }, "P500", apriAspetto = null,
-                                sinistra = { TastoIcona(Icone.indietro, "Indietro", alTocco = { pagina = Pagina.PLAYER }) })
-                            StatoVuoto("In arrivo", "Questa pagina arriva con uno dei prossimi aggiornamenti.")
-                        }
-                    }
-                }
+                Pagina.AUDIO -> it.fonoteca.ui.player.SchermataAudio(chiudi = { pagina = Pagina.PLAYER })
+                Pagina.TIMER -> it.fonoteca.ui.player.SchermataTimer(chiudi = { pagina = Pagina.PLAYER })
                 Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     AnimatedContent(
                         targetState = scheda to pila.lastOrNull(), modifier = Modifier.weight(1f),

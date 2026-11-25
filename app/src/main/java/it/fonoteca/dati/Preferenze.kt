@@ -65,6 +65,30 @@ class Preferenze(context: Context) {
         return prima
     }
 
+    // ---- Audio (compiti 15-17)
+    private object A {
+        val eq = booleanPreferencesKey("audio_eq")
+        val guadagni = stringPreferencesKey("audio_guadagni")
+        val preset = stringPreferencesKey("audio_preset")
+        val uniforme = booleanPreferencesKey("audio_volume_uniforme")
+        val compressione = booleanPreferencesKey("audio_compressione")
+        val dissolvenza = androidx.datastore.preferences.core.intPreferencesKey("audio_dissolvenza_s")
+    }
+    val audio: Flow<ImpostazioniAudio> = ds.data.map { p ->
+        ImpostazioniAudio(
+            eqAttivo = p[A.eq] ?: false,
+            guadagni = p[A.guadagni]?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 10 }?.toFloatArray() ?: FloatArray(10),
+            preset = p[A.preset],
+            volumeUniforme = p[A.uniforme] ?: true,
+            compressione = p[A.compressione] ?: false,
+            dissolvenzaSecondi = p[A.dissolvenza] ?: 0,
+        )
+    }
+    suspend fun salvaAudio(a: ImpostazioniAudio) = ds.edit { p ->
+        p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
+        p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
+    }
+
     private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")
     private val kPosizioneCoda = longPreferencesKey("coda_posizione_ms")
 
@@ -77,3 +101,17 @@ class Preferenze(context: Context) {
 
 private inline fun <reified E : Enum<E>> String?.enumO(predefinito: E): E =
     this?.let { n -> enumValues<E>().find { it.name == n } } ?: predefinito
+
+data class ImpostazioniAudio(
+    val eqAttivo: Boolean = false,
+    val guadagni: FloatArray = FloatArray(10),
+    val preset: String? = null,
+    val volumeUniforme: Boolean = true,
+    val compressione: Boolean = false,
+    /** 0 = senza pause (gapless); 2..10 = dissolvenza tra un brano e l'altro. */
+    val dissolvenzaSecondi: Int = 0,
+) {
+    override fun equals(other: Any?) = other is ImpostazioniAudio && eqAttivo == other.eqAttivo && guadagni.contentEquals(other.guadagni) &&
+        preset == other.preset && volumeUniforme == other.volumeUniforme && compressione == other.compressione && dissolvenzaSecondi == other.dissolvenzaSecondi
+    override fun hashCode() = guadagni.contentHashCode() * 31 + dissolvenzaSecondi
+}
