@@ -17,6 +17,7 @@ class FonotecaApp : Application() {
     val db by lazy { FonotecaDb.di(this) }
     val preferenze by lazy { Preferenze(this) }
     val temi by lazy { MotoreTemi(preferenze, ambito) }
+    val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) }
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { temi.cambioBrano() } } }
 
     override fun onCreate() {

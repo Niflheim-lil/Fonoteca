@@ -36,7 +36,9 @@ import it.fonoteca.ui.schermate.SchermataCerca
 import it.fonoteca.ui.player.SchermataCoda
 import it.fonoteca.ui.player.SchermataPlayer
 import it.fonoteca.ui.schermate.SchermataHome
-import it.fonoteca.ui.schermate.SchermataLibreria
+import it.fonoteca.ui.libreria.SchermataLibreria
+import it.fonoteca.ui.libreria.OspiteAzioniBrano
+import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.tema.*
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -67,7 +69,7 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    CompositionLocalProvider(LocalNavigazione provides navigazione) {
+    CompositionLocalProvider(LocalNavigazione provides navigazione) { OspiteAzioniBrano {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
         AnimatedContent(pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
@@ -75,8 +77,12 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
                 Pagina.PLAYER -> SchermataPlayer(
                     chiudi = { pagina = Pagina.NESSUNA }, apriCoda = { pagina = Pagina.CODA },
                     apriTesto = { pagina = Pagina.TESTO }, apriAudio = { pagina = Pagina.AUDIO }, apriTimer = { pagina = Pagina.TIMER },
+                    cuore = { CuorePlayer() },
                 )
-                Pagina.CODA -> SchermataCoda(chiudi = { pagina = Pagina.PLAYER })
+                Pagina.CODA -> {
+                    val azioni = LocalAzioniBrano.current
+                    SchermataCoda(chiudi = { pagina = Pagina.PLAYER }) { brani -> it.fonoteca.ui.player.AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
+                }
                 Pagina.TESTO, Pagina.AUDIO, Pagina.TIMER -> {
                     if (!pagineExtra(p) { pagina = it }) {
                         BackHandler { pagina = Pagina.PLAYER }
@@ -106,7 +112,20 @@ fun Guscio(apriAspetto: () -> Unit, pagineExtra: @Composable (Pagina, (Pagina) -
             }
         }
     }
-    }
+    } }
+}
+
+/** Cuore nel player: aggiunge o toglie il brano in ascolto dai Preferiti. */
+@Composable
+private fun CuorePlayer() {
+    val tema = LocalTema.current
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
+    val r = it.fonoteca.player.LocalRiproduzione.current ?: return
+    val stato by r.stato.collectAsState()
+    val b = stato.brano ?: return
+    val preferito by remember(b.id) { app.libreria.preferito(b) }.collectAsState(initial = false)
+    TastoIcona(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dai preferiti" else "Aggiungi ai preferiti",
+        colore = if (preferito) tema.colori.accento2 else tema.colori.testoTenue, dimensione = 26.dp) { app.libreria.cambiaPreferito(b, !preferito) }
 }
 
 /** Mini player: il brano in ascolto, l'avanzamento, la Coda e play/pausa. */

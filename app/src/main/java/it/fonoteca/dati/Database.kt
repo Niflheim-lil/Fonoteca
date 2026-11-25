@@ -26,6 +26,7 @@ abstract class FonotecaDb : RoomDatabase() {
     abstract fun coda(): CodaDao
     abstract fun ascolti(): AscoltiDao
     abstract fun preferiti(): PreferitiDao
+    abstract fun playlistViste(): PlaylistVisteDao
 
     companion object {
         @Volatile private var istanza: FonotecaDb? = null

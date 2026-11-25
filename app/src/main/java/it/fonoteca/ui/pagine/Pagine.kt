@@ -29,6 +29,8 @@ sealed interface Destinazione {
     data class DiAlbum(val id: String, val anteprima: Album? = null) : Destinazione
     data class DiArtista(val id: String, val nome: String? = null) : Destinazione
     data class DiPlaylist(val id: String, val titolo: String? = null) : Destinazione
+    data class DiPlaylistLocale(val id: Long) : Destinazione
+    data class DiAlbumScaricato(val titolo: String, val artista: String?) : Destinazione
 }
 
 class Navigazione(val apri: (Destinazione) -> Unit, val indietro: () -> Unit)
@@ -62,6 +64,8 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiAlbum -> Caricamento(d.id, { ytm.paginaAlbum(d.id) }) { PaginaAlbumVista(it) }
             is Destinazione.DiArtista -> Caricamento(d.id, { ytm.paginaArtista(d.id) }) { PaginaArtistaVista(it) }
             is Destinazione.DiPlaylist -> Caricamento(d.id, { ytm.braniPlaylist(d.id) }) { PaginaPlaylistVista(d.titolo, it) }
+            is Destinazione.DiPlaylistLocale -> it.fonoteca.ui.libreria.PaginaPlaylistLocale(d.id)
+            is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
         }
     }
 }
@@ -88,6 +92,7 @@ private fun PaginaAlbumVista(p: PaginaAlbum) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(p.album.copertina, false, p.album.tipo ?: "Album", p.album.titolo,
             listOfNotNull(p.album.artista, p.album.anno, p.dettagli).joinToString(" · "), alPlay = { r?.suona(p.brani, 0) }) }
+        item { AzioniAlbum(p) }
         p.album.idArtista?.let { id -> item {
             Text("Vai a ${p.album.artista ?: "artista"}", style = LocalTema.current.stileTesto(14.sp, FontWeight.SemiBold, LocalTema.current.colori.accento),
                 modifier = Modifier.clickable { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -95,7 +100,7 @@ private fun PaginaAlbumVista(p: PaginaAlbum) {
         itemsIndexed(p.brani, key = { i, b -> "$i${b.id}" }) { i, b ->
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("%02d".format(i + 1), style = LocalTema.current.stileNumeri(13.sp), modifier = Modifier.width(32.dp))
-                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina) { r?.suona(p.brani, i) }
+                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(p.brani, i) }
             }
         }
     }
@@ -111,7 +116,7 @@ private fun PaginaArtistaVista(p: PaginaArtista) {
         if (p.braniTop.isNotEmpty()) {
             item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione("Brani più ascoltati") } }
             itemsIndexed(p.braniTop, key = { i, b -> "t$i${b.id}" }) { i, b ->
-                Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.album?.let { "album $it" } ?: "", b.durataSecondi, b.copertina) { r?.suona(p.braniTop, i) } }
+                Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.album?.let { "album $it" } ?: "", b.durataSecondi, b.copertina, brano = b) { r?.suona(p.braniTop, i) } }
             }
         }
         listOf("Album" to p.album, "Singoli ed EP" to p.singoli).filter { it.second.isNotEmpty() }.forEach { (titolo, l) ->
@@ -161,7 +166,28 @@ private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", "${brani.size} brani", alPlay = { r?.suona(brani, 0) }) }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->
-            Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina) { r?.suona(brani, i) } }
+            Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) } }
         }
     }
 }
+
+/** Cuore dell'album (Album preferiti), tutto l'album in coda o in una playlist, archiviazione (compito 11). */
+@Composable
+private fun AzioniAlbum(p: PaginaAlbum) {
+    val tema = LocalTema.current
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
+    val r = LocalRiproduzione.current
+    val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
+    val preferito by app.libreria.albumPreferito(p.album.id).collectAsState(initial = false)
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TastoIcona(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dagli album preferiti" else "Aggiungi agli album preferiti",
+            colore = if (preferito) tema.colori.accento2 else tema.colori.testoTenue) { app.libreria.cambiaAlbumPreferito(p.album, !preferito) }
+        it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(p.brani) }
+        it.fonoteca.ui.player.AzioneTesto("In una playlist") { azioni.aggiungiAPlaylist(p.brani) }
+        PulsanteArchivia(p.brani)
+    }
+}
+
+/** Segnaposto sostituito dal compito 11 (archiviazione con numero FNT). */
+@Composable
+fun PulsanteArchivia(brani: List<Brano>) {}

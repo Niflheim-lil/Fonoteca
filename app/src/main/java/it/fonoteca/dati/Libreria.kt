@@ -1,0 +1,48 @@
+package it.fonoteca.dati
+
+import it.fonoteca.sorgenti.Album
+import it.fonoteca.sorgenti.Brano
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Operazioni sulla libreria personale: preferiti di brani e album, playlist proprie (compiti 12 e 13). */
+class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope) {
+    private fun adesso() = System.currentTimeMillis()
+
+    fun preferito(b: Brano): Flow<Boolean> = db.preferiti().branoPreferito(b.chiave())
+    fun cambiaPreferito(b: Brano, preferito: Boolean) = ambito.launch(Dispatchers.IO) {
+        db.brani().inserisciSeMancano(listOf(b.entita()))
+        if (preferito) db.preferiti().aggiungiBrano(PreferitoBrano(b.chiave(), adesso())) else db.preferiti().togliBrano(b.chiave())
+    }
+
+    fun albumPreferito(id: String): Flow<Boolean> = db.preferiti().albumPreferito(id)
+    fun cambiaAlbumPreferito(a: Album, preferito: Boolean) = ambito.launch(Dispatchers.IO) {
+        db.preferiti().salvaAlbum(AlbumEntita(a.id, a.titolo, a.artista, a.idArtista, a.anno, a.tipo, a.copertina))
+        if (preferito) db.preferiti().aggiungiAlbum(PreferitoAlbum(a.id, adesso())) else db.preferiti().togliAlbum(a.id)
+    }
+
+    suspend fun creaPlaylist(nome: String, brani: List<Brano> = emptyList(), origine: String = "fonoteca",
+                             seguita: Boolean = false, autore: String? = null, idEsterno: String? = null): Long = withContext(Dispatchers.IO) {
+        val id = db.playlist().crea(PlaylistEntita(nome = nome.trim().ifEmpty { "Nuova playlist" }, origine = origine,
+            creataIl = adesso(), modificataIl = adesso(), seguita = seguita, autore = autore, idEsterno = idEsterno))
+        if (brani.isNotEmpty()) aggiungiSubito(id, brani)
+        id
+    }
+
+    private suspend fun aggiungiSubito(id: Long, brani: List<Brano>): Int {
+        // A blocchi: provato con 2000 brani (compito 4, prova di carico).
+        db.brani().inserisciSeMancano(brani.distinctBy { it.chiave() }.map { it.entita() })
+        return db.playlistViste().aggiungiInFondo(id, brani.map { it.chiave() }, adesso())
+    }
+
+    /** Aggiunge in fondo alla playlist, senza doppioni; restituisce quanti brani sono stati aggiunti davvero. */
+    suspend fun aggiungiAPlaylist(id: Long, brani: List<Brano>): Int = withContext(Dispatchers.IO) { aggiungiSubito(id, brani) }
+
+    fun rinomina(id: Long, nome: String) = ambito.launch(Dispatchers.IO) { db.playlist().rinomina(id, nome.trim(), adesso()) }
+    fun elimina(id: Long) = ambito.launch(Dispatchers.IO) { db.playlist().elimina(id) }
+    fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().impostaBrani(id, chiavi, adesso()) }
+    fun togliDaPlaylist(id: Long, chiavi: List<String>, daTogliere: String) = riordina(id, chiavi.filter { it != daTogliere })
+}

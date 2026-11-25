@@ -48,39 +48,6 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------------------------------------ Libreria
-
-enum class SezioneLibreria(val nome: String) { GENERALE("Generale"), ALBUM_SCARICATI("Album scaricati"), ALBUM_PREFERITI("Album preferiti"), PLAYLIST("Playlist") }
-
-/** Libreria a sezioni (compito 12): Generale con i Preferiti, Album scaricati, Album preferiti, Playlist. */
-@Composable
-fun SchermataLibreria(apriAspetto: () -> Unit) {
-    val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
-    val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
-    var sezione by rememberSaveable { mutableStateOf(SezioneLibreria.GENERALE) }
-
-    Column(Modifier.fillMaxSize()) {
-        Testata(Scheda.LIBRERIA, apriAspetto)
-        SelettoreSezioni(SezioneLibreria.entries, sezione, { it.nome }) { sezione = it }
-        when (sezione) {
-            SezioneLibreria.GENERALE -> if (archiviati.isEmpty()) {
-                StatoVuoto("I tuoi preferiti", "Tocca il cuore su un brano o su un album: lo ritroverai qui, anche senza account.")
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    item { IntestazioneSezione("Archivio FNT", destra = "${archiviati.size}") }
-                    items(archiviati, key = { it.fnt }) { a: BranoArchiviato ->
-                        RigaBrano(a.fnt, a.titolo, a.artisti.replace(BranoEntita.SEPARATORE_ARTISTI, ", "), a.durataSecondi, a.copertina)
-                    }
-                }
-            }
-            SezioneLibreria.ALBUM_SCARICATI -> StatoVuoto("Nessun album scaricato", "Gli album archiviati, con il loro numero FNT, si ascoltano anche senza rete.")
-            SezioneLibreria.ALBUM_PREFERITI -> StatoVuoto("Nessun album preferito", "Salva un album col cuore: resta qui anche se non lo scarichi.")
-            SezioneLibreria.PLAYLIST -> StatoVuoto("Nessuna playlist", "Le tue playlist e quelle che segui, anche importate da Spotify e YouTube Music.")
-        }
-    }
-}
-
 // ------------------------------------------------------------------------------------------------ Componenti comuni
 
 /**
@@ -131,8 +98,9 @@ fun CopertinaArtista(url: String?, dimensione: Dp) = Copertina(url, dimensione, 
 @Composable
 fun RigaBrano(
     fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String? = null,
-    modifier: Modifier = Modifier, etichetta: String? = null, alTocco: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, etichetta: String? = null, brano: it.fonoteca.sorgenti.Brano? = null, alTocco: (() -> Unit)? = null,
 ) {
+    val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tema = LocalTema.current
     Row(
         modifier.fillMaxWidth().height(60.dp).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo", onClick = alTocco) else Modifier),
@@ -151,6 +119,6 @@ fun RigaBrano(
             }
         }
         durataSecondi?.let { Text("%d:%02d".format(it / 60, it % 60), style = tema.stileNumeri(12.sp), modifier = Modifier.padding(start = 8.dp)) }
-        TastoIcona(Icone.altro, "Altre azioni su $titolo", colore = tema.colori.testoTenue, dimensione = 18.dp) { }
+        if (brano != null) TastoIcona(Icone.altro, "Altre azioni su $titolo", colore = tema.colori.testoTenue, dimensione = 18.dp) { azioni.apriMenu(brano) }
     }
 }

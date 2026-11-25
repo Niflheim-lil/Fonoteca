@@ -322,7 +322,7 @@ fun RigaElemento(e: Elemento, conTipo: Boolean = false, etichetta: String? = nul
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
     when (e) {
         is Elemento.DiBrano -> RigaBrano(null, e.brano.titolo, dettagliDi(e), e.brano.durataSecondi, e.brano.copertina,
-            etichetta = etichetta ?: if (e.video) "VIDEO" else if (conTipo) "BRANO" else null, alTocco = alTocco)
+            etichetta = etichetta ?: if (e.video) "VIDEO" else if (conTipo) "BRANO" else null, brano = e.brano, alTocco = alTocco)
         else -> Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }, verticalAlignment = Alignment.CenterVertically) {
             if (e is Elemento.DiArtista) CopertinaArtista(e.artista.copertina, 48.dp) else Copertina(copertinaDi(e), 48.dp)
             Spacer(Modifier.width(12.dp))

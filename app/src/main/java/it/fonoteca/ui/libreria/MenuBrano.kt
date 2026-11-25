@@ -1,0 +1,187 @@
+package it.fonoteca.ui.libreria
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import it.fonoteca.FonotecaApp
+import it.fonoteca.player.LocalRiproduzione
+import it.fonoteca.sorgenti.Brano
+import it.fonoteca.ui.pagine.Destinazione
+import it.fonoteca.ui.pagine.LocalNavigazione
+import it.fonoteca.ui.schermate.Copertina
+import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.launch
+
+/** Azioni su un brano disponibili ovunque: il menu ⋯ e la scelta della playlist. */
+class AzioniBrano(val apriMenu: (Brano) -> Unit, val aggiungiAPlaylist: (List<Brano>) -> Unit)
+val LocalAzioniBrano = staticCompositionLocalOf { AzioniBrano({}, {}) }
+
+/** Ospita il menu ⋯ e le finestre delle playlist sopra tutta l'app. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OspiteAzioniBrano(contenuto: @Composable () -> Unit) {
+    var menuPer by remember { mutableStateOf<Brano?>(null) }
+    var perPlaylist by remember { mutableStateOf<List<Brano>?>(null) }
+    val azioni = remember { AzioniBrano(apriMenu = { menuPer = it }, aggiungiAPlaylist = { perPlaylist = it }) }
+    CompositionLocalProvider(LocalAzioniBrano provides azioni) {
+        contenuto()
+        menuPer?.let { b -> MenuBrano(b, chiudi = { menuPer = null }, aPlaylist = { menuPer = null; perPlaylist = listOf(b) }) }
+        perPlaylist?.let { l -> SceltaPlaylist(l) { perPlaylist = null } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
+    val tema = LocalTema.current
+    val app = LocalContext.current.applicationContext as FonotecaApp
+    val r = LocalRiproduzione.current
+    val nav = LocalNavigazione.current
+    val ctx = LocalContext.current
+    val preferito by app.libreria.preferito(b).collectAsState(initial = false)
+    ModalBottomSheet(onDismissRequest = chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
+        Column(Modifier.padding(16.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Copertina(b.copertina, 52.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(b.titolo, style = tema.stileTesto(16.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(b.artisti.joinToString(", "), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            fun avvisa(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
+            VoceMenu(Icone.avanti, "Suona dopo") { r?.suonaDopo(b); avvisa("Suona dopo questo"); chiudi() }
+            VoceMenu(Icone.coda, "Aggiungi in coda") { r?.aggiungiInCoda(b); avvisa("Aggiunto in coda"); chiudi() }
+            VoceMenu(Icone.aggiungi, "Aggiungi a playlist", aPlaylist)
+            VoceMenu(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dai preferiti" else "Aggiungi ai preferiti") {
+                app.libreria.cambiaPreferito(b, !preferito); chiudi()
+            }
+            b.albumId?.let { id -> VoceMenu(Icone.fonoteca, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }
+            b.idArtisti.firstOrNull()?.let { id -> VoceMenu(Icone.home, "Vai all'artista") { nav.apri(Destinazione.DiArtista(id, b.artisti.firstOrNull())); chiudi() } }
+        }
+    }
+}
+
+@Composable
+private fun VoceMenu(icona: ImageVector, testo: String, alTocco: () -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().height(52.dp).clickable(role = Role.Button, onClick = alTocco), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icona, null, Modifier.size(20.dp), tint = tema.colori.testoTenue)
+        Spacer(Modifier.width(16.dp))
+        Text(testo, style = tema.stileTesto(16.sp))
+    }
+}
+
+/** Scelta della playlist in cui aggiungere (o creazione di una nuova). */
+@Composable
+private fun SceltaPlaylist(brani: List<Brano>, chiudi: () -> Unit) {
+    val tema = LocalTema.current
+    val app = LocalContext.current.applicationContext as FonotecaApp
+    val ctx = LocalContext.current
+    val ambito = rememberCoroutineScope()
+    val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
+    var nuova by remember { mutableStateOf(false) }
+    if (nuova) {
+        FinestraNome("Nuova playlist", "", "Crea") { nome ->
+            nuova = false
+            if (nome != null) ambito.launch {
+                app.libreria.creaPlaylist(nome, brani)
+                Toast.makeText(ctx, "Playlist «$nome» creata", Toast.LENGTH_SHORT).show(); chiudi()
+            }
+        }
+        return
+    }
+    Dialog(onDismissRequest = chiudi) {
+        Column(Modifier.clip(tema.forme.pannello).background(tema.colori.fondo2).border(1.dp, tema.colori.bordo, tema.forme.pannello).padding(16.dp)) {
+            Text("Aggiungi a playlist", style = tema.stileTitolo(20.sp))
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().height(52.dp).clickable { nuova = true }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icone.aggiungi, null, Modifier.size(20.dp), tint = tema.colori.accento)
+                Spacer(Modifier.width(12.dp))
+                Text("Nuova playlist", style = tema.stileTesto(16.sp, FontWeight.SemiBold, tema.colori.accento))
+            }
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(playlist.filter { !it.seguita }, key = { it.id }) { p ->
+                    Row(Modifier.fillMaxWidth().height(56.dp).clickable {
+                        ambito.launch {
+                            val n = app.libreria.aggiungiAPlaylist(p.id, brani)
+                            Toast.makeText(ctx, if (n == 0) "Già presente in «${p.nome}»" else "Aggiunto a «${p.nome}»", Toast.LENGTH_SHORT).show()
+                            chiudi()
+                        }
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        Copertina(p.copertina, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(p.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1)
+                            Text("${p.brani} brani", style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Finestra con un campo di testo (nome di una playlist). [fatto] riceve null se si annulla. */
+@Composable
+fun FinestraNome(titolo: String, iniziale: String, conferma: String, fatto: (String?) -> Unit) {
+    val tema = LocalTema.current
+    var testo by remember { mutableStateOf(iniziale) }
+    Dialog(onDismissRequest = { fatto(null) }) {
+        Column(Modifier.clip(tema.forme.pannello).background(tema.colori.fondo2).border(1.dp, tema.colori.bordo, tema.forme.pannello).padding(18.dp)) {
+            Text(titolo, style = tema.stileTitolo(20.sp))
+            Spacer(Modifier.height(12.dp))
+            BasicTextField(testo, { testo = it }, singleLine = true, textStyle = tema.stileTesto(17.sp), cursorBrush = SolidColor(tema.colori.accento),
+                modifier = Modifier.fillMaxWidth().clip(tema.forme.piccola).background(tema.colori.pannello).border(1.dp, tema.colori.bordo, tema.forme.piccola).padding(12.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text("Annulla", style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.testoTenue),
+                    modifier = Modifier.clickable { fatto(null) }.padding(12.dp))
+                Text(conferma, style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento),
+                    modifier = Modifier.clickable(enabled = testo.isNotBlank()) { fatto(testo) }.padding(12.dp))
+            }
+        }
+    }
+}
+
+/** Finestra Sì/No per le azioni che non si annullano (eliminare una playlist). */
+@Composable
+fun FinestraConferma(titolo: String, spiegazione: String, conferma: String, fatto: (Boolean) -> Unit) {
+    val tema = LocalTema.current
+    Dialog(onDismissRequest = { fatto(false) }) {
+        Column(Modifier.clip(tema.forme.pannello).background(tema.colori.fondo2).border(1.dp, tema.colori.bordo, tema.forme.pannello).padding(18.dp)) {
+            Text(titolo, style = tema.stileTitolo(20.sp))
+            Spacer(Modifier.height(8.dp))
+            Text(spiegazione, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                Text("Annulla", style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.testoTenue), modifier = Modifier.clickable { fatto(false) }.padding(12.dp))
+                Text(conferma, style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento2), modifier = Modifier.clickable { fatto(true) }.padding(12.dp))
+            }
+        }
+    }
+}

@@ -222,3 +222,41 @@ interface PreferitiDao {
     @Query("SELECT a.* FROM preferiti_album p JOIN album a ON a.id = p.albumId ORDER BY p.quando DESC")
     fun albumPreferiti(): Flow<List<AlbumEntita>>
 }
+
+/** Una playlist con il numero di brani e la copertina del primo, per gli elenchi della Libreria. */
+data class PlaylistRiassunto(
+    val id: Long, val nome: String, val origine: String, val seguita: Boolean, val autore: String?,
+    val modificataIl: Long, val brani: Int, val copertina: String?,
+)
+
+@Dao
+interface PlaylistVisteDao {
+    @Query("""
+        SELECT p.id, p.nome, p.origine, p.seguita, p.autore, p.modificataIl,
+               (SELECT COUNT(*) FROM voci_playlist v WHERE v.playlistId = p.id) AS brani,
+               COALESCE(p.copertina, (SELECT b.copertina FROM voci_playlist v JOIN brani b ON b.chiave = v.chiaveBrano
+                                      WHERE v.playlistId = p.id ORDER BY v.posizione LIMIT 1)) AS copertina
+        FROM playlist p ORDER BY p.modificataIl DESC
+    """)
+    fun tutte(): Flow<List<PlaylistRiassunto>>
+
+    @Query("SELECT b.* FROM voci_playlist v JOIN brani b ON b.chiave = v.chiaveBrano WHERE v.playlistId = :id ORDER BY v.posizione")
+    fun brani(id: Long): Flow<List<BranoEntita>>
+
+    @Query("SELECT * FROM playlist WHERE id = :id") fun playlist(id: Long): Flow<PlaylistEntita?>
+    @Query("SELECT MAX(posizione) FROM voci_playlist WHERE playlistId = :id") suspend fun ultimaPosizione(id: Long): Int?
+    @Insert suspend fun inserisciVoci(voci: List<VocePlaylist>)
+    @Query("UPDATE playlist SET modificataIl = :adesso WHERE id = :id") suspend fun tocca(id: Long, adesso: Long)
+
+    /** Aggiunge in fondo, senza doppioni (un brano già presente non si ripete). */
+    @Transaction
+    suspend fun aggiungiInFondo(id: Long, chiavi: List<String>, adesso: Long): Int {
+        val presenti = presenti(id).toSet()
+        val nuove = chiavi.distinct().filter { it !in presenti }
+        var pos = (ultimaPosizione(id) ?: -1) + 1
+        inserisciVoci(nuove.map { VocePlaylist(id, pos++, it) })
+        tocca(id, adesso)
+        return nuove.size
+    }
+    @Query("SELECT chiaveBrano FROM voci_playlist WHERE playlistId = :id") suspend fun presenti(id: Long): List<String>
+}
