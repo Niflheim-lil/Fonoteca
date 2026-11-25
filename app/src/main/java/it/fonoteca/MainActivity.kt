@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
                     if (aperto) SchermataAspetto(impostazioni, idTema, app.temi::aggiorna) { aspettoAperto = false }
                     else Guscio(apriAspetto = { aspettoAperto = true })
                 }
+                // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.
+                it.fonoteca.ui.AvvisoAggiornamento()
+                it.fonoteca.ui.GuidaBatteria()
             }
         }
     }

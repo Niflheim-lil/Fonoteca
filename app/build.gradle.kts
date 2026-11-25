@@ -31,6 +31,8 @@ android {
         versionCode = (System.getenv("FONOTECA_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("FONOTECA_VERSION_NAME") ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Dove l'app legge l'ultimo rilascio (GitHub Releases, compito 24). Vuoto = controllo spento.
+        buildConfigField("String", "AGGIORNAMENTI_URL", "\"${System.getenv("FONOTECA_AGGIORNAMENTI_URL") ?: ""}\"")
     }
 
     signingConfigs {
@@ -49,6 +51,8 @@ android {
         debug {
             applicationIdSuffix = ".prova"
             versionNameSuffix = "-prova"
+            // Nella versione di prova gli aggiornamenti si provano con un finto rilascio servito dal PC (adb reverse).
+            buildConfigField("String", "AGGIORNAMENTI_URL", "\"http://127.0.0.1:8099/latest.json\"")
         }
         release {
             isMinifyEnabled = true
@@ -73,7 +77,7 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
     packaging {
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
@@ -120,6 +124,7 @@ dependencies {
     implementation(libs.reorderable)
     implementation(libs.coil.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

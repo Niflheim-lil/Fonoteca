@@ -87,6 +87,7 @@ class CercaViewModel : ViewModel() {
             val r = ytm.cercaTutto(t)
             val g = Rilevanza.generale(r, t)
             _stato.update { it.copy(inCorso = false, risultati = r, generale = g, braniPrincipale = emptyList()) }
+            it.fonoteca.aggiornamenti.Diagnostica.tuttoBene()
             // In parallelo: SoundCloud e i brani dell'album o della playlist principale.
             viewModelScope.launch {
                 val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, 8) } }.getOrDefault(emptyList())
@@ -104,6 +105,7 @@ class CercaViewModel : ViewModel() {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("Cerca", "Ricerca \"$t\" non riuscita", e)
+            it.fonoteca.aggiornamenti.Diagnostica.errore()
             _stato.update { it.copy(inCorso = false, errore = "Ricerca non riuscita. Controlla la connessione e riprova.") }
         }
     }
