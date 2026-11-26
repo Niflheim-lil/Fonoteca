@@ -5,6 +5,7 @@ import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.sorgenti.Radio
+import it.fonoteca.sorgenti.Vigile
 import it.fonoteca.sorgenti.YouTubeMusic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,8 +18,8 @@ import kotlinx.coroutines.withContext
 object CostruttoreRadio {
     const val QUANTI = 25
 
-    suspend fun brani(seme: Brano, presenti: List<Brano>, modo: ModoRadio): List<Brano> = withContext(Dispatchers.IO) {
-        if (seme.fonte != Fonte.YOUTUBE_MUSIC) return@withContext emptyList()
+    suspend fun brani(seme: Brano, presenti: List<Brano>, modo: ModoRadio): List<Brano> = withContext(Dispatchers.IO + Vigile.sottofondo()) {
+        if (seme.fonte != Fonte.YOUTUBE_MUSIC || modo == ModoRadio.SPENTA) return@withContext emptyList()
         val yt = YouTubeMusic()
         val radio = runCatching { yt.radio(seme.id) }.onFailure { Log.w("Radio", "Radio non letta: ${it.message}") }.getOrDefault(emptyList())
         val altri = if (modo == ModoRadio.ARTISTA) dellArtista(yt, seme) else emptyList()

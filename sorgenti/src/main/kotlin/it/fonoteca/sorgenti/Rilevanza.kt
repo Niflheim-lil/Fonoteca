@@ -150,6 +150,13 @@ object Rilevanza {
         return Generale(principale, gruppi, daCaricare, resto, r.soundcloud.take(quantiSc), q)
     }
 
+    /**
+     * Con la sola ricerca mista (piano del 26/11) manca un dato: la scheda in cima di YouTube Music non dice l'album di
+     * un brano. Solo in quel caso serve anche la sezione Brani, che lo riporta ("Dall'album" sotto il principale).
+     */
+    fun serveSezioneBrani(g: Generale): Boolean =
+        (g.principale as? Elemento.DiBrano)?.brano?.let { it.fonte == Fonte.YOUTUBE_MUSIC && it.albumId == null } == true
+
     private fun versioneUfficiale(video: Brano, candidati: List<Elemento>): Elemento? = candidati.filterIsInstance<Elemento.DiBrano>()
         .firstOrNull { !it.video && it.brano.id != video.id && titoloBase(it.brano.titolo) == titoloBase(video.titolo) &&
             it.brano.artisti.any { a -> video.artisti.any { normalizza(it) == normalizza(a) } } }

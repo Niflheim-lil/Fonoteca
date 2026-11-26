@@ -23,7 +23,26 @@ class RicercaTest {
             playlist = YouTubeMusic.righe(json("${f}__playlist")).mapNotNull(YouTubeMusic::comePlaylist),
         )
     }
-    private fun generale(ricerca: String) = Rilevanza.generale(risultati(ricerca), ricerca)
+
+    /**
+     * Come fa l'app dalla 0.6.2 (piano del 26/11, punto 2): la sola ricerca mista e, solo se in cima c'è un brano senza
+     * album, anche la sezione Brani. La batteria qui sotto passa da qui: deve dare gli stessi risultati principali.
+     */
+    private var richieste = 0
+    private fun comeLApp(ricerca: String): RisultatiRicerca {
+        val f = ricerca.replace(' ', '_')
+        var r = YouTubeMusic.componi(json("${f}__misto"), emptyList(), emptyList(), emptyList(), emptyList()); richieste = 1
+        if (Rilevanza.serveSezioneBrani(Rilevanza.generale(r, ricerca))) {
+            r = r.copy(brani = YouTubeMusic.righe(json("${f}__brani")).mapNotNull(YouTubeMusic::comeBrano)); richieste++
+        }
+        return r
+    }
+    private fun generale(ricerca: String) = Rilevanza.generale(comeLApp(ricerca), ricerca)
+
+    @Test fun laRicercaFaUnaODueRichieste() {
+        for (q in listOf("salmo", "flop", "midnite", "lucio dalla", "salmmo")) { comeLApp(q); assertEquals(q, 1, richieste) }
+        for (q in listOf("ho paura di uscire", "90min", "ho paura di uscire salmo")) { comeLApp(q); assertEquals(q, 2, richieste) }
+    }
 
     private fun descrivi(e: Elemento?) = when (e) {
         is Elemento.DiArtista -> "artista ${e.artista.nome}"
@@ -80,7 +99,7 @@ class RicercaTest {
     }
 
     @Test fun refusoSalmmoCorrettoInSalmo() {
-        val r = risultati("salmmo")
+        val r = comeLApp("salmmo")
         assertEquals("salmo", r.correzione)
         assertEquals("artista Salmo", descrivi(Rilevanza.generale(r, "salmmo").principale))
     }

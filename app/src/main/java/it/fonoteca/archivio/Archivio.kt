@@ -72,7 +72,7 @@ class LavoroArchivio(ctx: Context, parametri: WorkerParameters) : CoroutineWorke
     private val app = ctx.applicationContext as FonotecaApp
     private val canale = "archivio"
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO + it.fonoteca.sorgenti.Vigile.sottofondo()) {
         Rete.inizializza()
         val daFare = app.db.catalogo().daScaricare()
         if (daFare.isEmpty()) return@withContext Result.success()

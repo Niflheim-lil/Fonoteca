@@ -70,3 +70,14 @@ Rimandati: scelta della qualità audio, suggerimento la prima volta per i gesti,
 3. **Usi un account Brand su YouTube** (un canale con un nome diverso dal tuo)? Se no, non serve gestirlo.
 4. **Impostazioni:** una pagina sola con sezioni, o un ingresso per ogni argomento? Hai detto che le sistemiamo
    insieme: questo è il punto da cui partire.
+
+## Le risposte di Claudio (26/11 pomeriggio)
+
+1. **Radio:** accesa (Stesso genere) con la possibilità di spegnerla → fatto nella 0.6.2 (scelta *Spenta*).
+2. **Copia di sicurezza:** chiesta una spiegazione più semplice. Si parte comunque dal solo ripristino su un telefono
+   nuovo; l'unione di due librerie solo se servirà.
+3. **Account Brand:** usa un nome utente, non un canale Brand → non serve gestirlo.
+4. **Impostazioni:** una pagina sola divisa in sezioni.
+
+Prima ondata (punti 1, 2, 3, 5) e radio spegnibile (punto 7) fatte nella 0.6.2: esiti in `tasks\todo.md`, compiti
+38-43. Resta il punto 4 (account vero), che prova Claudio.

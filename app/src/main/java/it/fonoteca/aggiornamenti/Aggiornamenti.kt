@@ -74,6 +74,62 @@ object Aggiornamenti {
         f
     }
 
+    // ------------------------------------------------------------ Controllo prima dell'installazione (piano 26/11, punto 3)
+
+    /** Quello che conta di un APK (o dell'app installata): nome del pacchetto, versione, impronte SHA-256 delle firme. */
+    data class Identita(val pacchetto: String, val versione: Long, val firme: Set<String>)
+
+    /**
+     * Il controllo vero e proprio, senza Android (si prova con i test): null se l'APK si può installare sopra l'app,
+     * altrimenti il motivo in italiano. [scaricati] sono i byte arrivati, [attesi] quelli dichiarati da GitHub.
+     */
+    fun problema(attesi: Long, scaricati: Long, apk: Identita?, installata: Identita): String? = when {
+        attesi > 0 && scaricati != attesi ->
+            "Lo scaricamento si è interrotto (%.1f MB su %.1f): riprova.".format(java.util.Locale.ITALIAN, scaricati / 1e6, attesi / 1e6)
+        apk == null -> "Il file scaricato non è un'app valida: riprova più tardi."
+        apk.pacchetto != installata.pacchetto -> "Il file scaricato non è un aggiornamento di questa Fonoteca (è «${apk.pacchetto}»): non lo installo."
+        apk.versione <= installata.versione -> "Il file scaricato non è più nuovo della versione installata: non serve installarlo."
+        apk.firme.isEmpty() || installata.firme.isEmpty() -> null   // Android non ha dato le firme: decide l'installatore
+        apk.firme.intersect(installata.firme).isEmpty() ->
+            "Il file scaricato è firmato con una chiave diversa: Android non lo installerebbe sopra la tua Fonoteca, che resta com'è."
+        else -> null
+    }
+
+    /** Legge pacchetto, versione e firme dell'APK [f] (null se il file non è un APK leggibile, ad esempio troncato). */
+    fun identitaApk(ctx: Context, f: File): Identita? = runCatching {
+        val pm = ctx.packageManager
+        val info = if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(f.path, android.content.pm.PackageManager.PackageInfoFlags.of(flagFirme().toLong()))
+            else @Suppress("DEPRECATION") pm.getPackageArchiveInfo(f.path, flagFirme())
+        info?.let(::identita)
+    }.getOrNull()
+
+    /** La stessa cosa per l'app installata. */
+    fun identitaInstallata(ctx: Context): Identita {
+        val pm = ctx.packageManager
+        val info = if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(flagFirme().toLong()))
+            else @Suppress("DEPRECATION") pm.getPackageInfo(ctx.packageName, flagFirme())
+        return identita(info)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun flagFirme() = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else android.content.pm.PackageManager.GET_SIGNATURES
+
+    @Suppress("DEPRECATION")
+    private fun identita(info: android.content.pm.PackageInfo): Identita {
+        val firme = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.let { s ->
+            (if (s.hasMultipleSigners()) s.apkContentsSigners else s.signingCertificateHistory).orEmpty().toList()
+        }.orEmpty() else info.signatures.orEmpty().toList()
+        val sha = java.security.MessageDigest.getInstance("SHA-256")
+        return Identita(info.packageName, androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info),
+            firme.map { sha.digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }.toSet())
+    }
+
+    /** Controlla l'APK scaricato contro l'app installata: null se va bene, altrimenti il motivo. */
+    fun verifica(ctx: Context, r: Rilascio, apk: File): String? =
+        problema(r.byte, apk.length(), identitaApk(ctx, apk), identitaInstallata(ctx)).also { motivo ->
+            if (motivo != null) { android.util.Log.w("Aggiornamenti", "APK ${r.versione} scartato: $motivo"); apk.delete() }
+        }
+
     /** Android chiede una volta di consentire a Fonoteca di installare app: se manca, si apre quella pagina. */
     fun puoInstallare(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
     fun apriPermessoInstallazione(ctx: Context) = ctx.startActivity(

@@ -41,6 +41,9 @@ fun BranoAscoltato.brano(): Brano = Brano(
     album = album, durataSecondi = durataSecondi, copertina = copertina, albumId = albumId,
 )
 
+/** Perché la Home non si è aggiornata. */
+enum class ProblemaHome { RETE, PAUSA }
+
 /**
  * La Home (compiti 28-30), calcolata sul telefono dalla cronologia degli ascolti e da YouTube Music, senza account.
  * Si salva in un file: all'apertura si vede subito (anche offline), poi si aggiorna in sottofondo se è vecchia.
@@ -55,6 +58,10 @@ class MotoreHome(private val ctx: Context) {
     val contenuto: StateFlow<ContenutoHome?> = _contenuto.asStateFlow()
     private val _inAggiornamento = MutableStateFlow(false)
     val inAggiornamento: StateFlow<Boolean> = _inAggiornamento.asStateFlow()
+
+    /** Perché l'ultimo aggiornamento non è riuscito (niente rete, pausa chiesta da YouTube), o null se è andato bene. */
+    private val _problema = MutableStateFlow<ProblemaHome?>(null)
+    val problema: StateFlow<ProblemaHome?> = _problema.asStateFlow()
 
     companion object {
         private const val VECCHIA_MS = 6 * 60 * 60 * 1000L
@@ -74,10 +81,22 @@ class MotoreHome(private val ctx: Context) {
         if (c == null || System.currentTimeMillis() - c.generataIl > VECCHIA_MS || c.settimana != settimana()) aggiorna()
     }
 
+    /**
+     * Rifà la Home. Prima una sola richiesta di prova (la Home di YouTube Music): se non risponde (niente rete, o il
+     * vigile in pausa perché YouTube l'ha chiesto) ci si ferma lì, si tiene la Home salvata così com'è, senza segnarla
+     * come nuova (prima della 0.6.2 un'apertura offline salvava una Home vuota per 6 ore), e si dice perché.
+     */
     suspend fun aggiorna() = blocco.withLock {
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + it.fonoteca.sorgenti.Vigile.sottofondo()) {
             _inAggiornamento.value = true
             try {
+                val prova = runCatching { ytm.home() }
+                prova.exceptionOrNull()?.let { e ->
+                    Log.w("Home", "YouTube Music non risponde: tengo la Home salvata (${e.message})")
+                    _problema.value = if (it.fonoteca.sorgenti.Vigile.eRifiuto(e)) ProblemaHome.PAUSA else ProblemaHome.RETE
+                    return@withContext
+                }
+                _problema.value = null
                 val prima = _contenuto.value ?: ContenutoHome()
                 val adesso = System.currentTimeMillis()
                 val asc = app.db.ascolti()
@@ -86,13 +105,13 @@ class MotoreHome(private val ctx: Context) {
                 val noti = asc.artistiPiuAscoltati(0, 100).map { Rilevanza.normalizza(it.nome) }.toSet()
 
                 coroutineScope {
-                    val scaffali = async { runCatching { ytm.home() }.getOrDefault(prima.scaffali) }
+                    val scaffali = prova.getOrDefault(prima.scaffali)
                     val novita = async { runCatching { ordinaNovita(ytm.novita(), noti) }.getOrDefault(prima.novita) }
                     val consigliati = async { runCatching { consigliati(semi.take(3), recenti) }.getOrDefault(prima.consigliati) }
                     val fuori = async { runCatching { fuoriTema(asc.artistiPiuAscoltati(adesso - 90 * GIORNO, 2).map { it.nome }, noti) }.getOrDefault(prima.fuoriTema) }
                     val sett = settimana()
                     val raccolte = async { if (prima.settimana == sett && prima.raccolte.isNotEmpty()) prima.raccolte else runCatching { raccolte(adesso) }.getOrDefault(prima.raccolte) }
-                    val nuovo = ContenutoHome(consigliati.await(), novita.await(), fuori.await(), raccolte.await(), sett, scaffali.await(), adesso)
+                    val nuovo = ContenutoHome(consigliati.await(), novita.await(), fuori.await(), raccolte.await(), sett, scaffali, adesso)
                     _contenuto.value = nuovo
                     file.writeText(json.encodeToString(ContenutoHome.serializer(), nuovo))
                 }

@@ -1,8 +1,5 @@
 package it.fonoteca.sorgenti
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -29,18 +26,23 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
         PLAYLIST("EgWKAQIoAWoMEA4QChADEAQQCRAF"),
     }
 
-    /** Le quattro ricerche partono insieme: il tempo totale è quello della più lenta. Un tipo che fallisce resta vuoto. */
-    suspend fun cercaTutto(testo: String): RisultatiRicerca = coroutineScope {
-        val mista = async(Dispatchers.IO) { runCatching { cerca(testo, null) } }
-        val b = async(Dispatchers.IO) { runCatching { cercaBrani(testo) } }
-        val al = async(Dispatchers.IO) { runCatching { cercaAlbum(testo) } }
-        val ar = async(Dispatchers.IO) { runCatching { cercaArtisti(testo) } }
-        val pl = async(Dispatchers.IO) { runCatching { cercaPlaylist(testo) } }
-        val tutti = listOf(mista.await(), b.await(), al.await(), ar.await(), pl.await())
-        // Se falliscono tutte è un problema di rete: lo si dice. Se ne fallisce una sola, si mostra il resto.
-        if (tutti.all { it.isFailure }) throw SorgenteException("Ricerca non riuscita", tutti.first().exceptionOrNull())
-        componi(mista.await().getOrNull(), b.await().getOrDefault(emptyList()), al.await().getOrDefault(emptyList()),
-            ar.await().getOrDefault(emptyList()), pl.await().getOrDefault(emptyList()))
+    /**
+     * Ricerca leggera (piano del 26/11, punto 2): una sola richiesta, la ricerca mista, che basta per il risultato
+     * principale e per la Generale. Le sezioni Artisti, Album, Brani e Playlist si caricano con [sezione] quando
+     * servono. Si annulla davvero se si scrive altro.
+     */
+    suspend fun cercaMista(testo: String): RisultatiRicerca =
+        componi(cercaS(testo, null), emptyList(), emptyList(), emptyList(), emptyList())
+
+    /** Aggiunge a [r] la sezione [filtro] (una richiesta). */
+    suspend fun sezione(testo: String, filtro: Filtro, r: RisultatiRicerca): RisultatiRicerca {
+        val righe = righe(cercaS(testo, filtro))
+        return when (filtro) {
+            Filtro.BRANI -> r.copy(brani = righe.mapNotNull(::comeBrano))
+            Filtro.ALBUM -> r.copy(album = righe.mapNotNull(::comeAlbum))
+            Filtro.ARTISTI -> r.copy(artisti = righe.mapNotNull(::comeArtista))
+            Filtro.PLAYLIST -> r.copy(playlist = righe.mapNotNull(::comePlaylist))
+        }
     }
 
     /** I brani di un album (browseId MPREb...). */
@@ -71,8 +73,9 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
     fun cercaArtisti(testo: String): List<Artista> = righe(cerca(testo, Filtro.ARTISTI)).mapNotNull(::comeArtista)
     fun cercaPlaylist(testo: String): List<PlaylistTrovata> = righe(cerca(testo, Filtro.PLAYLIST)).mapNotNull(::comePlaylist)
 
-    private fun cerca(testo: String, filtro: Filtro?): JsonObject =
-        chiama("search", buildJsonObject { put("query", testo); filtro?.let { put("params", it.params) } })
+    private fun cerca(testo: String, filtro: Filtro?): JsonObject = chiama("search", corpoRicerca(testo, filtro))
+    private suspend fun cercaS(testo: String, filtro: Filtro?): JsonObject = conCookie(false) { c -> leggi(Rete.client.newCall(richiesta("search", corpoRicerca(testo, filtro), c)).attendi()) }
+    private fun corpoRicerca(testo: String, filtro: Filtro?) = buildJsonObject { put("query", testo); filtro?.let { put("params", it.params) } }
 
     // ---------------------------------------------------------------- Account (compiti 18-19)
 
@@ -97,22 +100,25 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
         chiama(if (piace) "like/like" else "like/removelike", buildJsonObject { putJsonObject("target") { put("videoId", videoId) } }, obbligoAccount = true)
     }
 
-    private fun chiama(endpoint: String, extra: JsonObject, obbligoAccount: Boolean = false): JsonObject {
+    private fun chiama(endpoint: String, extra: JsonObject, obbligoAccount: Boolean = false): JsonObject =
+        conCookie(obbligoAccount) { c -> leggi(Rete.client.newCall(richiesta(endpoint, extra, c)).execute()) }
+
+    /** Con l'account se c'è; cookie scaduti o revocati: si avvisa (l'app propone di ricollegare) e si riprova senza. */
+    private inline fun conCookie(obbligoAccount: Boolean, esegui: (String?) -> JsonObject): JsonObject {
         val cookie = if (conAccount) AccountYtm.cookie?.invoke() else null
         if (obbligoAccount && cookie == null) throw SorgenteException("Account di YouTube Music non collegato")
         try {
-            return chiamaVera(endpoint, extra, cookie)
+            return esegui(cookie)
         } catch (e: SorgenteException) {
-            // Cookie scaduti o revocati: si avvisa (l'app propone di ricollegare) e si riprova senza account.
             if (cookie != null && e.message?.contains("risposto 401") == true) {
                 AccountYtm.alRifiuto?.invoke()
-                if (!obbligoAccount) return chiamaVera(endpoint, extra, null)
+                if (!obbligoAccount) return esegui(null)
             }
             throw e
         }
     }
 
-    private fun chiamaVera(endpoint: String, extra: JsonObject, cookie: String?): JsonObject {
+    private fun richiesta(endpoint: String, extra: JsonObject, cookie: String?): Request {
         val corpo = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -122,22 +128,26 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
             }
             extra.forEach { (k, v) -> put(k, v) }
         }
-        val richiesta = Request.Builder()
+        return Request.Builder()
             .url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
             .post(corpo.toString().toRequestBody("application/json".toMediaType()))
             .header("User-Agent", Rete.USER_AGENT_BROWSER)
             .header("Origin", "https://music.youtube.com")
             .header("Referer", "https://music.youtube.com/")
+            .tag(Priorita::class.java, Vigile.prioritaCorrente())
             .apply { if (cookie != null) AccountYtm.intestazioni(cookie, System.currentTimeMillis() / 1000).forEach { (k, v) -> header(k, v) } }
             .build()
-        Rete.client.newCall(richiesta).execute().use { r ->
-            if (!r.isSuccessful) throw SorgenteException("YouTube Music ha risposto ${r.code}")
-            return Json.parseToJsonElement(r.body.string()).jsonObject
-        }
+    }
+
+    /** Se YouTube ha appena chiesto una pausa (pagina "Sorry"), l'errore lo dice: chi lo riceve non insiste. */
+    private fun leggi(risposta: okhttp3.Response): JsonObject = risposta.use { r ->
+        if (!r.isSuccessful) throw SorgenteException("YouTube Music ha risposto ${r.code}",
+            if (Rete.vigile.inPausa) YouTubeInPausa(Rete.vigile.pausaFinoA) else null)
+        Json.parseToJsonElement(r.body.string()).jsonObject
     }
 
     companion object {
-        /** Mette insieme le cinque risposte (la mista può mancare). Usata anche dai test sulle risposte salvate. */
+        /** Mette insieme la mista e le sezioni (la mista può mancare). Usata anche dai test sulle risposte salvate. */
         fun componi(mista: JsonObject?, brani: List<Brano>, album: List<Album>, artisti: List<Artista>, playlist: List<PlaylistTrovata>): RisultatiRicerca {
             val (principale, correlati) = mista?.let(RicercaMista::principale) ?: (null to emptyList())
             return RisultatiRicerca(

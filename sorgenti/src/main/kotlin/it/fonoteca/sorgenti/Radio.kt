@@ -1,7 +1,11 @@
 package it.fonoteca.sorgenti
 
-/** Come continua la musica quando la coda finisce (scelta nella Coda). */
-enum class ModoRadio(val nome: String) { GENERE("Stesso genere"), ARTISTA("Stesso artista") }
+/**
+ * Come continua la musica quando la coda finisce (scelta nella Coda). Decisione di Claudio del 26/11: accesa di
+ * predefinito (Stesso genere), con la possibilità di spegnerla: con [SPENTA] a fine coda la musica si ferma e non
+ * parte nessuna richiesta.
+ */
+enum class ModoRadio(val nome: String) { GENERE("Stesso genere"), ARTISTA("Stesso artista"), SPENTA("Spenta") }
 
 /**
  * Coda automatica dopo un brano scelto senza una coda (richiesta di Claudio del 26/11/2026): la radio di YouTube Music
@@ -40,6 +44,7 @@ object Radio {
      * [ModoRadio.ARTISTA] tiene solo i brani dell'artista di [seme] e alterna gli album.
      */
     fun diversifica(radio: List<Brano>, presenti: List<Brano>, modo: ModoRadio = ModoRadio.GENERE, seme: Brano? = presenti.lastOrNull()): List<Brano> {
+        if (modo == ModoRadio.SPENTA) return emptyList()
         val tenuti = mutableListOf<Brano>()
         val visti = presenti.toMutableList()
         for (b in radio) {
@@ -50,6 +55,7 @@ object Radio {
         return when (modo) {
             ModoRadio.GENERE -> alterna(tenuti, presenti.lastOrNull()?.let(::artistaPrincipale), ::artistaPrincipale)
             ModoRadio.ARTISTA -> alterna(tenuti, presenti.lastOrNull()?.let(::albumDi), ::albumDi)
+            ModoRadio.SPENTA -> emptyList()
         }
     }
 

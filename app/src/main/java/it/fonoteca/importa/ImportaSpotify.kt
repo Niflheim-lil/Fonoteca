@@ -119,7 +119,8 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         internal fun chiaveAlbum(a: AlbumSpotify) = "album|${Rilevanza.normalizza(a.titolo)}|${Rilevanza.normalizza(a.artista)}"
     }
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    // In sottofondo per il vigile: le ricerche dell'importazione lasciano sempre la precedenza a quello che chiedi tu.
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO + it.fonoteca.sorgenti.Vigile.sottofondo()) {
         Rete.inizializza()
         try {
             val zip = inputData.getString("zip")
@@ -375,6 +376,6 @@ internal class Ritmo(private val intervalloMs: Long = 800, private val pausaMs: 
     fun riuscito() { rifiutiDiFila = 0 }
 
     companion object {
-        fun eRifiuto(e: Throwable) = e.message?.let { "risposto 403" in it || "risposto 429" in it } == true
+        fun eRifiuto(e: Throwable) = it.fonoteca.sorgenti.Vigile.eRifiuto(e) || e.message?.let { "risposto 403" in it || "risposto 429" in it } == true
     }
 }

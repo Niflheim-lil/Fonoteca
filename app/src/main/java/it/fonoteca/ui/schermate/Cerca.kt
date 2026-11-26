@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -61,25 +62,48 @@ data class StatoCerca(
     val spotifyTotale: Int = 0,
     val sezione: SezioneRicerca = SezioneRicerca.GENERALE,
     val ordini: Map<SezioneRicerca, Rilevanza.Ordine> = emptyMap(),
+    /** Sezioni già caricate per questa ricerca: la Generale viene dalla sola ricerca mista, le altre a richiesta. */
+    val caricate: Set<SezioneRicerca> = emptySet(),
+    val sezioneInCarico: SezioneRicerca? = null,
+    val sezioneNonRiuscita: SezioneRicerca? = null,
 )
 
-/** La ricerca: cinque chiamate a YouTube Music in parallelo, SoundCloud a parte, mentre si scrive (con una pausa). */
+/**
+ * La ricerca, leggera (piano del 26/11, punto 2): mentre si scrive, dopo una pausa, UNA richiesta a YouTube Music (la
+ * ricerca mista), più la sezione Brani solo se in cima c'è un brano di cui serve l'album; SoundCloud a parte. Le sezioni
+ * Artisti, Album, Brani e Playlist si caricano quando le apri. Le ricerche degli ultimi 10 minuti si riusano senza
+ * richiedere nulla; scrivendo altro, le richieste vecchie si annullano davvero.
+ */
 class CercaViewModel : ViewModel() {
     private val ytm = YouTubeMusic()
     private val sc = SoundCloud()
     private val _stato = MutableStateFlow(StatoCerca())
     val stato: StateFlow<StatoCerca> = _stato
     private var lavoro: Job? = null
+    private var lavoroSezione: Job? = null
+
+    /** Le ultime ricerche, per non richiederle tornando indietro con la cancellazione. */
+    private class Ricordo(val stato: StatoCerca, val quando: Long)
+    private val memoria = object : LinkedHashMap<String, Ricordo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ricordo>?) = size > RICORDI
+    }
+    private fun chiave(t: String) = t.trim().lowercase()
 
     fun scrivi(t: String) {
         _stato.update { it.copy(testo = t) }
-        lavoro?.cancel()
+        lavoro?.cancel(); lavoroSezione?.cancel()
         if (t.isBlank()) { _stato.update { StatoCerca(sezione = it.sezione, ordini = it.ordini) }; return }
         lavoro = viewModelScope.launch { delay(450); avvia(t) }
     }
 
-    fun cercaSubito() { lavoro?.cancel(); val t = _stato.value.testo; if (t.isNotBlank()) lavoro = viewModelScope.launch { avvia(t) } }
-    fun sezione(s: SezioneRicerca) = _stato.update { it.copy(sezione = s) }
+    /** Tasto "cerca" o "Riprova": si chiede di nuovo a YouTube, senza usare la ricerca ricordata. */
+    fun cercaSubito() {
+        lavoro?.cancel(); lavoroSezione?.cancel()
+        val t = _stato.value.testo
+        if (t.isNotBlank()) { memoria.remove(chiave(t)); lavoro = viewModelScope.launch { avvia(t) } }
+    }
+    fun sezione(s: SezioneRicerca) { _stato.update { it.copy(sezione = s) }; caricaSezioneSeServe() }
+    fun riprovaSezione() { _stato.update { it.copy(sezioneNonRiuscita = null) }; caricaSezioneSeServe() }
     fun cambiaOrdine(s: SezioneRicerca) = _stato.update { st ->
         val possibili = ordiniPer(s); val attuale = st.ordini[s] ?: Rilevanza.Ordine.RILEVANZA
         st.copy(ordini = st.ordini + (s to possibili[(possibili.indexOf(attuale) + 1) % possibili.size]))
@@ -87,24 +111,49 @@ class CercaViewModel : ViewModel() {
 
     private suspend fun avvia(t: String) {
         val link = Link.riconosci(t)
-        _stato.update { it.copy(inCorso = true, errore = null, link = link, braniLink = emptyList()) }
-        if (link != null) { apriLink(link); return }
+        if (link != null) {
+            _stato.update { it.copy(inCorso = true, errore = null, link = link, braniLink = emptyList()) }
+            apriLink(link); return
+        }
+        memoria[chiave(t)]?.takeIf { System.currentTimeMillis() - it.quando < DURATA_RICORDO_MS }?.let { m ->
+            _stato.update { it.copy(inCorso = false, errore = null, link = null, braniLink = emptyList(), risultati = m.stato.risultati,
+                generale = m.stato.generale, braniPrincipale = m.stato.braniPrincipale, caricate = m.stato.caricate,
+                sezioneInCarico = null, sezioneNonRiuscita = null) }
+            caricaSezioneSeServe()
+            return
+        }
+        _stato.update { it.copy(inCorso = true, errore = null, link = null, braniLink = emptyList(), caricate = emptySet(),
+            sezioneInCarico = null, sezioneNonRiuscita = null) }
         try {
-            val r = ytm.cercaTutto(t)
-            val g = Rilevanza.generale(r, t)
-            _stato.update { it.copy(inCorso = false, risultati = r, generale = g, braniPrincipale = emptyList()) }
-            it.fonoteca.aggiornamenti.Diagnostica.tuttoBene()
-            // In parallelo: SoundCloud e i brani dell'album o della playlist principale.
-            viewModelScope.launch {
-                val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, 8) } }.getOrDefault(emptyList())
-                _stato.update { st -> if (st.testo != t) st else st.copy(risultati = st.risultati?.copy(soundcloud = brani), generale = st.generale?.copy(soundcloud = brani.take(3))) }
+            var r = ytm.cercaMista(t)
+            var caricate = emptySet<SezioneRicerca>()
+            var g = Rilevanza.generale(r, t)
+            // Un brano in cima: la scheda di YouTube Music non dice l'album, la sezione Brani sì (e serve comunque).
+            if (Rilevanza.serveSezioneBrani(g)) {
+                val conBrani = try { ytm.sezione(t, YouTubeMusic.Filtro.BRANI, r) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (conBrani != null) { r = conBrani; caricate = setOf(SezioneRicerca.BRANI); g = Rilevanza.generale(r, t) }
             }
-            g.daCaricare?.let { e ->
-                viewModelScope.launch {
-                    val brani = runCatching { withContext(Dispatchers.IO) {
-                        when (e) { is Elemento.DiAlbum -> ytm.braniAlbum(e.album); is Elemento.DiPlaylist -> ytm.braniPlaylist(e.playlist.id); else -> emptyList() }
-                    } }.getOrDefault(emptyList())
-                    _stato.update { st -> if (st.testo != t) st else st.copy(braniPrincipale = brani) }
+            _stato.update { it.copy(inCorso = false, risultati = r, generale = g, braniPrincipale = emptyList(), caricate = caricate) }
+            ricorda(t)
+            it.fonoteca.aggiornamenti.Diagnostica.tuttoBene()
+            caricaSezioneSeServe()
+            // Legati a questa ricerca (si annullano se si scrive altro): SoundCloud e i brani dell'album o della
+            // playlist principale.
+            coroutineScope {
+                launch {
+                    val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, 8) } }.getOrDefault(emptyList())
+                    _stato.update { st -> if (st.testo != t) st else st.copy(risultati = st.risultati?.copy(soundcloud = brani), generale = st.generale?.copy(soundcloud = brani.take(3))) }
+                    ricorda(t)
+                }
+                g.daCaricare?.let { e ->
+                    launch {
+                        val brani = runCatching { withContext(Dispatchers.IO) {
+                            when (e) { is Elemento.DiAlbum -> ytm.braniAlbum(e.album); is Elemento.DiPlaylist -> ytm.braniPlaylist(e.playlist.id); else -> emptyList() }
+                        } }.getOrDefault(emptyList())
+                        _stato.update { st -> if (st.testo != t) st else st.copy(braniPrincipale = brani) }
+                        ricorda(t)
+                    }
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -112,11 +161,43 @@ class CercaViewModel : ViewModel() {
         } catch (e: Exception) {
             android.util.Log.w("Cerca", "Ricerca \"$t\" non riuscita", e)
             it.fonoteca.aggiornamenti.Diagnostica.errore()
-            val bloccata = generateSequence<Throwable>(e) { it.cause }.any { it.message?.let { m -> "risposto 403" in m || "risposto 429" in m } == true }
-            _stato.update { it.copy(inCorso = false, errore = if (bloccata)
+            _stato.update { it.copy(inCorso = false, errore = if (Vigile.eRifiuto(e))
                 "YouTube Music ha ricevuto troppe richieste da questa rete e per qualche minuto non risponde. Riprova più tardi."
                 else "Ricerca non riuscita. Controlla la connessione e riprova.") }
         }
+    }
+
+    /** Se la sezione aperta non è ancora caricata per questa ricerca, la si chiede (una richiesta). */
+    private fun caricaSezioneSeServe() {
+        val st = _stato.value
+        val sez = st.sezione
+        val filtro = filtroDi(sez) ?: return
+        val r = st.risultati ?: return
+        if (st.link != null || sez in st.caricate || st.sezioneInCarico == sez || st.sezioneNonRiuscita == sez) return
+        val t = st.testo
+        lavoroSezione?.cancel()
+        _stato.update { it.copy(sezioneInCarico = sez) }
+        lavoroSezione = viewModelScope.launch {
+            val nuovo = try { ytm.sezione(t, filtro, r) }
+                catch (e: kotlinx.coroutines.CancellationException) {
+                    _stato.update { if (it.sezioneInCarico == sez) it.copy(sezioneInCarico = null) else it }
+                    throw e
+                } catch (e: Exception) { android.util.Log.w("Cerca", "Sezione ${sez.nome} non caricata", e); null }
+            _stato.update { s2 ->
+                when {
+                    s2.testo != t -> s2
+                    nuovo == null -> s2.copy(sezioneInCarico = null, sezioneNonRiuscita = sez)
+                    else -> s2.copy(risultati = s2.risultati?.let { conSezione(it, nuovo, filtro) }, caricate = s2.caricate + sez, sezioneInCarico = null)
+                }
+            }
+            ricorda(t)
+        }
+    }
+
+    private fun ricorda(t: String) {
+        val st = _stato.value
+        if (st.testo == t && st.risultati != null && st.errore == null)
+            memoria[chiave(t)] = Ricordo(st, memoria[chiave(t)]?.quando ?: System.currentTimeMillis())
     }
 
     private suspend fun apriLink(c: Collegamento) {
@@ -152,6 +233,25 @@ class CercaViewModel : ViewModel() {
     }
 
     companion object {
+        private const val RICORDI = 20
+        private const val DURATA_RICORDO_MS = 10 * 60_000L
+
+        fun filtroDi(s: SezioneRicerca) = when (s) {
+            SezioneRicerca.ARTISTI -> YouTubeMusic.Filtro.ARTISTI
+            SezioneRicerca.ALBUM -> YouTubeMusic.Filtro.ALBUM
+            SezioneRicerca.BRANI -> YouTubeMusic.Filtro.BRANI
+            SezioneRicerca.PLAYLIST -> YouTubeMusic.Filtro.PLAYLIST
+            SezioneRicerca.GENERALE -> null
+        }
+
+        /** Prende da [nuovo] solo la sezione [f], lasciando il resto di [base] (es. SoundCloud arrivato nel frattempo). */
+        fun conSezione(base: RisultatiRicerca, nuovo: RisultatiRicerca, f: YouTubeMusic.Filtro) = when (f) {
+            YouTubeMusic.Filtro.BRANI -> base.copy(brani = nuovo.brani)
+            YouTubeMusic.Filtro.ALBUM -> base.copy(album = nuovo.album)
+            YouTubeMusic.Filtro.ARTISTI -> base.copy(artisti = nuovo.artisti)
+            YouTubeMusic.Filtro.PLAYLIST -> base.copy(playlist = nuovo.playlist)
+        }
+
         fun ordiniPer(s: SezioneRicerca) = when (s) {
             SezioneRicerca.ARTISTI -> listOf(Rilevanza.Ordine.RILEVANZA, Rilevanza.Ordine.TITOLO)
             SezioneRicerca.ALBUM -> listOf(Rilevanza.Ordine.RILEVANZA, Rilevanza.Ordine.RECENTI, Rilevanza.Ordine.TITOLO, Rilevanza.Ordine.ARTISTA)
@@ -302,6 +402,16 @@ private fun Generale(s: StatoCerca) {
 private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
     val tema = LocalTema.current
     val r = s.risultati ?: return
+    if (s.sezione !in s.caricate) {
+        Column(Modifier.padding(16.dp)) {
+            if (s.sezioneNonRiuscita == s.sezione) {
+                Text("Non riesco a caricare la sezione ${s.sezione.nome}.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue))
+                Text("Riprova", style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento),
+                    modifier = Modifier.padding(top = 4.dp).clickable(role = Role.Button) { vm.riprovaSezione() }.padding(vertical = 12.dp))
+            } else Text("Cerco ${s.sezione.nome.lowercase()}…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue))
+        }
+        return
+    }
     val ordine = s.ordini[s.sezione] ?: Rilevanza.Ordine.RILEVANZA
     val principaleArtista = (s.generale?.principale as? Elemento.DiArtista)?.artista
     val q = s.generale?.ricercaUsata ?: s.testo

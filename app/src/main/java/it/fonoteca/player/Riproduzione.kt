@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
+import it.fonoteca.sorgenti.ModoRadio
 import androidx.media3.session.SessionToken
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
@@ -40,7 +41,8 @@ data class StatoPlayer(
 )
 
 /** La coda come la vede l'interfaccia: i brani nell'ordine della lista e quale suona. */
-data class StatoCoda(val brani: List<Brano> = emptyList(), val indice: Int = -1)
+/** La coda vista dall'interfaccia; [daRadio] dice, voce per voce, se l'ha aggiunta la radio. */
+data class StatoCoda(val brani: List<Brano> = emptyList(), val indice: Int = -1, val daRadio: List<Boolean> = emptyList())
 
 /**
  * Il collegamento tra l'interfaccia e il servizio di riproduzione (MediaController di Media3).
@@ -115,7 +117,9 @@ class Riproduzione(
     }
 
     private fun aggiornaCoda(p: Player) {
-        _coda.value = StatoCoda((0 until p.mediaItemCount).mapNotNull { Riproducibile.brano(p.getMediaItemAt(it)) }, p.currentMediaItemIndex)
+        val voci = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }.filter { Riproducibile.brano(it) != null }
+        _coda.value = StatoCoda(voci.mapNotNull(Riproducibile::brano), p.currentMediaItemIndex,
+            voci.map { Riproducibile.origine(it) == Riproducibile.Origine.RADIO })
     }
 
     // ---------------------------------------------------------------- Coda salvata
@@ -180,17 +184,24 @@ class Riproduzione(
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
     }
 
-    /** Come continua la musica a fine coda: stesso genere o stesso artista (scelta nella Coda). */
+    /** Come continua la musica a fine coda: stesso genere, stesso artista o spenta (scelta nella Coda). */
     val modoRadio = preferenze.modoRadio
 
-    /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto. */
-    fun cambiaModoRadio(m: it.fonoteca.sorgenti.ModoRadio) {
+    /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */
+    fun togliSuggerimenti() = conController { c -> togliRadioDopoIlCorrente(c) }
+
+    private fun togliRadioDopoIlCorrente(c: MediaController): Boolean {
+        val i = c.currentMediaItemIndex
+        val radio = (c.mediaItemCount - 1 downTo i + 1).filter { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.RADIO }
+        radio.forEach { c.removeMediaItem(it) }
+        return radio.isNotEmpty()
+    }
+
+    /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto (o la toglie, se spenta). */
+    fun cambiaModoRadio(m: ModoRadio) {
         ambito.launch { preferenze.salvaModoRadio(m) }
         conController { c ->
-            val i = c.currentMediaItemIndex
-            val radio = (c.mediaItemCount - 1 downTo i + 1).filter { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.RADIO }
-            if (radio.isEmpty()) return@conController
-            radio.forEach { c.removeMediaItem(it) }
+            if (!togliRadioDopoIlCorrente(c) || m == ModoRadio.SPENTA) return@conController
             val seme = c.currentMediaItem?.let(Riproducibile::brano) ?: return@conController
             val presenti = (0 until c.mediaItemCount).mapNotNull { Riproducibile.brano(c.getMediaItemAt(it)) }
             ambito.launch {

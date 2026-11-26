@@ -23,6 +23,7 @@ import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Copertina
@@ -32,26 +33,37 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * "Poi continua con": stesso genere o stesso artista (26/11). In tutti e due i casi niente altre versioni dello
- * stesso brano; cambiando, la radio già in coda si rifà subito.
+ * "Poi continua con": stesso genere, stesso artista o spenta (26/11). Niente altre versioni dello stesso brano;
+ * cambiando, la radio già in coda si rifà subito (o sparisce, se la si spegne).
  */
 @Composable
 private fun SceltaRadio() {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current ?: return
-    val modo by r.modoRadio.collectAsState(initial = it.fonoteca.sorgenti.ModoRadio.GENERE)
+    val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("POI CONTINUA CON", style = tema.stileEtichetta(10.sp), modifier = Modifier.weight(1f))
-        it.fonoteca.sorgenti.ModoRadio.entries.forEach { m ->
+        ModoRadio.entries.forEach { m ->
             val scelto = m == modo
             Text(
                 m.nome,
                 style = tema.stileTesto(13.sp, if (scelto) FontWeight.SemiBold else FontWeight.Normal, if (scelto) tema.colori.accento else tema.colori.testoTenue),
                 modifier = Modifier
                     .selectable(selected = scelto, role = Role.RadioButton) { if (!scelto) r.cambiaModoRadio(m) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 7.dp, vertical = 10.dp),
             )
         }
+    }
+}
+
+/** Dove cominciano i brani aggiunti dalla radio: si riconoscono e si tolgono tutti insieme. */
+@Composable
+private fun InizioRadio(togli: () -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("DALLA RADIO", style = tema.stileEtichetta(10.sp, tema.colori.accento), modifier = Modifier.weight(1f))
+        Text("Togli i suggerimenti", style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testoTenue),
+            modifier = Modifier.clickable(role = Role.Button, onClick = togli).padding(horizontal = 8.dp, vertical = 10.dp))
     }
 }
 
@@ -92,10 +104,16 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
             azioniExtra(coda.brani)
         }
         SceltaRadio()
+        // La prima voce della radio dopo quella in ascolto: lì sopra la riga "Dalla radio".
+        val primaDellaRadio = remember(coda, voci) {
+            voci.indices.firstOrNull { it > coda.indice && coda.daRadio.getOrElse(it) { false } }?.let { voci[it].uid }
+        }
         LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
             itemsIndexed(lista, key = { _, v -> v.uid }) { i, v ->
                 ReorderableItem(riordino, key = v.uid) { trascinato ->
                     val inAscolto = voci.getOrNull(coda.indice)?.uid == v.uid
+                    Column {
+                    if (v.uid == primaDellaRadio && inizioTrascinamento < 0) InizioRadio { r?.togliSuggerimenti() }
                     Row(
                         Modifier.fillMaxWidth().height(64.dp)
                             .then(if (trascinato) Modifier.shadow(8.dp, tema.forme.pannello) else Modifier)
@@ -128,6 +146,7 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
                             ),
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
+                    }
                     }
                 }
             }

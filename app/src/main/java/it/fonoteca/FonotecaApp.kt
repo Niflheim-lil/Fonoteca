@@ -25,6 +25,8 @@ class FonotecaApp : Application() {
         super.onCreate()
         ambito.launch { temi.avvia() }
         ambito.launch(Dispatchers.IO) { Rete.inizializza() }
+        // Nelle build di prova ogni richiesta a YouTube finisce nel registro (adb logcat -s Vigile): si contano.
+        if (BuildConfig.DEBUG) Rete.vigile.traccia = { android.util.Log.d("Vigile", it) }
         // Il player chiede il file locale di un brano prima di andare in rete.
         // Account di YouTube Music (se collegato): i cookie cifrati si leggono prima di qualunque richiesta.
         it.fonoteca.account.Account.inizializza(this)

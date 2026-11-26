@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.FonotecaApp
+import it.fonoteca.home.ProblemaHome
 import it.fonoteca.home.Raccolta
 import it.fonoteca.home.brano
 import it.fonoteca.player.LocalRiproduzione
@@ -32,7 +33,9 @@ import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.RigaBrano
+import it.fonoteca.ui.libreria.brano as branoArchiviato
 import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.launch
 
 /** La Home (compiti 28-30): la prima scheda. Stile Spotify, calcolata sul telefono, funziona senza account. */
 @Composable
@@ -43,8 +46,22 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     val nav = LocalNavigazione.current
     val c by app.home.contenuto.collectAsState()
     val aggiornando by app.home.inAggiornamento.collectAsState()
+    val problema by app.home.problema.collectAsState()
     val recenti by app.db.ascolti().recenti(20).collectAsState(initial = emptyList())
+    val ambito = rememberCoroutineScope()
     LaunchedEffect(Unit) { app.home.apri() }
+    // Tornata la rete, la Home si prepara da sola (oltre al tasto "Riprova").
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val richiamo = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                if (app.home.problema.value == ProblemaHome.RETE) ambito.launch { app.home.aggiorna() }
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(richiamo) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(richiamo) } }
+    }
     val saluto = remember { when (java.time.LocalTime.now().hour) { in 5..12 -> "Buongiorno"; in 13..17 -> "Buon pomeriggio"; in 18..22 -> "Buonasera"; else -> "Buonanotte" } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -53,6 +70,10 @@ fun SchermataHome(apriAspetto: () -> Unit) {
             Text(saluto, style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
             if (c == null && aggiornando) Text("Preparo la tua Home…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
         }
+        problema?.let { p -> item(key = "problema") {
+            AvvisoSenzaRete(p, salvata = c?.let { it.consigliati.isNotEmpty() || it.novita.isNotEmpty() || it.scaffali.isNotEmpty() || it.raccolte.isNotEmpty() } == true,
+                inCorso = aggiornando) { ambito.launch { app.home.aggiorna() } }
+        } }
         if (recenti.isNotEmpty()) {
             item { Titolo("Ascoltati di recente") }
             item {
@@ -105,6 +126,42 @@ fun SchermataHome(apriAspetto: () -> Unit) {
         if (c != null && recenti.isEmpty()) item {
             Text("Più ascolti, più la Home diventa tua: consigli, scoperte e, ogni lunedì, le raccolte della settimana.",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+/**
+ * La Home quando YouTube non risponde (piano del 26/11, punto 5): perché, i brani scaricati da ascoltare subito e
+ * "Riprova". Se c'è una Home salvata resta sotto, con una riga che dice che è quella dell'ultima volta.
+ */
+@Composable
+private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean, riprova: () -> Unit) {
+    val tema = LocalTema.current
+    val app = LocalContext.current.applicationContext as FonotecaApp
+    val r = LocalRiproduzione.current
+    val scaricati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
+    val brani = remember(scaricati) { scaricati.filter { it.file != null }.map { it.branoArchiviato() } }
+    Pannello(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+            Text(if (p == ProblemaHome.RETE) "SEI OFFLINE" else "YOUTUBE CHIEDE UNA PAUSA", style = tema.stileEtichetta(10.sp, tema.colori.accento))
+            Text(
+                when {
+                    p == ProblemaHome.PAUSA -> "YouTube ha ricevuto troppe richieste da questa rete: la Home si aggiorna più tardi."
+                    salvata -> "Qui sotto c'è la Home dell'ultima volta: si aggiorna appena torna la connessione."
+                    else -> "La Home si prepara appena torna la connessione."
+                },
+                style = tema.stileTesto(14.sp), modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                if (brani.isEmpty()) "Intanto puoi usare la Libreria. I brani che scarichi si ascoltano anche senza rete."
+                else "Intanto puoi ascoltare i ${brani.size} brani che hai scaricato.",
+                style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.offset(x = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
+                if (brani.isNotEmpty()) AzioneTesto("Ascolta gli scaricati") { r?.suona(brani.shuffled(), 0) }
+                if (inCorso) Text("Riprovo…", style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp))
+                else AzioneTesto("Riprova", riprova)
+            }
         }
     }
 }

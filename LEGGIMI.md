@@ -40,14 +40,30 @@ versione corretta: l'avviso lo dice.
 
 - **Un brano trovato con la ricerca** parte da solo e poi la musica continua con brani simili (la radio), senza le
   altre versioni dello stesso brano. Gli album e le playlist invece suonano nel loro ordine, poi parte la radio.
-- **Poi continua con** (in alto nella *Coda*): *Stesso genere* (artisti diversi, alternati) oppure *Stesso artista*
-  (album diversi dello stesso artista). Cambiando scelta, la radio già in coda si rifà subito.
+- **Poi continua con** (in alto nella *Coda*): *Stesso genere* (artisti diversi, alternati, la scelta di partenza),
+  *Stesso artista* (album diversi dello stesso artista) oppure *Spenta* (a fine coda la musica si ferma). Cambiando
+  scelta, la radio già in coda si rifà subito, o sparisce se la spegni.
+- Nella *Coda* la riga **Dalla radio** separa i brani suggeriti da quelli scelti da te; **Togli i suggerimenti** li
+  toglie tutti insieme e lascia i tuoi.
 - **Trascina un brano verso destra** in qualunque elenco per metterlo in coda: va subito dopo il brano in ascolto e
   dopo quelli già messi in coda, prima della radio. Lo stesso fa *In coda* nel menu ⋯.
 - La musica non si ferma a fine coda: se la radio non era ancora arrivata (rete lenta), riparte da lì.
 - **Scarica l'album** (pagina dell'album), **Scarica tutto** (playlist), **Scarica tutti** (Preferiti): i brani si
   scaricano tre alla volta in sottofondo, anche ad app chiusa, ognuno con il suo numero FNT. Li trovi in *Libreria*,
   *Album scaricati*, e si ascoltano senza rete.
+
+## 3c. Rete e YouTube
+
+- **Quante richieste:** dal 26/11 tutte le richieste a YouTube passano da un solo "vigile" che tiene un ritmo comune
+  (al massimo una ogni 0,4 secondi, con una scorta per i momenti di punta) e dà la precedenza a quello che chiedi tu:
+  la ricerca e il brano da suonare passano prima della Home, della radio, dell'importazione e degli scaricamenti.
+  Se YouTube chiede di rallentare (risposta 429 o pagina "Sorry" di Google) l'app si ferma per qualche minuto invece di
+  insistere: così non si fa bloccare tutta la rete di casa come la notte del 26/11.
+- **La ricerca** mentre scrivi fa una sola richiesta (due se in cima c'è un brano); le sezioni Artisti, Album, Brani e
+  Playlist si caricano quando le apri. Le ricerche degli ultimi 10 minuti non si richiedono.
+- **Senza rete** la Home dice "Sei offline", propone i brani scaricati e si prepara da sola quando la rete torna.
+- **Aggiornamenti:** prima di installare, l'app controlla che il file sia completo, che sia la Fonoteca, che sia più
+  nuovo e che abbia la stessa firma; se qualcosa non va lo dice e non apre l'installazione.
 
 ## 4. Android Auto
 

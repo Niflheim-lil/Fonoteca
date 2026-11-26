@@ -78,7 +78,12 @@ fun AvvisoAggiornamento() {
                     errore = null; avanzamento = 0f
                     ambito.launch {
                         runCatching { Aggiornamenti.scarica(ctx, r) { avanzamento = it } }
-                            .onSuccess { Aggiornamenti.installa(ctx, it); avanzamento = null; rilascio = null }
+                            .onSuccess { apk ->
+                                // Prima di aprire l'installatore: file completo, stessa app, versione più nuova, stessa firma.
+                                val motivo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Aggiornamenti.verifica(ctx, r, apk) }
+                                avanzamento = null
+                                if (motivo != null) errore = motivo else { Aggiornamenti.installa(ctx, apk); rilascio = null }
+                            }
                             .onFailure { avanzamento = null; errore = "Download non riuscito. Controlla la connessione e riprova." }
                     }
                 }

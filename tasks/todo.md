@@ -364,8 +364,43 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
 - [x] **35. Scaricare un album intero** · ESITO: pulsante con icona "Scarica l'album" / "Scarica tutto" / "Scarica
   tutti" su album, playlist di YouTube, playlist proprie, Preferiti, raccolte della Home; download tre alla volta
   (Semaphore). Emulatore: FLOP, 17 brani, 46 MB in 18 secondi. "Archivia" diventa "Scarica" nelle scritte.
-- [ ] **36. Interfacce delle impostazioni** · da rivedere con Claudio (richiesta del 26/11).
+- [ ] **36. Interfacce delle impostazioni** · da rivedere con Claudio (richiesta del 26/11). Decisione del 26/11: **una
+  pagina sola divisa in sezioni** (Aspetto, Audio, Radio e coda, Scaricamenti, Account, Aggiornamenti, Informazioni).
 - [x] **37. Controllo incrociato con ChatGPT** · ESITO 26/11: due giri (alla cieca, poi con i fatti dal codice), piano
   comune in tre ondate in `tasks\brainstorming 2026-11-26.md`; 4 decisioni per Claudio (radio all'inizio, copia di
   sicurezza, account Brand, forma delle impostazioni). Nel primo giro la sandbox di Codex sotto Windows non lasciava
   leggere i file: per un prossimo confronto passare il codice nel testo della domanda.
+
+## Piano del 26/11 (brainstorming con ChatGPT), prima ondata → 0.6.2
+
+Decisioni di Claudio del 26/11: radio **accesa** di predefinito con la possibilità di spegnerla; impostazioni in **una
+pagina sola a sezioni**; nessun account Brand (usa un nome utente, non serve gestirlo); copia di sicurezza: da
+spiegare meglio (vedi brainstorming), si parte comunque dal solo ripristino.
+
+- [x] **38. Un vigile per tutte le richieste a YouTube** · ESITO: `sorgenti\Vigile.kt`, intercettore di OkHttp su
+  `Rete.client` (quindi anche NewPipe): secchio di 24 gettoni, uno ogni 0,4 s (massimo 150 al minuto, contro le ~550 del
+  blocco); il sottofondo (Home, radio, importazione, scaricamenti: `Vigile.sottofondo()`) passa solo se restano più di
+  12 gettoni, tenuti per ricerca e riproduzione; pausa comune solo su 429 o pagina "Sorry" (2 minuti, raddoppia fino a
+  30, si azzera alla prima risposta buona), durante la quale si fallisce subito con `YouTubeInPausa`; un 403 isolato
+  non ferma nulla; flussi audio e copertine esclusi. Misurato: aprire un brano = 6-7 richieste, una ricerca = 1.
+  `VigileTest` 10/10. Nelle build di prova ogni richiesta va nel registro (`adb logcat -s Vigile`).
+- [x] **39. Ricerca con meno richieste** · ESITO: sola ricerca mista (1 richiesta), più la sezione Brani solo se in
+  cima c'è un brano (serve per "Dall'album"): 1 o 2 richieste invece di 5-6. Sezioni caricate quando le apri;
+  ricerche degli ultimi 10 minuti riusate (20 al massimo); richieste annullate davvero scrivendo altro
+  (`Call.attendi`), anche mentre aspettano il vigile. La batteria `RicercaTest` ora passa dal flusso dell'app: stessi
+  risultati principali sulle 8 ricerche salvate. Emulatore: "salmo" 1 richiesta, Artisti 1, ritorno 0; "ho paura di
+  uscire" 2 con "Dall'album: Playlist"; ricerca ripetuta 0.
+- [x] **40. Controllo dell'aggiornamento prima di installarlo** · ESITO: `Aggiornamenti.verifica`: dimensione
+  dichiarata da GitHub, pacchetto, versionCode più alto, firma (SHA-256 dei certificati, GET_SIGNING_CERTIFICATES o
+  GET_SIGNATURES sotto Android 9); messaggio chiaro e APK cancellato se qualcosa non va. Test JVM (quattro problemi,
+  quattro messaggi) e `ControlloApkTest` sull'emulatore (Android legge pacchetto, versione e firma; un APK troncato non
+  si apre).
+- [ ] **41. Prova dell'account YouTube Music vero** · tocca a Claudio sul Redmi (accesso, riapertura, uscita).
+- [x] **42. Home senza rete** · ESITO: difetto trovato: un'apertura offline salvava una Home vuota "nuova" che per 6
+  ore non si rifaceva. Ora una richiesta di prova: se YouTube non risponde si tiene la Home salvata e compare il
+  riquadro "Sei offline" (o "YouTube chiede una pausa") con "Ascolta gli scaricati" e "Riprova"; tornata la rete la Home
+  si prepara da sola. Emulatore in modalità aereo, a memoria vuota: riquadro, 17 scaricati suonati offline, rete
+  riaccesa → Home completa senza toccare nulla.
+- [x] **43. Radio spegnibile e riconoscibile** (dalla seconda ondata, per la decisione di Claudio) · ESITO: terza scelta
+  **Spenta**; riga "Dalla radio" nella Coda con "Togli i suggerimenti" (restano i brani messi a mano). Emulatore: con
+  Spenta la radio sparisce, a fine coda la musica si ferma e non parte nessuna richiesta.
