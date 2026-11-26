@@ -41,6 +41,13 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 enum class SezioneLibreria(val nome: String) { GENERALE("Generale"), ALBUM_SCARICATI("Album scaricati"), ALBUM_PREFERITI("Album preferiti"), PLAYLIST("Playlist") }
 enum class FiltroPlaylist(val nome: String) { TUTTE("Tutte"), MIE("Mie"), SEGUITE("Seguite") }
+enum class OrdineLibreria(val nome: String) { RECENTI("Recenti"), TITOLO("Titolo"), ARTISTA("Artista") }
+
+private fun corrisponde(testo: String, vararg campi: String?): Boolean {
+    if (testo.isBlank()) return true
+    val q = it.fonoteca.sorgenti.Rilevanza.normalizza(testo)
+    return campi.any { campo -> campo != null && it.fonoteca.sorgenti.Rilevanza.normalizza(campo).contains(q) }
+}
 
 fun BranoArchiviato.brano(): Brano = Brano(
     fonte = if (chiave.startsWith("sc:")) it.fonoteca.sorgenti.Fonte.SOUNDCLOUD else it.fonoteca.sorgenti.Fonte.YOUTUBE_MUSIC,
@@ -61,6 +68,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     var filtro by rememberSaveable { mutableStateOf(FiltroPlaylist.TUTTE) }
     var nuova by remember { mutableStateOf(false) }
     var testo by rememberSaveable { mutableStateOf("") }
+    var ordine by rememberSaveable { mutableStateOf(OrdineLibreria.RECENTI) }
     val preferiti by app.db.preferiti().brani().collectAsState(initial = emptyList())
     val albumPreferiti by app.db.preferiti().albumPreferiti().collectAsState(initial = emptyList())
     val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
@@ -74,6 +82,16 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Testata(Scheda.LIBRERIA, apriAspetto)
         SelettoreSezioni(SezioneLibreria.entries, sezione, { it.nome }) { sezione = it }
+        CercaEOrdina(testo, { testo = it }, ordine) { ordine = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size] }
+        // Ricerca e ordinamento valgono per la sezione aperta (preferiti, album, playlist).
+        val preferitiVisti = remember(preferiti, testo, ordine) {
+            preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }.let { l ->
+                when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.artisti.lowercase() } }
+            }
+        }
+        fun ordinaAlbum(l: List<Album>) = l.filter { corrisponde(testo, it.titolo, it.artista) }.let { v ->
+            when (ordine) { OrdineLibreria.RECENTI -> v; OrdineLibreria.TITOLO -> v.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> v.sortedBy { it.artista.orEmpty().lowercase() } }
+        }
         when (sezione) {
             SezioneLibreria.GENERALE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 // Colpo d'occhio sul resto: una riga per sezione con quanti elementi contiene.
@@ -89,7 +107,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     Text("Archiviazione in corso: $inAttesa brani in attesa (continua anche ad app chiusa).",
                         style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 8.dp))
                 }
-                item { IntestazioneSezione("Preferiti", destra = "${preferiti.size}") }
+                item { IntestazioneSezione("Preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
                 if (preferiti.isEmpty()) item {
                     Column {
                         Text("Tocca il cuore su un brano (nel player o nel menu ⋯): lo ritrovi qui, anche senza account.",
@@ -97,9 +115,9 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                         AzioneTesto("Oppure importa i piaciuti da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
                     }
                 } else {
-                    item { Row { AzioneTesto("Riproduci tutti") { r?.suona(preferiti.map { it.brano() }, 0) }; AzioneTesto("Casuale") { r?.suona(preferiti.map { it.brano() }.shuffled(), 0) } } }
-                    val brani = preferiti.map { it.brano() }
-                    itemsIndexed(preferiti, key = { _, p -> p.chiave }) { i, p ->
+                    val brani = preferitiVisti.map { it.brano() }
+                    item { Row { AzioneTesto("Riproduci tutti") { r?.suona(brani, 0) }; AzioneTesto("Casuale") { r?.suona(brani.shuffled(), 0) } } }
+                    itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
                         val b = brani[i]
                         RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) }
                     }
@@ -111,12 +129,12 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
                 StatoVuoto("Nessun album scaricato", "Archivia un album dalla sua pagina: con il suo numero FNT si ascolta anche senza rete.")
-            else ElencoAlbum(albumScaricati.map { it.first }, { a -> "${albumScaricati.first { it.first.id == a.id }.second} brani offline" }) {
+            else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> "${albumScaricati.first { it.first.id == a.id }.second} brani offline" }) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
                 StatoVuoto("Nessun album preferito", "Tocca il cuore nella pagina di un album: resta qui anche se non lo scarichi.")
-            else ElencoAlbum(albumPreferiti.map { it.album() }, { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
+            else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
             SezioneLibreria.PLAYLIST -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     FiltroPlaylist.entries.forEach { f ->
@@ -128,6 +146,8 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     AzioneTesto("Nuova") { nuova = true }
                 }
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
+                    .filter { corrisponde(testo, it.nome, it.autore) }
+                    .let { l -> when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.nome.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.autore.orEmpty().lowercase() } } }
                 val account by it.fonoteca.account.Account.stato.collectAsState()
                 val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
@@ -150,6 +170,28 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Ricerca nella libreria (sul telefono, istantanea anche con migliaia di brani) e ordine della sezione. */
+@Composable
+private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: OrdineLibreria, prossimo: () -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icone.cerca, null, Modifier.size(18.dp), tint = tema.colori.testoTenue)
+        Spacer(Modifier.width(10.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = testo, onValueChange = cambia, singleLine = true,
+            textStyle = tema.stileTesto(15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(tema.colori.accento),
+            modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+            decorationBox = { campo ->
+                if (testo.isEmpty()) Text("Cerca nella libreria", style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue))
+                campo()
+            },
+        )
+        if (testo.isNotEmpty()) TastoIcona(Icone.chiudi, "Cancella", colore = tema.colori.testoTenue, dimensione = 16.dp) { cambia("") }
+        Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.accento),
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Cambia ordine") { prossimo() }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp))
     }
 }
 
