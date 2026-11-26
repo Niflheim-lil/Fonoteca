@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.ui.schermate.SchermataCerca
 import it.fonoteca.ui.player.SchermataCoda
 import it.fonoteca.ui.player.SchermataPlayer
-import it.fonoteca.ui.schermate.SchermataHome
+import it.fonoteca.ui.home.SchermataHome
 import it.fonoteca.ui.libreria.SchermataLibreria
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.LocalAzioniBrano

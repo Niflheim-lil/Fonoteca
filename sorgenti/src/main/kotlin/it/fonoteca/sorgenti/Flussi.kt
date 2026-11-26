@@ -17,7 +17,7 @@ object Flussi {
         val info = try {
             StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
         } catch (e: Exception) {
-            throw SorgenteException("Non riesco ad aprire il brano su YouTube", e)
+            throw SorgenteException("Non riesco ad aprire il brano su YouTube", e, eDefinitivo(e))
         }
         val scelto = migliore(info.audioStreams) ?: throw SorgenteException("Nessun flusso audio per $videoId")
         return FlussoAudio(
@@ -35,7 +35,7 @@ object Flussi {
         val info = try {
             StreamInfo.getInfo(ServiceList.SoundCloud, urlBrano)
         } catch (e: Exception) {
-            throw SorgenteException("Non riesco ad aprire il brano su SoundCloud", e)
+            throw SorgenteException("Non riesco ad aprire il brano su SoundCloud", e, eDefinitivo(e))
         }
         val hls = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.HLS }.maxByOrNull { it.averageBitrate }
         val scelto = (if (preferisciHls) hls else null) ?: migliore(info.audioStreams)

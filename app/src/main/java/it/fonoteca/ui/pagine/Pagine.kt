@@ -31,6 +31,7 @@ sealed interface Destinazione {
     data class DiPlaylist(val id: String, val titolo: String? = null) : Destinazione
     data class DiPlaylistLocale(val id: Long) : Destinazione
     data class DiAlbumScaricato(val titolo: String, val artista: String?) : Destinazione
+    data class DiRaccolta(val titolo: String, val sottotitolo: String, val brani: List<Brano>) : Destinazione
 }
 
 class Navigazione(val apri: (Destinazione) -> Unit, val indietro: () -> Unit)
@@ -66,6 +67,7 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiPlaylist -> Caricamento(d.id, { ytm.braniPlaylist(d.id) }) { PaginaPlaylistVista(d.titolo, it) }
             is Destinazione.DiPlaylistLocale -> it.fonoteca.ui.libreria.PaginaPlaylistLocale(d.id)
             is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
+            is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
         }
     }
 }
@@ -146,14 +148,14 @@ private fun PaginaArtistaVista(p: PaginaArtista) {
 }
 
 @Composable
-fun FilaAlbum(l: List<Album>, apri: (Album) -> Unit) {
+fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit) {
     val tema = LocalTema.current
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(l, key = { it.id }) { a ->
             Column(Modifier.width(132.dp).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }) {
                 Copertina(a.copertina, 132.dp)
                 Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                Text(listOfNotNull(a.tipo, a.anno).joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+                Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
             }
         }
     }

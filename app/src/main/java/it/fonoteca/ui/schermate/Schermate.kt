@@ -36,18 +36,6 @@ import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.tema.*
 
-// ------------------------------------------------------------------------------------------------ Home
-
-/** Home (compiti 28-30): per ora l'ingresso; si riempie con ascoltati di recente, consigliati, Novità e raccolte. */
-@Composable
-fun SchermataHome(apriAspetto: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Testata(Scheda.HOME, apriAspetto)
-        StatoVuoto("La tua Home sta per arrivare",
-            "Qui troverai gli ascoltati di recente, i consigli in base ai tuoi gusti, le novità e, ogni lunedì, le tue raccolte della settimana.")
-    }
-}
-
 // ------------------------------------------------------------------------------------------------ Componenti comuni
 
 /**

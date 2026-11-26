@@ -81,6 +81,12 @@ class LavoroArchivio(ctx: Context, parametri: WorkerParameters) : CoroutineWorke
             runCatching { setForeground(avviso(i + 1, daFare.size, brano?.titolo ?: "")) }
             try {
                 scarica(voce.fnt, voce.chiaveBrano)
+            } catch (e: it.fonoteca.sorgenti.SorgenteException) {
+                // Brano che YouTube o SoundCloud non riconoscono (indirizzo non valido, rimosso): errore definitivo, niente nuovi tentativi.
+                if (e.definitivo) {
+                    Log.w("Archivio", "FNT ${voce.fnt} non disponibile: ${e.cause?.message}")
+                    app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())
+                } else { Log.w("Archivio", "FNT ${voce.fnt} non scaricato, riprovo più tardi", e); errori++ }
             } catch (e: NonArchiviabile) {
                 Log.w("Archivio", "FNT ${voce.fnt} non archiviabile: ${e.message}")
                 app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())

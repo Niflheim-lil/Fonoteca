@@ -18,6 +18,7 @@ class FonotecaApp : Application() {
     val preferenze by lazy { Preferenze(this) }
     val temi by lazy { MotoreTemi(preferenze, ambito) }
     val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) }
+    val home by lazy { it.fonoteca.home.MotoreHome(this) }
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { temi.cambioBrano() } } }
 
     override fun onCreate() {
@@ -30,5 +31,7 @@ class FonotecaApp : Application() {
         }
         // Download rimasti a metà (app chiusa, rete caduta): si riprendono.
         it.fonoteca.archivio.Archivio.avviaLavoro(this)
+        // La Home si aggiorna ogni giorno; il lunedì arrivano le raccolte nuove.
+        it.fonoteca.home.LavoroHome.pianifica(this)
     }
 }

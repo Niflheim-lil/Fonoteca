@@ -5,6 +5,7 @@
         <!-- Solo nella variante "misura": per misurare lo scorrimento e la memoria anche sulla versione ottimizzata. -->
         <profileable android:shell="true" />
         <receiver android:name="it.fonoteca.misura.Semina" android:exported="true" />
+        <receiver android:name="it.fonoteca.misura.SeminaAscolti" android:exported="true" />
         <provider
             android:name="it.fonoteca.misura.SeminaAllAvvio"
             android:authorities="it.fonoteca.misura.semina"

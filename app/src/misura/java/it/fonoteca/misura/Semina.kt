@@ -22,6 +22,7 @@ class Semina : BroadcastReceiver() {
             val brani = GeneratoreBrani.brani(quanti)
             app.db.brani().salvaTutti(brani)
             app.db.catalogo().archiviaTutti(brani.map { it.chiave }, System.currentTimeMillis())
+                .forEach { app.db.catalogo().registraFile(it, "misura-finto", 4_000_000, "webm") }
             Log.i("Carico", "Seminati $quanti brani archiviati in %.0f ms".format((System.nanoTime() - t0) / 1e6))
             attesa.finish()
         }

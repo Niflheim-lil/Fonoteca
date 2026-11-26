@@ -1,7 +1,10 @@
 package it.fonoteca.sorgenti
 
+import kotlinx.serialization.Serializable
+
 enum class Fonte { YOUTUBE_MUSIC, SOUNDCLOUD }
 
+@Serializable
 data class Brano(
     val fonte: Fonte,
     /** videoId di YouTube oppure URL del brano SoundCloud. */
@@ -16,6 +19,7 @@ data class Brano(
     val albumId: String? = null,
 )
 
+@Serializable
 data class Album(
     val id: String,
     val titolo: String,
@@ -27,8 +31,10 @@ data class Album(
     val idArtista: String? = null,
 )
 
+@Serializable
 data class Artista(val id: String, val nome: String, val copertina: String?, val ascoltatori: String? = null)
 
+@Serializable
 data class PlaylistTrovata(val id: String, val titolo: String, val autore: String?, val copertina: String?, val visualizzazioni: String?)
 
 /** Un risultato di qualunque tipo, per la sezione Generale della ricerca. */
@@ -78,4 +84,9 @@ data class FlussoAudio(
     val progressivo: Boolean,
 )
 
-class SorgenteException(messaggio: String, causa: Throwable? = null) : Exception(messaggio, causa)
+/** [definitivo] = il brano non esiste o non è disponibile: riprovare non serve (indirizzo non valido, rimosso, privato). */
+class SorgenteException(messaggio: String, causa: Throwable? = null, val definitivo: Boolean = false) : Exception(messaggio, causa)
+
+/** Errori di NewPipe che non si risolvono riprovando. */
+internal fun eDefinitivo(e: Throwable) = e is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException ||
+    (e is org.schabi.newpipe.extractor.exceptions.ParsingException && e.message?.contains("not accepted") == true)

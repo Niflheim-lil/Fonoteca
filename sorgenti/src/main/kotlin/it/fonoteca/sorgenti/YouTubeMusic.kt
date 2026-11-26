@@ -42,6 +42,9 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
     fun braniAlbum(album: Album): List<Brano> =
         RicercaMista.braniPagina(chiama("browse", buildJsonObject { put("browseId", album.id) }), album = album)
 
+    fun home(): List<Scaffale> = HomeYtm.home(chiama("browse", buildJsonObject { put("browseId", "FEmusic_home") }))
+    fun novita(): List<Album> = HomeYtm.novita(chiama("browse", buildJsonObject { put("browseId", "FEmusic_new_releases_albums") }))
+
     fun paginaArtista(id: String): PaginaArtista = Pagine.artista(chiama("browse", buildJsonObject { put("browseId", id) }), id)
     fun paginaAlbum(id: String): PaginaAlbum = Pagine.album(chiama("browse", buildJsonObject { put("browseId", id) }), id)
 
