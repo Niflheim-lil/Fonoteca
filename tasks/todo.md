@@ -167,7 +167,7 @@ Piano in `plan.md`. Ogni compito: test verdi (`.\gradlew.bat testDebugUnitTest`)
   - Accettazione: con un rilascio finto più nuovo compare l'avviso e l'installazione parte; confronto versioni testato.
   - File: `aggiornamenti\ControlloAggiornamenti.kt`, `ui\AvvisoAggiornamento.kt`, `res\xml\file_paths.xml`, test.
 - [ ] **10. Primo avvio e telefoni Xiaomi** (S) · dipende da: 6
-  - ESITO 26/11: guida "Musica a schermo spento" (pagina Aspetto) con la richiesta di esclusione dall'ottimizzazione della batteria e le scorciatoie alle pagine MIUI/HyperOS. Manca solo la prova sul Redmi (l'emulatore è un telefono Google, le pagine Xiaomi non ci sono).
+  - ESITO 26/11: guida "Musica a schermo spento" (pagina Aspetto) con la richiesta di esclusione dall'ottimizzazione della batteria e le scorciatoie alle pagine MIUI/HyperOS. 26/11 sera: Claudio ha provato sul Redmi 30 minuti a schermo spento, la musica non si ferma. Resta da vedere solo la guida Xiaomi (l'emulatore è un telefono Google, le pagine Xiaomi non ci sono).
   - Guida a escludere Fonoteca dall'ottimizzazione batteria e ad attivare l'avvio automatico su MIUI/HyperOS.
   - Accettazione: su un telefono Xiaomi la guida apre la pagina giusta delle impostazioni.
   - File: `ui\PrimoAvvio.kt`.
