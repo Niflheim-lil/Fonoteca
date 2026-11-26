@@ -116,6 +116,6 @@ jobs:
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "$APK" --clobber
           else
-            gh release create "v$V" "$APK" --title "Fonoteca $V" --notes "$NOVITA" --target "$(git rev-parse HEAD)"
+            gh release create "v$V" "$APK" --title "Brotify $V" --notes "$NOVITA" --target "$(git rev-parse HEAD)"
           fi
           rm -f keystore/fonoteca.jks
