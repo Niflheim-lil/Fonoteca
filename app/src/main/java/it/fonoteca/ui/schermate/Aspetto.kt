@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.ui.tema.*
 
 /**
- * Impostazioni → Aspetto: tema fisso oppure a rotazione; nella rotazione si tolgono o rimettono i temi e si
+ * Impostazioni → Aspetto (si apre dalla riga "Tema" delle Impostazioni): tema fisso oppure a rotazione; nella rotazione si tolgono o rimettono i temi e si
  * sceglie il tipo (ogni giorno, a ogni apertura, secondo l'ora, a ogni brano, casuale).
  */
 @Composable
@@ -102,12 +102,6 @@ fun SchermataAspetto(impostazioni: ImpostazioniAspetto, temaAttuale: IdTema, cam
                     Spacer(Modifier.width(12.dp))
                     Interruttore(impostazioni.riduciAnimazioni)
                 }
-                Spacer(Modifier.height(16.dp))
-                IntestazioneSezione("Musica a schermo spento")
-                var guida by remember { mutableStateOf(false) }
-                Text("Se la musica si ferma quando spegni lo schermo", style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento),
-                    modifier = Modifier.clickable { guida = true }.padding(vertical = 12.dp))
-                if (guida) it.fonoteca.ui.GuidaBatteria(forzata = true) { guida = false }
                 Spacer(Modifier.height(32.dp))
             }
         }

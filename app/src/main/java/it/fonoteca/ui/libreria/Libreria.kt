@@ -200,7 +200,7 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
 
 /** Libreria Generale: collegare l'account di YouTube Music, o chi e' collegato (compiti 18-19). */
 @Composable
-private fun PannelloAccount() {
+fun PannelloAccount() {
     val tema = LocalTema.current
     val ctx = LocalContext.current
     val nav = LocalNavigazione.current

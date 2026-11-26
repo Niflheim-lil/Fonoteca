@@ -26,6 +26,7 @@ interface CatalogoDao {
     /** Brani archiviati ma non ancora scaricati (il lavoro di archiviazione li prende in ordine di numero). */
     @Query("SELECT * FROM catalogo WHERE file IS NULL AND rimossoIl IS NULL ORDER BY fnt") suspend fun daScaricare(): List<VoceCatalogo>
     @Query("SELECT COUNT(*) FROM catalogo WHERE file IS NULL AND rimossoIl IS NULL") fun quantiInAttesa(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM catalogo WHERE file IS NOT NULL AND rimossoIl IS NULL") fun quantiScaricati(): Flow<Int>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun inserisci(voce: VoceCatalogo)
     @Query("UPDATE catalogo SET file = :file, byte = :byte, formato = :formato WHERE fnt = :fnt")
     suspend fun registraFile(fnt: Int, file: String, byte: Long, formato: String)
@@ -50,6 +51,8 @@ interface CatalogoDao {
     @Query("UPDATE catalogo SET rimossoIl = NULL WHERE fnt = :fnt") suspend fun riattiva(fnt: Int)
 
     @Query("SELECT * FROM catalogo WHERE chiaveBrano IN (:chiavi)") suspend fun vociDi(chiavi: List<String>): List<VoceCatalogo>
+    /** Le voci attive di un album o di una playlist (al massimo qualche centinaio di brani), per l'avanzamento. */
+    @Query("SELECT * FROM catalogo WHERE chiaveBrano IN (:chiavi) AND rimossoIl IS NULL") fun vociAttive(chiavi: List<String>): Flow<List<VoceCatalogo>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun inserisciTutte(voci: List<VoceCatalogo>)
     @Query("UPDATE catalogo SET rimossoIl = NULL WHERE fnt IN (:numeri)") suspend fun riattivaTutti(numeri: List<Int>)
 

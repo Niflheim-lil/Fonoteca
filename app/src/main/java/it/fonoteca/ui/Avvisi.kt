@@ -51,12 +51,12 @@ fun AvvisoAggiornamento() {
     val tema = LocalTema.current
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
-    var rilascio by remember { mutableStateOf<Rilascio?>(null) }
+    val rilascio by Aggiornamenti.trovato.collectAsState()
     var avanzamento by remember { mutableStateOf<Float?>(null) }
     var errore by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { rilascio = Aggiornamenti.controlla(ctx) }
+    LaunchedEffect(Unit) { Aggiornamenti.controlla(ctx)?.let { Aggiornamenti.trovato.value = it } }
     val r = rilascio ?: return
-    Finestra({ if (avanzamento == null) rilascio = null }) {
+    Finestra({ if (avanzamento == null) Aggiornamenti.trovato.value = null }) {
         Text("È disponibile un aggiornamento", style = tema.stileTitolo(20.sp))
         Text("Fonoteca ${r.versione}", style = tema.stileTesto(14.sp, FontWeight.SemiBold, tema.colori.accento), modifier = Modifier.padding(top = 4.dp))
         if (Diagnostica.erroriRecenti >= 2) Text("Ultimamente ricerca o riproduzione non funzionano bene: questo aggiornamento probabilmente risolve.",
@@ -72,7 +72,7 @@ fun AvvisoAggiornamento() {
         errore?.let { Text(it, style = tema.stileTesto(13.sp, colore = tema.colori.accento2), modifier = Modifier.padding(top = 8.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
             if (avanzamento == null) {
-                Bottone("Più tardi") { rilascio = null }
+                Bottone("Più tardi") { Aggiornamenti.trovato.value = null }
                 Bottone("Aggiorna", principale = true) {
                     if (!Aggiornamenti.puoInstallare(ctx)) { Aggiornamenti.apriPermessoInstallazione(ctx); errore = "Consenti a Fonoteca di installare app, poi torna qui e tocca di nuovo Aggiorna."; return@Bottone }
                     errore = null; avanzamento = 0f
@@ -82,7 +82,7 @@ fun AvvisoAggiornamento() {
                                 // Prima di aprire l'installatore: file completo, stessa app, versione più nuova, stessa firma.
                                 val motivo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Aggiornamenti.verifica(ctx, r, apk) }
                                 avanzamento = null
-                                if (motivo != null) errore = motivo else { Aggiornamenti.installa(ctx, apk); rilascio = null }
+                                if (motivo != null) errore = motivo else { Aggiornamenti.installa(ctx, apk); Aggiornamenti.trovato.value = null }
                             }
                             .onFailure { avanzamento = null; errore = "Download non riuscito. Controlla la connessione e riprova." }
                     }

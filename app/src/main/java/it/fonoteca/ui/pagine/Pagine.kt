@@ -1,5 +1,6 @@
 package it.fonoteca.ui.pagine
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.*
 import it.fonoteca.ui.StatoVuoto
@@ -34,6 +36,10 @@ sealed interface Destinazione {
     data class DiRaccolta(val titolo: String, val sottotitolo: String, val brani: List<Brano>) : Destinazione
     data object ImportaSpotify : Destinazione
     data object AccessoYtm : Destinazione
+    /** Impostazioni (pagina sola a sezioni) e le due pagine che si aprono da lì. */
+    data object Impostazioni : Destinazione
+    data object Aspetto : Destinazione
+    data object Audio : Destinazione
 }
 
 class Navigazione(val apri: (Destinazione) -> Unit, val indietro: () -> Unit)
@@ -58,6 +64,20 @@ private fun <T> Caricamento(chiave: Any, carica: suspend () -> T, contenuto: @Co
 
 @Composable
 fun PaginaDestinazione(d: Destinazione) {
+    // Impostazioni, Aspetto e Audio hanno già la loro intestazione con "indietro".
+    val nav = LocalNavigazione.current
+    when (d) {
+        Destinazione.Impostazioni -> { it.fonoteca.ui.impostazioni.SchermataImpostazioni(); return }
+        Destinazione.Audio -> { it.fonoteca.ui.player.SchermataAudio(chiudi = nav.indietro, daImpostazioni = true); return }
+        Destinazione.Aspetto -> {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
+            val imp by app.temi.impostazioni.collectAsState()
+            val idTema by app.temi.tema.collectAsState()
+            it.fonoteca.ui.schermate.SchermataAspetto(imp, idTema, app.temi::aggiorna, nav.indietro)
+            return
+        }
+        else -> {}
+    }
     val ytm = remember { YouTubeMusic() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -72,6 +92,7 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
             Destinazione.ImportaSpotify -> it.fonoteca.ui.importa.SchermataImporta()
             Destinazione.AccessoYtm -> it.fonoteca.ui.account.SchermataAccesso()
+            Destinazione.Impostazioni, Destinazione.Aspetto, Destinazione.Audio -> {}
         }
     }
 }
@@ -99,6 +120,7 @@ private fun PaginaAlbumVista(p: PaginaAlbum) {
         item { Intestazione(p.album.copertina, false, p.album.tipo ?: "Album", p.album.titolo,
             listOfNotNull(p.album.artista, p.album.anno, p.dettagli).joinToString(" · "), alPlay = { r?.suona(p.brani, 0) }) }
         item { AzioniAlbum(p) }
+        item { AvanzamentoScaricamento(p.brani) }
         p.album.idArtista?.let { id -> item {
             Text("Vai a ${p.album.artista ?: "artista"}", style = LocalTema.current.stileTesto(14.sp, FontWeight.SemiBold, LocalTema.current.colori.accento),
                 modifier = Modifier.clickable { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -177,6 +199,7 @@ private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
                 it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(brani) }
             }
         }
+        item { AvanzamentoScaricamento(brani) }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->
             Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) } }
         }
@@ -197,6 +220,46 @@ private fun AzioniAlbum(p: PaginaAlbum) {
         PulsanteScarica(p.brani, "Scarica l'album")
         it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(p.brani) }
         it.fonoteca.ui.player.AzioneTesto("In una playlist") { azioni.aggiungiAPlaylist(p.brani) }
+    }
+}
+
+/**
+ * Quanti brani di questo album (o playlist) sono scaricati, mentre si scaricano e dopo (piano del 26/11, punto 9):
+ * "Scarico… 12 di 17", "in attesa del Wi-Fi", oppure i mancanti con "Riprova i mancanti". Non compare finché non si
+ * è chiesto di scaricare almeno un brano della lista.
+ */
+@Composable
+fun AvanzamentoScaricamento(brani: List<Brano>) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val app = ctx.applicationContext as it.fonoteca.FonotecaApp
+    val tema = LocalTema.current
+    val chiavi = remember(brani) { brani.map { it.chiave() }.distinct().take(900) }
+    val voci by remember(chiavi) { app.db.catalogo().vociAttive(chiavi) }.collectAsState(initial = emptyList())
+    val lavoro by remember { it.fonoteca.archivio.Archivio.stato(ctx) }.collectAsState(initial = it.fonoteca.archivio.StatoLavoro.FERMO)
+    val soloWifi by app.preferenze.soloWifi.collectAsState(initial = false)
+    if (voci.isEmpty()) return
+    val fatti = voci.count { it.file != null }
+    val totale = voci.size
+    val mancanti = totale - fatti
+    val mb = voci.sumOf { it.byte } / 1_000_000.0
+    val testo = when {
+        mancanti == 0 -> if (totale == chiavi.size) "Tutto scaricato: $totale brani, %.0f MB".format(mb) else "Scaricati $totale brani su ${chiavi.size}, %.0f MB".format(mb)
+        lavoro == it.fonoteca.archivio.StatoLavoro.IN_CORSO -> "Scarico… $fatti di $totale"
+        lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA && soloWifi -> "$fatti di $totale scaricati · in attesa del Wi-Fi"
+        lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA -> "$fatti di $totale scaricati · in attesa della rete o del prossimo tentativo"
+        else -> "$fatti di $totale scaricati · $mancanti non ancora"
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(testo, style = tema.stileTesto(13.sp, FontWeight.Normal, if (mancanti == 0) tema.colori.accento else tema.colori.testoTenue), modifier = Modifier.weight(1f))
+            // "Riprova" serve se il lavoro è fermo o aspetta il prossimo tentativo; non se aspetta solo il Wi-Fi.
+            val aspettaWifi = soloWifi && lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA
+            if (mancanti > 0 && lavoro != it.fonoteca.archivio.StatoLavoro.IN_CORSO && !aspettaWifi)
+                it.fonoteca.ui.player.AzioneTesto("Riprova i mancanti") { it.fonoteca.archivio.Archivio.avviaLavoro(ctx, sostituisci = true) }
+        }
+        if (mancanti > 0) Box(Modifier.padding(top = 2.dp, bottom = 6.dp).fillMaxWidth().height(3.dp).background(tema.colori.bordo)) {
+            Box(Modifier.fillMaxWidth(fatti.toFloat() / totale).fillMaxHeight().background(tema.pennelloMateriale()))
+        }
     }
 }
 

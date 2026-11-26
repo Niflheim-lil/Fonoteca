@@ -17,12 +17,15 @@ import it.fonoteca.sorgenti.Flussi
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.sorgenti.Rete
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+
+enum class StatoLavoro { IN_CORSO, IN_ATTESA, FERMO }
 
 /**
  * La fonoteca vera (compito 11): ogni brano archiviato riceve subito il suo numero FNT e viene scaricato in
@@ -43,13 +46,32 @@ object Archivio {
         }
     }
 
-    fun avviaLavoro(ctx: Context) {
+    /** "Solo con il Wi-Fi" (Impostazioni → Scaricamenti): la tiene aggiornata FonotecaApp dalle preferenze. */
+    @Volatile var soloWifi = false
+
+    /**
+     * Mette in coda il lavoro di scaricamento. Con [sostituisci] il lavoro già in coda (o in corso) si rifà da capo con
+     * il vincolo di rete attuale: serve quando cambia "Solo con il Wi-Fi" e per "Riprova i mancanti" (subito, senza
+     * aspettare la pausa tra un tentativo e l'altro). I file a metà si riprendono dall'inizio, il numero FNT resta.
+     */
+    fun avviaLavoro(ctx: Context, sostituisci: Boolean = false) {
+        val rete = if (soloWifi) NetworkType.UNMETERED else NetworkType.CONNECTED
         val richiesta = OneTimeWorkRequestBuilder<LavoroArchivio>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(rete).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, java.time.Duration.ofSeconds(30))
             .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(LAVORO, ExistingWorkPolicy.APPEND_OR_REPLACE, richiesta)
+        WorkManager.getInstance(ctx).enqueueUniqueWork(LAVORO, if (sostituisci) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE, richiesta)
     }
+
+    /** Lo stato del lavoro di scaricamento: in corso, in attesa (della rete o del prossimo tentativo), fermo. */
+    fun stato(ctx: Context): kotlinx.coroutines.flow.Flow<StatoLavoro> =
+        WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(LAVORO).map { l ->
+            when {
+                l.any { it.state == WorkInfo.State.RUNNING } -> StatoLavoro.IN_CORSO
+                l.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> StatoLavoro.IN_ATTESA
+                else -> StatoLavoro.FERMO
+            }
+        }
 
     /** Toglie dall'archivio: cancella il file; il numero FNT resta riservato a quel brano (se lo si riarchivia torna lo stesso). */
     fun togli(ctx: Context, chiave: String) {

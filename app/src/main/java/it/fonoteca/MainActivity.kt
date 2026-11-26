@@ -48,7 +48,6 @@ class MainActivity : ComponentActivity() {
             val pronto by app.temi.pronto.collectAsStateWithLifecycle()
             val idTema by app.temi.tema.collectAsStateWithLifecycle()
             val impostazioni by app.temi.impostazioni.collectAsStateWithLifecycle()
-            var aspettoAperto by rememberSaveable { mutableStateOf(false) }
 
             if (!pronto) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF08071A)))
@@ -61,10 +60,7 @@ class MainActivity : ComponentActivity() {
                 // Livello vero della musica, dal processore audio del player (niente microfono): muove gli sfondi.
                 it.fonoteca.ui.tema.LocalLivelloAudio provides { it.fonoteca.player.audio.LivelloAudio.valore },
             ) {
-                AnimatedContent(aspettoAperto, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "pagina") { aperto ->
-                    if (aperto) SchermataAspetto(impostazioni, idTema, app.temi::aggiorna) { aspettoAperto = false }
-                    else Guscio(apriAspetto = { aspettoAperto = true })
-                }
+                Guscio()
                 // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.
                 it.fonoteca.ui.AvvisoAggiornamento()
                 it.fonoteca.ui.GuidaBatteria()

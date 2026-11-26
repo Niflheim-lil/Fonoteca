@@ -57,13 +57,15 @@ enum class Pagina { NESSUNA, PLAYER, CODA, TESTO, AUDIO, TIMER }
 
 /** Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede. */
 @Composable
-fun Guscio(apriAspetto: () -> Unit) {
+fun Guscio() {
     val tema = LocalTema.current
     var scheda by rememberSaveable { mutableStateOf(Scheda.HOME) }
     var pagina by rememberSaveable { mutableStateOf(Pagina.NESSUNA) }
     // Pagine aperte sopra la scheda (album, artisti, playlist): indietro le chiude una alla volta.
     val pila = remember { mutableStateListOf<Destinazione>() }
     val navigazione = remember { Navigazione(apri = { pila.add(it); pagina = Pagina.NESSUNA }, indietro = { if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) }) }
+    // L'ingranaggio in alto apre le Impostazioni (una pagina sola, decisione di Claudio del 26/11).
+    val apriAspetto = { if (pila.lastOrNull() != Destinazione.Impostazioni) navigazione.apri(Destinazione.Impostazioni) }
     BackHandler(enabled = pagina == Pagina.NESSUNA && scheda != Scheda.HOME) { scheda = Scheda.HOME }
     BackHandler(enabled = pagina == Pagina.NESSUNA && pila.isNotEmpty()) { pila.removeAt(pila.lastIndex) }
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
@@ -210,7 +212,7 @@ fun Testata(titolo: String, pagina: String, apriAspetto: (() -> Unit)?, modifier
     Row(modifier.fillMaxWidth().padding(start = if (sinistra == null) 16.dp else 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         sinistra?.invoke()
         TitoloSchermata(titolo, pagina = pagina, modifier = Modifier.weight(1f))
-        if (apriAspetto != null) TastoIcona(Icone.impostazioni, "Impostazioni e aspetto", colore = tema.colori.testoTenue, alTocco = apriAspetto)
+        if (apriAspetto != null) TastoIcona(Icone.impostazioni, "Impostazioni", colore = tema.colori.testoTenue, alTocco = apriAspetto)
         else Spacer(Modifier.height(48.dp))
     }
 }

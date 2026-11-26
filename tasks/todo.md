@@ -364,8 +364,8 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
 - [x] **35. Scaricare un album intero** · ESITO: pulsante con icona "Scarica l'album" / "Scarica tutto" / "Scarica
   tutti" su album, playlist di YouTube, playlist proprie, Preferiti, raccolte della Home; download tre alla volta
   (Semaphore). Emulatore: FLOP, 17 brani, 46 MB in 18 secondi. "Archivia" diventa "Scarica" nelle scritte.
-- [ ] **36. Interfacce delle impostazioni** · da rivedere con Claudio (richiesta del 26/11). Decisione del 26/11: **una
-  pagina sola divisa in sezioni** (Aspetto, Audio, Radio e coda, Scaricamenti, Account, Aggiornamenti, Informazioni).
+- [x] **36. Interfacce delle impostazioni** · decisione del 26/11: una pagina sola divisa in sezioni → fatta nella
+  0.7.0 (compito 44).
 - [x] **37. Controllo incrociato con ChatGPT** · ESITO 26/11: due giri (alla cieca, poi con i fatti dal codice), piano
   comune in tre ondate in `tasks\brainstorming 2026-11-26.md`; 4 decisioni per Claudio (radio all'inizio, copia di
   sicurezza, account Brand, forma delle impostazioni). Nel primo giro la sandbox di Codex sotto Windows non lasciava
@@ -404,3 +404,32 @@ spiegare meglio (vedi brainstorming), si parte comunque dal solo ripristino.
 - [x] **43. Radio spegnibile e riconoscibile** (dalla seconda ondata, per la decisione di Claudio) · ESITO: terza scelta
   **Spenta**; riga "Dalla radio" nella Coda con "Togli i suggerimenti" (restano i brani messi a mano). Emulatore: con
   Spenta la radio sparisce, a fine coda la musica si ferma e non parte nessuna richiesta.
+
+## Seconda ondata del piano → 0.7.0 (26/11 pomeriggio, "procedi con le prossime task")
+
+Decisione di Claudio: copia di sicurezza **solo ripristino** (l'unione di due librerie solo se servirà).
+
+- [x] **44. Impostazioni in una pagina sola** · ESITO: `ui\impostazioni\Impostazioni.kt`, dall'ingranaggio (prima
+  apriva solo Aspetto): Aspetto, Audio, Radio e coda, Scaricamenti, Libreria, Account, Aggiornamenti, Musica a schermo
+  spento, Informazioni (con lo stato del vigile). Tema ed equalizzatore si aprono con una riga (`Destinazione.Aspetto`,
+  `Destinazione.Audio`, ora nella stessa pila delle altre pagine); la guida per lo schermo spento passa qui da Aspetto;
+  "Controlla adesso" per gli aggiornamenti (`Aggiornamenti.cercaAdesso`, avviso condiviso `Aggiornamenti.trovato`).
+  Le scelte già fatte restano: stesse preferenze. Emulatore: pagina, Tema → Aspetto → indietro, Equalizzatore → Audio
+  → "Torna alle impostazioni".
+- [x] **45. Copia di sicurezza (solo ripristino)** · ESITO: `dati\Copia.kt` (`CopiaDao`, entità @Serializable, JSON
+  versionato `fonoteca-copia` v1): brani, album, catalogo FNT (anche i numeri riservati dei brani tolti), playlist con
+  l'ordine, preferiti, ascolti, abbinamenti Spotify; niente musica né chiavi dell'account. Ripristino in una
+  transazione solo su libreria vuota (catalogo, playlist e preferiti; gli ascolti fatti prima non contano), poi
+  riscaricamento con gli stessi FNT. `CopiaTest` 4/4 sull'emulatore (tutto torna, libreria non vuota rifiutata, file
+  rovinati o incoerenti senza effetti). Prova completa sull'emulatore: copia salvata in Download con la finestra dei
+  file di Android, dati dell'app azzerati, ripristino → 111 brani, 35 da riscaricare.
+- [x] **46. Scaricamenti visibili dalla pagina dell'album** · ESITO: `AvanzamentoScaricamento` su album e playlist
+  ("Scarico… 9 di 18", "in attesa del Wi-Fi", "Tutto scaricato: 18 brani, 48 MB", "Riprova i mancanti"); opzione
+  **Solo con il Wi-Fi** (`Preferenze.soloWifi`, vincolo UNMETERED su WorkManager, vale anche per i nuovi tentativi; se
+  cambia, il lavoro in coda si rifà col nuovo vincolo). Emulatore: Wi-Fi spento e dati mobili, MACHETE MIXTAPE 4 → "0 di
+  18 · in attesa del Wi-Fi"; Wi-Fi acceso → parte da solo, 18/18.
+- [x] **47. Radio più pulita** · ESITO: in `Radio.diversifica`, tra un video caricato (senza album) e la versione
+  ufficiale dello stesso brano si tiene l'ufficiale al suo posto; un video senza equivalente resta; nessuna richiesta
+  in più. `RadioTest` 9/9.
+- [ ] **48. Due prove su emulatore in GitHub** · non fatto: serve pubblicare su GitHub per provarle (bloccato in attesa
+  del via di Claudio).

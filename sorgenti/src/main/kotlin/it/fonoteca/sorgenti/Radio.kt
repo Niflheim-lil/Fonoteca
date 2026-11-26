@@ -46,11 +46,15 @@ object Radio {
     fun diversifica(radio: List<Brano>, presenti: List<Brano>, modo: ModoRadio = ModoRadio.GENERE, seme: Brano? = presenti.lastOrNull()): List<Brano> {
         if (modo == ModoRadio.SPENTA) return emptyList()
         val tenuti = mutableListOf<Brano>()
-        val visti = presenti.toMutableList()
         for (b in radio) {
             if (modo == ModoRadio.ARTISTA && seme != null && !stessoArtista(seme, b)) continue
-            if (visti.any { it.id == b.id || stessoBrano(it.titolo, b.titolo) }) continue
-            tenuti += b; visti += b
+            if (presenti.any { it.id == b.id || stessoBrano(it.titolo, b.titolo) }) continue
+            val i = tenuti.indexOfFirst { it.id == b.id || stessoBrano(it.titolo, b.titolo) }
+            if (i < 0) { tenuti += b; continue }
+            // Lo stesso brano due volte: se quello tenuto è un video caricato da qualcuno (niente album) e questo è la
+            // versione ufficiale (dall'album), si tiene l'ufficiale al suo posto (piano del 26/11, punto 10). Un video
+            // senza equivalente ufficiale resta: spesso è l'unica versione che c'è.
+            if (tenuti[i].albumId == null && b.albumId != null) tenuti[i] = b
         }
         return when (modo) {
             ModoRadio.GENERE -> alterna(tenuti, presenti.lastOrNull()?.let(::artistaPrincipale), ::artistaPrincipale)

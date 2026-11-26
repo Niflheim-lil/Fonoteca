@@ -82,4 +82,24 @@ class RadioTest {
         assertEquals(1, Radio.posizioneInCoda(0, listOf(false)))
         assertEquals(0, Radio.posizioneInCoda(-1, emptyList()))
     }
+
+    // Piano del 26/11, punto 10: tra un video caricato da qualcuno e la versione ufficiale dello stesso brano, l'ufficiale.
+    @Test fun laVersioneUfficialePrendeIlPostoDelVideoCaricato() {
+        val seme = b("seme", "90MIN", "Salmo")
+        val caricato = b("ugc1", "STAI ZITTO [LYRICS]", "Lyrics Break")
+        val ufficiale = b("uff1", "STAI ZITTO (con Fabri Fibra)", "Salmo").copy(album = "FLOP", albumId = "MPREb_1")
+        val altro = b("b2", "RESPIRA", "Salmo", "Noyz Narcos").copy(albumId = "MPREb_2")
+        val soloCaricato = b("ugc3", "Una canzone che c'è solo così", "Utente")
+        val r = Radio.diversifica(listOf(caricato, altro, ufficiale, soloCaricato), listOf(seme))
+        assertEquals(setOf("uff1", "b2", "ugc3"), r.map { it.id }.toSet())
+        assertEquals(3, r.size)
+        assertFalse("il video caricato esce", r.any { it.id == "ugc1" })
+        // Il contrario non succede: l'ufficiale arrivato prima resta, il video dopo si scarta.
+        val r2 = Radio.diversifica(listOf(ufficiale, caricato), listOf(seme))
+        assertEquals(listOf("uff1"), r2.map { it.id })
+    }
+
+    @Test fun conLaRadioSpentaNienteBrani() {
+        assertTrue(Radio.diversifica(listOf(b("x", "Qualcosa", "Tizio")), listOf(b("seme", "90MIN", "Salmo")), ModoRadio.SPENTA).isEmpty())
+    }
 }

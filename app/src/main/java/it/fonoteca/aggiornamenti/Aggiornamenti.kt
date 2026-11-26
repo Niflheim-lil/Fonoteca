@@ -45,18 +45,27 @@ object Aggiornamenti {
             apk["browser_download_url"]?.jsonPrimitive?.content ?: return null, apk["size"]?.jsonPrimitive?.longOrNull ?: 0)
     }
 
+    /** L'aggiornamento trovato, da mostrare nell'avviso (all'apertura o con "Controlla adesso" nelle Impostazioni). */
+    val trovato = kotlinx.coroutines.flow.MutableStateFlow<Rilascio?>(null)
+
     /** Il rilascio più nuovo di quello installato, oppure null. [forza] ignora l'intervallo di 6 ore. */
-    suspend fun controlla(ctx: Context, forza: Boolean = false): Rilascio? = withContext(Dispatchers.IO) {
-        val url = BuildConfig.AGGIORNAMENTI_URL.ifBlank { return@withContext null }
+    suspend fun controlla(ctx: Context, forza: Boolean = false): Rilascio? {
+        if (BuildConfig.AGGIORNAMENTI_URL.isBlank()) return null
         val pref = ctx.getSharedPreferences("aggiornamenti", Context.MODE_PRIVATE)
-        if (!forza && System.currentTimeMillis() - pref.getLong("ultimo", 0) < OGNI_MS) return@withContext null
-        val r = runCatching {
+        if (!forza && System.currentTimeMillis() - pref.getLong("ultimo", 0) < OGNI_MS) return null
+        return cercaAdesso(ctx).getOrNull()
+    }
+
+    /** Chiede subito a GitHub: successo con null = è già l'ultima versione; fallimento = rete o GitHub non rispondono. */
+    suspend fun cercaAdesso(ctx: Context): kotlin.Result<Rilascio?> = withContext(Dispatchers.IO) {
+        val url = BuildConfig.AGGIORNAMENTI_URL.ifBlank { return@withContext kotlin.Result.success(null) }
+        runCatching {
             Rete.client.newCall(Request.Builder().url(url).header("Accept", "application/vnd.github+json").build()).execute().use {
-                if (it.isSuccessful) leggi(it.body.string()) else null
+                if (!it.isSuccessful) error("GitHub ha risposto ${it.code}")
+                leggi(it.body.string())
             }
-        }.getOrNull()
-        pref.edit().putLong("ultimo", System.currentTimeMillis()).apply()
-        r?.takeIf { piuNuova(it.versione, BuildConfig.VERSION_NAME) }
+        }.also { if (it.isSuccess) ctx.getSharedPreferences("aggiornamenti", Context.MODE_PRIVATE).edit().putLong("ultimo", System.currentTimeMillis()).apply() }
+            .map { r -> r?.takeIf { piuNuova(it.versione, BuildConfig.VERSION_NAME) } }
     }
 
     /** Scarica l'APK con l'avanzamento (0..1). */

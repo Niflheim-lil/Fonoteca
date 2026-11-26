@@ -33,8 +33,16 @@ class FonotecaApp : Application() {
         it.fonoteca.player.Risolutore.fileArchiviato = { chiave ->
             kotlinx.coroutines.runBlocking { it.fonoteca.archivio.Archivio.fileDi(this@FonotecaApp, chiave) }
         }
-        // Download rimasti a metà (app chiusa, rete caduta): si riprendono.
-        it.fonoteca.archivio.Archivio.avviaLavoro(this)
+        // Download rimasti a metà (app chiusa, rete caduta): si riprendono, con o senza "Solo con il Wi-Fi". Se la
+        // scelta cambia, il lavoro in coda si rifà con il nuovo vincolo di rete.
+        ambito.launch {
+            var prima: Boolean? = null
+            preferenze.soloWifi.collect { v ->
+                it.fonoteca.archivio.Archivio.soloWifi = v
+                it.fonoteca.archivio.Archivio.avviaLavoro(this@FonotecaApp, sostituisci = prima != null && prima != v)
+                prima = v
+            }
+        }
         // La Home si aggiorna ogni giorno; il lunedì arrivano le raccolte nuove.
         it.fonoteca.home.LavoroHome.pianifica(this)
     }

@@ -91,6 +91,11 @@ class Preferenze(context: Context) {
     }
 
     // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
+    /** Scaricamenti solo con il Wi-Fi (piano del 26/11, punto 9): vale anche per i nuovi tentativi automatici. */
+    private val kSoloWifi = booleanPreferencesKey("scaricamenti_solo_wifi")
+    val soloWifi: Flow<Boolean> = ds.data.map { p -> p[kSoloWifi] ?: false }
+    suspend fun salvaSoloWifi(v: Boolean) { ds.edit { p -> p[kSoloWifi] = v } }
+
     private val kModoRadio = stringPreferencesKey("coda_modo_radio")
     val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }
     suspend fun salvaModoRadio(m: ModoRadio) { ds.edit { p -> p[kModoRadio] = m.name } }

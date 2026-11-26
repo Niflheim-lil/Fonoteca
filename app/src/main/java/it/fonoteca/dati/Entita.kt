@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
  * Un brano conosciuto dall'app (cercato, in coda, in playlist o archiviato).
  * [chiave] è "yt:<videoId>" per YouTube Music e "sc:<url>" per SoundCloud: stabile e unica.
  */
+@kotlinx.serialization.Serializable
 @Entity(tableName = "brani", indices = [Index("artistaPrincipale"), Index("album"), Index("titolo"), Index("aggiuntoIl")])
 data class BranoEntita(
     @PrimaryKey val chiave: String,
@@ -36,6 +37,7 @@ data class BranoEntita(
  * La fonoteca vera: ogni brano archiviato ha il suo numero di catalogo FNT, progressivo, senza buchi né doppioni.
  * Il numero non si riusa mai, nemmeno se il brano viene tolto (resta in [rimossoIl]).
  */
+@kotlinx.serialization.Serializable
 @Entity(
     tableName = "catalogo",
     indices = [Index(value = ["chiaveBrano"], unique = true)],
@@ -52,6 +54,7 @@ data class VoceCatalogo(
     val rimossoIl: Long? = null,
 )
 
+@kotlinx.serialization.Serializable
 @Entity(tableName = "playlist")
 data class PlaylistEntita(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -69,6 +72,7 @@ data class PlaylistEntita(
 )
 
 /** v3: un ascolto (compito 8b). [saltato] = meno di 30 secondi e meno di metà brano. */
+@kotlinx.serialization.Serializable
 @Entity(
     tableName = "ascolti",
     indices = [Index("chiaveBrano"), Index("inizio")],
@@ -83,10 +87,12 @@ data class Ascolto(
 )
 
 /** v3: brani col cuore (Preferiti), anche senza account. */
+@kotlinx.serialization.Serializable
 @Entity(tableName = "preferiti_brani", foreignKeys = [ForeignKey(entity = BranoEntita::class, parentColumns = ["chiave"], childColumns = ["chiaveBrano"])])
 data class PreferitoBrano(@PrimaryKey val chiaveBrano: String, val quando: Long)
 
 /** v3: album conosciuti (per gli album preferiti anche se non scaricati). */
+@kotlinx.serialization.Serializable
 @Entity(tableName = "album")
 data class AlbumEntita(
     @PrimaryKey val id: String,
@@ -98,6 +104,7 @@ data class AlbumEntita(
     val copertina: String?,
 )
 
+@kotlinx.serialization.Serializable
 @Entity(tableName = "preferiti_album", foreignKeys = [ForeignKey(entity = AlbumEntita::class, parentColumns = ["id"], childColumns = ["albumId"])])
 data class PreferitoAlbum(@PrimaryKey val albumId: String, val quando: Long)
 
@@ -110,6 +117,7 @@ data class BranoAscoltato(
 
 data class ArtistaAscoltato(val nome: String, val volte: Int, val secondi: Long)
 
+@kotlinx.serialization.Serializable
 @Entity(
     tableName = "voci_playlist",
     primaryKeys = ["playlistId", "posizione"],
@@ -152,6 +160,7 @@ data class BranoArchiviato(
  * interrotta riprende da dove era e non cerca due volte lo stesso brano.
  * [esito]: CERTO, INCERTO, NESSUNO, SCARTATO (tolto a mano dall'elenco da controllare).
  */
+@kotlinx.serialization.Serializable
 @Entity(tableName = "abbinamenti_spotify")
 data class AbbinamentoSpotify(
     @PrimaryKey val chiaveSpotify: String,

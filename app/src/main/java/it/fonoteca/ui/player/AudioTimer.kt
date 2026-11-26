@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 
 /** Pagina Audio (compiti 15-17): equalizzatore, preset, volume uniforme, compressione, dissolvenza. */
 @Composable
-fun SchermataAudio(chiudi: () -> Unit) {
+fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false) {
     val tema = LocalTema.current
     val app = LocalContext.current.applicationContext as FonotecaApp
     val salvate by app.preferenze.audio.collectAsState(initial = null)
@@ -53,7 +53,10 @@ fun SchermataAudio(chiudi: () -> Unit) {
     val s = a ?: return
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Testata("Audio", "P510", apriAspetto = null, sinistra = { TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi) })
+        Testata("Audio", "P510", apriAspetto = null, sinistra = {
+            if (daImpostazioni) TastoIcona(Icone.indietro, "Torna alle impostazioni", alTocco = chiudi)
+            else TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi)
+        })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             RigaInterruttore("Equalizzatore", "10 bande, vale per lo streaming e per i brani archiviati", s.eqAttivo) { cambia(s.copy(eqAttivo = it)) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

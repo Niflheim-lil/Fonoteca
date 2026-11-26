@@ -52,6 +52,21 @@ versione corretta: l'avviso lo dice.
   scaricano tre alla volta in sottofondo, anche ad app chiusa, ognuno con il suo numero FNT. Li trovi in *Libreria*,
   *Album scaricati*, e si ascoltano senza rete.
 
+## 3b-bis. Impostazioni
+
+Tutto in una pagina sola, dall'ingranaggio in alto a destra (Home, Cerca, Libreria), divisa in sezioni:
+**Aspetto** (tema, riduci animazioni), **Audio** (equalizzatore, volume uniforme, compressione, passaggio tra i brani),
+**Radio e coda** (stesso genere, stesso artista, spenta), **Scaricamenti** (solo con il Wi-Fi, spazio usato, riprova i
+mancanti), **Libreria** (copia di sicurezza, importazione da Spotify), **Account** (YouTube Music), **Aggiornamenti**
+(versione, controlla adesso), **Musica a schermo spento** (guida per Xiaomi e simili), **Informazioni**.
+
+- **Copia di sicurezza:** *Salva una copia* crea un file (preferiti, playlist, brani scaricati con i numeri FNT,
+  cronologia, abbinamenti di Spotify; la musica no). Su un telefono nuovo, o dopo aver reinstallato l'app,
+  *Ripristina* rimette tutto e riscarica i brani con i loro numeri. Su una libreria già piena il ripristino non si fa:
+  unire due librerie non è previsto.
+- **Pagina dell'album o della playlist:** dopo *Scarica l'album* compare l'avanzamento ("Scarico… 12 di 17", "in
+  attesa del Wi-Fi") e, se qualche brano manca, *Riprova i mancanti*.
+
 ## 3c. Rete e YouTube
 
 - **Quante richieste:** dal 26/11 tutte le richieste a YouTube passano da un solo "vigile" che tiene un ritmo comune
