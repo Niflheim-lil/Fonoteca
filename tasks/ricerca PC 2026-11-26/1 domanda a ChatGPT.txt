@@ -1,0 +1,33 @@
+Sei un ingegnere audio e Kotlin/JVM esperto. Ti chiedo una raccomandazione tecnica motivata, con rischi concreti. Rispondi in italiano.
+
+CONTESTO
+App musicale personale "Brotify" (open source, uso personale e di pochi amici). Oggi esiste solo su Android: Kotlin, Jetpack Compose, Media3/ExoPlayer, Room, DataStore. Un modulo "sorgenti" in Kotlin JVM puro (NewPipe Extractor + OkHttp) trova gli URL audio:
+- YouTube: URL googlevideo diretti (progressivi), di solito WebM/Opus itag 251 (~160 kbps) oppure M4A/AAC itag 140. Gli URL scadono in ~6 ore; il lettore Android li apre con richieste HTTP Range.
+- SoundCloud: di solito HLS (playlist m3u8 con segmenti AAC o Opus o MP3), a volte MP3 progressivo.
+Sul telefono gli effetti sono un AudioProcessor di Media3 scritto da noi in Kotlin che lavora su PCM 16 bit/float interleaved: equalizzatore a 10 bande (filtri biquad RBJ peaking), volume uniforme (guadagno per brano da loudness di YouTube, che insegue il valore con costante di tempo 0,4 s), compressione leggera, limitatore, misura del livello per le animazioni. La dissolvenza tra brani è sequenziale: il brano che finisce scende negli ultimi N secondi con una curva in dB fino a -45 dB, poi il successivo entra dal silenzio con la stessa curva (niente sovrapposizione); "senza pause" = gapless.
+
+OBIETTIVO
+Una versione per Windows (solo Windows 10/11 x64) della stessa app, con interfaccia Compose Multiplatform Desktop e lo stesso codice Kotlin il più possibile in comune. Niente file locali né scaricamenti sul PC: solo streaming dagli URL sopra. Va distribuita come installatore per Windows con Java incluso, su GitHub Releases, da usare per ore al giorno.
+
+IL PROBLEMA: IL MOTORE AUDIO SUL PC
+Media3 su desktop non esiste. Serve un motore che:
+1. apra gli URL YouTube (WebM/Opus, M4A/AAC) e SoundCloud (HLS con AAC/Opus/MP3, MP3) in streaming, con salto (seek) rapido e affidabile, ripresa dopo cadute di rete, timeout sensati;
+2. dia il PCM a NOI, così gli stessi effetti Kotlin del telefono (eq, volume uniforme, compressione, limitatore) e la dissolvenza girano identici, idealmente con la dissolvenza applicata campione per campione;
+3. faccia passaggi gapless e la dissolvenza sequenziale, con il brano successivo preparato in anticipo;
+4. mandi l'audio alle casse/cuffie di Windows con latenza ragionevole per pausa/salto (sotto ~300 ms), seguendo il cambio di dispositivo predefinito (cuffie Bluetooth collegate/scollegate);
+5. consumi poco processore e memoria, non vada in crash, sia mantenibile da una persona, con licenze compatibili con un progetto open source su GitHub e con un installatore ragionevole (oggi stimiamo 120-150 MB totali).
+
+Candidati che ho in mente (ma valuta tu liberamente, anche altri):
+A. FFmpeg dentro il processo via JavaCV/JavaCPP (FFmpegFrameGrabber o API libav* dirette) + uscita Java Sound (SourceDataLine).
+B. ffmpeg.exe come processo separato che manda PCM su stdout (riavviato a ogni salto) + Java Sound.
+C. libmpv via JNA/JNI (mpv fa tutto: rete, cache, decodifica, uscita WASAPI), con effetti rifatti come filtri lavfi.
+D. Lavaplayer (lavalink-devs, quello dei bot Discord) per demux/decodifica in PCM + Java Sound.
+E. Decoder Java puri (Concentus per Opus, JAAD per AAC, JLayer per MP3, demux WebM/MP4/HLS scritti a mano).
+F. Uscita alternativa a Java Sound: WASAPI via JNA, OpenAL Soft via LWJGL, PortAudio, ecc.
+
+COSA VOGLIO DA TE
+1. La tua classifica delle soluzioni per decodifica e per uscita, con il motivo principale per ognuna.
+2. La soluzione che sceglieresti tu, con un'architettura concreta: thread, buffer (dimensioni in ms), formato PCM interno, frequenza di campionamento (44,1 o 48 kHz? ricampionamento?), come preparare il brano successivo, dove si applica la dissolvenza, come calcolare la posizione riprodotta per la barra e i testi sincronizzati, come gestire pausa e salto senza click.
+3. I rischi concreti e come prevenirli: in particolare blocchi di rete (open/read che non tornano), URL scaduti (403) a metà brano, throttling di YouTube sulle richieste senza Range, HLS di SoundCloud, crash nativi, perdita del dispositivo audio, click/pop, deriva della posizione, consumo di CPU, dimensione dell'installatore, licenze (LGPL/GPL).
+4. Un prototipo minimo da costruire per primo che dimostri o smentisca la scelta in un giorno, con i criteri misurabili di successo.
+Sii concreto e non generico; se una cosa non la sai con certezza dillo.

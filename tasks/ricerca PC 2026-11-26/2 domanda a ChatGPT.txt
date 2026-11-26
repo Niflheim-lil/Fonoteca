@@ -1,0 +1,28 @@
+Secondo giro. Grazie per la prima risposta (la riassumo: ffmpeg.exe come processo figlio, DSP Kotlin condiviso, Java Sound per il prototipo, poi un ponte WASAPI C++/JNI per il prodotto). Ti porto tre fatti che ho verificato io e la mia proposta: contestala dove sbaglio. Rispondi in italiano, conciso e concreto.
+
+FATTO 1 - Java Sound su Windows e il dispositivo predefinito.
+Nel sorgente OpenJDK (src/java.desktop/windows/native/libjsound/PLATFORM_API_WinOS_DirectSound.cpp, DS_addDeviceRef) il "Primary Sound Driver" viene aperto con GUID NULL:
+    lpGuid = &(g_audioDeviceCache[deviceID].guid);
+    if (isEqualGUID(lpGuid, NULL)) { lpGuid = NULL; }
+    res = DirectSoundCreate(lpGuid, &devPlay, NULL);
+E Microsoft (pagina "Stream Routing" di Core Audio) scrive: "In Windows 7, an application can seamlessly transfer a stream from an existing default device to a new default audio endpoint. High-level audio API sets such as Media Foundation, DirectSound, and WAVE APIs implement the stream routing feature. Media applications that use these API sets to play or capture a stream from the default device use the default implementation and will not have to modify the application."
+Quindi una SourceDataLine sul mixer predefinito dovrebbe seguire da sola il cambio di dispositivo (cuffie Bluetooth). Un ponte WASAPI in C++ vorrebbe dire una toolchain MSVC nella CI e codice nativo da mantenere per una persona sola. Ti sembra giusto tenerlo come piano B e partire con Java Sound per il prodotto? Quali rischi residui vedi (cambio di formato del dispositivo, Bluetooth che passa a HFP, latenza di DirectSound emulato, posizione da getLongFramePosition dopo il cambio)?
+
+FATTO 2 - La rete del telefono.
+Sul telefono gli stessi URL (YouTube itag 251/140 da NewPipe, SoundCloud HLS) vengono letti da Media3 con OkHttpDataSource sul nostro client OkHttp, User-Agent di un browser, richieste "Range: bytes=N-" aperte; funziona bene da mesi. Gli URL valgono circa 6 ore, i brani durano ~4 minuti: un 403 a metà brano è realistico quasi solo dopo una pausa lunga. Bitrate 128-160 kbps: anche una rete strozzata a 50 KB/s basta per suonare in tempo reale.
+
+FATTO 3 - JavaCV.
+FFmpegFrameGrabber con InputStream fa il seek con is.reset() + is.skip(offset) e calcola AVSEEK_SIZE con skip(Long.MAX_VALUE); non espone un interrupt callback. Un InputStream nostro con posizione logica e riapertura pigra con Range (OkHttp) darebbe accesso casuale in-process, cancellabile con Call.cancel(). Per HLS resterebbe l'HTTP di FFmpeg.
+
+LA MIA PROPOSTA
+- Decodifica: ffmpeg.exe figlio (la tua B), un processo per brano, PCM float32 stereo 48 kHz su stdout; seek = nuovo processo con -ss prima di -i; il brano successivo con un secondo processo avviato in anticipo.
+- Rete: all'inizio l'HTTP di FFmpeg (-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -rw_timeout, stesso User-Agent del telefono), e prima di riprendere dopo una pausa di oltre ~4 ore si richiede un URL nuovo. Il proxy OkHttp su 127.0.0.1 solo se le misure mostrano problemi.
+- Uscita: Java Sound sul mixer predefinito, PCM16 in uscita, buffer della linea ~150-200 ms, posizione da getLongFramePosition.
+- DSP: estratto dall'AudioProcessor Android in un modulo Kotlin JVM puro usato da telefono e PC, con un test che dimostra che l'uscita Android resta identica campione per campione.
+- Binario: build LGPL di FFmpeg per Windows x64 (es. le build "lgpl" di BtbN su GitHub) nella prima versione; una build minima solo audio più avanti.
+
+DOMANDE
+1. Dove la mia proposta è sbagliata o rischiosa? Cambieresti qualcosa?
+2. Con ffmpeg CLI e -ss prima di -i su WebM/Opus e M4A/AAC: il seek è preciso al campione (accurate_seek, pre-skip di Opus, priming AAC) e l'inizio del brano è senza il silenzio di priming? Quali opzioni esatte useresti nella riga di comando (formato di uscita, -vn, -sn, -dn, -nostdin, -hide_banner, -loglevel, -probesize/-analyzeduration per aprire più in fretta, -fflags)?
+3. Su Windows: come garantire che i processi ffmpeg non restino orfani se Brotify viene chiuso male (Job Object? ProcessHandle?), e come leggere stdout senza blocchi (buffer della pipe)?
+4. Il passaggio dell'app Android a Kotlin Multiplatform (modulo comune con Compose Multiplatform, Room KMP, DataStore KMP; con AGP 9 serve un modulo Android separato dal modulo KMP): quali sono i 5 rischi più concreti di rompere l'app che c'è già (dati, impostazioni, prestazioni, compilazione) e come li preverresti? Il modulo "sorgenti" è JVM puro (NewPipe Extractor, OkHttp): con target android + jvm, il commonMain può usarlo? Se no, cosa faresti?
