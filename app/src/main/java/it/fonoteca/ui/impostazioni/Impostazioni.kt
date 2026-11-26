@@ -171,7 +171,7 @@ private fun SezioneAudio() {
                     .selectable(scelto, role = Role.RadioButton) { cambia(s.copy(dissolvenzaSecondi = sec)) }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
-    Nota("Con i secondi, il brano che finisce sfuma mentre entra il successivo.")
+    Nota("Con i secondi, il brano che finisce si abbassa piano, poi il successivo parte e si alza piano. Niente sovrapposizioni.")
 }
 
 @Composable
@@ -180,10 +180,8 @@ private fun SezioneRadio() {
     val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
     Sezione("Radio e coda")
     Nota("Quando i brani in coda finiscono, la musica continua con:")
-    RigaScelta("Stesso genere", "Brani simili di artisti diversi, alternati. La scelta di partenza.", modo == ModoRadio.GENERE) { r.cambiaModoRadio(ModoRadio.GENERE) }
-    RigaScelta("Stesso artista", "Altri brani e altri album dello stesso artista.", modo == ModoRadio.ARTISTA) { r.cambiaModoRadio(ModoRadio.ARTISTA) }
-    RigaScelta("Spenta", "A fine coda la musica si ferma.", modo == ModoRadio.SPENTA) { r.cambiaModoRadio(ModoRadio.SPENTA) }
-    Nota("Lo stesso si sceglie in alto nella Coda, dove i brani suggeriti stanno sotto «Dalla radio».")
+    ModoRadio.entries.forEach { m -> RigaScelta(m.nome, m.spiegazione, modo == m) { r.cambiaModoRadio(m) } }
+    Nota("Lo stesso si sceglie in alto nella Coda, dove i brani suggeriti stanno sotto «Dalla radio». Dal menu ⋯ di un brano: «Radio da questo brano».")
 }
 
 @Composable

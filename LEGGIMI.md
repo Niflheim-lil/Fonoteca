@@ -43,9 +43,13 @@ versione corretta: l'avviso lo dice.
 
 - **Un brano trovato con la ricerca** parte da solo e poi la musica continua con brani simili (la radio), senza le
   altre versioni dello stesso brano. Gli album e le playlist invece suonano nel loro ordine, poi parte la radio.
-- **Poi continua con** (in alto nella *Coda*): *Stesso genere* (artisti diversi, alternati, la scelta di partenza),
-  *Stesso artista* (album diversi dello stesso artista) oppure *Spenta* (a fine coda la musica si ferma). Cambiando
-  scelta, la radio già in coda si rifà subito, o sparisce se la spegni.
+- **Poi continua con** (in alto nella *Coda*, e in Impostazioni): *Stesso genere* (artisti diversi, alternati, la
+  scelta di partenza), *Stesso artista* (album diversi dello stesso artista), *Scoperte* (artisti simili che non ascolti
+  mai), *Dai preferiti* (preferiti e scaricati mescolati, anche senza rete) oppure *Spenta*. Cambiando scelta, la radio
+  già in coda si rifà subito, o sparisce se la spegni.
+- **Radio da questo brano** (menu ⋯ di un brano): scegli il modo e parte quel brano seguito dalla radio.
+- **Passaggio tra i brani** (Audio o Impostazioni): con i secondi, il brano che finisce si abbassa piano, poi parte il
+  successivo che si alza piano; niente sovrapposizioni. *Senza pause* passa da un brano all'altro senza silenzi.
 - Nella *Coda* la riga **Dalla radio** separa i brani suggeriti da quelli scelti da te; **Togli i suggerimenti** li
   toglie tutti insieme e lascia i tuoi.
 - **Trascina un brano verso destra** in qualunque elenco per metterlo in coda: va subito dopo il brano in ascolto e

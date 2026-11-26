@@ -102,4 +102,24 @@ class RadioTest {
     @Test fun conLaRadioSpentaNienteBrani() {
         assertTrue(Radio.diversifica(listOf(b("x", "Qualcosa", "Tizio")), listOf(b("seme", "90MIN", "Salmo")), ModoRadio.SPENTA).isEmpty())
     }
+
+    // Modi nuovi (26/11 sera, richiesta di Claudio).
+    @Test fun scoperteSoloArtistiCheNonSiAscoltano() {
+        val seme = b("s", "90MIN", "Salmo")
+        val radio = listOf(b("1", "A", "Salmo"), b("2", "B", "Noyz Narcos"), b("3", "C", "Artista Nuovo"), b("4", "D", "Altro Nuovo"))
+        val r = Radio.diversifica(radio, listOf(seme), ModoRadio.SCOPERTE, seme, artistiNoti = setOf("noyz narcos"))
+        assertEquals(setOf("3", "4"), r.map { it.id }.toSet())
+    }
+
+    @Test fun daiPreferitiArtistiAlternati() {
+        val libreria = listOf(b("1", "A", "Salmo"), b("2", "B", "Salmo"), b("3", "C", "Marracash"), b("4", "D", "Marracash"))
+        val r = Radio.diversifica(libreria, listOf(b("s", "X", "Salmo")), ModoRadio.PREFERITI)
+        assertEquals(4, r.size)
+        r.zipWithNext().forEach { (x, y) -> assertNotEquals("due di fila dello stesso artista", x.artisti, y.artisti) }
+    }
+
+    @Test fun ogniModoHaNomeESpiegazione() {
+        assertEquals(5, ModoRadio.entries.size)
+        assertTrue(ModoRadio.entries.all { it.nome.isNotBlank() && it.spiegazione.isNotBlank() })
+    }
 }

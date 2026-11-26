@@ -5,7 +5,14 @@ package it.fonoteca.sorgenti
  * predefinito (Stesso genere), con la possibilità di spegnerla: con [SPENTA] a fine coda la musica si ferma e non
  * parte nessuna richiesta.
  */
-enum class ModoRadio(val nome: String) { GENERE("Stesso genere"), ARTISTA("Stesso artista"), SPENTA("Spenta") }
+enum class ModoRadio(val nome: String, val spiegazione: String) {
+    GENERE("Stesso genere", "Brani simili di artisti diversi, alternati. La scelta di partenza."),
+    ARTISTA("Stesso artista", "Altri brani e altri album dello stesso artista."),
+    // 26/11, richiesta di Claudio: più modi di cercare.
+    SCOPERTE("Scoperte", "Artisti simili che non ascolti mai: per scoprire musica nuova."),
+    PREFERITI("Dai preferiti", "I tuoi preferiti e i brani scaricati, mescolati. Va anche senza rete."),
+    SPENTA("Spenta", "A fine coda la musica si ferma."),
+}
 
 /**
  * Coda automatica dopo un brano scelto senza una coda (richiesta di Claudio del 26/11/2026): la radio di YouTube Music
@@ -43,11 +50,14 @@ object Radio {
      * [ModoRadio.GENERE] riordina il meno possibile perché lo stesso artista non compaia due volte di fila; con
      * [ModoRadio.ARTISTA] tiene solo i brani dell'artista di [seme] e alterna gli album.
      */
-    fun diversifica(radio: List<Brano>, presenti: List<Brano>, modo: ModoRadio = ModoRadio.GENERE, seme: Brano? = presenti.lastOrNull()): List<Brano> {
+    fun diversifica(radio: List<Brano>, presenti: List<Brano>, modo: ModoRadio = ModoRadio.GENERE, seme: Brano? = presenti.lastOrNull(),
+                    artistiNoti: Set<String> = emptySet()): List<Brano> {
         if (modo == ModoRadio.SPENTA) return emptyList()
         val tenuti = mutableListOf<Brano>()
         for (b in radio) {
             if (modo == ModoRadio.ARTISTA && seme != null && !stessoArtista(seme, b)) continue
+            // Scoperte: niente artisti che si ascoltano già (né quello del brano di partenza).
+            if (modo == ModoRadio.SCOPERTE && (artistaPrincipale(b) in artistiNoti || (seme != null && stessoArtista(seme, b)))) continue
             if (presenti.any { it.id == b.id || stessoBrano(it.titolo, b.titolo) }) continue
             val i = tenuti.indexOfFirst { it.id == b.id || stessoBrano(it.titolo, b.titolo) }
             if (i < 0) { tenuti += b; continue }
@@ -57,7 +67,7 @@ object Radio {
             if (tenuti[i].albumId == null && b.albumId != null) tenuti[i] = b
         }
         return when (modo) {
-            ModoRadio.GENERE -> alterna(tenuti, presenti.lastOrNull()?.let(::artistaPrincipale), ::artistaPrincipale)
+            ModoRadio.GENERE, ModoRadio.SCOPERTE, ModoRadio.PREFERITI -> alterna(tenuti, presenti.lastOrNull()?.let(::artistaPrincipale), ::artistaPrincipale)
             ModoRadio.ARTISTA -> alterna(tenuti, presenti.lastOrNull()?.let(::albumDi), ::albumDi)
             ModoRadio.SPENTA -> emptyList()
         }

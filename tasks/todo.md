@@ -457,3 +457,22 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   playlist (i brani ridotti si chiedono a gruppi di 50) diventano playlist seguite. `ProfiloSoundCloudTest` 6/6 sulle
   risposte vere salvate; dal vivo sul profilo "soundcloud": 870 Mi piace e 18 playlist importati, un brano suonato.
   Trovato e corretto un difetto: un campo `null` di SoundCloud fermava tutta l'importazione.
+
+## Riscontri di Claudio sulla 0.8.0 (26/11 sera) → 0.8.1
+
+- [x] **52. Dissolvenza sporca** · Claudio: "abbassa il volume tutto insieme, le canzoni si incrociano, l'audio è
+  sporco, rialza il volume quasi a caso". Cause: (1) il crossfade suonava due lettori insieme, il secondo
+  ricaricando il brano vecchio a metà; (2) volume a gradini 10 volte al secondo, lineare; (3) il volume uniforme del
+  brano nuovo arrivava fino a 2,5 s dopo e scattava. ESITO: niente più secondo lettore; `Dissolvenza` (Audio.kt):
+  curva in decibel fino a -45 dB con partenza e arrivo morbidi, il brano che finisce scende negli ultimi N secondi
+  (mai più di un terzo del brano), il successivo parte dal silenzio e sale con lo stesso passo; volume sul lettore
+  (allineato a ciò che si sente), aggiornato fino a 30 volte al secondo; dopo un cambio a mano entrata breve (350 ms);
+  il guadagno del volume uniforme nel processore insegue il nuovo valore in 0,4 s invece di saltare.
+  `DissolvenzaTest` 6/6 (mai salti oltre 1,5 dB per passo, silenzio esatto in fondo, simmetria). Emulatore con 4 s:
+  brano 1 da 0,98 a 0,001 negli ultimi 4 s, brano 2 da 0,007 a 1,0 nei primi 4 s, un solo lettore.
+- [x] **53. Più modi per la radio e radio dal menu del brano** · scelte di Claudio: "più modi di cercare" e "dal menu
+  del brano". ESITO: modi nuovi **Scoperte** (radio senza gli artisti che si ascoltano già, più i brani più ascoltati
+  di 4 artisti simili) e **Dai preferiti** (preferiti e scaricati mescolati, senza rete); nella Coda i cinque modi come
+  linguette con la spiegazione sotto; in Impostazioni tutti con la spiegazione; nel menu ⋯ **Radio da questo brano**
+  con la scelta del modo. `RadioTest` 12/12. Emulatore: Scoperte da "Ho paura di uscire 2" → 25 brani di artisti mai
+  ascoltati (Annalisa, Tananai, Mahmood…); Dai preferiti → scaricati con artisti alternati.

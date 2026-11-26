@@ -44,22 +44,11 @@ private fun SceltaRadio() {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current ?: return
     val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Text("Poi continua con", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 6.dp))
-        val forma = tema.forme.tasto
-        Row(Modifier.fillMaxWidth().height(40.dp).clip(forma).background(tema.colori.pannello.copy(alpha = 0.92f)).border(1.dp, tema.colori.bordo, forma).padding(3.dp)) {
-            ModoRadio.entries.forEach { m ->
-                val scelto = m == modo
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(forma)
-                        .background(if (scelto) tema.colori.accento else androidx.compose.ui.graphics.Color.Transparent)
-                        .selectable(selected = scelto, role = Role.RadioButton) { if (!scelto) r.cambiaModoRadio(m) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(m.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, if (scelto) tema.colori.suChiaro else tema.colori.testo), maxLines = 1)
-                }
-            }
-        }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("Poi continua con", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(start = 16.dp))
+        // Cinque modi (26/11 sera): linguette scorrevoli, sotto la spiegazione di quello scelto.
+        it.fonoteca.ui.schermate.SelettoreSezioni(ModoRadio.entries, modo, { m -> m.nome }) { m -> if (m != modo) r.cambiaModoRadio(m) }
+        Text(modo.spiegazione, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 

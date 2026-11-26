@@ -92,7 +92,7 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false) {
                             .clickable { cambia(s.copy(dissolvenzaSecondi = sec)) }.padding(horizontal = 12.dp, vertical = 10.dp))
                 }
             }
-            Text("Crossfade: negli ultimi secondi il brano che finisce sfuma mentre il successivo entra, sovrapposti. \"Senza pause\" passa da un brano all'altro senza silenzi.",
+            Text("Dissolvenza: negli ultimi secondi il brano che finisce si abbassa piano, poi parte il successivo che si alza piano, senza sovrapporsi. \"Senza pause\" passa da un brano all'altro senza silenzi.",
                 style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 8.dp))
             Spacer(Modifier.height(24.dp))
         }

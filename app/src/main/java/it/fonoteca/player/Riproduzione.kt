@@ -187,6 +187,17 @@ class Riproduzione(
     /** Come continua la musica a fine coda: stesso genere, stesso artista o spenta (scelta nella Coda). */
     val modoRadio = preferenze.modoRadio
 
+    /**
+     * "Radio da questo brano" (menu ⋯, richiesta di Claudio del 26/11): parte [b] e la radio continua nel modo [m],
+     * che diventa anche la scelta della Coda.
+     */
+    fun avviaRadio(b: Brano, m: ModoRadio) {
+        ambito.launch {
+            preferenze.salvaModoRadio(m)
+            withContext(Dispatchers.Main) { suona(listOf(b)) }
+        }
+    }
+
     /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */
     fun togliSuggerimenti() = conController { c -> togliRadioDopoIlCorrente(c) }
 
@@ -205,7 +216,7 @@ class Riproduzione(
             val seme = c.currentMediaItem?.let(Riproducibile::brano) ?: return@conController
             val presenti = (0 until c.mediaItemCount).mapNotNull { Riproducibile.brano(c.getMediaItemAt(it)) }
             ambito.launch {
-                val nuovi = CostruttoreRadio.brani(seme, presenti, m).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
+                val nuovi = CostruttoreRadio.brani(seme, presenti, m, context.applicationContext as it.fonoteca.FonotecaApp).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
                 if (nuovi.isNotEmpty()) withContext(Dispatchers.Main) { conController { it.addMediaItems(nuovi) } }
             }
         }

@@ -15,6 +15,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import it.fonoteca.MainActivity
 import it.fonoteca.R
+import it.fonoteca.player.audio.Dissolvenza
 import it.fonoteca.dati.chiave
 import it.fonoteca.dati.entita
 import it.fonoteca.sorgenti.Rete
@@ -39,10 +40,10 @@ class ServizioFonoteca : MediaLibraryService() {
     private val processore = it.fonoteca.player.audio.ProcessoreFonoteca()
     @Volatile private var audio = it.fonoteca.dati.ImpostazioniAudio()
     private lateinit var fabbricaDati: ResolvingDataSource.Factory
-    /** Crossfade (compito 17): suona gli ultimi secondi del brano che esce mentre il player principale è già sul successivo. */
-    private var coda: ExoPlayer? = null
-    private var codaInizio = 0L
-    private var codaPronta = false
+    /** Durata dell'entrata del brano in ascolto (dissolvenza): lunga dopo un passaggio da solo, breve dopo un cambio a mano. */
+    private var entrataMs = 0L
+    /** La radio riparte a coda finita: il brano che entra si alza piano come dopo un passaggio da solo. */
+    private var entrataLungaAlProssimo = false
     /** Brani saltati di fila perché non si aprono: al terzo ci si ferma. */
     private var braniSaltatiDiFila = 0
 
@@ -70,7 +71,6 @@ class ServizioFonoteca : MediaLibraryService() {
             // Appena cambia brano si prepara già l'indirizzo del successivo: passaggio senza pause.
             override fun onIsPlayingChanged(suona: Boolean) {
                 if (suona) braniSaltatiDiFila = 0
-                if (!suona && coda != null && player.playbackState != Player.STATE_BUFFERING) chiudiCoda()
             }
             // Coda finita senza radio (per esempio YouTube non ha risposto al momento giusto): la radio riparte da qui
             // e la musica continua invece di fermarsi (riscontro di Claudio sulla 0.6.0).
@@ -81,6 +81,15 @@ class ServizioFonoteca : MediaLibraryService() {
                 // Coda nuova: si può ripartire con la radio anche da un brano già usato come seme.
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) { riprovati.clear(); semiRadio.clear() }
                 chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                // Dissolvenza: dopo un passaggio da solo il brano nuovo si alza con lo stesso passo con cui il vecchio
+                // si è abbassato; dopo un cambio a mano parte subito, con un attimo di entrata contro gli scatti.
+                val lunga = entrataLungaAlProssimo.also { entrataLungaAlProssimo = false }
+                entrataMs = when {
+                    lunga || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ->
+                        Dissolvenza.durata(audio.dissolvenzaSecondi, player.duration.takeIf { it != C.TIME_UNSET } ?: 0L)
+                            .let { if (it == 0L && audio.dissolvenzaSecondi > 0) audio.dissolvenzaSecondi * 1000L else it }
+                    else -> Dissolvenza.ENTRATA_A_MANO_MS
+                }
                 volumeDelBrano(voce)
                 // Timer "a fine brano": il brano è finito, ci si ferma qui.
                 if (it.fonoteca.player.audio.TimerSpegnimento.aFineBrano && motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -89,6 +98,10 @@ class ServizioFonoteca : MediaLibraryService() {
                 apriAscolto(voce)
                 preparaSuccessivo(player)
                 radioSeServe(player)
+            }
+            // Spostarsi dentro lo stesso brano non rifà l'entrata (tornando all'inizio non si sente un calo).
+            override fun onPositionDiscontinuity(vecchia: Player.PositionInfo, nuova: Player.PositionInfo, motivo: Int) {
+                if (motivo == Player.DISCONTINUITY_REASON_SEEK && vecchia.mediaItemIndex == nuova.mediaItemIndex) entrataMs = 0
             }
             override fun onPlayerError(errore: androidx.media3.common.PlaybackException) {
                 val voce = player.currentMediaItem ?: return
@@ -126,12 +139,17 @@ class ServizioFonoteca : MediaLibraryService() {
                 if (!a.volumeUniforme) processore.guadagnoBranoDb = 0f
             }
         }
-        // Dissolvenze e timer, 10 volte al secondo.
+        // Dissolvenze e timer, 30 volte al secondo, sul volume del lettore (allineato a quello che si sente).
         ambito.launch(Dispatchers.Main) {
             while (true) {
-                kotlinx.coroutines.delay(100)
-                incrocio(player)
-                processore.dissolvenza = fattoreDissolvenza(player)
+                kotlinx.coroutines.delay(33)
+                val v = volumeDissolvenza(player)
+                if (kotlin.math.abs(player.volume - v) > 0.0005f) {
+                    player.volume = v
+                    // Nelle build di prova il volume durante le dissolvenze va nel registro (adb logcat -s Dissolvenza).
+                    if (it.fonoteca.BuildConfig.DEBUG && player.isPlaying) android.util.Log.d("Dissolvenza",
+                        "brano ${player.currentMediaItemIndex} pos ${player.currentPosition} di ${player.duration} volume %.3f".format(v))
+                }
                 // In pausa il processore non lavora: il livello scende piano a zero (gli sfondi si calmano).
                 if (!player.isPlaying) it.fonoteca.player.audio.LivelloAudio.valore *= 0.8f
             }
@@ -185,23 +203,23 @@ class ServizioFonoteca : MediaLibraryService() {
         }
     }
 
-    /** Dissolvenza tra i brani (all'inizio e alla fine) e timer di spegnimento (ultimi 10 s, poi pausa). */
-    private fun fattoreDissolvenza(player: Player): Float {
+    /**
+     * Volume del lettore per dissolvenza e timer: il brano che finisce si abbassa negli ultimi secondi, quello che
+     * entra si alza dall'inizio (vedi [Dissolvenza]); il timer sfuma negli ultimi 10 secondi e poi mette in pausa.
+     * Con "Senza pause" (0 secondi) i brani passano senza dissolvenza e senza silenzi.
+     */
+    private fun volumeDissolvenza(player: Player): Float {
         val t = it.fonoteca.player.audio.TimerSpegnimento
         var f = 1f
         if (t.scadenzaMs > 0) {
             val resta = t.scadenzaMs - System.currentTimeMillis()
-            if (resta <= 0) { player.pause(); t.annulla() } else if (resta < 10_000) f = resta / 10_000f
+            if (resta <= 0) { player.pause(); t.annulla() } else if (resta < 10_000) f = Dissolvenza.uscita(resta, 10_000)
         }
-        val dur = player.duration; val pos = player.currentPosition
-        if (t.aFineBrano && dur > 0) f = minOf(f, ((dur - pos) / 8000f).coerceIn(0f, 1f))
-        val d = audio.dissolvenzaSecondi * 1000L
-        if (d > 0 && dur > 0 && player.isPlaying) {
-            val entrata = if (coda != null) (pos.toFloat() / d).coerceIn(0f, 1f) else (pos.toFloat() / (d / 2)).coerceIn(0f, 1f)
-            // Senza successivo (ultimo brano, ripeti uno, fine brano) sfuma in chiusura come prima.
-            val uscita = if (player.hasNextMediaItem() && !incrocioPossibile(player)) ((dur - pos).toFloat() / d).coerceIn(0f, 1f) else 1f
-            f *= minOf(entrata, uscita).coerceAtLeast(0.05f)
-        }
+        val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val pos = player.currentPosition
+        if (t.aFineBrano && dur > 0) f = minOf(f, Dissolvenza.uscita(dur - pos, 8000))
+        if (dur > 0) f *= Dissolvenza.uscita(dur - pos, Dissolvenza.durata(audio.dissolvenzaSecondi, dur))
+        f *= Dissolvenza.entrata(pos, entrataMs)
         return f
     }
 
@@ -215,58 +233,6 @@ class ServizioFonoteca : MediaLibraryService() {
                 .build()
     }
 
-    private fun incrocioPossibile(player: Player) = audio.dissolvenzaSecondi > 0 && player.hasNextMediaItem() &&
-        player.repeatMode != Player.REPEAT_MODE_ONE && !it.fonoteca.player.audio.TimerSpegnimento.aFineBrano &&
-        player.duration > 0 && player.duration != C.TIME_UNSET && player.duration > audio.dissolvenzaSecondi * 3000L
-
-    /**
-     * Crossfade vero (compito 17). Un secondo player, senza focus audio e senza notifica, riprende il brano che sta
-     * finendo dallo stesso punto; quando è pronto il player principale passa al successivo, che entra sfumando,
-     * mentre quello di coda sfuma in uscita. Notifica, blocco schermo e Android Auto mostrano già il brano nuovo.
-     */
-    private fun incrocio(player: ExoPlayer) {
-        val d = audio.dissolvenzaSecondi * 1000L
-        val c = coda
-        if (c != null) {
-            if (!codaPronta) {
-                // Appena il player di coda ha i dati: si allinea al punto giusto e il principale passa al successivo.
-                if (c.playbackState == Player.STATE_READY) {
-                    c.seekTo(player.currentPosition); c.volume = 1f; c.play()
-                    codaPronta = true; codaInizio = System.currentTimeMillis()
-                    player.seekToNextMediaItem()
-                    android.util.Log.d("Servizio", "Crossfade: il brano che esce continua sul player di coda")
-                } else if (player.duration - player.currentPosition < 400) chiudiCoda() // non pronto in tempo: passaggio normale
-                return
-            }
-            val passati = System.currentTimeMillis() - codaInizio
-            if (passati >= d || c.playbackState == Player.STATE_ENDED) chiudiCoda() else c.volume = 1f - passati.toFloat() / d
-            return
-        }
-        if (d <= 0 || !player.isPlaying || !incrocioPossibile(player)) return
-        // Un secondo e mezzo prima dell'incrocio si prepara il player di coda (per gli archiviati basta molto meno).
-        if (player.duration - player.currentPosition > d + 1500) return
-        val voce = player.currentMediaItem ?: return
-        // Stesso equalizzatore e stesso volume del brano che esce: nessun salto di volume all'incrocio.
-        val suono = it.fonoteca.player.audio.ProcessoreFonoteca().apply {
-            eqAttivo = audio.eqAttivo; guadagni = audio.guadagni; compressione = audio.compressione
-            guadagnoBranoDb = processore.guadagnoBranoDb
-        }
-        val nuovo = ExoPlayer.Builder(this, renderersCon(suono))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(fabbricaDati))
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
-            .build()
-        nuovo.volume = 0f
-        nuovo.setMediaItem(voce, player.currentPosition)
-        nuovo.prepare()
-        coda = nuovo; codaPronta = false
-    }
-
-    private fun chiudiCoda() {
-        coda?.let { android.util.Log.d("Servizio", "Crossfade: player di coda chiuso dopo ${System.currentTimeMillis() - codaInizio} ms (pronto: $codaPronta)") }
-        coda?.run { stop(); release() }
-        coda = null; codaPronta = false
-    }
-
     /** Semi già usati per la radio, per non chiedere due volte la stessa. */
     private val semiRadio = mutableSetOf<String>()
 
@@ -278,14 +244,16 @@ class ServizioFonoteca : MediaLibraryService() {
     private fun radioSeServe(player: Player, ripartiAllaFine: Boolean = false) {
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
         if (player.currentMediaItemIndex < player.mediaItemCount - 2) return
-        val voceSeme = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it) }.firstOrNull { it.mediaId.startsWith("yt:") } ?: return
+        // Seme: l'ultimo brano di YouTube Music in coda; per "Dai preferiti" (che non usa la rete) va bene anche l'ultimo.
+        val voci = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it) }
+        val voceSeme = voci.firstOrNull { it.mediaId.startsWith("yt:") } ?: voci.firstOrNull() ?: return
         val seme = Riproducibile.brano(voceSeme) ?: return
         // A coda finita si riparte sempre, anche se questo brano ha già fatto da seme (altrimenti la musica si ferma).
         if (!semiRadio.add(seme.id) && !ripartiAllaFine) return
         val presenti = (0 until player.mediaItemCount).mapNotNull { Riproducibile.brano(player.getMediaItemAt(it)) }
         ambito.launch {
             val modo = it.fonoteca.dati.Preferenze(this@ServizioFonoteca).modoRadio.first()
-            val nuovi = CostruttoreRadio.brani(seme, presenti, modo).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
+            val nuovi = CostruttoreRadio.brani(seme, presenti, modo, application as it.fonoteca.FonotecaApp).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (nuovi.isEmpty()) {
                     // Nessuna risposta (rete, YouTube): si riproverà al prossimo cambio di brano o a fine coda.
@@ -296,6 +264,7 @@ class ServizioFonoteca : MediaLibraryService() {
                 player.addMediaItems(nuovi)
                 // Se la coda era già finita, si riparte dal primo brano della radio.
                 if (ripartiAllaFine || player.playbackState == Player.STATE_ENDED) {
+                    entrataLungaAlProssimo = true
                     player.seekTo(primo, 0); player.prepare(); player.play()
                 }
             }
@@ -318,7 +287,6 @@ class ServizioFonoteca : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        chiudiCoda()
         chiudiAscolto(completato = false)
         sessione?.run { player.release(); release() }
         sessione = null

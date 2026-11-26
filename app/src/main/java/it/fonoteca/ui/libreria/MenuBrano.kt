@@ -82,6 +82,21 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
             VoceMenu(Icone.avanti, "Suona dopo") { r?.suonaDopo(b); avvisa("Suona dopo questo"); chiudi() }
             VoceMenu(Icone.coda, "Aggiungi in coda") { r?.aggiungiInCoda(b); avvisa("Aggiunto in coda"); chiudi() }
             VoceMenu(Icone.aggiungi, "Aggiungi a playlist", aPlaylist)
+            // Radio da questo brano (26/11 sera, richiesta di Claudio): si sceglie come continuare, poi parte.
+            var sceltaRadio by remember { mutableStateOf(false) }
+            VoceMenu(Icone.audio, "Radio da questo brano") { sceltaRadio = !sceltaRadio }
+            if (sceltaRadio) Column(Modifier.padding(start = 36.dp)) {
+                it.fonoteca.sorgenti.ModoRadio.entries.filter { m -> m != it.fonoteca.sorgenti.ModoRadio.SPENTA }.forEach { m ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) {
+                        r?.avviaRadio(b, m); avvisa("Radio: ${m.nome.lowercase()}"); chiudi()
+                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(m.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold))
+                            Text(m.spiegazione, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue))
+                        }
+                    }
+                }
+            }
             VoceMenu(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dai preferiti" else "Aggiungi ai preferiti") {
                 app.libreria.cambiaPreferito(b, !preferito); chiudi()
             }
