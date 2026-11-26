@@ -114,6 +114,9 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
     companion object {
         private const val BLOCCO = 50
         private const val VARIABILI = 500 // SQLite dei telefoni vecchi: al massimo 999 valori in una query
+
+        /** Chiave di un album di Spotify negli abbinamenti (interna: serve anche alla prova di importazione). */
+        internal fun chiaveAlbum(a: AlbumSpotify) = "album|${Rilevanza.normalizza(a.titolo)}|${Rilevanza.normalizza(a.artista)}"
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -226,8 +229,6 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
     /** Troppi rifiuti di YouTube: si sospende e si riprende più tardi (le ricerche fatte restano salvate). */
     private class Rallenta : Exception("YouTube Music chiede di rallentare")
 
-    private fun chiaveAlbum(a: AlbumSpotify) = "album|${Rilevanza.normalizza(a.titolo)}|${Rilevanza.normalizza(a.artista)}"
-
     private suspend fun abbinaAlbum(album: List<AlbumSpotify>): Int {
         if (album.isEmpty()) return 0
         val fatti = app.db.abbinamenti().fatti().toHashSet()
@@ -291,7 +292,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         }
 
         // Album salvati → Album preferiti.
-        val album = e.album.map(::chiaveAlbum).chunked(VARIABILI).flatMap { app.db.abbinamenti().di(it) }.mapNotNull { it.chiaveBrano.takeIf { _ -> it.esito == "CERTO" } }
+        val album = e.album.map { chiaveAlbum(it) }.chunked(VARIABILI).flatMap { app.db.abbinamenti().di(it) }.mapNotNull { it.chiaveBrano.takeIf { _ -> it.esito == "CERTO" } }
         app.db.preferiti().aggiungiAlbumTutti(album.map { PreferitoAlbum(it, adesso) })
 
         // Cronologia: solo gli ascolti più recenti dell'ultima importazione.

@@ -25,8 +25,8 @@ aggiornata (2000 brani finti).
 ## Da sapere
 
 1. **YouTube ha bloccato la rete di casa per più di un'ora.** Nella prova di carico dell'importazione ho fatto circa
-   2200 ricerche in 4 minuti: dalle 01:49 YouTube risponde "403" a tutta la rete (anche la riproduzione, alle 03:00
-   ancora bloccata). Si sblocca da solo. Se stamattina YouTube o Fonoteca non vanno sul Wi-Fi di casa, è questo: in
+   2200 ricerche in 4 minuti: dalle 01:49 YouTube risponde "403" a tutta la rete (anche la riproduzione, alle 06:05
+   ancora bloccata, più di 4 ore). Si sblocca da solo. Se stamattina YouTube o Fonoteca non vanno sul Wi-Fi di casa, è questo: in
    4G funziona. Ho rallentato l'importazione (una ricerca ogni 0,8 secondi, pausa e ripresa automatica se YouTube
    rifiuta): 2000 brani ora richiedono circa mezz'ora, in sottofondo.
 2. **Crossfade vero** (Audio, Passaggio tra i brani, da 2 a 10 secondi): i due brani si sovrappongono, quello che
@@ -47,7 +47,10 @@ aggiornata (2000 brani finti).
 ## Prove fatte stanotte
 
 - Modulo sorgenti: 38 prove verdi (ricerca, pagine, testi, Home, Spotify, account).
-- Sull'emulatore: database e carico (15), Android Auto come lo vede il cruscotto (1), account (3).
+- Sull'emulatore: database e carico (15), account (3), Android Auto come lo vede il cruscotto (1: passata prima
+  del blocco di YouTube, da ripetere quando la rete di casa torna libera perché cerca su YouTube Music).
+- Importazione rifatta con lo stesso file (prova automatica, senza rete): niente doppioni di preferiti, playlist,
+  album e ascolti; un file più recente aggiunge solo le novità (20 preferiti, una playlist nuova, 15 ascolti).
 - Importazione di 2000 piaciuti veri: chiusa a forza a metà, ripresa da sola; 1994 trovati, 4 no, 3 playlist,
   316 ascolti in cronologia, nessun doppione.
 - Scatti in `app-android\prove\2026-11-26 notte compiti 28-30\` e `prove\2026-11-26 notte compiti 20-22 e 4c\`.
