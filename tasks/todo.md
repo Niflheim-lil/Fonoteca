@@ -481,5 +481,15 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   il brano in ascolto ha il titolo nel colore d'accento e tre barre che si muovono (`BarreInAscolto`), più un tocco
   leggero di vibrazione alla scelta. Emulatore: A, A, A → un solo cambio; B, B → un solo cambio.
 - [ ] **55. Brotify per il PC, in pari con il telefono** · piano in `tasks\app PC 2026-11-26.md` (strada A consigliata:
-  una sola app Kotlin con parte comune; fase 0 = prototipo audio con FFmpeg). Aspetta le 5 decisioni di Claudio.
+  una sola app Kotlin con parte comune; fase 0 = prototipo audio con FFmpeg). Claudio: app unica, solo Windows,
+  niente scaricamenti sul PC, telefono e PC allineati da soli sulla rete di casa, vecchia app Python da archiviare.
+  26/11 sera, ramo `app-pc` (cartella `app-android-pc`):
+  - [x] scelta del motore audio con ChatGPT e ricerche sui rischi del passaggio (prove di fattibilità del modulo comune);
+  - [x] effetti nel modulo comune `suono`, telefono identico campione per campione;
+  - [x] **fase 0**: motore del suono per Windows (FFmpeg separato, Java Sound): salti 0,6-0,9 s su YouTube e 1,6 s su
+    SoundCloud, passaggi senza silenzio, nessun clic, prove automatiche 6/6;
+  - [x] layout della finestra con ChatGPT (`tasks\layout PC 2026-11-26.md`, tela "Brotify per Windows");
+  - [ ] Claudio: ascoltare il prototipo, provare il cambio di cuffie, guardare i disegni del layout;
+  - [ ] fase 1: modulo comune Compose Multiplatform (temi e componenti, poi database e impostazioni, poi schermate);
+  - [ ] fase 2: finestra del PC; fase 3: le altre funzioni; fase 4: installatore e aggiornamenti; fase 5: allineamento.
 
