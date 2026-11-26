@@ -476,3 +476,10 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   linguette con la spiegazione sotto; in Impostazioni tutti con la spiegazione; nel menu ⋯ **Radio da questo brano**
   con la scelta del modo. `RadioTest` 12/12. Emulatore: Scoperte da "Ho paura di uscire 2" → 25 brani di artisti mai
   ascoltati (Annalisa, Tananai, Mahmood…); Dai preferiti → scaricati con artisti alternati.
+- [x] **54. Tema che cambiava più volte toccando lo stesso brano** · ESITO: il tema "a ogni brano" cambia solo con un
+  brano diverso (`MotoreTemi.cambioBrano(chiave)`); il brano già in ascolto toccato di nuovo non riparte; nelle liste
+  il brano in ascolto ha il titolo nel colore d'accento e tre barre che si muovono (`BarreInAscolto`), più un tocco
+  leggero di vibrazione alla scelta. Emulatore: A, A, A → un solo cambio; B, B → un solo cambio.
+- [ ] **55. Brotify per il PC, in pari con il telefono** · piano in `tasks\app PC 2026-11-26.md` (strada A consigliata:
+  una sola app Kotlin con parte comune; fase 0 = prototipo audio con FFmpeg). Aspetta le 5 decisioni di Claudio.
+
