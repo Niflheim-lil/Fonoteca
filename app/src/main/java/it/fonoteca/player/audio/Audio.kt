@@ -133,8 +133,10 @@ fun guadagnoUniforme(loudnessDb: Double?): Float = loudnessDb?.let { (-14.0 - it
 object TimerSpegnimento {
     @Volatile var scadenzaMs: Long = 0
     @Volatile var aFineBrano = false
-    fun imposta(minuti: Int) { aFineBrano = false; scadenzaMs = System.currentTimeMillis() + minuti * 60_000L }
-    fun fineBrano() { scadenzaMs = 0; aFineBrano = true }
-    fun annulla() { scadenzaMs = 0; aFineBrano = false }
+    /** Durata scelta, per mostrarla selezionata nella pagina del timer. */
+    @Volatile var minuti: Int? = null
+    fun imposta(minuti: Int) { aFineBrano = false; this.minuti = minuti; scadenzaMs = System.currentTimeMillis() + minuti * 60_000L }
+    fun fineBrano() { scadenzaMs = 0; minuti = null; aFineBrano = true }
+    fun annulla() { scadenzaMs = 0; minuti = null; aFineBrano = false }
     val attivo get() = scadenzaMs > 0 || aFineBrano
 }

@@ -76,7 +76,7 @@ fun SchermataImpostazioni() {
 // ------------------------------------------------------------------ Mattoni della pagina
 
 @Composable
-private fun Sezione(titolo: String) = IntestazioneSezione(titolo, modifier = Modifier.padding(top = 18.dp))
+private fun Sezione(titolo: String) = IntestazioneSezione(titolo, modifier = Modifier.padding(top = 8.dp))
 
 /** Una riga che apre una pagina: titolo, riassunto della scelta attuale, freccia. */
 @Composable

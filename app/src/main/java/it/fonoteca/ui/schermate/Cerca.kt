@@ -428,8 +428,8 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
             Row(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClickLabel = "Cambia ordinamento") { vm.cambiaOrdine(s.sezione) },
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("${elementi.size} risultati", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
-                Text("ORDINA  ", style = tema.stileEtichetta(10.sp))
-                Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.accento))
+                Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testo))
+                Icon(Icone.giu, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tema.colori.testoTenue)
             }
         }
         if (elementi.isEmpty()) item { Text("Nessun risultato in questa sezione.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
@@ -448,15 +448,16 @@ private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
     Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Scheda più bassa (piano estetico del 26/11): i risultati sotto si vedono subito.
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (e) {
-                is Elemento.DiArtista -> CopertinaArtista(e.artista.copertina, 92.dp)
-                else -> Copertina(copertinaDi(e), 92.dp)
+                is Elemento.DiArtista -> CopertinaArtista(e.artista.copertina, 72.dp)
+                else -> Copertina(copertinaDi(e), 72.dp)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(tipoDi(e).uppercase(), style = tema.stileEtichetta(10.sp, tema.colori.accento))
-                Text(e.nome, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(tipoDi(e).uppercase(), style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
+                Text(e.nome, style = tema.stileTitolo(20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(dettagliDi(e), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             TastoPlay(inRiproduzione = false, dimensione = 52.dp, alTocco = alPlay)
@@ -490,7 +491,7 @@ fun RigaElemento(e: Elemento, conTipo: Boolean = false, etichetta: String? = nul
             Column(Modifier.weight(1f)) {
                 Text(e.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (conTipo) Text(tipoDi(e).uppercase(), style = tema.stileEtichetta(9.sp, tema.colori.accento), modifier = Modifier.padding(end = 6.dp))
+                    if (conTipo) Text(tipoDi(e).uppercase(), style = tema.stileEtichetta(9.sp, tema.colori.testoTenue), modifier = Modifier.padding(end = 6.dp))
                     Text(dettagliDi(e), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

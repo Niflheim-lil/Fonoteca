@@ -44,30 +44,28 @@ import it.fonoteca.ui.tema.*
 // ------------------------------------------------------------------------------------------------ Componenti comuni
 
 /**
- * Selettore di sezioni (ricerca e Libreria) nello stile morbido chiesto da Claudio: niente blocchi pieni,
- * la sezione scelta ha un velo leggero e una lineetta sottile, nel carattere e nel colore del tema.
+ * Linguette (ricerca, Libreria): chip scorrevoli con l'etichetta intera, la scelta piena nel colore d'accento
+ * (piano estetico del 26/11: prima erano scritte minuscole spaziate e l'ultima usciva dallo schermo).
  */
 @Composable
 fun <T> SelettoreSezioni(voci: List<T>, attiva: T, nome: (T) -> String, scegli: (T) -> Unit) {
     val tema = LocalTema.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val forma = tema.forme.tasto
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         voci.forEach { v ->
             val scelta = v == attiva
-            val linea by animateFloatAsState(if (scelta) 1f else 0f, label = "linea")
-            val forma = if (tema.id == IdTema.CROMO) PlaccaEsagonale(8.dp) else tema.forme.piccola
-            Column(
-                Modifier.height(44.dp).clip(forma)
-                    .background(if (scelta) tema.colori.accento.copy(alpha = if (tema.id == IdTema.CROMO) 0.10f else 0.09f) else Color.Transparent)
+            Box(
+                Modifier.height(36.dp).clip(forma)
+                    .background(if (scelta) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
+                    .border(1.dp, if (scelta) Color.Transparent else tema.colori.bordo, forma)
                     .clickable(role = Role.Tab, onClickLabel = nome(v)) { scegli(v) }
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                val etichetta = if (tema.id == IdTema.CROMO) nome(v) else nome(v).uppercase()
-                Text(etichetta, style = tema.stileEtichetta(12.sp, if (scelta) (if (tema.id == IdTema.SEGNALE) tema.colori.accento else tema.colori.testo) else tema.colori.testoTenue))
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth(linea * 0.7f).height(1.5.dp).background(
-                    if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale()))
+                val colore = if (scelta) tema.colori.suChiaro else tema.colori.testo
+                if (tema.id == IdTema.SEGNALE) Text(nome(v).uppercase(), style = tema.stileEtichetta(12.sp, colore))
+                else Text(nome(v), style = tema.stileTesto(13.sp, FontWeight.SemiBold, colore))
             }
         }
     }
@@ -94,12 +92,13 @@ fun CopertinaArtista(url: String?, dimensione: Dp) = Copertina(url, dimensione, 
 @Composable
 fun RigaBrano(
     fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String? = null,
-    modifier: Modifier = Modifier, etichetta: String? = null, brano: it.fonoteca.sorgenti.Brano? = null, alTocco: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, etichetta: String? = null, brano: it.fonoteca.sorgenti.Brano? = null,
+    numero: Int? = null, alTocco: (() -> Unit)? = null,
 ) {
     val tema = LocalTema.current
     val r = it.fonoteca.player.LocalRiproduzione.current
     if (brano == null || r == null) {
-        ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina, modifier, etichetta, brano, alTocco)
+        ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina, modifier, etichetta, brano, numero, alTocco)
         return
     }
     val ctx = LocalContext.current
@@ -112,7 +111,7 @@ fun RigaBrano(
         r.aggiungiInCoda(brano)
         android.widget.Toast.makeText(ctx, "In coda: $titolo", android.widget.Toast.LENGTH_SHORT).show()
     }
-    Box(modifier.fillMaxWidth().height(60.dp)
+    Box(modifier.fillMaxWidth().height(64.dp)
         .semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Aggiungi in coda") { inCoda(); true }) }
         .pointerInput(brano) {
             var oltre = false
@@ -142,31 +141,33 @@ fun RigaBrano(
             }
         }
         ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina,
-            Modifier.offset { androidx.compose.ui.unit.IntOffset(spostamento.value.toInt(), 0) }, etichetta, brano, alTocco)
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(spostamento.value.toInt(), 0) }, etichetta, brano, numero, alTocco)
     }
 }
 
 @Composable
 private fun ContenutoRiga(
     fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String?,
-    modifier: Modifier, etichetta: String?, brano: it.fonoteca.sorgenti.Brano?, alTocco: (() -> Unit)?,
+    modifier: Modifier, etichetta: String?, brano: it.fonoteca.sorgenti.Brano?, numero: Int?, alTocco: (() -> Unit)?,
 ) {
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tema = LocalTema.current
     Row(
-        modifier.fillMaxWidth().height(60.dp).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo", onClick = alTocco) else Modifier),
+        modifier.fillMaxWidth().height(64.dp).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo", onClick = alTocco) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (fnt != null) Text("%04d".format(fnt), style = tema.stileNumeri(13.sp), modifier = Modifier.width(44.dp))
-        Copertina(copertina, 44.dp)
+        // Negli album il numero della traccia al posto della copertina (che è già in testa alla pagina).
+        if (numero != null && copertina == null) Text("$numero", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(36.dp))
+        else Copertina(copertina, 48.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (fnt != null) Text(it.fonoteca.Marchio.numero(fnt), style = tema.stileNumeri(11.sp), modifier = Modifier.padding(end = 6.dp))
                 etichetta?.let {
-                    Text(it, style = tema.stileEtichetta(9.sp, tema.colori.accento), modifier = Modifier.padding(end = 6.dp))
+                    Text(it, style = tema.stileEtichetta(9.sp, tema.colori.testoTenue), modifier = Modifier.padding(end = 6.dp))
                 }
-                Text(sottotitolo, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sottotitolo, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         durataSecondi?.let { Text("%d:%02d".format(it / 60, it % 60), style = tema.stileNumeri(12.sp), modifier = Modifier.padding(start = 8.dp)) }

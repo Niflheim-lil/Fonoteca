@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,9 +61,10 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false) {
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             RigaInterruttore("Equalizzatore", "10 bande, vale per lo streaming e per i brani archiviati", s.eqAttivo) { cambia(s.copy(eqAttivo = it)) }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.fillMaxWidth().alpha(if (s.eqAttivo) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Preset.entries.forEach { p ->
-                    val scelto = s.preset == p.name
+                    val scelto = s.eqAttivo && s.preset == p.name
                     Text(p.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, if (scelto) tema.colori.suChiaro else tema.colori.testo),
                         modifier = Modifier.clip(tema.forme.piccola).background(if (scelto) tema.colori.accento else tema.colori.pannello)
                             .clickable { cambia(s.copy(eqAttivo = true, preset = p.name, guadagni = p.guadagni.copyOf())) }
@@ -155,13 +158,26 @@ fun SchermataTimer(chiudi: () -> Unit) {
                 t.aFineBrano -> "La musica si ferma alla fine di questo brano"
                 else -> "Nessun timer attivo"
             }
-            Text(stato, style = tema.stileTesto(16.sp, FontWeight.SemiBold, if (t.attivo) tema.colori.accento else tema.colori.testoTenue), modifier = Modifier.padding(vertical = 12.dp))
-            listOf(15, 30, 45, 60, 90).forEach { m ->
-                Text("$m minuti", style = tema.stileTesto(17.sp), modifier = Modifier.fillMaxWidth().clickable { t.imposta(m); adesso = System.currentTimeMillis() }.padding(vertical = 14.dp))
+            // Stato in un pannello, con "Annulla" accanto (piano estetico del 26/11).
+            Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stato, style = tema.stileTesto(15.sp, FontWeight.SemiBold, if (t.attivo) tema.colori.testo else tema.colori.testoTenue), modifier = Modifier.weight(1f))
+                    if (t.attivo) Pulsante("Annulla") { t.annulla(); adesso = System.currentTimeMillis() }
+                }
             }
-            Text("Alla fine del brano", style = tema.stileTesto(17.sp), modifier = Modifier.fillMaxWidth().clickable { t.fineBrano(); adesso = System.currentTimeMillis() }.padding(vertical = 14.dp))
-            if (t.attivo) Text("Annulla il timer", style = tema.stileTesto(17.sp, FontWeight.SemiBold, tema.colori.accento2),
-                modifier = Modifier.fillMaxWidth().clickable { t.annulla(); adesso = System.currentTimeMillis() }.padding(vertical = 14.dp))
+            @Composable
+            fun Scelta(testo: String, scelta: Boolean, alTocco: () -> Unit) {
+                Row(Modifier.fillMaxWidth().height(52.dp).selectable(scelta, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = alTocco),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(testo, style = tema.stileTesto(16.sp, if (scelta) FontWeight.SemiBold else FontWeight.Normal, if (scelta) tema.colori.accento else tema.colori.testo), modifier = Modifier.weight(1f))
+                    if (scelta) Text("✓", style = tema.stileTesto(16.sp, FontWeight.Bold, tema.colori.accento))
+                }
+            }
+            listOf(15, 30, 45, 60, 90).forEach { m ->
+                Scelta("$m minuti", t.scadenzaMs > adesso && t.minuti == m) { t.imposta(m); adesso = System.currentTimeMillis() }
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(tema.colori.bordo))
+            Scelta("Alla fine del brano", t.aFineBrano) { t.fineBrano(); adesso = System.currentTimeMillis() }
             Text("Negli ultimi secondi la musica sfuma, poi si mette in pausa.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
                 modifier = Modifier.padding(top = 8.dp))
         }

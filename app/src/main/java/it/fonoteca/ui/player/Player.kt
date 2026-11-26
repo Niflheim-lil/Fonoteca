@@ -53,6 +53,10 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
     BackHandler(onBack = chiudi)
     val b = s.brano
 
+    // Velo in basso: titolo, tempi e comandi restano leggibili sopra le onde (piene nel resto del player).
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.BottomCenter)
+        .background(Brush.verticalGradient(listOf(Color.Transparent, tema.colori.fondo.copy(alpha = 0.82f), tema.colori.fondo.copy(alpha = 0.9f)))))
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi)
@@ -64,7 +68,7 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
         Spacer(Modifier.weight(0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
                     style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -96,6 +100,7 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
             ComandoBasso(Icone.timer, "Timer", apriTimer)
         }
     }
+    }
 }
 
 @Composable
@@ -114,8 +119,8 @@ fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier, chiave: String?
     val forma = tema.forme.pannello
     Box(modifier) {
         Box(Modifier.matchParentSize().clip(forma).background(Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.3f) }))
-            .border(if (tema.id == IdTema.SEGNALE) 2.dp else 1.5.dp,
-                if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else Brush.sweepGradient(tema.materiale), forma)) {
+            .border(1.dp, if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento.copy(alpha = 0.6f), tema.colori.accento.copy(alpha = 0.6f)))
+                else Brush.sweepGradient(tema.materiale.map { it.copy(alpha = 0.5f) }), forma)) {
             // Effetti del tema al cambio di brano (compito 4c).
             var caricata by remember(url) { mutableStateOf(url == null) }
             CopertinaConEffetti(chiave, caricata, Modifier.matchParentSize()) {
@@ -126,14 +131,6 @@ fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier, chiave: String?
                 // Righe del monitor sopra la copertina.
                 var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, 1.5f)); y += 5f }
             }
-        }
-        if (tema.id == IdTema.FREQUENZA) Canvas(Modifier.matchParentSize().padding(0.dp)) {
-            // Squadrette del mirino ai quattro angoli.
-            val l = 22.dp.toPx(); val o = -8.dp.toPx(); val c = tema.colori.accento.copy(alpha = 0.8f); val w = 2.dp.toPx()
-            listOf(Offset(o, o) to (1f to 1f), Offset(size.width - o, o) to (-1f to 1f), Offset(o, size.height - o) to (1f to -1f), Offset(size.width - o, size.height - o) to (-1f to -1f))
-                .forEach { (p, d) ->
-                    drawLine(c, p, p + Offset(l * d.first, 0f), w); drawLine(c, p, p + Offset(0f, l * d.second), w)
-                }
         }
     }
 }

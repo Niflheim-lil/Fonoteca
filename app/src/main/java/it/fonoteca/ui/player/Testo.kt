@@ -14,6 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,8 +67,9 @@ fun SchermataTesto(chiudi: () -> Unit) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Testo", "P500", apriAspetto = null, sinistra = { TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi) })
-        Text(listOfNotNull(b?.titolo, b?.artisti?.joinToString(", ")).joinToString(" · "),
-            style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 20.dp))
+        Text(listOfNotNull(b?.titolo, b?.artisti?.joinToString(", ")).joinToString(" · "), maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val t = testo?.getOrNull()
         when {
             b == null -> StatoVuoto("Niente in ascolto", "Fai partire un brano per vederne il testo.")
@@ -83,9 +87,23 @@ private fun TestoSincronizzato(t: Testo, posizioneMs: Long, vai: (Long) -> Unit)
     val tema = LocalTema.current
     val corrente = Lrclib.rigaCorrente(t.righe, posizioneMs + 300)
     val lista = rememberLazyListState()
-    // La riga cantata resta nel terzo alto dello schermo.
-    LaunchedEffect(corrente) { if (corrente > 1) lista.animateScrollToItem((corrente - 2).coerceAtLeast(0)) }
-    LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)) {
+    // La riga cantata resta nel terzo alto dell'area del testo.
+    LaunchedEffect(corrente) {
+        if (corrente >= 0) lista.animateScrollToItem(corrente, -(lista.layoutInfo.viewportSize.height / 3))
+    }
+    // Il testo sfuma in alto e in basso: le righe non passano più "sotto" il titolo (bug visto il 26/11).
+    LazyColumn(
+        Modifier.fillMaxSize().clipToBounds()
+            .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to androidx.compose.ui.graphics.Color.Transparent, 0.08f to androidx.compose.ui.graphics.Color.Black,
+                    0.9f to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent,
+                ), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            },
+        state = lista, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 32.dp),
+    ) {
         itemsIndexed(t.righe) { i, riga ->
             val evidenza by animateFloatAsState(if (i == corrente) 1f else if (i < corrente) 0.45f else 0.6f, label = "riga")
             Text(riga.testo.ifBlank { "♪" },

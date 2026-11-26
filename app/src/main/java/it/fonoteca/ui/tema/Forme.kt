@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/** Le forme di un tema. Regola comune: niente pillole; unico rotondo voluto è il play di Cromo e Frequenza. */
+/** Le forme di un tema. Regola comune: niente pillole né spigoli vivi; unico tondo pieno il play di Cromo e Frequenza. */
 data class FormeTema(
     /** Pannelli: campo di ricerca, scheda artista, mini player, gruppi. */
     val pannello: Shape,
@@ -22,6 +22,8 @@ data class FormeTema(
     val play: Shape,
     /** La scheda attiva della barra in basso. */
     val schedaAttiva: Shape,
+    /** Pulsanti e linguette. */
+    val tasto: Shape = RoundedCornerShape(10.dp),
 )
 
 /** Angoli smussati a 45° solo in alto a sinistra e in basso a destra, come una lamiera fresata. */
@@ -62,23 +64,18 @@ class PlaccaEsagonale(private val punta: Dp = 10.dp) : Shape {
     }
 }
 
+/**
+ * Angoli "via di mezzo" (richiesta di Claudio del 26/11: "non troppo tondeggianti ma neanche così spigolosi"; valori
+ * concordati con ChatGPT): copertine ed elementi piccoli 8 dp, pulsanti e linguette 10 dp, pannelli e mini player
+ * 12 dp, play tondo (in Segnale un tasto quadrato arrotondato, da telecomando). Uguali nei tre temi, che restano diversi
+ * per colori, caratteri ed effetti.
+ */
 object Forme {
-    val cromo = FormeTema(
-        pannello = smussoDiagonale(12.dp),
-        piccola = RoundedCornerShape(2.dp),
-        play = androidx.compose.foundation.shape.CircleShape,
-        schedaAttiva = PlaccaEsagonale(12.dp),
-    )
-    val segnale = FormeTema(
-        pannello = RectangleShape,
-        piccola = RectangleShape,
-        play = FormaAGradini(4.dp, 2),
-        schedaAttiva = RectangleShape,
-    )
-    val frequenza = FormeTema(
-        pannello = CutCornerShape(topStart = 10.dp, topEnd = 0.dp, bottomEnd = 10.dp, bottomStart = 0.dp),
-        piccola = RoundedCornerShape(2.dp),
-        play = androidx.compose.foundation.shape.CircleShape,
-        schedaAttiva = RectangleShape,
-    )
+    val PANNELLO = RoundedCornerShape(12.dp)
+    val PICCOLA = RoundedCornerShape(8.dp)
+    val TASTO = RoundedCornerShape(10.dp)
+
+    val cromo = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = androidx.compose.foundation.shape.CircleShape, schedaAttiva = TASTO, tasto = TASTO)
+    val segnale = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = RoundedCornerShape(14.dp), schedaAttiva = TASTO, tasto = TASTO)
+    val frequenza = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = androidx.compose.foundation.shape.CircleShape, schedaAttiva = TASTO, tasto = TASTO)
 }

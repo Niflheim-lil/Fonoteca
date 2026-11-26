@@ -124,7 +124,6 @@ object Temi {
         caratteri = CaratteriTema(
             titolo = Caratteri.chakraPetch, pesoTitolo = FontWeight.Bold,
             testo = Caratteri.archivo, numeri = Caratteri.jetbrainsMono, etichetta = Caratteri.chakraPetch,
-            maiuscoloTitoli = true,
         ),
         forme = Forme.frequenza,
         // Olografico.

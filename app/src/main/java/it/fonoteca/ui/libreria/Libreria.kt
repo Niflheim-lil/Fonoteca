@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -95,30 +97,33 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
         }
         when (sezione) {
             SezioneLibreria.GENERALE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                // Colpo d'occhio sul resto: una riga per sezione con quanti elementi contiene.
+                // Scorciatoie (piano estetico del 26/11, al posto dei riquadri con i numeri): una riga per sezione.
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Riassunto("Album scaricati", albumScaricati.size, Modifier.weight(1f)) { sezione = SezioneLibreria.ALBUM_SCARICATI }
-                        Riassunto("Album preferiti", albumPreferiti.size, Modifier.weight(1f)) { sezione = SezioneLibreria.ALBUM_PREFERITI }
-                        Riassunto("Playlist", playlist.size, Modifier.weight(1f)) { sezione = SezioneLibreria.PLAYLIST }
+                    val account by it.fonoteca.account.Account.stato.collectAsState()
+                    Column(Modifier.padding(top = 4.dp)) {
+                        Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · $inAttesa brani in arrivo" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
+                        Scorciatoia(Icone.cuore, "Album preferiti", "${albumPreferiti.size}") { sezione = SezioneLibreria.ALBUM_PREFERITI }
+                        Scorciatoia(Icone.playlist, "Playlist", "${playlist.size}") { sezione = SezioneLibreria.PLAYLIST }
+                        when {
+                            account.collegato && !account.daRicollegare ->
+                                Scorciatoia(Icone.play, "YouTube Music", account.nome ?: "Collegato") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
+                            else -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
+                                azione = { Pulsante(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) } }) { nav.apri(Destinazione.AccessoYtm) }
+                        }
                     }
                 }
-                item { PannelloAccount() }
-                if (inAttesa > 0) item {
-                    Text("Scaricamento in corso: $inAttesa brani in attesa, tre alla volta (continua anche ad app chiusa).",
-                        style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 8.dp))
-                }
-                item { IntestazioneSezione("Preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
+                item { IntestazioneSezione("Brani preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
                 if (preferiti.isEmpty()) item {
                     Column {
-                        Text("Tocca il cuore su un brano (nel player o nel menu ⋯): lo ritrovi qui, anche senza account.",
-                            style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 8.dp))
-                        AzioneTesto("Oppure importa i piaciuti da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
+                        Text("Tocca il cuore su un brano: lo ritrovi qui, anche senza account.",
+                            style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 4.dp))
+                        Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
                     }
                 } else {
                     val brani = preferitiVisti.map { it.brano() }
                     item { Row(verticalAlignment = Alignment.CenterVertically) {
-                        AzioneTesto("Riproduci tutti") { r?.suona(brani, 0) }; AzioneTesto("Casuale") { r?.suona(brani.shuffled(), 0) }
+                        Pulsante("Riproduci", primario = true, icona = Icone.play) { r?.suona(brani, 0) }
+                        Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
                         it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
                     } }
                     itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
@@ -140,14 +145,14 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 StatoVuoto("Nessun album preferito", "Tocca il cuore nella pagina di un album: resta qui anche se non lo scarichi.")
             else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
             SezioneLibreria.PLAYLIST -> {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Filtro come testo neutro con la scelta in grassetto; le azioni come pulsanti.
                     FiltroPlaylist.entries.forEach { f ->
-                        Text(f.nome, style = tema.stileTesto(14.sp, FontWeight.SemiBold, if (f == filtro) tema.colori.accento else tema.colori.testoTenue),
-                            modifier = Modifier.clickable(role = Role.Tab) { filtro = f }.padding(horizontal = 8.dp, vertical = 12.dp))
+                        Text(f.nome, style = tema.stileTesto(14.sp, if (f == filtro) FontWeight.Bold else FontWeight.Normal, if (f == filtro) tema.colori.testo else tema.colori.testoTenue),
+                            modifier = Modifier.clickable(role = Role.Tab) { filtro = f }.padding(end = 14.dp, top = 12.dp, bottom = 12.dp))
                     }
                     Spacer(Modifier.weight(1f))
-                    AzioneTesto("Importa") { nav.apri(Destinazione.ImportaSpotify) }
-                    AzioneTesto("Nuova") { nuova = true }
+                    Pulsante("Nuova", icona = Icone.aggiungi) { nuova = true }
                 }
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
                     .filter { corrisponde(testo, it.nome, it.autore) }
@@ -164,7 +169,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text((if (p.seguita) "SEGUITA" else "MIA"), style = tema.stileEtichetta(9.sp, tema.colori.accento), modifier = Modifier.padding(end = 6.dp))
+                                    Text((if (p.seguita) "SEGUITA" else "MIA"), style = tema.stileEtichetta(9.sp, tema.colori.testoTenue), modifier = Modifier.padding(end = 6.dp))
                                     Text(listOfNotNull("${p.brani} brani", p.autore, origine(p.origine)).joinToString(" · "),
                                         style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
                                 }
@@ -174,6 +179,23 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Una scorciatoia della Libreria: icona, nome, quanti (tenue) o un'azione, freccia. 56 dp. */
+@Composable
+private fun Scorciatoia(icona: androidx.compose.ui.graphics.vector.ImageVector, titolo: String, dettaglio: String?,
+                        azione: (@Composable () -> Unit)? = null, alTocco: () -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().height(56.dp).clickable(onClickLabel = "Apri $titolo", onClick = alTocco), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(tema.forme.piccola).background(tema.colori.pannello), contentAlignment = Alignment.Center) {
+            Icon(icona, null, Modifier.size(20.dp), tint = tema.colori.testo)
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(titolo, style = tema.stileTesto(16.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        dettaglio?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
+        if (azione != null) azione()
+        else Icon(Icone.indietro, null, Modifier.padding(start = 8.dp).size(16.dp).graphicsLayer(rotationZ = 180f), tint = tema.colori.testoTenue)
     }
 }
 
@@ -194,8 +216,11 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
             },
         )
         if (testo.isNotEmpty()) TastoIcona(Icone.chiudi, "Cancella", colore = tema.colori.testoTenue, dimensione = 16.dp) { cambia("") }
-        Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.accento),
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Cambia ordine") { prossimo() }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp))
+        Row(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia ordine") { prossimo() }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testo))
+            Icon(Icone.giu, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tema.colori.testoTenue)
+        }
     }
 }
 
@@ -379,7 +404,7 @@ fun PaginaAlbumScaricato(titolo: String, artista: String?) {
                 Copertina(brani.firstOrNull()?.copertina, 104.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("ALBUM SCARICATO", style = tema.stileEtichetta(10.sp, tema.colori.accento))
+                    Text("ALBUM SCARICATO", style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
                     Text(titolo, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(artista, "${brani.size} brani offline").joinToString(" · "), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 }
@@ -387,7 +412,7 @@ fun PaginaAlbumScaricato(titolo: String, artista: String?) {
             }
         }
         itemsIndexed(suoi, key = { _, a -> a.fnt }) { i, a ->
-            RigaBrano(a.fnt, a.titolo, a.artisti.replace(BranoEntita.SEPARATORE_ARTISTI, ", "), a.durataSecondi, a.copertina, brano = brani[i]) { r?.suona(brani, i) }
+            RigaBrano(a.fnt, a.titolo, a.artisti.replace(BranoEntita.SEPARATORE_ARTISTI, ", "), a.durataSecondi, copertina = null, numero = i + 1, brano = brani[i]) { r?.suona(brani, i) }
         }
     }
 }

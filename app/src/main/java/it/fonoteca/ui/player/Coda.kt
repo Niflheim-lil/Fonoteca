@@ -2,6 +2,7 @@ package it.fonoteca.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -33,37 +35,41 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * "Poi continua con": stesso genere, stesso artista o spenta (26/11). Niente altre versioni dello stesso brano;
- * cambiando, la radio già in coda si rifà subito (o sparisce, se la si spegne).
+ * "Poi continua con": stesso genere, stesso artista o spenta (26/11), come selettore a tre segmenti (piano estetico:
+ * prima era una riga di scritte schiacciata). Niente altre versioni dello stesso brano; cambiando, la radio già in
+ * coda si rifà subito (o sparisce, se la si spegne).
  */
 @Composable
 private fun SceltaRadio() {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current ?: return
     val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("POI CONTINUA CON", style = tema.stileEtichetta(10.sp), modifier = Modifier.weight(1f))
-        ModoRadio.entries.forEach { m ->
-            val scelto = m == modo
-            Text(
-                m.nome,
-                style = tema.stileTesto(13.sp, if (scelto) FontWeight.SemiBold else FontWeight.Normal, if (scelto) tema.colori.accento else tema.colori.testoTenue),
-                modifier = Modifier
-                    .selectable(selected = scelto, role = Role.RadioButton) { if (!scelto) r.cambiaModoRadio(m) }
-                    .padding(horizontal = 7.dp, vertical = 10.dp),
-            )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text("Poi continua con", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 6.dp))
+        val forma = tema.forme.tasto
+        Row(Modifier.fillMaxWidth().height(40.dp).clip(forma).background(tema.colori.pannello.copy(alpha = 0.92f)).border(1.dp, tema.colori.bordo, forma).padding(3.dp)) {
+            ModoRadio.entries.forEach { m ->
+                val scelto = m == modo
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(forma)
+                        .background(if (scelto) tema.colori.accento else androidx.compose.ui.graphics.Color.Transparent)
+                        .selectable(selected = scelto, role = Role.RadioButton) { if (!scelto) r.cambiaModoRadio(m) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(m.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, if (scelto) tema.colori.suChiaro else tema.colori.testo), maxLines = 1)
+                }
+            }
         }
     }
 }
 
-/** Dove cominciano i brani aggiunti dalla radio: si riconoscono e si tolgono tutti insieme. */
+/** Le intestazioni dentro la lista: "In ascolto", "Prossimi", "Dalla radio" (con "Togli i suggerimenti"). */
 @Composable
-private fun InizioRadio(togli: () -> Unit) {
+private fun TitoloCoda(testo: String, azione: (@Composable () -> Unit)? = null) {
     val tema = LocalTema.current
-    Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("DALLA RADIO", style = tema.stileEtichetta(10.sp, tema.colori.accento), modifier = Modifier.weight(1f))
-        Text("Togli i suggerimenti", style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testoTenue),
-            modifier = Modifier.clickable(role = Role.Button, onClick = togli).padding(horizontal = 8.dp, vertical = 10.dp))
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(testo, style = tema.stileTesto(14.sp, FontWeight.SemiBold, tema.colori.testoTenue), modifier = Modifier.weight(1f))
+        azione?.invoke()
     }
 }
 
@@ -99,21 +105,30 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${lista.size} brani", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
-            AzioneTesto("Mescola il resto") { r?.mescolaIlResto() }
-            AzioneTesto("Svuota") { r?.svuota() }
+            AzioneTesto("Mescola", icona = Icone.casuale) { r?.mescolaIlResto() }
+            AzioneTesto("Svuota", icona = Icone.chiudi) { r?.svuota() }
             azioniExtra(coda.brani)
         }
         SceltaRadio()
-        // La prima voce della radio dopo quella in ascolto: lì sopra la riga "Dalla radio".
+        // Dove mettere le intestazioni: sopra il brano in ascolto, sopra il primo dei prossimi scelti da te e sopra il
+        // primo della radio.
         val primaDellaRadio = remember(coda, voci) {
             voci.indices.firstOrNull { it > coda.indice && coda.daRadio.getOrElse(it) { false } }?.let { voci[it].uid }
+        }
+        val primoDeiProssimi = remember(coda, voci) {
+            voci.indices.firstOrNull { it > coda.indice && !coda.daRadio.getOrElse(it) { false } }?.let { voci[it].uid }
         }
         LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
             itemsIndexed(lista, key = { _, v -> v.uid }) { i, v ->
                 ReorderableItem(riordino, key = v.uid) { trascinato ->
                     val inAscolto = voci.getOrNull(coda.indice)?.uid == v.uid
                     Column {
-                    if (v.uid == primaDellaRadio && inizioTrascinamento < 0) InizioRadio { r?.togliSuggerimenti() }
+                    if (inizioTrascinamento < 0) when (v.uid) {
+                        voci.firstOrNull()?.uid?.takeIf { coda.indice > 0 } -> TitoloCoda("Già ascoltati")
+                        voci.getOrNull(coda.indice)?.uid -> TitoloCoda("In ascolto")
+                        primoDeiProssimi -> TitoloCoda("Prossimi")
+                        primaDellaRadio -> TitoloCoda("Dalla radio") { AzioneTesto("Togli i suggerimenti") { r?.togliSuggerimenti() } }
+                    }
                     Row(
                         Modifier.fillMaxWidth().height(64.dp)
                             .then(if (trascinato) Modifier.shadow(8.dp, tema.forme.pannello) else Modifier)
@@ -132,7 +147,7 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
                             Text(v.brano.artisti.joinToString(", "), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (!inAscolto) TastoIcona(Icone.togli, "Togli ${v.brano.titolo} dalla coda", colore = tema.colori.testoTenue, dimensione = 18.dp) {
+                        if (!inAscolto) TastoIcona(Icone.chiudi, "Togli ${v.brano.titolo} dalla coda", colore = tema.colori.testoTenue, dimensione = 16.dp) {
                             r?.togli(voci.indexOfFirst { it.uid == v.uid })
                         }
                         Box(
@@ -154,9 +169,7 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
     }
 }
 
+/** Azione secondaria: dal 26/11 un pulsante tonale (prima un link azzurro, che con tanti link faceva "mappazzone"). */
 @Composable
-fun AzioneTesto(testo: String, alTocco: () -> Unit) {
-    val tema = LocalTema.current
-    Text(testo, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.accento),
-        modifier = Modifier.clickable(role = Role.Button, onClick = alTocco).padding(horizontal = 8.dp, vertical = 14.dp))
-}
+fun AzioneTesto(testo: String, primaria: Boolean = false, icona: androidx.compose.ui.graphics.vector.ImageVector? = null, alTocco: () -> Unit) =
+    Pulsante(testo, primario = primaria, icona = icona, alTocco = alTocco)

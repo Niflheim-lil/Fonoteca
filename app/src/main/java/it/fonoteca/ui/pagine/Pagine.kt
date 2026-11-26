@@ -2,6 +2,7 @@ package it.fonoteca.ui.pagine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -104,7 +105,7 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
         if (rotonda) CopertinaArtista(copertina, 120.dp) else Copertina(copertina, 120.dp)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(tipo.uppercase(), style = tema.stileEtichetta(10.sp, tema.colori.accento))
+            Text(tipo.uppercase(), style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
             Text(titolo, style = tema.stileTitolo(24.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             dettagli?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 2) }
         }
@@ -121,16 +122,17 @@ private fun PaginaAlbumVista(p: PaginaAlbum) {
             listOfNotNull(p.album.artista, p.album.anno, p.dettagli).joinToString(" · "), alPlay = { r?.suona(p.brani, 0) }) }
         item { AzioniAlbum(p) }
         item { AvanzamentoScaricamento(p.brani) }
-        p.album.idArtista?.let { id -> item {
-            Text("Vai a ${p.album.artista ?: "artista"}", style = LocalTema.current.stileTesto(14.sp, FontWeight.SemiBold, LocalTema.current.colori.accento),
-                modifier = Modifier.clickable { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }.padding(horizontal = 16.dp, vertical = 10.dp))
-        } }
+        item { Spacer(Modifier.height(8.dp)) }
         itemsIndexed(p.brani, key = { i, b -> "$i${b.id}" }) { i, b ->
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("%02d".format(i + 1), style = LocalTema.current.stileNumeri(13.sp), modifier = Modifier.width(32.dp))
-                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(p.brani, i) }
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, copertina = null, numero = i + 1, brano = b) { r?.suona(p.brani, i) }
             }
         }
+        p.album.idArtista?.let { id -> item {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Pulsante("Altro di ${p.album.artista ?: "questo artista"}", icona = Icone.fonoteca) { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }
+            }
+        } }
     }
 }
 
@@ -194,9 +196,10 @@ private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", "${brani.size} brani", alPlay = { r?.suona(brani, 0) }) }
         item {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PulsanteScarica(brani)
-                it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(brani) }
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
+                PulsanteScarica(brani, "Scarica")
+                Pulsante("In coda", icona = Icone.coda) { r?.aggiungiInCoda(brani) }
             }
         }
         item { AvanzamentoScaricamento(brani) }
@@ -214,12 +217,15 @@ private fun AzioniAlbum(p: PaginaAlbum) {
     val r = LocalRiproduzione.current
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val preferito by app.libreria.albumPreferito(p.album.id).collectAsState(initial = false)
-    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Una riga di azioni uguale in album, playlist e raccolte: cuore, Casuale, Scarica, In coda, In una playlist.
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 8.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         TastoIcona(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dagli album preferiti" else "Aggiungi agli album preferiti",
-            colore = if (preferito) tema.colori.accento2 else tema.colori.testoTenue) { app.libreria.cambiaAlbumPreferito(p.album, !preferito) }
-        PulsanteScarica(p.brani, "Scarica l'album")
-        it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(p.brani) }
-        it.fonoteca.ui.player.AzioneTesto("In una playlist") { azioni.aggiungiAPlaylist(p.brani) }
+            colore = if (preferito) tema.colori.accento2 else tema.colori.testo) { app.libreria.cambiaAlbumPreferito(p.album, !preferito) }
+        Pulsante("Casuale", icona = Icone.casuale) { r?.suona(p.brani.shuffled(), 0) }
+        PulsanteScarica(p.brani, "Scarica")
+        Pulsante("In coda", icona = Icone.coda) { r?.aggiungiInCoda(p.brani) }
+        Pulsante("In una playlist", icona = Icone.aggiungi) { azioni.aggiungiAPlaylist(p.brani) }
     }
 }
 
@@ -270,17 +276,10 @@ fun AvanzamentoScaricamento(brani: List<Brano>) {
 @Composable
 fun PulsanteScarica(brani: List<Brano>, testo: String = "Scarica tutto") {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val tema = LocalTema.current
-    Row(
-        Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = testo) {
-            if (brani.isEmpty()) return@clickable
+    Pulsante(testo, icona = Icone.scarica) {
+        if (brani.isNotEmpty()) {
             it.fonoteca.archivio.Archivio.archivia(ctx, brani)
             android.widget.Toast.makeText(ctx, "Scarico ${brani.size} brani in sottofondo", android.widget.Toast.LENGTH_SHORT).show()
-        }.padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.Icon(Icone.scarica, contentDescription = null, tint = tema.colori.accento, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(testo, style = tema.stileTesto(13.sp, androidx.compose.ui.text.font.FontWeight.SemiBold, tema.colori.accento))
+        }
     }
 }

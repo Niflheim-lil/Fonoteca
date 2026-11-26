@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -34,49 +35,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Titolo di schermata nello stile del tema:
- * Cromo = lettere di cromo con un riflesso che scorre; Segnale = fosforo con alone e numero di pagina;
- * Frequenza = maiuscolo con riflesso olografico lento.
+ * Titolo di schermata (piano estetico del 26/11): 28 sp, grafia normale (maiuscolo solo in Segnale, televideo), nel
+ * carattere del tema. Cromo e Frequenza con il metallo fermo nelle lettere: il riflesso animato distraeva.
  */
 @Composable
-fun TitoloSchermata(testo: String, pagina: String? = null, corpo: TextUnit = 30.sp, modifier: Modifier = Modifier) {
+fun TitoloSchermata(testo: String, pagina: String? = null, corpo: TextUnit = 28.sp, modifier: Modifier = Modifier) {
     val tema = LocalTema.current
-    val ridotte = LocalAnimazioniRidotte.current
-    val riflesso by if (ridotte) androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.3f) }
-    else rememberInfiniteTransition(label = "riflesso").animateFloat(
-        -0.6f, 1.6f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "x",
-    )
     val parole = if (tema.caratteri.maiuscoloTitoli) testo.uppercase() else testo
     val base = tema.stileTitolo(corpo)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (tema.paginaTelevideo && pagina != null) {
             Text(
                 pagina, style = tema.stileNumeri(16.sp, tema.colori.suChiaro),
-                modifier = Modifier.background(tema.colori.accento).padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier = Modifier.clip(tema.forme.piccola).background(tema.colori.accento).padding(horizontal = 6.dp, vertical = 1.dp),
             )
             Spacer(Modifier.width(10.dp))
         }
         when (tema.id) {
-            IdTema.SEGNALE -> Text(parole, style = base.copy(shadow = Shadow(tema.colori.accento.copy(alpha = 0.75f), Offset.Zero, 14f)),
+            IdTema.SEGNALE -> Text(parole, style = base.copy(shadow = Shadow(tema.colori.accento.copy(alpha = 0.6f), Offset.Zero, 10f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else -> Text(
-                parole, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = base.copy(brush = if (tema.id == IdTema.CROMO) METALLO_CROMO else METALLO_CHIARO),
-                // Lama di luce: disegnata sopra le sole lettere (SrcAtop) in un livello separato.
-                modifier = Modifier
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        val x = riflesso * size.width
-                        drawRect(
-                            Brush.linearGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
-                                start = Offset(x - size.height, 0f), end = Offset(x + size.height * 0.4f, size.height),
-                            ),
-                            blendMode = BlendMode.SrcAtop,
-                        )
-                    },
-            )
+            else -> Text(parole, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = base.copy(brush = if (tema.id == IdTema.CROMO) METALLO_CROMO else METALLO_CHIARO))
         }
     }
 }
@@ -105,23 +84,49 @@ fun Pannello(modifier: Modifier = Modifier, contenuto: @Composable BoxScope.() -
     )
 }
 
-/** Etichetta di sezione: "BRANI ........ P101" in Segnale, rombo e maiuscolo in Frequenza, semplice in Cromo. */
+/**
+ * Titolo di sezione, uguale in tutta l'app (prima c'erano tre stili diversi): 19 sp nel carattere dei titoli, con un
+ * sottotitolo facoltativo, un numero tenue a destra ([destra]) o un'azione ([azione]). 24 dp sopra, 8 sotto.
+ */
 @Composable
-fun IntestazioneSezione(testo: String, destra: String? = null, modifier: Modifier = Modifier) {
+fun IntestazioneSezione(testo: String, destra: String? = null, modifier: Modifier = Modifier, sotto: String? = null,
+                        azione: (@Composable () -> Unit)? = null) {
     val tema = LocalTema.current
-    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (tema.id == IdTema.FREQUENZA) {
-            Box(Modifier.size(6.dp).background(tema.colori.accento2, androidx.compose.foundation.shape.CutCornerShape(50)))
-            Spacer(Modifier.width(8.dp))
+    Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(if (tema.id == IdTema.SEGNALE) testo.uppercase() else testo,
+                style = tema.stileTitolo(19.sp).copy(fontWeight = if (tema.id == IdTema.SEGNALE) FontWeight.Normal else FontWeight.SemiBold),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            sotto?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        val parola = if (tema.id == IdTema.CROMO) testo else testo.uppercase()
-        Text(parola, style = if (tema.id == IdTema.CROMO) tema.stileTesto(17.sp, androidx.compose.ui.text.font.FontWeight.SemiBold)
-            else tema.stileEtichetta(12.sp, tema.colori.testo))
-        if (tema.id == IdTema.SEGNALE) {
-            Text(" " + ".".repeat(60), style = tema.stileEtichetta(12.sp, tema.colori.bordo), maxLines = 1,
-                overflow = TextOverflow.Clip, modifier = Modifier.weight(1f))
-        } else Spacer(Modifier.weight(1f))
-        destra?.let { Text(it, style = tema.stileEtichetta(11.sp, tema.colori.accento)) }
+        destra?.let { Text(it, style = tema.stileNumeri(13.sp), modifier = Modifier.padding(start = 8.dp)) }
+        azione?.invoke()
+    }
+}
+
+/**
+ * Pulsante (piano estetico del 26/11): pieno nel colore d'accento per l'azione principale ([primario]), tonale per
+ * le altre. 36 dp visibili dentro 48 dp toccabili, angoli da 10 dp.
+ */
+@Composable
+fun Pulsante(testo: String, modifier: Modifier = Modifier, primario: Boolean = false, icona: ImageVector? = null, alTocco: () -> Unit) {
+    val tema = LocalTema.current
+    val forma = tema.forme.tasto
+    Box(modifier.heightIn(min = 48.dp).padding(end = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(36.dp).clip(forma)
+                .background(if (primario) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
+                .border(1.dp, if (primario) Color.Transparent else tema.colori.bordo, forma)
+                .clickable(role = Role.Button, onClickLabel = testo, onClick = alTocco)
+                .padding(start = if (icona != null) 12.dp else 14.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icona?.let {
+                Icon(it, null, Modifier.size(16.dp), tint = if (primario) tema.colori.suChiaro else tema.colori.testo)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(testo, style = tema.stileTesto(13.sp, FontWeight.SemiBold, if (primario) tema.colori.suChiaro else tema.colori.testo), maxLines = 1)
+        }
     }
 }
 

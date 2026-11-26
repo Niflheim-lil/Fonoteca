@@ -75,6 +75,10 @@ fun Guscio() {
     CompositionLocalProvider(LocalNavigazione provides navigazione) { OspiteAzioniBrano {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
+        // Velo sulle onde dove si legge (piano estetico del 26/11, deciso con ChatGPT): restano al 15% dietro liste,
+        // titoli e controlli; nel player, dove c'è spazio libero, tornano piene.
+        val velo by androidx.compose.animation.core.animateFloatAsState(if (pagina == Pagina.PLAYER) 0f else 0.85f, label = "velo")
+        Box(Modifier.matchParentSize().background(tema.colori.fondo.copy(alpha = velo)))
         AnimatedContent(pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
             when (p) {
                 Pagina.PLAYER -> SchermataPlayer(
@@ -125,31 +129,32 @@ private fun CuorePlayer() {
         colore = if (preferito) tema.colori.accento2 else tema.colori.testoTenue, dimensione = 26.dp) { app.libreria.cambiaPreferito(b, !preferito) }
 }
 
-/** Mini player: il brano in ascolto, l'avanzamento, la Coda e play/pausa. */
+/**
+ * Mini player (piano estetico del 26/11): c'è solo quando un brano è caricato (anche in pausa); copertina, titolo,
+ * artista, successivo e play, avanzamento sottile sul bordo alto. Tocco: si apre il player (la coda è lì).
+ */
 @Composable
 private fun MiniPlayerVuoto(apriCoda: () -> Unit, apriPlayer: () -> Unit) {
     val tema = LocalTema.current
     val riproduzione = it.fonoteca.player.LocalRiproduzione.current
     val stato by (riproduzione?.stato ?: remember { kotlinx.coroutines.flow.MutableStateFlow(it.fonoteca.player.StatoPlayer()) })
         .collectAsState()
-    val brano = stato.brano
-    Pannello(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(60.dp)
-        .clickable(enabled = brano != null, onClickLabel = "Apri il player", onClick = apriPlayer)) {
+    val brano = stato.brano ?: return
+    Pannello(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(64.dp)
+        .clickable(onClickLabel = "Apri il player", onClick = apriPlayer)) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            it.fonoteca.ui.schermate.Copertina(brano?.copertina, 42.dp)
+            it.fonoteca.ui.schermate.Copertina(brano.copertina, 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(brano?.titolo ?: "Niente in ascolto", style = tema.stileTesto(15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(brano?.artisti?.joinToString(", ")?.ifEmpty { null } ?: if (brano == null) "Cerca un brano per iniziare" else "",
-                    style = tema.stileTesto(12.sp, colore = tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(brano.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(brano.artisti.joinToString(", "), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TastoIcona(Icone.coda, "Apri la coda", colore = tema.colori.testoTenue, alTocco = apriCoda)
-            if (brano != null && stato.haSuccessivo) TastoIcona(Icone.avanti, "Brano successivo", colore = tema.colori.testoTenue, dimensione = 18.dp) { riproduzione?.successivo() }
-            TastoPlay(inRiproduzione = stato.inRiproduzione, dimensione = 42.dp) { riproduzione?.playPausa() }
+            if (stato.haSuccessivo) TastoIcona(Icone.avanti, "Brano successivo", colore = tema.colori.testo, dimensione = 18.dp) { riproduzione?.successivo() }
+            TastoPlay(inRiproduzione = stato.inRiproduzione, dimensione = 44.dp) { riproduzione?.playPausa() }
         }
-        // Avanzamento: una linea sottile sul bordo basso, nel materiale del tema.
-        if (stato.durataMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((stato.posizioneMs.toFloat() / stato.durataMs).coerceIn(0f, 1f))
-            .height(2.dp).background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale()))
+        // Avanzamento: una linea sottile sul bordo alto, nel colore d'accento.
+        if (stato.durataMs > 0) Box(Modifier.align(Alignment.TopStart).fillMaxWidth((stato.posizioneMs.toFloat() / stato.durataMs).coerceIn(0f, 1f))
+            .height(2.dp).background(tema.colori.accento))
     }
 }
 
@@ -261,9 +266,7 @@ private fun TarghettaFnt() {
                 else androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut()
             },
             label = "fnt",
-            modifier = Modifier.padding(end = 8.dp).clip(tema.forme.piccola)
-                .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) { testo -> Text(testo, style = tema.stileNumeri(13.sp, tema.colori.suChiaro)) }
+            modifier = Modifier.padding(end = 12.dp),
+        ) { testo -> Text(testo, style = tema.stileNumeri(12.sp, tema.colori.testoTenue)) }
     }
 }

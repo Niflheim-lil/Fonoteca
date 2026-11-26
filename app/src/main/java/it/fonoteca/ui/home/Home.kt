@@ -160,23 +160,16 @@ private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean,
             Row(Modifier.offset(x = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
                 if (brani.isNotEmpty()) AzioneTesto("Ascolta gli scaricati") { r?.suona(brani.shuffled(), 0) }
                 if (inCorso) Text("Riprovo…", style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp))
-                else AzioneTesto("Riprova", riprova)
+                else AzioneTesto("Riprova", alTocco = riprova)
             }
         }
     }
 }
 
 @Composable
-private fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit)? = null) {
-    val tema = LocalTema.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(testo, style = tema.stileTitolo(21.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            sotto?.let { Text(it, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue)) }
-        }
-        suonaTutto?.let { AzioneTesto("Riproduci", it) }
-    }
-}
+private fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit)? = null) =
+    IntestazioneSezione(testo, modifier = Modifier.padding(start = 16.dp, end = 8.dp), sotto = sotto,
+        azione = suonaTutto?.let { { Pulsante("Riproduci", icona = Icone.play, alTocco = it) } })
 
 @Composable
 private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
