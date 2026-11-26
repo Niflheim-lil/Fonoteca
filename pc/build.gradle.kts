@@ -11,6 +11,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation(project(":sorgenti"))
     implementation(project(":suono"))
+    implementation(project(":comune"))
     implementation(libs.newpipe.extractor) // solo per lo strumento di misura MisuraAperture
     implementation(libs.kotlinx.coroutines.core)
     // Solo i file di Windows (ffmpeg.exe e le sue DLL), senza la parte Java di JavaCPP: si estraggono al primo avvio.
