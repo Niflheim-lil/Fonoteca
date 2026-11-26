@@ -170,3 +170,11 @@ o per email.
 - Variante `misura`: si installa accanto all'app vera con 2000 brani finti e i comandi per le prove di carico
   (cronologia, importazione Spotify da 2000 piaciuti).
 - Piano e stato dei compiti: `tasks/todo.md`; specifica: `SPEC.md`.
+- **Brotify per il PC** (in costruzione, ramo `app-pc`; piano in `tasks/app PC 2026-11-26.md`):
+  - modulo `suono`: effetti e dissolvenza in Kotlin puro, comuni a telefono e PC (`gradlew :suono:test`);
+  - modulo `pc`: motore del suono per Windows (FFmpeg separato, versione fissa in `libs.versions.toml`, estratto al
+    primo avvio in `%LOCALAPPDATA%\Brotify\ffmpeg`; uscita Java Sound). `gradlew :pc:test` prove senza rete (toni
+    finti: passaggi, dissolvenza, pausa, salto, nessun FFmpeg rimasto aperto);
+  - `gradlew :pc:run` prova completa con YouTube e SoundCloud veri, casse mute, registrazione e analisi in
+    `pc/build/prova-suono/` (rapporto.txt, uscita.wav); per ascoltare `gradlew :pc:run --args="--ad-alta-voce"`;
+  - `gradlew :pc:run -PprincipaleBrotify=it.fonoteca.pc.suono.MisuraApertureKt` misura apertura e salti di FFmpeg.

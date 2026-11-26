@@ -1,0 +1,27 @@
+PROPOSTA DI CLAUDE (scritta prima di leggere ChatGPT)
+
+Soglie sulla LARGHEZZA della finestra in dp (con isteresi di 24 dp per non saltare avanti e indietro):
+- Stretta < 600: come il telefono (una colonna, schede in basso, mini player sopra), ma ricerca sempre in cima
+  (Ctrl+K) e puntina "sempre in primo piano". Il player si apre a tutta finestra.
+- Media 600-1099: barra di navigazione a icone a sinistra (72 dp: Home, Cerca, Libreria; Impostazioni in fondo),
+  contenuto al centro, barra del lettore in basso su tutta la larghezza (80 dp: copertina+titolo | comandi+avanzamento
+  | volume, coda, testo, audio). "In ascolto" a tutta finestra sopra il contenuto (copertina a sinistra, testo a destra).
+- Ampia >= 1100: barra laterale con le scritte (240 dp) che contiene anche le playlist della Libreria; contenuto;
+  pannello a destra (340 dp) con linguette Coda / Testo / In ascolto, apribile e chiudibile; barra del lettore 88 dp.
+- Molto ampia >= 1600 (schermo intero): pannello di destra aperto di serie; griglie con più colonne; contenuto con
+  larghezza massima per le liste (1400 dp) per non avere righe lunghissime; "modalità Ascolto" (F11 o tasto)
+  immersiva: copertina grande, testo, onde piene.
+Soglie sull'ALTEZZA: < 420 dp = "striscia": solo lettore orizzontale (copertina 56, titolo/artista, comandi,
+avanzamento, volume; se larga anche il prossimo brano). 420-560 con finestra stretta: player senza copertina grande.
+
+Righe: 56 dp su PC; nella larghezza ampia le liste dei brani diventano tabelle (#, titolo+artista, album, durata);
+al passaggio del mouse il numero diventa play; doppio clic suona; tasto destro = menu ⋯; trascinare nella coda e nelle
+playlist della barra laterale.
+Scorciatoie: Spazio play/pausa, Ctrl+frecce successivo/precedente, Maiusc+frecce salto 10 s, Ctrl+su/giù volume,
+Ctrl+K cerca, Ctrl+Q coda, Ctrl+T testo, F11 schermo intero, Esc chiude. Tasti multimediali e controlli di Windows
+(SMTC) e icona vicino all'orologio con play/pausa/successivo.
+Volume dell'app (sul telefono non c'era): cursore con rotella.
+Stato: la navigazione, la posizione di scorrimento e il pannello aperto non si perdono attraversando una soglia;
+finestra ricordata (dimensione, posizione, modalità).
+Da evitare: app del telefono ingrandita (righe 64 dp e testi enormi su 2560), soglie che saltano, bersagli piccoli
+senza stato al passaggio del mouse, niente indicatore di fuoco per la tastiera.

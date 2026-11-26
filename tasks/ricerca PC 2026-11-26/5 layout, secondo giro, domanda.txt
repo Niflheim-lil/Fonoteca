@@ -1,0 +1,41 @@
+Secondo giro sul layout desktop di Brotify. Ecco la mia proposta, scritta PRIMA di leggere la tua (sotto). Siamo d'accordo quasi su tutto; voglio chiudere le differenze e avere la tabella finale. Rispondi in italiano, conciso.
+
+PROPOSTA DI CLAUDE (scritta prima di leggere ChatGPT)
+
+Soglie sulla LARGHEZZA della finestra in dp (con isteresi di 24 dp per non saltare avanti e indietro):
+- Stretta < 600: come il telefono (una colonna, schede in basso, mini player sopra), ma ricerca sempre in cima
+  (Ctrl+K) e puntina "sempre in primo piano". Il player si apre a tutta finestra.
+- Media 600-1099: barra di navigazione a icone a sinistra (72 dp: Home, Cerca, Libreria; Impostazioni in fondo),
+  contenuto al centro, barra del lettore in basso su tutta la larghezza (80 dp: copertina+titolo | comandi+avanzamento
+  | volume, coda, testo, audio). "In ascolto" a tutta finestra sopra il contenuto (copertina a sinistra, testo a destra).
+- Ampia >= 1100: barra laterale con le scritte (240 dp) che contiene anche le playlist della Libreria; contenuto;
+  pannello a destra (340 dp) con linguette Coda / Testo / In ascolto, apribile e chiudibile; barra del lettore 88 dp.
+- Molto ampia >= 1600 (schermo intero): pannello di destra aperto di serie; griglie con più colonne; contenuto con
+  larghezza massima per le liste (1400 dp) per non avere righe lunghissime; "modalità Ascolto" (F11 o tasto)
+  immersiva: copertina grande, testo, onde piene.
+Soglie sull'ALTEZZA: < 420 dp = "striscia": solo lettore orizzontale (copertina 56, titolo/artista, comandi,
+avanzamento, volume; se larga anche il prossimo brano). 420-560 con finestra stretta: player senza copertina grande.
+
+Righe: 56 dp su PC; nella larghezza ampia le liste dei brani diventano tabelle (#, titolo+artista, album, durata);
+al passaggio del mouse il numero diventa play; doppio clic suona; tasto destro = menu ⋯; trascinare nella coda e nelle
+playlist della barra laterale.
+Scorciatoie: Spazio play/pausa, Ctrl+frecce successivo/precedente, Maiusc+frecce salto 10 s, Ctrl+su/giù volume,
+Ctrl+K cerca, Ctrl+Q coda, Ctrl+T testo, F11 schermo intero, Esc chiude. Tasti multimediali e controlli di Windows
+(SMTC) e icona vicino all'orologio con play/pausa/successivo.
+Volume dell'app (sul telefono non c'era): cursore con rotella.
+Stato: la navigazione, la posizione di scorrimento e il pannello aperto non si perdono attraversando una soglia;
+finestra ricordata (dimensione, posizione, modalità).
+Da evitare: app del telefono ingrandita (righe 64 dp e testi enormi su 2560), soglie che saltano, bersagli piccoli
+senza stato al passaggio del mouse, niente indicatore di fuoco per la tastiera.
+
+LE DIFFERENZE, con la mia posizione:
+1. Finestra stretta: tu metti Home/Cerca/Libreria IN ALTO, io in basso come sul telefono. Accetto la tua (con il mouse l'alto è più naturale e la barra del lettore resta sola in basso). Confermi?
+2. Clic singolo seleziona, doppio clic riproduce: accetto la tua, con il pulsante play al passaggio del mouse. Sul PC stretto (sotto 640 dp) però terrei il clic singolo = riproduci come sul telefono, perché lì l'app si usa "di lato" mentre si lavora e la selezione non serve: ti sembra sensato o crea incoerenza?
+3. Righe: 52 dp sul desktop, 56 nella stretta. Ok.
+4. Soglie: prendo le tue (640 / 880 / 1160 / 1560 in larghezza, 320 / 520 / 680 in altezza) con isteresi 24 dp. Ok?
+5. Striscia bassa: tu metti Coda e Testo dentro la striscia, uno alla volta. Io la terrei più semplice: Coda e Testo riaprono l'app grande; in cambio, se il testo del brano c'è, al posto dell'artista scorre la RIGA CANTATA (karaoke in una riga), utile quando la striscia sta sopra o sotto un'altra finestra mentre si lavora. Cosa ne pensi?
+6. Finestra stretta e alta "sempre in primo piano": per me è il secondo modo d'uso più importante (Claudio la terrà di lato mentre lavora). Cosa aggiungeresti o toglieresti in quella vista rispetto al telefono?
+7. Tasti multimediali fuori focus: SMTC da una app JVM richiede interop WinRT (difficile); RegisterHotKey via JNA su VK_MEDIA_* è semplice ma "ruba" i tasti ad altre app. Quale faresti per prima e con quale regola (es. registrarli solo mentre Brotify suona)?
+8. Pannello di destra: tu due pannelli separati (Coda e Testo affiancati da 1560), io un pannello con linguette. Proposta di sintesi: un pannello con linguette sotto 1560; da 1560 si può "staccare" il Testo e averli affiancati. Ok?
+
+Alla fine dammi la TABELLA FINALE delle soglie (condizione → layout → navigazione → player → coda/testo) e l'elenco delle scorciatoie da tastiera definitivo.

@@ -1,0 +1,639 @@
+Terzo giro: revisione del codice. Ho scritto il prototipo del motore audio per Windows seguendo la scelta concordata (ffmpeg.exe figlio per brano, PCM f32le 48 kHz stereo su stdout, effetti Kotlin comuni, Java Sound). Ti incollo i file principali. Cerca SOLO difetti reali e concreti, in ordine di gravità: race condition fra il thread audio e gli altri thread, processi FFmpeg che possono restare aperti (orfani o bloccati sulla pipe piena), deadlock, click/pop non coperti dalle rampe, posizione sbagliata, casi limite (salto durante l'apertura, prossimo durante un salto, pausa durante il passaggio, fine coda, brano che non si apre, FFmpeg che esce subito con errore). Per ognuno: riga o funzione, scenario concreto che lo fa succedere, correzione minima. Niente consigli di stile. Rispondi in italiano.
+
+Nota: CatenaEffetti.elabora(campioni, n) applica eq/volume/limitatore sul posto; Dissolvenza.entrata/uscita(ms, durataMs) restituiscono un guadagno 0..1; aPcm16 converte float in PCM16 LE.
+
+===== Motore.kt =====
+package it.fonoteca.pc.suono
+
+import it.fonoteca.player.audio.CatenaEffetti
+import it.fonoteca.player.audio.Dissolvenza
+import it.fonoteca.player.audio.guadagnoUniforme
+import it.fonoteca.sorgenti.Brano
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** L'indirizzo vero di un brano, con la durata e il volume percepito se si conoscono. */
+data class Sorgente(val url: String, val durataMs: Long?, val loudnessDb: Double?)
+
+/** Numeri raccolti mentre suona, per le prove (fase 0) e per il diario. */
+class Misure {
+    val aperture: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())  // ms dal comando al primo suono
+    val salti: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())     // ms dal salto al suono nuovo
+    val passaggi: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())  // ms di silenzio fra due brani
+    @Volatile var sottoalimentazioni = 0          // blocchi da 10 ms senza suono mentre si suonava
+    @Volatile var ffmpegProcessoreMs = 0L         // processore usato dai processi FFmpeg chiusi
+    val errori: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    /** Cosa è successo e a che fotogramma della linea (per analizzare la registrazione). */
+    val eventi: MutableList<Pair<String, Long>> = java.util.Collections.synchronizedList(mutableListOf())
+}
+
+/**
+ * Il motore del suono di Brotify per il PC (fase 0). Un solo thread "audio" possiede tutto: coda, brano corrente,
+ * linea. Ogni 10 ms prende il suono da FFmpeg, applica gli effetti del telefono ([CatenaEffetti]) e la dissolvenza
+ * campione per campione, e lo scrive sulla linea. I comandi (suona, pausa, salta, prossimo) arrivano in coda e si
+ * eseguono nel thread audio, con una rampa di 8 ms per non fare clic. Il brano successivo si prepara in anticipo con
+ * un secondo FFmpeg, così il passaggio è senza pause.
+ */
+class Motore(
+    private val linea: Linea,
+    private val risolvi: (Brano) -> Sorgente,
+    private val userAgent: String,
+    private val registratore: RegistratoreWav? = null,
+    private val diario: (String) -> Unit = {},
+) : AutoCloseable {
+    companion object {
+        private const val F = Decodificatore.FREQUENZA
+        private const val C = Decodificatore.CANALI
+        /** Un blocco: 10 ms. */
+        private const val BLOCCO = F / 100
+        private const val RAMPA_PASSO = 1f / (F * 8 / 1000)
+        /** Il successivo si prepara quando mancano 15 s (più la dissolvenza). */
+        private const val ANTICIPO_MS = 15_000L
+    }
+
+    val effetti = CatenaEffetti().apply { configura(F, C) }
+    @Volatile var dissolvenzaSecondi = 0
+    @Volatile var volumeUniforme = true
+    /** Muto verso le casse (il registratore riceve comunque il suono): per le prove senza disturbare. */
+    @Volatile var muto = false
+    val misure = Misure()
+
+    // Stato letto dall'interfaccia (e dal programma di prova).
+    @Volatile var branoCorrente: Brano? = null; private set
+    @Volatile var suona = false; private set
+    @Volatile var durataMs: Long? = null; private set
+    /** Posizione di quello che si sente adesso (tolto quello che è ancora nella linea). */
+    val posizioneMs: Long get() = corrente?.let { t ->
+        val suonati = (linea.suonati() - t.primoNellaLinea - t.silenzi).coerceIn(0, t.fotogrammi)
+        t.inizioMs + suonati * 1000 / F
+    } ?: 0L
+
+    private sealed interface Comando {
+        data class Suona(val coda: List<Brano>, val indice: Int, val daMs: Long) : Comando
+        data object Pausa : Comando
+        data object Riprendi : Comando
+        data class Salta(val ms: Long, val chiestoNs: Long = System.nanoTime()) : Comando
+        data object Prossimo : Comando
+        data object Ferma : Comando
+    }
+
+    private inner class Traccia(val brano: Brano, val sorgente: Sorgente, var dec: Decodificatore) {
+        var inizioMs = dec.inizioMs
+        var fotogrammi = 0L          // fotogrammi presi dal decodificatore da inizioMs
+        var primoNellaLinea = 0L     // fotogrammi scritti sulla linea prima di questo brano
+        var silenzi = 0L             // fotogrammi di silenzio scritti durante questo brano (rete lenta)
+        var entrataMs = 0L
+        var tentativi = 0
+        val durata: Long? get() = sorgente.durataMs ?: dec.durataMs
+        fun posizioneDecodificataMs() = inizioMs + fotogrammi * 1000 / F
+    }
+
+    private val comandi = LinkedBlockingQueue<Comando>()
+    private val preparatore: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "brotify-prepara").apply { isDaemon = true } }
+    @Volatile private var attivo = true
+
+    private var coda: List<Brano> = emptyList()
+    private var indice = -1
+    @Volatile private var corrente: Traccia? = null
+    /** Cambia quando si butta via la coda: un brano preparato per una coda vecchia si chiude da solo. */
+    @Volatile private var generazione = 0
+    private var rinnovo: Future<Decodificatore?>? = null    // riapertura dopo una caduta di rete
+    private var inArrivo: Future<Traccia?>? = null          // il brano successivo, in preparazione
+    private var inApertura: Future<Traccia?>? = null        // il brano da suonare adesso, in preparazione
+    private var aperturaChiestaNs = 0L
+    private var salto: Comando.Salta? = null
+    private var decSalto: Decodificatore? = null
+    private var dopoRampa: (() -> Unit)? = null
+    private var rampa = 1f
+    private var rampaVerso = 1f
+    private var inPausa = false
+    private var scrittiTotali = 0L
+    private var silenzioDalPassaggio = -1L                  // >= 0: si contano i fotogrammi di silenzio dopo un passaggio
+
+    private val campioni = FloatArray(BLOCCO * C)
+    private val pcm = ByteArray(BLOCCO * C * 2)
+    private val silenzio = ByteArray(BLOCCO * C * 2)
+
+    private val filo = thread(name = "brotify-audio", isDaemon = true) { ciclo() }
+
+    // ---- Comandi (da qualunque thread) ----
+    fun suona(coda: List<Brano>, indice: Int = 0, daMs: Long = 0) = comandi.put(Comando.Suona(coda, indice, daMs))
+    fun pausa() = comandi.put(Comando.Pausa)
+    fun riprendi() = comandi.put(Comando.Riprendi)
+    fun salta(ms: Long) = comandi.put(Comando.Salta(ms))
+    fun prossimo() = comandi.put(Comando.Prossimo)
+    fun ferma() = comandi.put(Comando.Ferma)
+
+    // ---- Thread audio ----
+    private fun ciclo() {
+        while (attivo) {
+            try { passo() } catch (e: Throwable) {
+                misure.errori += "Motore: $e"; diario("ERRORE nel motore: $e"); Thread.sleep(50)
+            }
+        }
+    }
+
+    private fun passo() {
+        while (true) esegui(comandi.poll() ?: break)
+        // In apertura: si aspetta il primo brano senza scrivere niente (la linea è vuota).
+        inApertura?.let { f ->
+            if (!f.isDone) { aspetta(); return }
+            inApertura = null
+            val t = runCatching { f.get() }.getOrElse { misure.errori += "Apertura: ${it.cause ?: it}"; null }
+            if (t == null) { diario("Brano non disponibile, passo al successivo"); vaiA(indice + 1, aMano = true); return }
+            avvia(t, entrataMs = Dissolvenza.ENTRATA_A_MANO_MS)
+        }
+        val t = corrente
+        if (t == null || (inPausa && rampa == 0f)) { aspetta(); return }
+
+        // Salto in corso: dopo la rampa a zero si passa al decodificatore nuovo appena ha suono.
+        rinnovo?.let { f ->
+            if (!f.isDone) { scriviSilenzio(t); return }
+            rinnovo = null
+            decSalto = runCatching { f.get() }.getOrNull() ?: run { salto = null; cambiaBrano(automatico = true); return }
+        }
+        val s = salto
+        if (s != null && rampa == 0f) {
+            val nuovo = decSalto!!
+            if (nuovo.campioniPronti == 0 && !nuovo.finito) { scriviSilenzio(t); return }
+            t.dec.close(); contaProcessore(t.dec)
+            t.dec = nuovo; t.inizioMs = s.ms; t.fotogrammi = 0; t.silenzi = 0; t.primoNellaLinea = scrittiTotali; t.entrataMs = 0
+            salto = null; decSalto = null; rampaVerso = 1f
+            misure.salti += (System.nanoTime() - s.chiestoNs) / 1_000_000
+            misure.eventi += "salto a ${s.ms / 1000} s" to scrittiTotali
+        }
+        if (rampa == 0f && rampaVerso == 0f) { dopoRampa?.let { dopoRampa = null; it() }; if (corrente !== t || inPausa) return }
+
+        val n = t.dec.leggi(campioni, 0, campioni.size)
+        if (n == 0) {
+            if (t.dec.esaurito) { fineBrano(t); return }
+            scriviSilenzio(t)
+            if (t.fotogrammi > 0) misure.sottoalimentazioni++
+            return
+        }
+        val fotogrammi = n / C
+        effetti.elabora(campioni, n)
+        val durata = t.durata
+        val uscitaMs = if (durata != null) Dissolvenza.durata(dissolvenzaSecondi, durata) else 0L
+        for (k in 0 until fotogrammi) {
+            val pos = t.inizioMs + (t.fotogrammi + k) * 1000 / F
+            var g = Dissolvenza.entrata(pos, t.entrataMs)
+            if (uscitaMs > 0 && durata != null) g *= Dissolvenza.uscita(durata - pos, uscitaMs)
+            if (rampa != rampaVerso) rampa = if (rampaVerso > rampa) minOf(1f, rampa + RAMPA_PASSO) else maxOf(0f, rampa - RAMPA_PASSO)
+            g *= rampa
+            campioni[C * k] *= g; campioni[C * k + 1] *= g
+        }
+        t.fotogrammi += fotogrammi
+        if (silenzioDalPassaggio >= 0) { misure.passaggi += silenzioDalPassaggio * 1000 / F; silenzioDalPassaggio = -1 }
+        aPcm16(campioni, n, pcm, muto)
+        registratore?.let { r -> if (muto) { aPcm16(campioni, n, pcmRegistro); r.scrivi(pcmRegistro, fotogrammi) } else r.scrivi(pcm, fotogrammi) }
+        linea.scrivi(pcm, fotogrammi); scrittiTotali += fotogrammi
+        preparaProssimo(t)
+    }
+
+    private val pcmRegistro = ByteArray(BLOCCO * C * 2)
+
+    private fun aspetta() { comandi.poll(20, TimeUnit.MILLISECONDS)?.let(::esegui) }
+
+    private fun scriviSilenzio(t: Traccia?) {
+        // La linea non resta mai a secco (niente suoni vecchi ripetuti), ma la posizione del brano non avanza.
+        linea.scrivi(silenzio, BLOCCO); scrittiTotali += BLOCCO
+        registratore?.scrivi(silenzio, BLOCCO)
+        t?.let { it.silenzi += BLOCCO }
+        if (silenzioDalPassaggio >= 0) silenzioDalPassaggio += BLOCCO
+    }
+
+    private fun esegui(c: Comando) {
+        when (c) {
+            is Comando.Suona -> {
+                chiudiTutto(); linea.butta()
+                coda = c.coda; inPausa = false; linea.riparti()
+                vaiA(c.indice, aMano = true, daMs = c.daMs)
+            }
+            Comando.Pausa -> if (corrente != null && !inPausa) {
+                inPausa = true; rampaVerso = 0f
+                dopoRampa = { misure.eventi += "pausa" to scrittiTotali; linea.svuotaSuonando(); linea.ferma(); suona = false }
+            }
+            Comando.Riprendi -> if (inPausa) {
+                dopoRampa = null; inPausa = false; linea.riparti(); rampaVerso = 1f; suona = true
+                misure.eventi += "ripresa" to scrittiTotali
+            }
+            is Comando.Salta -> corrente?.let { t ->
+                decSalto?.close()
+                decSalto = Decodificatore(t.sorgente.url, c.ms.coerceAtLeast(0), userAgent)
+                salto = c; rampaVerso = 0f
+                if (inPausa) { inPausa = false; linea.riparti(); suona = true }
+            }
+            Comando.Prossimo -> if (corrente != null) {
+                rampaVerso = 0f
+                dopoRampa = { cambiaBrano(automatico = false) }
+            }
+            Comando.Ferma -> { chiudiTutto(); linea.butta(); suona = false; branoCorrente = null }
+        }
+    }
+
+    /** Prepara il brano [i] della coda (risolve l'indirizzo e apre FFmpeg) senza bloccare il thread audio. */
+    private fun vaiA(i: Int, aMano: Boolean, daMs: Long = 0) {
+        corrente?.let { it.dec.close(); contaProcessore(it.dec) }
+        corrente = null
+        if (i !in coda.indices) { finito(); return }
+        indice = i
+        aperturaChiestaNs = System.nanoTime()
+        inApertura = preparatore.submit(Callable { prepara(coda[i], daMs) })
+    }
+
+    private fun prepara(b: Brano, daMs: Long): Traccia? = runCatching {
+        val gen = generazione
+        val s = risolvi(b)
+        if (gen != generazione) return null
+        val d = Decodificatore(s.url, daMs, userAgent)
+        // La coda è cambiata mentre si preparava: niente FFmpeg dimenticati aperti.
+        if (gen != generazione) { d.close(); return null }
+        Traccia(b, s, d)
+    }.onFailure { misure.errori += "${b.titolo}: $it"; diario("Non riesco ad aprire \"${b.titolo}\": $it") }.getOrNull()
+
+    private fun avvia(t: Traccia, entrataMs: Long) {
+        corrente = t; branoCorrente = t.brano; durataMs = t.durata; suona = true
+        t.entrataMs = entrataMs
+        t.primoNellaLinea = scrittiTotali
+        rampa = 1f; rampaVerso = 1f
+        if (volumeUniforme) effetti.guadagnoBranoDb = guadagnoUniforme(t.sorgente.loudnessDb) else effetti.guadagnoBranoDb = 0f
+        val attesa = (System.nanoTime() - aperturaChiestaNs) / 1_000_000
+        if (aperturaChiestaNs > 0) { misure.aperture += attesa; aperturaChiestaNs = 0 }
+        misure.eventi += "inizio di \"${t.brano.titolo}\"" to scrittiTotali
+        diario("▶ ${t.brano.titolo} — ${t.brano.artisti.joinToString()} (durata ${t.durata?.let { it / 1000 }} s, da ${t.inizioMs / 1000} s)")
+    }
+
+    private fun preparaProssimo(t: Traccia) {
+        if (inArrivo != null || indice + 1 !in coda.indices) return
+        val durata = t.durata ?: return
+        val uscitaMs = Dissolvenza.durata(dissolvenzaSecondi, durata)
+        if (durata - t.posizioneDecodificataMs() > ANTICIPO_MS + uscitaMs) return
+        val b = coda[indice + 1]
+        diario("… preparo il successivo: ${b.titolo}")
+        inArrivo = preparatore.submit(Callable { prepara(b, 0) })
+    }
+
+    /** FFmpeg ha finito di mandare suono: fine vera, oppure rete caduta (si riprova una volta da dov'era). */
+    private fun fineBrano(t: Traccia) {
+        val durata = t.durata
+        val pos = t.posizioneDecodificataMs()
+        val presto = t.dec.errore != null || (durata != null && pos < durata - 3000)
+        if (presto && t.tentativi < 1) {
+            t.tentativi++
+            diario("⚠ \"${t.brano.titolo}\" interrotto a ${pos / 1000} s (${t.dec.errore ?: "fine anticipata"}): riprovo da lì")
+            misure.errori += "Interrotto: ${t.dec.errore}"
+            t.dec.close(); contaProcessore(t.dec)
+            // Indirizzo nuovo (quello vecchio può essere scaduto) e FFmpeg da dov'era, senza fermare il thread audio.
+            rinnovo = preparatore.submit(Callable { runCatching { Decodificatore(risolvi(t.brano).url, pos, userAgent) }.getOrNull() })
+            salto = Comando.Salta(pos); rampa = 0f; rampaVerso = 0f
+            return
+        }
+        cambiaBrano(automatico = true)
+    }
+
+    private fun cambiaBrano(automatico: Boolean) {
+        val vecchio = corrente ?: return
+        vecchio.dec.close(); contaProcessore(vecchio.dec)
+        val f = inArrivo; inArrivo = null
+        if (indice + 1 !in coda.indices) { finito(); return }
+        indice++
+        if (f == null) { vaiA(indice, aMano = !automatico); return }
+        corrente = null
+        if (!f.isDone) { aperturaChiestaNs = System.nanoTime(); inApertura = f; return } // non ancora pronto: si aspetta
+        val p = runCatching { f.get() }.getOrNull() ?: run { vaiA(indice + 1, aMano = true); return }
+        val entrata = if (automatico) p.durata?.let { Dissolvenza.durata(dissolvenzaSecondi, it) } ?: 0L else Dissolvenza.ENTRATA_A_MANO_MS
+        aperturaChiestaNs = 0
+        avvia(p, entrata)
+        if (automatico) silenzioDalPassaggio = 0
+    }
+
+    private fun finito() {
+        corrente = null; branoCorrente = null; suona = false
+        diario("■ Fine della coda")
+    }
+
+    private fun contaProcessore(d: Decodificatore) { d.processoreMs()?.let { misure.ffmpegProcessoreMs += it } }
+
+    private fun chiudiTutto() {
+        generazione++
+        corrente?.let { it.dec.close(); contaProcessore(it.dec) }; corrente = null
+        decSalto?.close(); decSalto = null; salto = null; dopoRampa = null
+        listOfNotNull(inArrivo, inApertura).forEach { f -> f.cancel(false); if (f.isDone) runCatching { f.get()?.dec?.close() } }
+        rinnovo?.let { f -> f.cancel(false); if (f.isDone) runCatching { f.get()?.close() } }
+        inArrivo = null; inApertura = null; rinnovo = null
+    }
+
+    override fun close() {
+        attivo = false
+        filo.join(500)
+        chiudiTutto()
+        preparatore.shutdownNow()
+        linea.close()
+    }
+}
+===== Decodificatore.kt =====
+package it.fonoteca.pc.suono
+
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Un brano aperto da FFmpeg, come processo separato (scelta del 26/11, vedi tasks/app PC 2026-11-26.md): FFmpeg legge
+ * l'indirizzo (YouTube Opus/AAC, SoundCloud HLS/MP3), decodifica e manda il suono crudo — float 32 bit, 48 kHz,
+ * stereo — su stdout; un thread lo mette nel serbatoio. Un salto = un decodificatore nuovo con [inizioMs].
+ * Se FFmpeg si blocca o sbaglia si chiude il processo: Brotify non cade.
+ */
+class Decodificatore(
+    url: String,
+    val inizioMs: Long,
+    userAgent: String,
+    secondiDiScorta: Int = 4,
+) : AutoCloseable {
+    companion object {
+        const val FREQUENZA = 48_000
+        const val CANALI = 2
+        private val DURATA = Regex("""Duration: (\d+):(\d\d):(\d\d)\.(\d\d)""")
+        private val INDIRIZZO = Regex("""https?://\S+""")
+    }
+
+    private val serbatoio = AnelloPcm(FREQUENZA * CANALI * secondiDiScorta)
+    private val processo: Process
+    @Volatile private var chiuso = false
+
+    /** FFmpeg ha finito di mandare suono (fine del brano, o errore). */
+    @Volatile var finito = false; private set
+    @Volatile var errore: String? = null; private set
+    /** Durata del brano letta da FFmpeg (quella intera, anche dopo un salto). */
+    @Volatile var durataMs: Long? = null; private set
+    val avviatoNs: Long = System.nanoTime()
+    @Volatile var primoSuonoNs = 0L; private set
+    private val ultimeRighe = ArrayDeque<String>()
+
+    init {
+        val comando = buildList {
+            add(Ffmpeg.eseguibile())
+            addAll(listOf("-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"))
+            // Rete: stesso User-Agent del telefono, tempi massimi (microsecondi) e riconnessione limitata.
+            addAll(listOf("-user_agent", userAgent, "-rw_timeout", "10000000", "-reconnect", "1",
+                "-reconnect_on_network_error", "1", "-reconnect_max_retries", "3", "-reconnect_delay_total_max", "6"))
+            if (inizioMs > 0) addAll(listOf("-ss", String.format(Locale.ROOT, "%.3f", inizioMs / 1000.0)))
+            addAll(listOf("-i", url, "-map", "0:a:0", "-c:a", "pcm_f32le", "-ac", "$CANALI", "-ar", "$FREQUENZA", "-f", "f32le", "pipe:1"))
+        }
+        processo = ProcessBuilder(comando).start()
+        processo.outputStream.close()
+        thread(isDaemon = true, name = "ffmpeg-suono") { leggiSuono() }
+        thread(isDaemon = true, name = "ffmpeg-messaggi") { leggiMessaggi() }
+    }
+
+    val pid: Long get() = processo.pid()
+
+    /** Millisecondi dall'avvio al primo suono (null se non è ancora arrivato). */
+    val msAlPrimoSuono: Long? get() = primoSuonoNs.takeIf { it > 0 }?.let { (it - avviatoNs) / 1_000_000 }
+
+    /** Tempo di processore usato da FFmpeg finora (ms), per misurare il consumo. */
+    fun processoreMs(): Long? = processo.toHandle().info().totalCpuDuration().map { it.toMillis() }.orElse(null)
+
+    /** Copia fino a [n] campioni (interleaved) in [dst] senza aspettare. */
+    fun leggi(dst: FloatArray, da: Int, n: Int): Int = serbatoio.leggi(dst, da, n)
+
+    /** Niente più suono da leggere: FFmpeg ha finito e il serbatoio è vuoto. */
+    val esaurito: Boolean get() = finito && serbatoio.disponibili == 0
+
+    val campioniPronti: Int get() = serbatoio.disponibili
+
+    private fun leggiSuono() {
+        val ingresso = processo.inputStream
+        val byte = ByteArray(32 * 1024)
+        val campioni = FloatArray(byte.size / 4)
+        var avanzo = 0 // byte di un fotogramma spezzato fra due letture
+        try {
+            while (true) {
+                val n = ingresso.read(byte, avanzo, byte.size - avanzo)
+                if (n < 0) break
+                val totale = avanzo + n
+                val interi = totale / (4 * CANALI) * (4 * CANALI)
+                val bb = ByteBuffer.wrap(byte, 0, interi).order(ByteOrder.LITTLE_ENDIAN)
+                val k = interi / 4
+                for (i in 0 until k) campioni[i] = bb.getFloat()
+                if (k > 0 && primoSuonoNs == 0L) primoSuonoNs = System.nanoTime()
+                if (!serbatoio.scrivi(campioni, k)) break
+                avanzo = totale - interi
+                System.arraycopy(byte, interi, byte, 0, avanzo)
+            }
+        } catch (e: IOException) {
+            if (!chiuso) errore = "Lettura interrotta: ${e.message}"
+        } finally {
+            if (!chiuso) {
+                val codice = runCatching { if (processo.waitFor(3, TimeUnit.SECONDS)) processo.exitValue() else null }.getOrNull()
+                if (codice != null && codice != 0) errore = errore ?: "FFmpeg è uscito con $codice: ${messaggi().lastOrNull().orEmpty()}"
+            }
+            finito = true
+        }
+    }
+
+    private fun leggiMessaggi() {
+        runCatching {
+            processo.errorStream.bufferedReader().forEachLine { riga ->
+                DURATA.find(riga)?.let { m ->
+                    val (h, mi, s, cs) = m.destructured
+                    if (durataMs == null) durataMs = ((h.toLong() * 60 + mi.toLong()) * 60 + s.toLong()) * 1000 + cs.toLong() * 10
+                }
+                // Gli indirizzi firmati non si tengono nei messaggi (scadono, ma restano dati personali di sessione).
+                synchronized(ultimeRighe) {
+                    ultimeRighe.addLast(riga.replace(INDIRIZZO, "<indirizzo>").take(300))
+                    while (ultimeRighe.size > 30) ultimeRighe.removeFirst()
+                }
+            }
+        }
+    }
+
+    fun messaggi(): List<String> = synchronized(ultimeRighe) { ultimeRighe.toList() }
+
+    override fun close() {
+        if (chiuso) return
+        chiuso = true
+        serbatoio.chiudi()
+        processo.destroy()
+        thread(isDaemon = true, name = "ffmpeg-chiusura") {
+            if (!processo.waitFor(1, TimeUnit.SECONDS)) processo.destroyForcibly()
+        }
+    }
+}
+===== AnelloPcm.kt =====
+package it.fonoteca.pc.suono
+
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * Serbatoio circolare di campioni float fra chi decodifica (scrive, e aspetta se è pieno: FFmpeg rallenta da solo)
+ * e il thread dell'audio (legge senza aspettare mai: se non c'è niente lo sa subito).
+ */
+class AnelloPcm(capacita: Int) {
+    private val dati = FloatArray(capacita)
+    private var testa = 0
+    private var quanti = 0
+    private var chiuso = false
+    private val lucchetto = ReentrantLock()
+    private val spazio = lucchetto.newCondition()
+
+    /** Scrive tutti gli [n] campioni di [src], aspettando posto. false se il serbatoio è stato chiuso. */
+    fun scrivi(src: FloatArray, n: Int): Boolean = lucchetto.withLock {
+        var fatti = 0
+        while (fatti < n) {
+            while (quanti == dati.size && !chiuso) spazio.await()
+            if (chiuso) return false
+            val coda = (testa + quanti) % dati.size
+            val k = minOf(n - fatti, dati.size - quanti, dati.size - coda)
+            System.arraycopy(src, fatti, dati, coda, k)
+            quanti += k; fatti += k
+        }
+        true
+    }
+
+    /** Legge fino a [n] campioni in [dst] da [da], senza aspettare. Restituisce quanti ne ha letti. */
+    fun leggi(dst: FloatArray, da: Int, n: Int): Int = lucchetto.withLock {
+        val totale = minOf(n, quanti)
+        var letti = 0
+        while (letti < totale) {
+            val k = minOf(totale - letti, dati.size - testa)
+            System.arraycopy(dati, testa, dst, da + letti, k)
+            testa = (testa + k) % dati.size; quanti -= k; letti += k
+        }
+        if (letti > 0) spazio.signalAll()
+        letti
+    }
+
+    val disponibili: Int get() = lucchetto.withLock { quanti }
+
+    fun chiudi() = lucchetto.withLock { chiuso = true; spazio.signalAll() }
+}
+===== Linea.kt =====
+package it.fonoteca.pc.suono
+
+import java.io.File
+import java.io.RandomAccessFile
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.SourceDataLine
+import kotlin.math.roundToInt
+
+/** Dove va il suono: le casse di Windows ([LineaJavaSound]) o un orologio finto per le prove ([LineaFinta]). */
+interface Linea : AutoCloseable {
+    /** Fotogrammi che la linea tiene in coda, al massimo. */
+    val capienza: Int
+    /** Scrive [fotogrammi] fotogrammi PCM 16 bit stereo; aspetta se la linea è piena. */
+    fun scrivi(pcm: ByteArray, fotogrammi: Int)
+    /** Fotogrammi già suonati dall'apertura. */
+    fun suonati(): Long
+    fun ferma()
+    fun riparti()
+    /** Aspetta che quello che è in coda sia suonato. */
+    fun svuotaSuonando()
+    /** Butta via quello che è in coda (dopo una rampa a zero, quindi senza clic). */
+    fun butta()
+}
+
+/**
+ * Java Sound sul mixer predefinito. Su Windows è DirectSound aperto sul "Primary Sound Driver" (GUID nullo, verificato
+ * nel sorgente di OpenJDK): Windows sposta da solo il suono quando cambia il dispositivo predefinito (cuffie).
+ */
+class LineaJavaSound(frequenza: Int = Decodificatore.FREQUENZA, millisecondi: Int = 150) : Linea {
+    private val formato = AudioFormat(frequenza.toFloat(), 16, 2, true, false)
+    private val linea: SourceDataLine = AudioSystem.getSourceDataLine(formato)
+    private var scritti = 0L
+
+    init {
+        linea.open(formato, frequenza * 4 * millisecondi / 1000)
+        linea.start()
+    }
+
+    override val capienza: Int get() = linea.bufferSize / 4
+    /** Nome del mixer, per i messaggi. */
+    val descrizione: String = "${linea.lineInfo} buffer ${linea.bufferSize / 4} fotogrammi"
+
+    override fun scrivi(pcm: ByteArray, fotogrammi: Int) {
+        var fatti = 0
+        val byte = fotogrammi * 4
+        while (fatti < byte) {
+            val n = linea.write(pcm, fatti, byte - fatti)
+            if (n <= 0) break // linea chiusa o fermata
+            fatti += n
+        }
+        scritti += fotogrammi
+    }
+
+    override fun suonati(): Long = linea.longFramePosition
+    override fun ferma() = linea.stop()
+    override fun riparti() = linea.start()
+    override fun svuotaSuonando() = linea.drain()
+    override fun butta() = linea.flush()
+    override fun close() { linea.stop(); linea.flush(); linea.close() }
+}
+
+/** Una linea senza casse: lascia passare il tempo come una vera (per le prove automatiche e i PC senza audio). */
+class LineaFinta(private val frequenza: Int = Decodificatore.FREQUENZA, millisecondi: Int = 150) : Linea {
+    override val capienza = frequenza * millisecondi / 1000
+    private var scritti = 0L
+    private var inizioNs = System.nanoTime()
+    private var suonatiPrima = 0L
+    private var ferma = false
+
+    @Synchronized override fun suonati(): Long =
+        if (ferma) suonatiPrima else minOf(scritti, suonatiPrima + (System.nanoTime() - inizioNs) * frequenza / 1_000_000_000)
+
+    override fun scrivi(pcm: ByteArray, fotogrammi: Int) {
+        while (true) {
+            val inCoda = synchronized(this) { scritti - suonati() }
+            if (inCoda + fotogrammi <= capienza) break
+            Thread.sleep(2)
+        }
+        synchronized(this) {
+            // Se la linea era rimasta vuota, il tempo riparte da adesso (come una scheda audio che aspetta dati).
+            if (scritti == suonati() && !ferma) { suonatiPrima = scritti; inizioNs = System.nanoTime() }
+            scritti += fotogrammi
+        }
+    }
+
+    @Synchronized override fun ferma() { suonatiPrima = suonati(); ferma = true }
+    @Synchronized override fun riparti() { if (ferma) { ferma = false; inizioNs = System.nanoTime() } }
+    override fun svuotaSuonando() { while (synchronized(this) { scritti - suonati() } > 0 && !ferma) Thread.sleep(2) }
+    @Synchronized override fun butta() { suonatiPrima = suonati(); scritti = suonatiPrima; inizioNs = System.nanoTime() }
+    override fun close() {}
+}
+
+/** Registra in un WAV 16 bit stereo quello che va alle casse (per controllare passaggi e dissolvenze a orecchio o coi numeri). */
+class RegistratoreWav(file: File, private val frequenza: Int = Decodificatore.FREQUENZA) : AutoCloseable {
+    private val f = RandomAccessFile(file, "rw").apply { setLength(0); write(ByteArray(44)) }
+    private var byte = 0L
+
+    fun scrivi(pcm: ByteArray, fotogrammi: Int) { f.write(pcm, 0, fotogrammi * 4); byte += fotogrammi * 4 }
+
+    override fun close() {
+        fun le32(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+        fun le16(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte())
+        f.seek(0)
+        f.write("RIFF".toByteArray()); f.write(le32(36 + byte)); f.write("WAVEfmt ".toByteArray())
+        f.write(le32(16)); f.write(le16(1)); f.write(le16(2)); f.write(le32(frequenza.toLong())); f.write(le32(frequenza * 4L))
+        f.write(le16(4)); f.write(le16(16)); f.write("data".toByteArray()); f.write(le32(byte))
+        f.close()
+    }
+}
+
+/** Da float (-1..1) a PCM 16 bit little endian, arrotondando come il processore del telefono. */
+fun aPcm16(campioni: FloatArray, n: Int, uscita: ByteArray, muto: Boolean = false) {
+    for (i in 0 until n) {
+        val v = if (muto) 0 else (campioni[i] * 32767f).roundToInt().coerceIn(-32768, 32767)
+        uscita[2 * i] = v.toByte(); uscita[2 * i + 1] = (v shr 8).toByte()
+    }
+}

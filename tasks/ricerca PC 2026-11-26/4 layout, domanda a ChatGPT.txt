@@ -1,0 +1,28 @@
+Sei un product designer senior esperto di app musicali desktop (Spotify, Apple Music, YouTube Music, Tidal, Plexamp) e di Compose Multiplatform. Rispondi in italiano, concreto, con schemi ASCII.
+
+CONTESTO
+"Brotify" è un'app musicale personale (uso mio e di pochi amici). Oggi esiste su Android (le immagini allegate sono le schermate attuali del telefono, tema "Frequenza"). Ora facciamo la versione Windows con Compose Multiplatform Desktop, con lo stesso codice delle schermate dove possibile e gli stessi temi e componenti.
+
+Cosa c'è nell'app (telefono):
+- Tre schede in basso: Home (scaffali da YouTube Music: consigliati, novità, "ascoltati di recente"), Cerca (ricerca mista con risultato principale, poi chip Brani/Album/Artisti/Playlist, ordinamento), Libreria (righe: Scaricati, Album preferiti, Playlist, SoundCloud, YouTube Music; poi Brani preferiti; chip Generale/Brani/Album/Artisti/Playlist).
+- Pagine: artista, album, playlist (YouTube Music, SoundCloud, mie), raccolte; menu "⋯" di un brano (in coda, dopo, preferito, playlist, radio da questo brano con 5 modi, scarica, vai ad artista/album).
+- Player a schermo intero (copertina grande, titolo 24 sp, avanzamento, comandi, cuore, BTY = numero di catalogo tenue), da cui si aprono: Coda (sezioni Già ascoltati / In ascolto / Prossimi / Dalla radio, chip per i 5 modi della radio, riordino trascinando), Testo sincronizzato (riga cantata nel terzo alto, sfuma in alto e in basso), Audio (equalizzatore 10 bande con preset, volume uniforme, compressione, dissolvenza tra brani), Timer di spegnimento.
+- Mini player in basso sopra le schede, solo quando c'è un brano.
+- Impostazioni su una pagina a sezioni; temi che possono cambiare a ogni brano; sfondi animati (onde che reagiscono al livello della musica) con un velo dietro liste e controlli.
+- Design system già deciso: angoli 8/10/12 dp, titolo pagina 28 sp, sezione 19 sp, testo 15/13 sp, accento solo su azione principale/scelta attiva/brano in ascolto/avanzamento, pulsanti pieni o tonali, righe brano 64 dp con titolo colorato e barre animate se in ascolto, caratteri del tema (Oxanium per i titoli, Chakra Petch per il testo nel tema Frequenza).
+- Sul PC: niente scaricamenti né file locali; tasti multimediali della tastiera; la finestra si può ridimensionare liberamente.
+
+RICHIESTA DEL PROPRIETARIO (testuale): "un layout dell'app più consono alla visualizzazione da PC, che vuol dire sia in schermata ridotta stretta in laterale e orizzontale sia in full screen".
+Interpreto così le situazioni da coprire (correggimi se sbaglio):
+1. finestra STRETTA e alta, appoggiata di lato allo schermo mentre si lavora (es. 360-520 px di larghezza);
+2. finestra ORIZZONTALE ridotta (es. 900-1280 x 600-800, metà schermo o finestra normale), e anche il caso di una finestra bassa e larga (una "striscia" di 150-300 px di altezza);
+3. SCHERMO INTERO (1920x1080 e oltre, anche 2560x1440).
+
+COSA VOGLIO
+1. Un sistema di layout adattivo: le soglie (larghezza E altezza) e cosa cambia a ogni soglia, con il motivo.
+2. Per ognuna delle situazioni uno schema ASCII della schermata principale (con un brano in ascolto) e di come si presentano player, coda e testo.
+3. Navigazione: dove vanno Home/Cerca/Libreria/Impostazioni (barra laterale? in basso? in alto?), dove sta il player, cosa diventa il "player a schermo intero" del telefono su un PC grande (pannello laterale fisso? pagina? modalità a tutto schermo?), come convivono coda e testo.
+4. Le interazioni da PC che contano davvero per un'app musicale: tasto destro, doppio clic, passaggio del mouse, trascinare nella coda, scorciatoie da tastiera, rotella sul volume, barra di ricerca sempre pronta (Ctrl+L / Ctrl+K?), icona vicino all'orologio, finestra "sempre in primo piano" per la versione stretta.
+5. Cosa riusare tale e quale dal telefono e cosa invece deve essere diverso sul PC (densità delle righe, dimensioni dei caratteri, copertine, griglie vs liste), e come evitare che sembri un'app del telefono ingrandita.
+6. Gli errori tipici da evitare (passaggi bruschi tra un layout e l'altro, stato perso ridimensionando, ecc.).
+Sii concreto, dai numeri (px/dp), e se una scelta è discutibile dillo.
