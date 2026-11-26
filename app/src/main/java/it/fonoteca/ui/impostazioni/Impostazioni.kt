@@ -65,6 +65,7 @@ fun SchermataImpostazioni() {
             Sezione("Account")
             it.fonoteca.ui.libreria.PannelloAccount()
             DiarioAccesso()
+            PannelloSoundCloud()
             SezioneAggiornamenti()
             SezioneSchermoSpento()
             SezioneInformazioni()
@@ -258,6 +259,49 @@ private fun SezioneLibreria() {
     if (inCorso) Nota("Un momento…")
     messaggio?.let { Nota(it, accento = true) }
     RigaApri("Importa da Spotify", "Brani che ti piacciono e playlist, dall'esportazione dei dati di Spotify.") { nav.apri(Destinazione.ImportaSpotify) }
+}
+
+/**
+ * SoundCloud dal profilo pubblico (26/11): nome o link, poi "Mi piace" e playlist arrivano in Libreria. Niente
+ * password e niente pagina di accesso, quindi niente da bloccarsi.
+ */
+@Composable
+private fun PannelloSoundCloud() {
+    val ctx = LocalContext.current
+    val tema = LocalTema.current
+    val sc by it.fonoteca.account.SoundCloudProfilo.stato.collectAsState()
+    var testo by remember { mutableStateOf("") }
+    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text("SOUNDCLOUD", style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
+            if (sc.collegato) {
+                Text(sc.inCorso ?: "Collegato a ${sc.nome}: ${sc.miPiace} Mi piace e ${sc.playlist} playlist in Libreria, tra le seguite.",
+                    style = tema.stileTesto(13.5.sp, FontWeight.Normal), modifier = Modifier.padding(vertical = 4.dp))
+                Row(Modifier.offset(x = (-8).dp)) {
+                    if (sc.inCorso == null) {
+                        AzioneTesto("Aggiorna", icona = Icone.ripeti) { it.fonoteca.account.SoundCloudProfilo.aggiorna(ctx) }
+                        AzioneTesto("Scollega") { it.fonoteca.account.SoundCloudProfilo.scollega(ctx) }
+                    }
+                }
+            } else {
+                Text("Scrivi il nome del tuo profilo o incolla il suo link: i tuoi Mi piace e le playlist pubbliche arrivano in Libreria. Non serve la password.",
+                    style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = testo, onValueChange = { testo = it }, singleLine = true,
+                        textStyle = tema.stileTesto(15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(tema.colori.accento),
+                        modifier = Modifier.weight(1f).clip(tema.forme.tasto).background(tema.colori.fondo.copy(alpha = 0.6f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        decorationBox = { campo -> if (testo.isEmpty()) Text("nome o link del profilo", style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue)); campo() },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    if (sc.inCorso == null) AzioneTesto("Collega", primaria = true) { if (testo.isNotBlank()) it.fonoteca.account.SoundCloudProfilo.collega(ctx, testo) }
+                }
+                sc.inCorso?.let { Nota(it) }
+            }
+            sc.errore?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento2), modifier = Modifier.padding(top = 4.dp)) }
+        }
+    }
 }
 
 /** Se l'accesso a YouTube Music non è riuscito: le tappe dell'ultimo tentativo, da mandare in una schermata. */

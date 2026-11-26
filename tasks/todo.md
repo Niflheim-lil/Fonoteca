@@ -433,3 +433,27 @@ Decisione di Claudio: copia di sicurezza **solo ripristino** (l'unione di due li
   in più. `RadioTest` 9/9.
 - [ ] **48. Due prove su emulatore in GitHub** · non fatto: serve pubblicare su GitHub per provarle (bloccato in attesa
   del via di Claudio).
+
+## Riscontri di Claudio sulla 0.7.0 (26/11 sera) → 0.8.0
+
+Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**.
+
+- [x] **49. Accesso a YouTube Music fermo su YouTube** · Claudio: "ti connette a YouTube e non YouTube Music e rimane
+  bloccato con YouTube aperto". ESITO: controllo della chiave anche a tempo (ogni 1,5 s, non solo a fine pagina); se
+  su YouTube la chiave manca si ripassa una volta dall'accesso di YouTube Music (con la sessione Google aperta si
+  completa da solo); la verifica accetta l'account anche se il nome non si legge, purché la libreria risponda; un
+  tentativo fallito non fa più comparire "ricollega"; errore in un riquadro con "Riprova"; diario delle tappe
+  (`Account.tappa`, senza cookie né parametri degli indirizzi) in Impostazioni → Account → "Ultimo tentativo di
+  accesso". Provato sull'emulatore fino alla pagina di Google; **l'accesso vero lo prova Claudio** (se fallisce:
+  schermata del diario).
+- [x] **50. Rifacimento grafico con ChatGPT** · ESITO: `tasks\estetica 2026-11-26.md` (due giri sulle 14 schermate,
+  decisioni con i numeri, tabella prima/dopo); angoli 8/10/12 dp in tutti i temi; `IntestazioneSezione` e `Pulsante`
+  comuni (tutti i vecchi link azzurri sono pulsanti tonali); linguette a chip; righe da 64 dp con numero di traccia
+  negli album e BTY tenue; velo sulle onde; mini player solo con un brano; Libreria a scorciatoie; player, Testo,
+  Coda, Audio, Timer, Cerca riordinati. Schermate prima e dopo in `prove\2026-11-26 estetica\`; provati anche Cromo e
+  Segnale.
+- [x] **51. Collegamento a SoundCloud che non si blocca** · ESITO: dal profilo pubblico, senza password
+  (`sorgenti\ProfiloSoundCloud.kt`, `account\SoundCloudProfilo.kt`): Mi piace (a pagine da 200, fino a 1000) e
+  playlist (i brani ridotti si chiedono a gruppi di 50) diventano playlist seguite. `ProfiloSoundCloudTest` 6/6 sulle
+  risposte vere salvate; dal vivo sul profilo "soundcloud": 870 Mi piace e 18 playlist importati, un brano suonato.
+  Trovato e corretto un difetto: un campo `null` di SoundCloud fermava tutta l'importazione.

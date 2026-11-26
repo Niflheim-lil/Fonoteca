@@ -151,6 +151,8 @@ interface PlaylistDao {
     }
     @Query("UPDATE playlist SET modificataIl = :adesso WHERE id = :id") suspend fun tocca(id: Long, adesso: Long)
     @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") suspend fun perIdEsterno(idEsterno: String): Long?
+    /** Scollegando SoundCloud: via le playlist arrivate da lì (le voci si cancellano con loro). */
+    @Query("DELETE FROM playlist WHERE idEsterno LIKE 'sc:%'") suspend fun eliminaDaSoundCloud()
 }
 
 @Dao

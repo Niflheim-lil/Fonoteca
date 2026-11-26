@@ -30,6 +30,7 @@ class FonotecaApp : Application() {
         // Il player chiede il file locale di un brano prima di andare in rete.
         // Account di YouTube Music (se collegato): i cookie cifrati si leggono prima di qualunque richiesta.
         it.fonoteca.account.Account.inizializza(this)
+        it.fonoteca.account.SoundCloudProfilo.inizializza(this)
         it.fonoteca.player.Risolutore.fileArchiviato = { chiave ->
             kotlinx.coroutines.runBlocking { it.fonoteca.archivio.Archivio.fileDi(this@FonotecaApp, chiave) }
         }

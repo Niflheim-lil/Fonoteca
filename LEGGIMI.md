@@ -70,6 +70,18 @@ mancanti), **Libreria** (copia di sicurezza, importazione da Spotify), **Account
 - **Pagina dell'album o della playlist:** dopo *Scarica l'album* compare l'avanzamento ("Scarico… 12 di 17", "in
   attesa del Wi-Fi") e, se qualche brano manca, *Riprova i mancanti*.
 
+## 3b-ter. Account: YouTube Music e SoundCloud
+
+- **YouTube Music**: Impostazioni → Account → *Collega*, poi l'accesso di Google. Se Google riporta su YouTube invece
+  che su YouTube Music, l'app completa da sola l'accesso. Se non riesce compare un riquadro con il motivo e *Riprova*;
+  in Impostazioni → Account → *Ultimo tentativo di accesso* restano le tappe (senza password né chiavi): una schermata
+  di quella pagina basta per capire dove si ferma.
+- **SoundCloud**: Impostazioni → Account → SoundCloud, scrivi il nome del profilo o incolla il suo link (va bene anche
+  il link di un brano o di una playlist del profilo) e tocca *Collega*. Non serve la password: i *Mi piace* e le
+  playlist pubbliche arrivano in Libreria tra le playlist seguite ("Mi piace su SoundCloud" e una per playlist), da
+  ascoltare e scaricare come le altre. *Aggiorna* le rilegge, *Scollega* le toglie. Limite: i Mi piace nascosti e le
+  playlist private non si vedono.
+
 ## 3c. Rete e YouTube
 
 - **Quante richieste:** dal 26/11 tutte le richieste a YouTube passano da un solo "vigile" che tiene un ritmo comune

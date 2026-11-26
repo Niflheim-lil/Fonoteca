@@ -1,4 +1,4 @@
-package it.fonoteca.ui.libreria
+﻿package it.fonoteca.ui.libreria
 
 import it.fonoteca.Marchio
 import androidx.compose.foundation.background
@@ -110,6 +110,9 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                             else -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
                                 azione = { Pulsante(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) } }) { nav.apri(Destinazione.AccessoYtm) }
                         }
+                        val sc by it.fonoteca.account.SoundCloudProfilo.stato.collectAsState()
+                        if (sc.collegato) Scorciatoia(Icone.audio, "SoundCloud", sc.inCorso ?: sc.nome) { filtro = FiltroPlaylist.SEGUITE; sezione = SezioneLibreria.PLAYLIST }
+                        else Scorciatoia(Icone.audio, "SoundCloud", null, azione = { Pulsante("Collega") { nav.apri(Destinazione.Impostazioni) } }) { nav.apri(Destinazione.Impostazioni) }
                     }
                 }
                 item { IntestazioneSezione("Brani preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
@@ -238,7 +241,7 @@ fun PannelloAccount() {
     Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("YOUTUBE MUSIC", style = tema.stileEtichetta(10.sp, tema.colori.accento))
+                Text("YOUTUBE MUSIC", style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
                 Text(when {
                     account.daRicollegare -> "L\u2019accesso \u00e8 scaduto: ricollega l\u2019account."
                     account.collegato -> "Collegato come ${account.nome ?: "account Google"}"
@@ -286,7 +289,7 @@ private fun PlaylistAccount(soloQuesta: Boolean) {
     }
 }
 
-private fun origine(o: String) = when (o) { "spotify" -> "da Spotify"; "youtube" -> "da YouTube Music"; else -> null }
+private fun origine(o: String) = when (o) { "spotify" -> "da Spotify"; "youtube" -> "da YouTube Music"; "soundcloud" -> "da SoundCloud"; else -> null }
 
 private fun kotlinx.coroutines.CoroutineScope.launchCrea(app: FonotecaApp, nome: String) = launch { app.libreria.creaPlaylist(nome) }
 
