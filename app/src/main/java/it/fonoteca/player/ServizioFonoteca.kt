@@ -112,6 +112,8 @@ class ServizioFonoteca : MediaLibraryService() {
             while (true) {
                 kotlinx.coroutines.delay(100)
                 processore.dissolvenza = fattoreDissolvenza(player)
+                // In pausa il processore non lavora: il livello scende piano a zero (gli sfondi si calmano).
+                if (!player.isPlaying) it.fonoteca.player.audio.LivelloAudio.valore *= 0.8f
             }
         }
         // Ogni 2 secondi, mentre suona, si annota fin dove è arrivato l'ascolto (serve alla cronologia).

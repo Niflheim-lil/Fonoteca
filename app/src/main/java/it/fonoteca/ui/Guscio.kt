@@ -246,11 +246,21 @@ private fun TarghettaFnt() {
     val voce by remember(chiave) { app.db.catalogo().voceFlusso(chiave) }.collectAsState(initial = null)
     val v = voce?.takeIf { it.rimossoIl == null }
     if (v == null) TastoIcona(Icone.archivia, "Archivia il brano", colore = tema.colori.testoTenue) { it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)) }
-    else Text(
-        "FNT %04d".format(v.fnt) + if (v.file == null) " …" else "",
-        style = tema.stileNumeri(13.sp, tema.colori.suChiaro),
-        modifier = Modifier.padding(end = 8.dp).clip(tema.forme.piccola)
-            .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
+    else {
+        val ridotte = it.fonoteca.ui.tema.LocalAnimazioniRidotte.current
+        // In Cromo le cifre del numero FNT ruotano come un contatore quando cambia brano (compito 4c).
+        androidx.compose.animation.AnimatedContent(
+            "FNT %04d".format(v.fnt) + if (v.file == null) " …" else "",
+            transitionSpec = {
+                if (tema.id == IdTema.CROMO && !ridotte)
+                    (androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn()) togetherWith
+                        (androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut())
+                else androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut()
+            },
+            label = "fnt",
+            modifier = Modifier.padding(end = 8.dp).clip(tema.forme.piccola)
+                .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) { testo -> Text(testo, style = tema.stileNumeri(13.sp, tema.colori.suChiaro)) }
+    }
 }

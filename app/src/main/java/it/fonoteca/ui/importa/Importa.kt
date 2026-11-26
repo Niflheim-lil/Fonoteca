@@ -81,7 +81,7 @@ fun SchermataImporta() {
                         "4. Qui sopra tocca \"Scegli il file zip\": brani piaciuti, playlist, album salvati e brani più ascoltati arrivano in Fonoteca.",
                     ).forEach { Text(it, style = tema.stileTesto(13.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 2.dp)) }
                     Spacer(Modifier.height(6.dp))
-                    Text("Ogni brano si cerca su YouTube Music, due al secondo per non farsi bloccare: con 2000 brani ci vuole circa un quarto d'ora. Si può chiudere l'app, il lavoro continua e riprende da dove era. " +
+                    Text("Ogni brano si cerca su YouTube Music, con calma per non farsi bloccare da YouTube: con 2000 brani ci vuole circa mezz'ora. Si può chiudere l'app, il lavoro continua e riprende da dove era. " +
                         "Per una sola playlist basta incollare il suo link nella ricerca.",
                         style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 }
@@ -145,6 +145,7 @@ private fun StatoLavoro(l: WorkInfo?) {
             "abbino" -> "Cerco i brani su YouTube Music: $fatti di $totale"
             "album" -> "Cerco gli album salvati: $fatti di $totale"
             "salvo" -> "Salvo preferiti, playlist e cronologia…"
+            "pausa" -> "YouTube Music chiede di rallentare: un minuto di pausa, poi riprendo ($fatti di $totale)."
             else -> "Leggo il file di Spotify…"
         }
         WorkInfo.State.SUCCEEDED -> buildString {

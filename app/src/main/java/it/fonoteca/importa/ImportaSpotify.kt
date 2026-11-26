@@ -59,7 +59,7 @@ import java.time.Duration
  * Importazione da Spotify (compiti 20-21): dallo zip "Dati dell'account" o da un link di playlist.
  *
  * Con 1000-2000 piaciuti si fanno altrettante ricerche su YouTube Music, quindi:
- * - due ricerche al secondo, mai di più (2000 brani: circa un quarto d'ora); oltre YouTube blocca la rete per un po';
+ * - poco più di una ricerca al secondo (2000 brani: circa mezz'ora): a 10 al secondo, dopo 2000 ricerche, YouTube ha bloccato tutta la rete di casa per più di mezz'ora (prova del 26/11, anche la riproduzione);
  * - se YouTube rifiuta (403, 429) un minuto di pausa per tutti; se insiste, lavoro sospeso e ripreso più tardi;
  * - se la rete cade, pausa crescente (2, 4, 8, 16 s) e nuovo tentativo;
  * - ogni 50 brani si salva (abbinamenti e brani insieme): se l'app si chiude, il lavoro riprende da lì
@@ -199,7 +199,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
 
     /**
      * Una ricerca al ritmo giusto. YouTube Music, dopo un paio di migliaia di ricerche in pochi minuti, risponde 403
-     * a tutta la rete per un po' (provato il 26/11): meglio due ricerche al secondo e, al primo rifiuto, un minuto di
+     * a tutta la rete per un po' (provato il 26/11): meglio poco più di una ricerca al secondo e, al primo rifiuto, un minuto di
      * pausa per tutti. Dopo 4 rifiuti di fila si sospende il lavoro: WorkManager lo riprende più tardi, da dove era.
      */
     private suspend fun <T> conRitmo(cosa: String, ricerca: () -> T): T? {
@@ -211,6 +211,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
                 if (Ritmo.eRifiuto(e)) {
                     ritmo.rifiutato()
                     Log.w("Importa", "YouTube Music rifiuta le ricerche (${e.message}): pausa di un minuto")
+                    runCatching { setProgress(workDataOf(FASE to "pausa", FATTI to ultimi.first, TOTALE to ultimi.second)) }
                     if (ritmo.rifiutiDiFila >= 4) throw Rallenta()
                 } else {
                     Log.d("Importa", "Ricerca di \"$cosa\" non riuscita (tentativo ${tentativo + 1}): ${e.message}")
@@ -318,7 +319,10 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
 
     // ------------------------------------------------------------ Avanzamento
 
+    @Volatile private var ultimi = 0 to 0
+
     private suspend fun avanza(fase: String, fatti: Int, totale: Int) {
+        if (totale > 0) ultimi = fatti to totale
         setProgress(workDataOf(ImportaSpotify.FASE to fase, ImportaSpotify.FATTI to fatti, ImportaSpotify.TOTALE to totale))
         runCatching { setForeground(avviso(fase, fatti, totale)) }
         if (fase == "abbino" && (fatti % 200 < BLOCCO || fatti == totale)) Log.i("Importa", "Abbinati $fatti di $totale")
@@ -345,7 +349,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
 }
 
 /** Ritmo delle ricerche: al massimo una ogni [intervalloMs]; dopo un rifiuto di YouTube tutti aspettano [pausaMs]. */
-internal class Ritmo(private val intervalloMs: Long = 500, private val pausaMs: Long = 60_000) {
+internal class Ritmo(private val intervalloMs: Long = 800, private val pausaMs: Long = 60_000) {
     private val blocco = kotlinx.coroutines.sync.Mutex()
     private var prossimo = 0L
     @Volatile var rifiutiDiFila = 0

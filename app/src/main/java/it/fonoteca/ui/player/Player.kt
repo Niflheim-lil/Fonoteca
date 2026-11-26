@@ -60,7 +60,7 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
             Row { azioniExtra() }
         }
         Spacer(Modifier.weight(0.4f))
-        CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f))
+        CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f), chiave = b?.id)
         Spacer(Modifier.weight(0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -109,14 +109,19 @@ private fun ComandoBasso(icona: androidx.compose.ui.graphics.vector.ImageVector,
 
 /** La copertina nella cornice del tema: smussata con filo iridescente (Cromo), bordo di fosforo (Segnale), mirino (Frequenza). */
 @Composable
-fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier) {
+fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier, chiave: String? = url) {
     val tema = LocalTema.current
     val forma = tema.forme.pannello
     Box(modifier) {
         Box(Modifier.matchParentSize().clip(forma).background(Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.3f) }))
             .border(if (tema.id == IdTema.SEGNALE) 2.dp else 1.5.dp,
                 if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else Brush.sweepGradient(tema.materiale), forma)) {
-            if (url != null) AsyncImage(url, contentDescription = "Copertina", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            // Effetti del tema al cambio di brano (compito 4c).
+            var caricata by remember(url) { mutableStateOf(url == null) }
+            CopertinaConEffetti(chiave, caricata, Modifier.matchParentSize()) {
+                if (url != null) AsyncImage(url, contentDescription = "Copertina", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
+                    onSuccess = { caricata = true }, onError = { caricata = true })
+            }
             if (tema.id == IdTema.SEGNALE) Canvas(Modifier.matchParentSize()) {
                 // Righe del monitor sopra la copertina.
                 var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, 1.5f)); y += 5f }

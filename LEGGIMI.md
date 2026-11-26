@@ -52,7 +52,7 @@ Sul cruscotto: *Per te* (ascoltati di recente, consigliati, raccolte della setti
 
 *Libreria*, sezione *Playlist*, *Importa* (oppure dalla Libreria vuota). La pagina spiega come chiedere a Spotify il
 file con i propri dati (arriva per email in pochi giorni): brani piaciuti, playlist, album salvati e brani più
-ascoltati vengono cercati su YouTube Music, due al secondo per non farsi bloccare (2000 brani: circa un quarto d'ora,
+ascoltati vengono cercati su YouTube Music, con calma per non farsi bloccare da YouTube (2000 brani: circa mezz'ora,
 anche ad app chiusa). Gli abbinamenti incerti restano in un elenco da controllare.
 
 Una singola playlist, album o brano: incolla il link di Spotify nella ricerca (le playlist fino a 100 brani, limite

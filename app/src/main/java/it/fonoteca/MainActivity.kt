@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
                 LocalTema provides Temi.di(idTema),
                 LocalAnimazioniRidotte provides (impostazioni.riduciAnimazioni || sistemaSenzaAnimazioni),
                 it.fonoteca.player.LocalRiproduzione provides app.riproduzione,
+                // Livello vero della musica, dal processore audio del player (niente microfono): muove gli sfondi.
+                it.fonoteca.ui.tema.LocalLivelloAudio provides { it.fonoteca.player.audio.LivelloAudio.valore },
             ) {
                 AnimatedContent(aspettoAperto, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "pagina") { aperto ->
                     if (aperto) SchermataAspetto(impostazioni, idTema, app.temi::aggiorna) { aspettoAperto = false }
