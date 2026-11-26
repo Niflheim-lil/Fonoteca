@@ -46,6 +46,16 @@
             </intent-filter>
         </service>
 
+        <!-- Copertine per Android Auto: solo lettura, solo immagini messe dall'app nell'albero del cruscotto. -->
+        <provider
+            android:name=".player.ProviderCopertine"
+            android:authorities="${applicationId}.copertine"
+            android:exported="true" />
+
+        <!-- Android Auto: Fonoteca è un'app di musica. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="com.google.android.gms.car.notification.SmallIcon" android:resource="@drawable/ic_notifica" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.file"

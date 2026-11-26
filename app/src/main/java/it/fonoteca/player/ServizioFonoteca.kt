@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 /**
  * Il cuore della riproduzione: gira in un servizio in primo piano, così la musica continua a schermo spento.
  * Notifica, schermata di blocco, tasti delle cuffie e del Bluetooth arrivano da Media3 tramite la sessione.
- * Più avanti la stessa sessione servirà ad Android Auto (compito 22).
+ * La stessa sessione serve ad Android Auto (compito 22, [AlberoAuto]).
  */
 class ServizioFonoteca : MediaLibraryService() {
     private var sessione: MediaLibrarySession? = null
@@ -94,7 +94,8 @@ class ServizioFonoteca : MediaLibraryService() {
         })
         val apriApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        sessione = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {})
+        // Android Auto (compito 22): l'albero da sfogliare, la ricerca e la ripresa dopo un riavvio.
+        sessione = MediaLibrarySession.Builder(this, player, AlberoAuto(application as it.fonoteca.FonotecaApp, ambito))
             .setSessionActivity(apriApp)
             .build()
         // Impostazioni audio: valgono subito, anche a metà brano.

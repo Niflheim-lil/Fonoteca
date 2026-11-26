@@ -62,6 +62,12 @@ class MotoreHome(private val ctx: Context) {
         fun settimana(d: LocalDate = LocalDate.now()) = "%d-W%02d".format(d.get(IsoFields.WEEK_BASED_YEAR), d.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
     }
 
+    /** Solo l'ultima Home salvata, senza aggiornarla (per Android Auto). */
+    suspend fun salvata(): ContenutoHome? = withContext(Dispatchers.IO) {
+        if (_contenuto.value == null) _contenuto.value = runCatching { json.decodeFromString<ContenutoHome>(file.readText()) }.getOrNull()
+        _contenuto.value
+    }
+
     suspend fun apri() = withContext(Dispatchers.IO) {
         if (_contenuto.value == null) _contenuto.value = runCatching { json.decodeFromString<ContenutoHome>(file.readText()) }.getOrNull()
         val c = _contenuto.value
