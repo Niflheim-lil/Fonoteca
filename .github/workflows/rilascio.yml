@@ -101,6 +101,11 @@ jobs:
           test -f "$APK"
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
 
+      # Funzioni di Java che mancano sui telefoni vecchi (minSdk 26): senza questo controllo la 0.8.0 si chiudeva al
+      # primo brano su Android 12 e precedenti. Serve soprattutto quando NewPipe si aggiorna da solo.
+      - name: Controllo per i telefoni con Android vecchio
+        run: python3 scripts/controlla_api.py "app/build/outputs/apk/release/brotify-${{ steps.v.outputs.nome }}.apk" 26
+
       - name: Pubblica su GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}

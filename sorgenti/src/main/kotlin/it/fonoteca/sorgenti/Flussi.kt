@@ -18,6 +18,8 @@ object Flussi {
             StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
         } catch (e: Exception) {
             throw SorgenteException("Non riesco ad aprire il brano su YouTube", e, eDefinitivo(e))
+        } catch (e: LinkageError) {
+            throw incompatibile(e)
         }
         val scelto = migliore(info.audioStreams) ?: throw SorgenteException("Nessun flusso audio per $videoId")
         return FlussoAudio(
@@ -29,6 +31,13 @@ object Flussi {
         )
     }
 
+    /**
+     * Una funzione di Java che manca su questa versione di Android (NoSuchMethodError, NoClassDefFoundError): senza
+     * questa rete l'errore chiudeva l'app al primo brano. Così il brano non si apre ma l'app resta aperta.
+     */
+    private fun incompatibile(e: LinkageError) =
+        SorgenteException("Questa versione di Android non ha una funzione che serve ad aprire il brano: aggiorna l'app", e, definitivo = false)
+
     /** Con [preferisciHls] si sceglie il flusso HLS (il player lo apre come HLS); altrimenti il progressivo, se c'è. */
     fun soundcloud(urlBrano: String, preferisciHls: Boolean = false): FlussoAudio {
         Rete.inizializza()
@@ -36,6 +45,8 @@ object Flussi {
             StreamInfo.getInfo(ServiceList.SoundCloud, urlBrano)
         } catch (e: Exception) {
             throw SorgenteException("Non riesco ad aprire il brano su SoundCloud", e, eDefinitivo(e))
+        } catch (e: LinkageError) {
+            throw incompatibile(e)
         }
         val hls = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.HLS }.maxByOrNull { it.averageBitrate }
         val scelto = (if (preferisciHls) hls else null) ?: migliore(info.audioStreams)

@@ -54,7 +54,10 @@ datastore-preferences = { module = "androidx.datastore:datastore-preferences", v
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExt" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
-desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
+# Variante "nio": porta sui telefoni fino ad Android 12 anche URLEncoder/URLDecoder con Charset e InputStream.transferTo,
+# che NewPipe Extractor usa per aprire ogni brano. Con la variante normale su Android 12 e precedenti l'app si chiudeva
+# al primo brano (NoSuchMethodError, 26/11/2026). Il controllo scripts/controlla_api.py lo verifica a ogni rilascio.
+desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
