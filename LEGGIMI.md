@@ -80,8 +80,8 @@ e l'avviso di aggiornamento è spento. Per accenderlo:
    - `FONOTECA_KEYSTORE_PASSWORD` = `storePassword`;
    - `FONOTECA_KEY_ALIAS` = `keyAlias`;
    - `FONOTECA_KEY_PASSWORD` = `keyPassword`.
-4. **Primo rilascio.** *Actions*, *Rilascio*, *Run workflow*, versione `0.3.0` (deve essere più alta di quella
-   installata). In circa 10 minuti compare in *Releases* con l'APK firmato.
+4. **Primo rilascio.** *Actions*, *Rilascio*, *Run workflow*, versione `0.6.0` (deve essere più alta di quella
+   installata, oggi la 0.5.0). In circa 10 minuti compare in *Releases* con l'APK firmato.
 5. **Installa a mano quell'APK** sul Redmi (e mandalo agli altri): è il primo che sa dove guardare. Da lì in poi gli
    aggiornamenti arrivano da soli. Il link da dare a chi vuole l'app:
    `https://github.com/<tuo-utente>/fonoteca/releases/latest`
