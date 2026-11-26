@@ -24,9 +24,15 @@ object Riproducibile {
 
     fun chiave(b: Brano) = if (b.fonte == Fonte.SOUNDCLOUD) "sc:${b.id}" else "yt:${b.id}"
 
-    fun voce(b: Brano): MediaItem {
+    /** Da dove viene una voce della coda: messa "in coda" a mano o aggiunta dalla radio (null = scelta dall'utente). */
+    enum class Origine { A_MANO, RADIO }
+
+    fun origine(m: MediaItem): Origine? = m.mediaMetadata.extras?.getString("origine")?.let { o -> Origine.entries.find { it.name == o } }
+
+    fun voce(b: Brano, origine: Origine? = null): MediaItem {
         val uri = if (b.fonte == Fonte.SOUNDCLOUD) "$SCHEMA://sc/${Uri.encode(b.id)}" else "$SCHEMA://yt/${b.id}"
         val extra = Bundle().apply {
+            origine?.let { putString("origine", it.name) }
             putString("fonte", b.fonte.name); putString("id", b.id)
             putStringArrayList("idArtisti", ArrayList(b.idArtisti)); b.albumId?.let { putString("albumId", it) }
             b.durataSecondi?.let { putInt("durata", it) }

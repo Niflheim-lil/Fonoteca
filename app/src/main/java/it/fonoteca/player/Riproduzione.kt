@@ -166,8 +166,39 @@ class Riproduzione(
     fun vaiA(ms: Long) = conController { it.seekTo(ms) }
     fun vaiAlBrano(indice: Int) = conController { c -> c.seekTo(indice, 0); if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
     fun suonaDopo(b: Brano) = conController { c -> c.addMediaItem((c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount), Riproducibile.voce(b)) }
-    fun aggiungiInCoda(b: Brano) = conController { c -> c.addMediaItem(Riproducibile.voce(b)) }
-    fun aggiungiInCoda(brani: List<Brano>) = conController { c -> c.addMediaItems(brani.map(Riproducibile::voce)) }
+    fun aggiungiInCoda(b: Brano) = aggiungiInCoda(listOf(b))
+
+    /**
+     * "In coda" (menu, trascinamento a destra, tasto degli album): subito dopo il brano in ascolto e dopo quelli già
+     * messi in coda a mano, prima della radio. Con la coda vuota i brani diventano la coda.
+     */
+    fun aggiungiInCoda(brani: List<Brano>) = conController { c ->
+        if (brani.isEmpty()) return@conController
+        val voci = brani.map { Riproducibile.voce(it, Riproducibile.Origine.A_MANO) }
+        val aMano = (0 until c.mediaItemCount).map { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.A_MANO }
+        c.addMediaItems(it.fonoteca.sorgenti.Radio.posizioneInCoda(c.currentMediaItemIndex, aMano), voci)
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+    }
+
+    /** Come continua la musica a fine coda: stesso genere o stesso artista (scelta nella Coda). */
+    val modoRadio = preferenze.modoRadio
+
+    /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto. */
+    fun cambiaModoRadio(m: it.fonoteca.sorgenti.ModoRadio) {
+        ambito.launch { preferenze.salvaModoRadio(m) }
+        conController { c ->
+            val i = c.currentMediaItemIndex
+            val radio = (c.mediaItemCount - 1 downTo i + 1).filter { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.RADIO }
+            if (radio.isEmpty()) return@conController
+            radio.forEach { c.removeMediaItem(it) }
+            val seme = c.currentMediaItem?.let(Riproducibile::brano) ?: return@conController
+            val presenti = (0 until c.mediaItemCount).mapNotNull { Riproducibile.brano(c.getMediaItemAt(it)) }
+            ambito.launch {
+                val nuovi = CostruttoreRadio.brani(seme, presenti, m).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
+                if (nuovi.isNotEmpty()) withContext(Dispatchers.Main) { conController { it.addMediaItems(nuovi) } }
+            }
+        }
+    }
     fun togli(indice: Int) = conController { c -> if (indice in 0 until c.mediaItemCount) c.removeMediaItem(indice) }
     fun sposta(da: Int, a: Int) = conController { c -> if (da != a && da in 0 until c.mediaItemCount && a in 0 until c.mediaItemCount) c.moveMediaItem(da, a) }
     fun casuale() = conController { it.shuffleModeEnabled = !it.shuffleModeEnabled }

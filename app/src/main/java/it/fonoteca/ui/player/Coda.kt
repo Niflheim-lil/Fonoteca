@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -29,6 +30,30 @@ import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+
+/**
+ * "Poi continua con": stesso genere o stesso artista (26/11). In tutti e due i casi niente altre versioni dello
+ * stesso brano; cambiando, la radio già in coda si rifà subito.
+ */
+@Composable
+private fun SceltaRadio() {
+    val tema = LocalTema.current
+    val r = LocalRiproduzione.current ?: return
+    val modo by r.modoRadio.collectAsState(initial = it.fonoteca.sorgenti.ModoRadio.GENERE)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("POI CONTINUA CON", style = tema.stileEtichetta(10.sp), modifier = Modifier.weight(1f))
+        it.fonoteca.sorgenti.ModoRadio.entries.forEach { m ->
+            val scelto = m == modo
+            Text(
+                m.nome,
+                style = tema.stileTesto(13.sp, if (scelto) FontWeight.SemiBold else FontWeight.Normal, if (scelto) tema.colori.accento else tema.colori.testoTenue),
+                modifier = Modifier
+                    .selectable(selected = scelto, role = Role.RadioButton) { if (!scelto) r.cambiaModoRadio(m) }
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
 
 /** Una voce della coda con un'identità stabile anche se lo stesso brano compare due volte. */
 private data class VoceVista(val uid: String, val brano: Brano)
@@ -66,6 +91,7 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
             AzioneTesto("Svuota") { r?.svuota() }
             azioniExtra(coda.brani)
         }
+        SceltaRadio()
         LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
             itemsIndexed(lista, key = { _, v -> v.uid }) { i, v ->
                 ReorderableItem(riordino, key = v.uid) { trascinato ->

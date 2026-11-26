@@ -245,7 +245,7 @@ private fun TarghettaFnt() {
     val chiave = if (b.fonte == it.fonoteca.sorgenti.Fonte.SOUNDCLOUD) "sc:${b.id}" else "yt:${b.id}"
     val voce by remember(chiave) { app.db.catalogo().voceFlusso(chiave) }.collectAsState(initial = null)
     val v = voce?.takeIf { it.rimossoIl == null }
-    if (v == null) TastoIcona(Icone.archivia, "Archivia il brano", colore = tema.colori.testoTenue) { it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)) }
+    if (v == null) TastoIcona(Icone.scarica, "Scarica il brano", colore = tema.colori.testoTenue) { it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)) }
     else {
         val ridotte = it.fonoteca.ui.tema.LocalAnimazioniRidotte.current
         // In Cromo le cifre del numero FNT ruotano come un contatore quando cambia brano (compito 4c).

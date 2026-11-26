@@ -262,18 +262,15 @@ private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
 private fun Generale(s: StatoCerca) {
     val tema = LocalTema.current
     val g = s.generale ?: return
-    // Tutti i brani visibili, nell'ordine: toccandone uno parte quello e gli altri diventano la coda.
-    val visibili = remember(g, s.braniPrincipale) {
-        (listOfNotNull(g.principale) + g.collegati.flatMap { it.elementi } + s.braniPrincipale.map { Elemento.DiBrano(it) } + g.resto)
-            .filterIsInstance<Elemento.DiBrano>().map { it.brano }.distinctBy { it.id } + g.soundcloud
-    }
+    // Toccando un brano trovato parte solo lui e poi la radio (suonaTrovato); i brani di un album o di una playlist
+    // aperti qui restano invece in coda nel loro ordine.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         if (g.ricercaUsata != s.testo && s.risultati?.correzione != null) item {
             Text("Risultati per «${g.ricercaUsata}»", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(vertical = 6.dp))
         }
         g.principale?.let { p -> item(key = "principale") { SchedaPrincipale(p) {
             when (p) {
-                is Elemento.DiBrano -> suona(visibili, p.brano)
+                is Elemento.DiBrano -> suonaTrovato(p.brano, g.soundcloud)
                 is Elemento.DiAlbum, is Elemento.DiPlaylist -> if (s.braniPrincipale.isNotEmpty()) suona(s.braniPrincipale, s.braniPrincipale.first())
                 is Elemento.DiArtista -> g.collegati.firstOrNull { it.legame == Rilevanza.Legame.BRANI_ARTISTA }?.elementi
                     ?.filterIsInstance<Elemento.DiBrano>()?.map { it.brano }?.let { l -> if (l.isNotEmpty()) suona(l, l.first()) }
@@ -283,7 +280,7 @@ private fun Generale(s: StatoCerca) {
             item(key = "t" + gruppo.legame) { IntestazioneSezione(gruppo.legame.titolo) }
             if (gruppo.elementi.all { it is Elemento.DiAlbum } && gruppo.elementi.size > 1) item(key = "r" + gruppo.legame) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(gruppo.elementi, key = { it.chiave }) { CartaAlbum((it as Elemento.DiAlbum).album) } }
-            } else items(gruppo.elementi, key = { gruppo.legame.name + it.chiave }) { e -> RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suona(visibili, it.brano) } } }
+            } else items(gruppo.elementi, key = { gruppo.legame.name + it.chiave }) { e -> RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, g.soundcloud) } } }
         }
         if (s.braniPrincipale.isNotEmpty()) {
             item(key = "tbp") { IntestazioneSezione(if (g.principale is Elemento.DiPlaylist) "Brani della playlist" else "Brani dell'album", destra = "${s.braniPrincipale.size}") }
@@ -291,11 +288,11 @@ private fun Generale(s: StatoCerca) {
         }
         if (g.resto.isNotEmpty()) {
             item(key = "tr") { IntestazioneSezione("Altri risultati") }
-            items(g.resto, key = { "r" + it.chiave }) { e -> RigaElemento(e, conTipo = true) { (e as? Elemento.DiBrano)?.let { suona(visibili, it.brano) } } }
+            items(g.resto, key = { "r" + it.chiave }) { e -> RigaElemento(e, conTipo = true) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, g.soundcloud) } } }
         }
         if (g.soundcloud.isNotEmpty()) {
             item(key = "tsc") { IntestazioneSezione("Da SoundCloud") }
-            items(g.soundcloud, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suona(g.soundcloud, b) } }
+            items(g.soundcloud, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suonaTrovato(b, g.soundcloud) } }
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
@@ -329,7 +326,7 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
         val brani = elementi.filterIsInstance<Elemento.DiBrano>().map { it.brano }
         items(elementi, key = { it.chiave }) { e ->
             RigaElemento(e, etichetta = if (e is Elemento.DiBrano && e.brano.fonte == Fonte.SOUNDCLOUD) "SOUNDCLOUD" else null) {
-                (e as? Elemento.DiBrano)?.let { suona(brani, it.brano) }
+                (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, brani.filter { b -> b.fonte == Fonte.SOUNDCLOUD }) }
             }
         }
     }
@@ -422,6 +419,16 @@ private fun suonaInit() { riproduzioneCorrente = it.fonoteca.player.LocalRiprodu
 private fun suona(lista: List<Brano>, scelto: Brano) {
     val i = lista.indexOfFirst { it.id == scelto.id && it.fonte == scelto.fonte }
     riproduzioneCorrente?.suona(if (i >= 0) lista else listOf(scelto) + lista, if (i >= 0) i else 0)
+}
+
+/**
+ * Un brano trovato con la ricerca (26/11, richiesta di Claudio): parte solo lui e poi continua la radio (stesso genere o
+ * stesso artista, scelta nella Coda), invece degli altri risultati che sono spesso altre versioni dello stesso brano.
+ * SoundCloud non ha la radio: lì restano in coda gli altri risultati di SoundCloud.
+ */
+private fun suonaTrovato(scelto: Brano, soundcloud: List<Brano> = emptyList()) {
+    if (scelto.fonte == Fonte.SOUNDCLOUD) suona(soundcloud.ifEmpty { listOf(scelto) }, scelto)
+    else riproduzioneCorrente?.suona(listOf(scelto))
 }
 
 fun destinazione(e: Elemento): it.fonoteca.ui.pagine.Destinazione = when (e) {

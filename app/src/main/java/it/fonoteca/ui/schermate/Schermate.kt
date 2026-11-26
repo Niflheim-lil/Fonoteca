@@ -21,7 +21,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,11 +87,69 @@ fun Copertina(url: String?, dimensione: Dp, forma: Shape = LocalTema.current.for
 @Composable
 fun CopertinaArtista(url: String?, dimensione: Dp) = Copertina(url, dimensione, CircleShape)
 
-/** Riga di elenco comune ai tre temi: numero FNT (se archiviato), copertina, titolo, sottotitolo, durata, menu. */
+/**
+ * Riga di elenco comune ai tre temi: numero FNT (se archiviato), copertina, titolo, sottotitolo, durata, menu.
+ * Trascinata verso destra oltre la soglia mette il brano in coda (26/11, richiesta di Claudio).
+ */
 @Composable
 fun RigaBrano(
     fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String? = null,
     modifier: Modifier = Modifier, etichetta: String? = null, brano: it.fonoteca.sorgenti.Brano? = null, alTocco: (() -> Unit)? = null,
+) {
+    val tema = LocalTema.current
+    val r = it.fonoteca.player.LocalRiproduzione.current
+    if (brano == null || r == null) {
+        ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina, modifier, etichetta, brano, alTocco)
+        return
+    }
+    val ctx = LocalContext.current
+    val vibra = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val densita = androidx.compose.ui.platform.LocalDensity.current
+    val soglia = with(densita) { 96.dp.toPx() }
+    val spostamento = remember { androidx.compose.animation.core.Animatable(0f) }
+    val ambito = rememberCoroutineScope()
+    fun inCoda() {
+        r.aggiungiInCoda(brano)
+        android.widget.Toast.makeText(ctx, "In coda: $titolo", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    Box(modifier.fillMaxWidth().height(60.dp)
+        .semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Aggiungi in coda") { inCoda(); true }) }
+        .pointerInput(brano) {
+            var oltre = false
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (spostamento.value >= soglia) inCoda()
+                    oltre = false
+                    ambito.launch { spostamento.animateTo(0f) }
+                },
+                onDragCancel = { oltre = false; ambito.launch { spostamento.animateTo(0f) } },
+            ) { cambio, dx ->
+                cambio.consume()
+                val nuovo = (spostamento.value + dx).coerceIn(0f, soglia * 1.4f)
+                if (!oltre && nuovo >= soglia) { oltre = true; vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+                if (oltre && nuovo < soglia) oltre = false
+                ambito.launch { spostamento.snapTo(nuovo) }
+            }
+        }) {
+        // Nello spazio che si apre a sinistra: l'icona della coda, piena quando si è oltre la soglia.
+        if (spostamento.value > 0f) {
+            val pronto = spostamento.value >= soglia
+            Row(Modifier.width(with(densita) { spostamento.value.toDp() }).fillMaxHeight().clip(tema.forme.piccola)
+                .background(tema.colori.accento.copy(alpha = if (pronto) 0.22f else 0.10f)), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(14.dp))
+                androidx.compose.material3.Icon(Icone.coda, contentDescription = null, tint = tema.colori.accento, modifier = Modifier.size(22.dp))
+                if (pronto) Text("  IN CODA", style = tema.stileEtichetta(10.sp, tema.colori.accento), maxLines = 1)
+            }
+        }
+        ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina,
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(spostamento.value.toInt(), 0) }, etichetta, brano, alTocco)
+    }
+}
+
+@Composable
+private fun ContenutoRiga(
+    fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String?,
+    modifier: Modifier, etichetta: String?, brano: it.fonoteca.sorgenti.Brano?, alTocco: (() -> Unit)?,
 ) {
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tema = LocalTema.current

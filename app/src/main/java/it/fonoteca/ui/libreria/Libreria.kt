@@ -104,7 +104,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
                 item { PannelloAccount() }
                 if (inAttesa > 0) item {
-                    Text("Archiviazione in corso: $inAttesa brani in attesa (continua anche ad app chiusa).",
+                    Text("Scaricamento in corso: $inAttesa brani in attesa, tre alla volta (continua anche ad app chiusa).",
                         style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 8.dp))
                 }
                 item { IntestazioneSezione("Preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
@@ -116,7 +116,10 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     }
                 } else {
                     val brani = preferitiVisti.map { it.brano() }
-                    item { Row { AzioneTesto("Riproduci tutti") { r?.suona(brani, 0) }; AzioneTesto("Casuale") { r?.suona(brani.shuffled(), 0) } } }
+                    item { Row(verticalAlignment = Alignment.CenterVertically) {
+                        AzioneTesto("Riproduci tutti") { r?.suona(brani, 0) }; AzioneTesto("Casuale") { r?.suona(brani.shuffled(), 0) }
+                        it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
+                    } }
                     itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
                         val b = brani[i]
                         RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) }
@@ -128,7 +131,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
-                StatoVuoto("Nessun album scaricato", "Archivia un album dalla sua pagina: con il suo numero FNT si ascolta anche senza rete.")
+                StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero FNT si ascolta anche senza rete.")
             else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> "${albumScaricati.first { it.first.id == a.id }.second} brani offline" }) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
@@ -333,8 +336,9 @@ fun PaginaPlaylistLocale(id: Long) {
             }
         }
         item(key = "comandi") {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
+                it.fonoteca.ui.pagine.PulsanteScarica(brani)
                 AzioneTesto("Rinomina") { rinomina = true }
                 AzioneTesto("Elimina") { conferma = true }
             }

@@ -18,6 +18,7 @@ import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.sorgenti.Rete
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -75,28 +76,43 @@ class LavoroArchivio(ctx: Context, parametri: WorkerParameters) : CoroutineWorke
         Rete.inizializza()
         val daFare = app.db.catalogo().daScaricare()
         if (daFare.isEmpty()) return@withContext Result.success()
-        var errori = 0
-        daFare.forEachIndexed { i, voce ->
-            val brano = app.db.brani().trova(voce.chiaveBrano)
-            runCatching { setForeground(avviso(i + 1, daFare.size, brano?.titolo ?: "")) }
-            try {
-                scarica(voce.fnt, voce.chiaveBrano)
-            } catch (e: it.fonoteca.sorgenti.SorgenteException) {
-                // Brano che YouTube o SoundCloud non riconoscono (indirizzo non valido, rimosso): errore definitivo, niente nuovi tentativi.
-                if (e.definitivo) {
-                    Log.w("Archivio", "FNT ${voce.fnt} non disponibile: ${e.cause?.message}")
-                    app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())
-                } else { Log.w("Archivio", "FNT ${voce.fnt} non scaricato, riprovo più tardi", e); errori++ }
-            } catch (e: NonArchiviabile) {
-                Log.w("Archivio", "FNT ${voce.fnt} non archiviabile: ${e.message}")
-                app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())
-            } catch (e: Exception) {
-                Log.w("Archivio", "FNT ${voce.fnt} non scaricato, riprovo più tardi", e)
-                errori++
+        val errori = java.util.concurrent.atomic.AtomicInteger(0)
+        val fatti = java.util.concurrent.atomic.AtomicInteger(0)
+        // Tre brani alla volta (26/11, richiesta di Claudio: un album intero insieme). Non di più: YouTube blocca chi
+        // chiede troppo e troppo in fretta (lezione della notte del 26/11).
+        val insieme = kotlinx.coroutines.sync.Semaphore(IN_PARALLELO)
+        runCatching { setForeground(avviso(0, daFare.size, "")) }
+        kotlinx.coroutines.coroutineScope {
+            daFare.forEach { voce ->
+                launch {
+                    insieme.withPermit {
+                        val brano = app.db.brani().trova(voce.chiaveBrano)
+                        try {
+                            scarica(voce.fnt, voce.chiaveBrano)
+                        } catch (e: it.fonoteca.sorgenti.SorgenteException) {
+                            // Brano che YouTube o SoundCloud non riconoscono (indirizzo non valido, rimosso): errore definitivo, niente nuovi tentativi.
+                            if (e.definitivo) {
+                                Log.w("Archivio", "FNT ${voce.fnt} non disponibile: ${e.cause?.message}")
+                                app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())
+                            } else { Log.w("Archivio", "FNT ${voce.fnt} non scaricato, riprovo più tardi", e); errori.incrementAndGet() }
+                        } catch (e: NonArchiviabile) {
+                            Log.w("Archivio", "FNT ${voce.fnt} non archiviabile: ${e.message}")
+                            app.db.catalogo().segnaRimosso(voce.fnt, System.currentTimeMillis())
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("Archivio", "FNT ${voce.fnt} non scaricato, riprovo più tardi", e)
+                            errori.incrementAndGet()
+                        }
+                        runCatching { setForeground(avviso(fatti.incrementAndGet(), daFare.size, brano?.titolo ?: "")) }
+                    }
+                }
             }
         }
-        if (errori > 0) Result.retry() else Result.success()
+        if (errori.get() > 0) Result.retry() else Result.success()
     }
+
+    companion object { const val IN_PARALLELO = 3 }
 
     private class NonArchiviabile(m: String) : Exception(m)
 

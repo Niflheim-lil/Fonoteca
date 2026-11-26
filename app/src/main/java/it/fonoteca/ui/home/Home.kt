@@ -167,7 +167,7 @@ fun PaginaRaccolta(titolo: String, sottotitolo: String, brani: List<Brano>) {
             Row {
                 AzioneTesto("Casuale") { r?.suona(brani.shuffled(), 0) }
                 AzioneTesto("Salva come playlist") { azioni.aggiungiAPlaylist(brani) }
-                AzioneTesto("Archivia") { it.fonoteca.archivio.Archivio.archivia(ctx, brani) }
+                it.fonoteca.ui.pagine.PulsanteScarica(brani)
             }
         }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->

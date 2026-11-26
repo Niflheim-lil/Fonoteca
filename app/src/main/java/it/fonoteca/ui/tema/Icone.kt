@@ -24,6 +24,7 @@ object Icone {
     val playlist = icona("playlist", "M4 6h11", "M4 11h11", "M4 16h6", "M17 9v8", "M17 9h4")
     val fonoteca = icona("fonoteca", "M4 4v16", "M8 4v16", "M12 4v16", "M15 5l5 14")
     val coda = icona("coda", "M4 6h16", "M4 11h16", "M4 16h9", "M16 15l4 2.5-4 2.5z")
+    val scarica = icona("scarica", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
     val impostazioni = icona("impostazioni", "M4 7h10", "M18 7h2", "M14 5v4", "M4 17h2", "M10 17h10", "M6 15v4")
     val chiudi = icona("chiudi", "M5 5l14 14", "M19 5L5 19")
     val indietro = icona("indietro", "M15 4l-8 8 8 8")

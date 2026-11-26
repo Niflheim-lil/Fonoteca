@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.tema.Fascia
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
@@ -88,6 +89,11 @@ class Preferenze(context: Context) {
         p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
         p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
     }
+
+    // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
+    private val kModoRadio = stringPreferencesKey("coda_modo_radio")
+    val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }
+    suspend fun salvaModoRadio(m: ModoRadio) { ds.edit { p -> p[kModoRadio] = m.name } }
 
     private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")
     private val kPosizioneCoda = longPreferencesKey("coda_posizione_ms")

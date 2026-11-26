@@ -315,7 +315,8 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
 
 ## Fase 7. Aggiornamenti automatici e 1.0
 
-- [ ] **24. Repository e rilasci firmati** (M) · dipende da: 2, account GitHub
+- [x] **24. Repository e rilasci firmati** (M) · dipende da: 2, account GitHub
+  - ESITO 26/11 mattina: repository pubblico `Niflheim-lil/Fonoteca`, 4 segreti messi da Claudio, primo rilascio 0.6.0 riuscito (il primo tentativo falliva con exit code 126: `gradlew` senza bit eseguibile, corretto con `git update-index --chmod=+x`). APK firmato con la stessa chiave della 0.5.1 (versionCode 600) e indirizzo degli aggiornamenti verificato nel codice.
   - ESITO 26/11 notte: pronte `.github\workflows\rilascio.yml` (etichetta o tasto: prove, APK firmato con la chiave nei segreti, rilascio con le novità, versione automatica 0.2.0 = 200) e i passi in LEGGIMI.md. Il ramo è ora `main`. Manca: repository di Claudio, 4 segreti, primo rilascio.
   - Repository pubblico; azione che su ogni etichetta di versione compila, testa, firma con la chiave nei segreti e
     pubblica l'APK con le novità in italiano; numero di versione automatico.
@@ -340,3 +341,28 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
 
 ### Punto di controllo finale
 - [ ] I 10 criteri di riuscita della SPEC soddisfatti; prova di un conoscente che installa da zero.
+
+## Riscontri di Claudio sulla 0.6.0 (26/11) → 0.6.1
+
+- [x] **31. Accesso a YouTube Music che restava su YouTube** · ESITO: l'accesso si riconosce su qualunque pagina di
+  youtube.com (i cookie valgono per tutto .youtube.com), anche nei cambi di pagina senza ricarica; gli inviti ad aprire
+  l'app di YouTube o il Play Store non portano più fuori; indirizzo con "next" codificato come nei client che
+  funzionano; frase che spiega perché Google scrive "YouTube". Test `AccountTest` (3 nuovi). Pagina provata
+  sull'emulatore ("Continua su YouTube Music"); l'accesso con l'account vero lo prova Claudio.
+- [x] **32. Dopo una ricerca solo versioni dello stesso brano** · ESITO: un brano trovato parte da solo e continua con
+  la radio (`Radio.diversifica`: niente altre versioni, remix, live, "pt. 2", doppioni; artisti alternati). Scelta
+  **Poi continua con: Stesso genere / Stesso artista** nella Coda (preferenza salvata; cambiando, la radio in coda si
+  rifà dal brano in ascolto; "Stesso artista" aggiunge i brani più ascoltati e due album a caso dell'artista).
+  `RadioTest` 7/7 sulla radio vera salvata. Emulatore: "ho paura di uscire" → 25 brani con artisti alternati, nessuna
+  altra versione; Stesso artista → solo Salmo da più album.
+- [x] **33. Coda che si fermava da sola** · ESITO: se la radio non rispondeva il seme restava "usato" e non si
+  riprovava più; ora si riprova, e a coda finita (STATE_ENDED) la radio riparte sempre e la musica continua.
+  Emulatore: coda di un solo brano portato alla fine → 13 brani aggiunti, riproduzione continuata.
+- [x] **34. Trascinare a destra per mettere in coda** · ESITO: su `RigaBrano` (tutti gli elenchi): soglia 96 dp,
+  vibrazione alla soglia, icona della coda nello spazio che si apre, azione anche per TalkBack. "In coda" (anche menu e
+  album) mette dopo il brano in ascolto e dopo gli altri messi a mano, prima della radio (`Radio.posizioneInCoda`).
+- [x] **35. Scaricare un album intero** · ESITO: pulsante con icona "Scarica l'album" / "Scarica tutto" / "Scarica
+  tutti" su album, playlist di YouTube, playlist proprie, Preferiti, raccolte della Home; download tre alla volta
+  (Semaphore). Emulatore: FLOP, 17 brani, 46 MB in 18 secondi. "Archivia" diventa "Scarica" nelle scritte.
+- [ ] **36. Interfacce delle impostazioni** · da rivedere con Claudio (richiesta del 26/11).
+- [ ] **37. Controllo incrociato con ChatGPT** · brainstorming su cosa migliorare (richiesta del 26/11).

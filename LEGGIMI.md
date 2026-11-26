@@ -36,6 +36,19 @@ installare app: consenti, poi torna indietro e l'installazione parte. Libreria, 
 Se ricerca o riproduzione smettono di funzionare (YouTube cambia spesso), di solito entro un giorno esce da sola una
 versione corretta: l'avviso lo dice.
 
+## 3b. Coda, radio e scaricamenti
+
+- **Un brano trovato con la ricerca** parte da solo e poi la musica continua con brani simili (la radio), senza le
+  altre versioni dello stesso brano. Gli album e le playlist invece suonano nel loro ordine, poi parte la radio.
+- **Poi continua con** (in alto nella *Coda*): *Stesso genere* (artisti diversi, alternati) oppure *Stesso artista*
+  (album diversi dello stesso artista). Cambiando scelta, la radio già in coda si rifà subito.
+- **Trascina un brano verso destra** in qualunque elenco per metterlo in coda: va subito dopo il brano in ascolto e
+  dopo quelli già messi in coda, prima della radio. Lo stesso fa *In coda* nel menu ⋯.
+- La musica non si ferma a fine coda: se la radio non era ancora arrivata (rete lenta), riparte da lì.
+- **Scarica l'album** (pagina dell'album), **Scarica tutto** (playlist), **Scarica tutti** (Preferiti): i brani si
+  scaricano tre alla volta in sottofondo, anche ad app chiusa, ognuno con il suo numero FNT. Li trovi in *Libreria*,
+  *Album scaricati*, e si ascoltano senza rete.
+
 ## 4. Android Auto
 
 Android Auto mostra solo le app del Play Store, finché non si attivano le "origini sconosciute" (una volta sola):

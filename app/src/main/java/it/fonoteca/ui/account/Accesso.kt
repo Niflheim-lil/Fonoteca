@@ -37,6 +37,7 @@ fun SchermataAccesso() {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text("Accedi a YouTube Music", style = tema.stileTitolo(22.sp))
             Text(messaggio ?: "Accedi con il tuo account Google: Fonoteca vedrà le tue playlist e i brani che ti piacciono. " +
+                "Google può scrivere \"YouTube\": è normale, YouTube Music usa lo stesso account. " +
                 "La password la vede solo Google; sul telefono resta una chiave di accesso cifrata, che puoi cancellare quando vuoi.",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 6.dp))
         }
@@ -50,8 +51,10 @@ fun SchermataAccesso() {
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(v: WebView, url: String?) {
-                            if (inCorso || url?.startsWith(AccountYtm.ORIGINE) != true) return
+                        // Finito l'accesso Google può riportare su www o m.youtube.com invece che su YouTube Music
+                        // (bug della 0.6.0): i cookie valgono per tutto .youtube.com, quindi basta una pagina di YouTube.
+                        fun controlla(url: String?) {
+                            if (inCorso || !AccountYtm.paginaYouTube(url)) return
                             val cookie = CookieManager.getInstance().getCookie(AccountYtm.ORIGINE)
                             if (!AccountYtm.valido(cookie)) return
                             inCorso = true
@@ -61,9 +64,14 @@ fun SchermataAccesso() {
                                 else { inCorso = false; messaggio = "Non sono riuscito a collegare l'account. Riprova, oppure tocca indietro." }
                             }
                         }
+                        override fun onPageFinished(v: WebView, url: String?) = controlla(url)
+                        // YouTube cambia pagina anche senza ricaricarla: si controlla anche lì.
+                        override fun doUpdateVisitedHistory(v: WebView, url: String?, ricarica: Boolean) = controlla(url)
+                        // Gli inviti ad aprire l'app di YouTube o il Play Store non devono portare fuori dall'accesso.
+                        override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest) =
+                            !AccountYtm.navigazioneConsentita(r.url.toString())
                     }
-                    loadUrl("https://accounts.google.com/ServiceLogin?hl=it&ltmpl=music&service=youtube&passive=true&continue=" +
-                        java.net.URLEncoder.encode("https://www.youtube.com/signin?action_handle_signin=true&next=https://music.youtube.com/", "UTF-8"))
+                    loadUrl(AccountYtm.INDIRIZZO_ACCESSO)
                 }
             },
             onRelease = { it.stopLoading(); it.destroy() },

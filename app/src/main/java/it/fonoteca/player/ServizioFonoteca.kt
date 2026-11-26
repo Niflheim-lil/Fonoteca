@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -71,8 +72,14 @@ class ServizioFonoteca : MediaLibraryService() {
                 if (suona) braniSaltatiDiFila = 0
                 if (!suona && coda != null && player.playbackState != Player.STATE_BUFFERING) chiudiCoda()
             }
+            // Coda finita senza radio (per esempio YouTube non ha risposto al momento giusto): la radio riparte da qui
+            // e la musica continua invece di fermarsi (riscontro di Claudio sulla 0.6.0).
+            override fun onPlaybackStateChanged(stato: Int) {
+                if (stato == Player.STATE_ENDED && player.repeatMode == Player.REPEAT_MODE_OFF) radioSeServe(player, ripartiAllaFine = true)
+            }
             override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
-                if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
+                // Coda nuova: si può ripartire con la radio anche da un brano già usato come seme.
+                if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) { riprovati.clear(); semiRadio.clear() }
                 chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
                 volumeDelBrano(voce)
                 // Timer "a fine brano": il brano è finito, ci si ferma qui.
@@ -265,20 +272,34 @@ class ServizioFonoteca : MediaLibraryService() {
 
     /**
      * Radio a fine coda: arrivati al penultimo brano (senza "ripeti"), si aggiungono brani simili all'ultimo brano
-     * di YouTube Music in coda, senza doppioni. La musica non si ferma.
+     * di YouTube Music in coda, senza doppioni né altre versioni dello stesso brano, secondo la scelta fatta nella
+     * Coda (stesso genere o stesso artista). La musica non si ferma.
      */
-    private fun radioSeServe(player: Player) {
+    private fun radioSeServe(player: Player, ripartiAllaFine: Boolean = false) {
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
         if (player.currentMediaItemIndex < player.mediaItemCount - 2) return
-        val seme = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it) }.firstOrNull { it.mediaId.startsWith("yt:") } ?: return
-        val videoId = seme.mediaId.removePrefix("yt:")
-        if (!semiRadio.add(videoId)) return
-        val presenti = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+        val voceSeme = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it) }.firstOrNull { it.mediaId.startsWith("yt:") } ?: return
+        val seme = Riproducibile.brano(voceSeme) ?: return
+        // A coda finita si riparte sempre, anche se questo brano ha già fatto da seme (altrimenti la musica si ferma).
+        if (!semiRadio.add(seme.id) && !ripartiAllaFine) return
+        val presenti = (0 until player.mediaItemCount).mapNotNull { Riproducibile.brano(player.getMediaItemAt(it)) }
         ambito.launch {
-            val nuovi = runCatching { it.fonoteca.sorgenti.YouTubeMusic().radio(videoId) }.getOrDefault(emptyList())
-                .map(Riproducibile::voce).filter { it.mediaId !in presenti }.take(25)
-            if (nuovi.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { player.addMediaItems(nuovi) }
-            android.util.Log.d("Servizio", "Radio da $videoId: ${nuovi.size} brani aggiunti")
+            val modo = it.fonoteca.dati.Preferenze(this@ServizioFonoteca).modoRadio.first()
+            val nuovi = CostruttoreRadio.brani(seme, presenti, modo).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                if (nuovi.isEmpty()) {
+                    // Nessuna risposta (rete, YouTube): si riproverà al prossimo cambio di brano o a fine coda.
+                    semiRadio.remove(seme.id)
+                    return@withContext
+                }
+                val primo = player.mediaItemCount
+                player.addMediaItems(nuovi)
+                // Se la coda era già finita, si riparte dal primo brano della radio.
+                if (ripartiAllaFine || player.playbackState == Player.STATE_ENDED) {
+                    player.seekTo(primo, 0); player.prepare(); player.play()
+                }
+            }
+            android.util.Log.d("Servizio", "Radio (${modo.name}) da ${seme.id}: ${nuovi.size} brani aggiunti")
         }
     }
 

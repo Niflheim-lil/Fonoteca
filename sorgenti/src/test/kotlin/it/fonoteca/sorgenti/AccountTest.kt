@@ -35,6 +35,41 @@ class AccountTest {
         assertFalse(AccountYtm.valido(null))
     }
 
+    @Test fun accessoRiconosceTutteLePagineDiYouTube() {
+        // Bug 0.6.0: dopo l'accesso Google riporta su www o m.youtube.com e l'app aspettava solo music.youtube.com.
+        assertTrue(AccountYtm.paginaYouTube("https://music.youtube.com/"))
+        assertTrue(AccountYtm.paginaYouTube("https://www.youtube.com/?app=desktop"))
+        assertTrue(AccountYtm.paginaYouTube("https://m.youtube.com/"))
+        assertTrue(AccountYtm.paginaYouTube("https://youtube.com/signin?action_handle_signin=true"))
+        assertFalse(AccountYtm.paginaYouTube("https://accounts.google.com/ServiceLogin"))
+        assertFalse(AccountYtm.paginaYouTube("https://youtube.com.esempio.it/"))
+        assertFalse(AccountYtm.paginaYouTube("https://finto-youtube.com/"))
+        assertFalse(AccountYtm.paginaYouTube("intent://music.youtube.com/#Intent;package=com.google.android.apps.youtube.music;end"))
+        assertFalse(AccountYtm.paginaYouTube(null))
+    }
+
+    @Test fun accessoRestaNelBrowserInterno() {
+        // Gli inviti ad aprire le app di YouTube (intent://, market://, vnd.youtube://) non devono rompere l'accesso.
+        assertTrue(AccountYtm.navigazioneConsentita("https://accounts.google.com/ServiceLogin"))
+        assertTrue(AccountYtm.navigazioneConsentita("https://m.youtube.com/"))
+        assertFalse(AccountYtm.navigazioneConsentita("intent://music.youtube.com/#Intent;scheme=https;end"))
+        assertFalse(AccountYtm.navigazioneConsentita("market://details?id=com.google.android.apps.youtube.music"))
+        assertFalse(AccountYtm.navigazioneConsentita("vnd.youtube://watch"))
+        assertFalse(AccountYtm.navigazioneConsentita("https://play.google.com/store/apps/details?id=com.google.android.apps.youtube.music"))
+    }
+
+    @Test fun indirizzoDiAccessoPortaAYouTubeMusic() {
+        fun parametro(url: String, nome: String) = java.net.URI(url).rawQuery.split('&')
+            .first { it.startsWith("$nome=") }.substringAfter('=').let { java.net.URLDecoder.decode(it, "UTF-8") }
+        val u = AccountYtm.INDIRIZZO_ACCESSO
+        assertTrue(u.startsWith("https://accounts.google.com/ServiceLogin?"))
+        val continua = parametro(u, "continue")
+        assertTrue(continua.startsWith("https://www.youtube.com/signin?action_handle_signin=true"))
+        // "next" codificato anche dentro "continue" (forma usata dai client che funzionano), poi porta a YouTube Music.
+        assertTrue(continua.contains("&next=https%3A%2F%2Fmusic.youtube.com%2F"))
+        assertEquals("https://music.youtube.com/", parametro(continua, "next"))
+    }
+
     @Test fun nomeDalMenuDellAccount() {
         // Forma della risposta di account/account_menu (ridotta).
         val r = Json.parseToJsonElement("""{"actions":[{"openPopupAction":{"popup":{"multiPageMenuRenderer":{"header":

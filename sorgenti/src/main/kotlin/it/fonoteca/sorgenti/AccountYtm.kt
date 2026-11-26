@@ -18,6 +18,35 @@ object AccountYtm {
     /** Chiamato quando YouTube rifiuta i cookie (scaduti o revocati): l'app propone di ricollegare l'account. */
     @Volatile var alRifiuto: (() -> Unit)? = null
 
+    /**
+     * Pagina di accesso di Google che, finito l'accesso, passa da youtube.com/signin (che crea i cookie di YouTube) e
+     * poi va su YouTube Music. "next" è codificato anche dentro "continue", come nei client che funzionano; se Google
+     * riporta comunque su youtube.com l'accesso si riconosce lo stesso (vedi [paginaYouTube], bug della 0.6.0).
+     */
+    val INDIRIZZO_ACCESSO: String = run {
+        fun cod(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        val signin = "https://www.youtube.com/signin?action_handle_signin=true&next=" + cod("$ORIGINE/")
+        "https://accounts.google.com/ServiceLogin?hl=it&ltmpl=music&service=youtube&passive=true&continue=" + cod(signin)
+    }
+
+    /**
+     * Vero per music, www, m.youtube.com e youtube.com. I cookie dell'account valgono per tutto .youtube.com, quindi
+     * l'accesso è riuscito anche se Google riporta su YouTube invece che su YouTube Music.
+     */
+    fun paginaYouTube(url: String?): Boolean {
+        val u = url?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+        if (u.scheme != "https") return false
+        val host = u.host?.lowercase() ?: return false
+        return host == "youtube.com" || host.endsWith(".youtube.com")
+    }
+
+    /** Nel browser di accesso si resta sulle pagine web: gli inviti ad aprire le app di YouTube o il Play Store si ignorano. */
+    fun navigazioneConsentita(url: String?): Boolean {
+        val u = url?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+        if (u.scheme != "https" && u.scheme != "http") return false
+        return u.host?.lowercase() != "play.google.com"
+    }
+
     /** Il valore di un cookie dalla riga "a=1; b=2". */
     fun valore(cookie: String, nome: String): String? = cookie.split(';')
         .map { it.trim() }.firstOrNull { it.startsWith("$nome=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }

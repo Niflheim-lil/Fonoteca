@@ -171,6 +171,12 @@ private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", "${brani.size} brani", alPlay = { r?.suona(brani, 0) }) }
+        item {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PulsanteScarica(brani)
+                it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(brani) }
+            }
+        }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->
             Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) } }
         }
@@ -188,18 +194,30 @@ private fun AzioniAlbum(p: PaginaAlbum) {
     Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         TastoIcona(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dagli album preferiti" else "Aggiungi agli album preferiti",
             colore = if (preferito) tema.colori.accento2 else tema.colori.testoTenue) { app.libreria.cambiaAlbumPreferito(p.album, !preferito) }
+        PulsanteScarica(p.brani, "Scarica l'album")
         it.fonoteca.ui.player.AzioneTesto("In coda") { r?.aggiungiInCoda(p.brani) }
         it.fonoteca.ui.player.AzioneTesto("In una playlist") { azioni.aggiungiAPlaylist(p.brani) }
-        PulsanteArchivia(p.brani)
     }
 }
 
-/** Archivia tutto l'album: ogni brano riceve il suo numero FNT e si scarica in sottofondo (compito 11). */
+/**
+ * Scarica tutti i brani insieme (album, playlist, preferiti; 26/11, richiesta di Claudio): ognuno riceve subito il suo
+ * numero FNT e si scaricano in sottofondo, tre alla volta, anche ad app chiusa. Si ascoltano poi senza rete.
+ */
 @Composable
-fun PulsanteArchivia(brani: List<Brano>) {
+fun PulsanteScarica(brani: List<Brano>, testo: String = "Scarica tutto") {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    it.fonoteca.ui.player.AzioneTesto("Archivia") {
-        it.fonoteca.archivio.Archivio.archivia(ctx, brani)
-        android.widget.Toast.makeText(ctx, "Archivio ${brani.size} brani in sottofondo", android.widget.Toast.LENGTH_SHORT).show()
+    val tema = LocalTema.current
+    Row(
+        Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = testo) {
+            if (brani.isEmpty()) return@clickable
+            it.fonoteca.archivio.Archivio.archivia(ctx, brani)
+            android.widget.Toast.makeText(ctx, "Scarico ${brani.size} brani in sottofondo", android.widget.Toast.LENGTH_SHORT).show()
+        }.padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(Icone.scarica, contentDescription = null, tint = tema.colori.accento, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(testo, style = tema.stileTesto(13.sp, androidx.compose.ui.text.font.FontWeight.SemiBold, tema.colori.accento))
     }
 }
