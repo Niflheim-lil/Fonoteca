@@ -1,0 +1,121 @@
+# Rilascio di Fonoteca (compito 24).
+# Parte da solo quando si pubblica un'etichetta "v0.3.0" (o a mano da Actions, o dal controllo delle librerie):
+# compila, prova, firma con la chiave nei segreti e pubblica l'APK su GitHub Releases. L'app installata lo vede
+# all'apertura (al massimo ogni 6 ore) e propone l'aggiornamento.
+#
+# Segreti da creare una volta (Settings > Secrets and variables > Actions), vedi LEGGIMI.md:
+#   FONOTECA_KEYSTORE_B64      il file keystore/fonoteca.jks in base64
+#   FONOTECA_KEYSTORE_PASSWORD
+#   FONOTECA_KEY_ALIAS
+#   FONOTECA_KEY_PASSWORD
+name: Rilascio
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: "Versione da pubblicare, per esempio 0.3.0"
+        required: true
+      novita:
+        description: "Novità (in italiano, compaiono nell'avviso dell'app)"
+        required: false
+  workflow_call:
+    inputs:
+      versione:
+        required: true
+        type: string
+      novita:
+        required: false
+        type: string
+    secrets:
+      FONOTECA_KEYSTORE_B64:
+        required: true
+      FONOTECA_KEYSTORE_PASSWORD:
+        required: true
+      FONOTECA_KEY_ALIAS:
+        required: true
+      FONOTECA_KEY_PASSWORD:
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rilascio
+  cancel-in-progress: false
+
+jobs:
+  rilascio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Dal controllo delle librerie si parte dal commit appena fatto su main, non da quello che ha avviato il controllo.
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Numero di versione
+        id: v
+        env:
+          VERSIONE: ${{ inputs.versione }}
+        run: |
+          V="${VERSIONE:-${GITHUB_REF_NAME#v}}"
+          V="${V#v}"
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Versione non valida: $V (serve 0.3.0)"; exit 1; fi
+          IFS=. read -r MA MI PA <<< "$V"
+          # Il codice cresce sempre: 0.2.0 = 200, 0.2.1 = 201, 1.0.0 = 10000 (la 0.1.4 aveva 5).
+          echo "nome=$V" >> "$GITHUB_OUTPUT"
+          echo "codice=$((MA * 10000 + MI * 100 + PA))" >> "$GITHUB_OUTPUT"
+
+      - name: Chiave di firma
+        env:
+          KS: ${{ secrets.FONOTECA_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "Manca il segreto FONOTECA_KEYSTORE_B64 (vedi LEGGIMI.md)"; exit 1; fi
+          mkdir -p keystore
+          echo "$KS" | base64 -d > keystore/fonoteca.jks
+
+      - name: Prove e APK firmato
+        env:
+          FONOTECA_KEYSTORE: keystore/fonoteca.jks
+          FONOTECA_KEYSTORE_PASSWORD: ${{ secrets.FONOTECA_KEYSTORE_PASSWORD }}
+          FONOTECA_KEY_ALIAS: ${{ secrets.FONOTECA_KEY_ALIAS }}
+          FONOTECA_KEY_PASSWORD: ${{ secrets.FONOTECA_KEY_PASSWORD }}
+          FONOTECA_VERSION_NAME: ${{ steps.v.outputs.nome }}
+          FONOTECA_VERSION_CODE: ${{ steps.v.outputs.codice }}
+          FONOTECA_AGGIORNAMENTI_URL: https://api.github.com/repos/${{ github.repository }}/releases/latest
+        run: ./gradlew --no-daemon --stacktrace :sorgenti:test :app:testReleaseUnitTest :app:assembleRelease
+
+      - name: Controllo della firma
+        run: |
+          APK="app/build/outputs/apk/release/fonoteca-${{ steps.v.outputs.nome }}.apk"
+          test -f "$APK"
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
+
+      - name: Pubblica su GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.nome }}
+          NOVITA: ${{ inputs.novita }}
+        run: |
+          APK="app/build/outputs/apk/release/fonoteca-$V.apk"
+          if [ -z "$NOVITA" ]; then
+            # Per le etichette: il testo dell'etichetta annotata (git tag -a v0.3.0 -m "Novità...").
+            NOVITA="$(git tag -l --format='%(contents)' "v$V" 2>/dev/null | sed '/^-----BEGIN/,$d')"
+          fi
+          [ -z "$NOVITA" ] && NOVITA="Miglioramenti e correzioni."
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "$APK" --clobber
+          else
+            gh release create "v$V" "$APK" --title "Fonoteca $V" --notes "$NOVITA" --target "$(git rev-parse HEAD)"
+          fi
+          rm -f keystore/fonoteca.jks

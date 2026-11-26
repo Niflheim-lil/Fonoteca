@@ -1,0 +1,79 @@
+# Aggiornamento automatico di NewPipe Extractor (compito 25).
+# YouTube cambia spesso e la libreria che legge i flussi audio (NewPipe Extractor) esce con una correzione:
+# ogni giorno si controlla se c'è una versione nuova; se c'è si aggiorna, si compila, si fanno le prove senza rete
+# (obbligatorie) e quelle dal vivo (solo informative), e si pubblica da solo un rilascio: l'app avvisa chi la usa.
+# Se qualcosa non va si apre una segnalazione su GitHub (arriva per email a chi possiede il repository).
+name: Controllo librerie
+
+on:
+  schedule:
+    - cron: "17 5 * * *"   # ogni giorno alle 5:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  controlla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      nuova: ${{ steps.c.outputs.nuova }}
+      prossima: ${{ steps.c.outputs.prossima }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: C'è una versione nuova?
+        id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/aggiorna_librerie.py
+
+      - name: Prove senza rete (obbligatorie)
+        if: steps.c.outputs.nuova != ''
+        run: ./gradlew --no-daemon :sorgenti:test :app:testDebugUnitTest
+
+      - name: Prove dal vivo con YouTube e SoundCloud (informative)
+        if: steps.c.outputs.nuova != ''
+        continue-on-error: true
+        run: ./gradlew --no-daemon :sorgenti:test -Pdalvivo --tests "*DalVivo*"
+
+      - name: Salva l'aggiornamento
+        if: steps.c.outputs.nuova != ''
+        env:
+          NUOVA: ${{ steps.c.outputs.nuova }}
+        run: |
+          git config user.name "Fonoteca automatica"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "NewPipe Extractor $NUOVA"
+          git push origin HEAD:main
+
+      - name: Segnala il problema
+        if: failure() && steps.c.outputs.nuova != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUOVA: ${{ steps.c.outputs.nuova }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create \
+            --title "Aggiornamento di NewPipe Extractor $NUOVA non riuscito" \
+            --body "Il controllo automatico ha trovato NewPipe Extractor $NUOVA ma le prove non sono passate, quindi nessun rilascio è stato pubblicato. Dettagli: $RUN. Le versioni installate continuano a funzionare come prima; se la ricerca o la riproduzione non vanno, serve un intervento a mano."
+
+  rilascio:
+    needs: controlla
+    if: needs.controlla.outputs.nuova != ''
+    uses: ./.github/workflows/rilascio.yml
+    with:
+      versione: ${{ needs.controlla.outputs.prossima }}
+      novita: "Aggiornata la parte che legge YouTube (NewPipe Extractor ${{ needs.controlla.outputs.nuova }}). Se la ricerca o la riproduzione davano errori, questo aggiornamento dovrebbe risolverli."
+    secrets: inherit
