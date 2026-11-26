@@ -1,0 +1,109 @@
+# Fonoteca
+
+App di musica per Android, autonoma: cerca e suona da YouTube Music e SoundCloud, archivia i brani sul telefono
+con il loro numero FNT (si ascoltano anche senza rete), playlist, Home con consigli e raccolte della settimana,
+equalizzatore, testi a tempo, Android Auto. Non serve nessun PC acceso e nessun account.
+
+La prima parte è per chi riceve l'app; la seconda è per Claudio (pubblicare gli aggiornamenti).
+
+---
+
+## 1. Installare Fonoteca
+
+1. Apri il link dell'ultima versione (o il file `fonoteca-x.y.z.apk` ricevuto) dal telefono.
+2. Android chiede di consentire l'installazione da quell'app (browser, WhatsApp o Gestione file): consenti.
+3. Se compare Play Protect ("app non verificata"), tocca *Altri dettagli* e poi *Installa comunque*: Fonoteca non è
+   sul Play Store, per questo Android avvisa.
+4. Al primo avvio consenti le notifiche: servono ai comandi della musica sulla schermata di blocco.
+
+Serve Android 8 o più recente.
+
+## 2. Musica a schermo spento (soprattutto Xiaomi, Redmi, POCO)
+
+Alcuni telefoni chiudono le app in sottofondo per risparmiare batteria e la musica si ferma. Fonoteca ha una guida
+dentro l'app (icona delle regolazioni in alto a destra, pagina *Aspetto*, sezione *Musica a schermo spento*); in breve, su Xiaomi con MIUI o HyperOS:
+
+- *Impostazioni*, *App*, *Gestisci app*, *Fonoteca*: **Avvio automatico** acceso;
+- nella stessa pagina, *Risparmio batteria*: **Nessuna restrizione**;
+- nelle app recenti tieni premuto su Fonoteca e tocca il **lucchetto**.
+
+## 3. Aggiornamenti
+
+Arrivano da soli: quando esce una versione nuova, all'apertura di Fonoteca compare un avviso con le novità e il tasto
+*Aggiorna*. Il controllo si fa al massimo ogni 6 ore. La prima volta Android chiede di consentire a Fonoteca di
+installare app: consenti, poi torna indietro e l'installazione parte. Libreria, playlist e brani archiviati restano.
+
+Se ricerca o riproduzione smettono di funzionare (YouTube cambia spesso), di solito entro un giorno esce da sola una
+versione corretta: l'avviso lo dice.
+
+## 4. Android Auto
+
+Android Auto mostra solo le app del Play Store, finché non si attivano le "origini sconosciute" (una volta sola):
+
+1. sul telefono apri le impostazioni di Android Auto, scorri fino a *Versione* e toccala 10 volte: si attivano le
+   impostazioni sviluppatore (conferma con OK);
+2. menu con i tre puntini in alto, *Impostazioni sviluppatore*, spunta **Origini sconosciute**;
+3. collega il telefono all'auto: Fonoteca compare tra le app di musica (icona delle cuffie sul cruscotto).
+
+Sul cruscotto: *Per te* (ascoltati di recente, consigliati, raccolte della settimana, fuori tema), *Preferiti*,
+*Playlist*, *Album*; la lente cerca su YouTube Music; anche a voce ("Ok Google, metti Salmo su Fonoteca").
+
+## 5. Portare la musica da Spotify
+
+*Libreria*, sezione *Playlist*, *Importa* (oppure dalla Libreria vuota). La pagina spiega come chiedere a Spotify il
+file con i propri dati (arriva per email in pochi giorni): brani piaciuti, playlist, album salvati e brani più
+ascoltati vengono cercati su YouTube Music, due al secondo per non farsi bloccare (2000 brani: circa un quarto d'ora,
+anche ad app chiusa). Gli abbinamenti incerti restano in un elenco da controllare.
+
+Una singola playlist, album o brano: incolla il link di Spotify nella ricerca (le playlist fino a 100 brani, limite
+della pagina pubblica di Spotify).
+
+---
+
+## 6. Per Claudio: pubblicare gli aggiornamenti su GitHub (una volta sola)
+
+Finché il repository non c'è, gli APK si fanno sul PC e si mandano a mano (cartella `APK da provare\1 Ultima versione`)
+e l'avviso di aggiornamento è spento. Per accenderlo:
+
+1. **Repository.** Su github.com crea un repository **pubblico** chiamato `fonoteca` (pubblico perché l'app scarica
+   gli aggiornamenti senza password; dentro c'è solo il codice, nessun dato personale).
+2. **Codice.** Da questa cartella (`app-android`), con Git installato:
+   ```
+   git remote add origin https://github.com/<tuo-utente>/fonoteca.git
+   git push -u origin main
+   ```
+   La chiave di firma NON viene caricata: `keystore/*.jks` e `keystore/*.properties` sono esclusi da `.gitignore`.
+3. **Segreti** (Settings, Secrets and variables, Actions, *New repository secret*), presi da `keystore\firma.properties`:
+   - `FONOTECA_KEYSTORE_B64`: il file `keystore\fonoteca.jks` in base64. In PowerShell:
+     `[Convert]::ToBase64String([IO.File]::ReadAllBytes("keystore\fonoteca.jks")) | Set-Clipboard`
+     e poi incolla;
+   - `FONOTECA_KEYSTORE_PASSWORD` = `storePassword`;
+   - `FONOTECA_KEY_ALIAS` = `keyAlias`;
+   - `FONOTECA_KEY_PASSWORD` = `keyPassword`.
+4. **Primo rilascio.** *Actions*, *Rilascio*, *Run workflow*, versione `0.3.0` (deve essere più alta di quella
+   installata). In circa 10 minuti compare in *Releases* con l'APK firmato.
+5. **Installa a mano quell'APK** sul Redmi (e mandalo agli altri): è il primo che sa dove guardare. Da lì in poi gli
+   aggiornamenti arrivano da soli. Il link da dare a chi vuole l'app:
+   `https://github.com/<tuo-utente>/fonoteca/releases/latest`
+
+Da quel momento:
+
+- **un aggiornamento nostro**: *Actions*, *Rilascio*, *Run workflow* con la versione nuova e le novità in italiano
+  (compaiono nell'avviso dell'app); oppure un'etichetta `git tag -a v0.3.1 -m "Novità" && git push --tags`;
+- **le correzioni di NewPipe** (la libreria che legge YouTube): l'azione *Controllo librerie* gira ogni mattina; se
+  c'è una versione nuova la prova e pubblica da sola un rilascio. Se le prove non passano apre una segnalazione
+  (*Issues*) e GitHub ti manda un'email.
+
+La chiave di firma (`keystore\fonoteca.jks`) va custodita: senza, nessun aggiornamento si installa più sopra la
+versione vecchia. Copie: `keystore\`, `_copia_chiave_firma\`, chiavetta esterna, segreti di GitHub. Mai su WhatsApp
+o per email.
+
+## 7. Per chi sviluppa
+
+- Progetto Android in Kotlin (Compose, Media3, Room, WorkManager); modulo `sorgenti` in Kotlin puro (YouTube Music,
+  SoundCloud, Spotify, testi) con le prove sulle risposte vere salvate in `sorgenti/src/test/resources`.
+- `gradlew :sorgenti:test :app:testDebugUnitTest` prove senza rete; `-Pdalvivo` aggiunge quelle dal vivo;
+  `gradlew :app:connectedDebugAndroidTest` prove sull'emulatore (database, carico, Android Auto).
+- Variante `misura`: si installa accanto alla Fonoteca vera con 2000 brani finti e i comandi per le prove di carico
+  (cronologia, importazione Spotify da 2000 piaciuti).
+- Piano e stato dei compiti: `tasks/todo.md`; specifica: `SPEC.md`.
