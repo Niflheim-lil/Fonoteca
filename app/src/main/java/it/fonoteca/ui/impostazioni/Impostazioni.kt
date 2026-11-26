@@ -63,6 +63,7 @@ fun SchermataImpostazioni() {
             SezioneLibreria()
             Sezione("Account")
             it.fonoteca.ui.libreria.PannelloAccount()
+            DiarioAccesso()
             SezioneAggiornamenti()
             SezioneSchermoSpento()
             SezioneInformazioni()
@@ -258,6 +259,18 @@ private fun SezioneLibreria() {
     RigaApri("Importa da Spotify", "Brani che ti piacciono e playlist, dall'esportazione dei dati di Spotify.") { nav.apri(Destinazione.ImportaSpotify) }
 }
 
+/** Se l'accesso a YouTube Music non è riuscito: le tappe dell'ultimo tentativo, da mandare in una schermata. */
+@Composable
+private fun DiarioAccesso() {
+    val account by it.fonoteca.account.Account.stato.collectAsState()
+    val salvato by it.fonoteca.account.Account.diario.collectAsState()
+    val diario = salvato ?: return
+    if (account.collegato && !account.daRicollegare) return
+    var aperto by remember { mutableStateOf(false) }
+    RigaApri("Ultimo tentativo di accesso", if (aperto) "Tocca per chiudere" else "Le tappe, senza password né chiavi: utili se l'accesso non riesce") { aperto = !aperto }
+    if (aperto) Text(diario, style = androidx.compose.ui.text.TextStyle(fontFamily = it.fonoteca.ui.tema.Caratteri.jetbrainsMono, fontSize = 11.sp, color = LocalTema.current.colori.testoTenue), modifier = Modifier.padding(bottom = 8.dp))
+}
+
 @Composable
 private fun SezioneAggiornamenti() {
     val ctx = LocalContext.current
@@ -295,7 +308,7 @@ private fun SezioneInformazioni() {
     // Si rilegge ogni volta che la pagina si ricompone: basta per uno stato che cambia ogni qualche minuto.
     val pausa = vigile.pausaFinoA.takeIf { vigile.inPausa }
     Sezione("Informazioni")
-    Nota("Fonoteca ${BuildConfig.VERSION_NAME}: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
+    Nota("Brotify ${BuildConfig.VERSION_NAME}: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
     Nota(if (pausa == null) "YouTube: tutto regolare. Richieste da quando hai aperto l'app: ${vigile.passate}."
         else "YouTube ha chiesto una pausa a questa rete: riprendo alle %tR.".format(java.util.Date(pausa)))
 }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -25,7 +26,7 @@ class AccountTest {
     }
 
     @Test fun cookieSenzaSapisidRifiutati() = runBlocking {
-        assertFalse(Account.collega(app, "SID=x; HSID=y"))
+        assertNotNull("senza SAPISID non si collega", Account.collega(app, "SID=x; HSID=y"))
         assertFalse(Account.stato.value.collegato)
     }
 

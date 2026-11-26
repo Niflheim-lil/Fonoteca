@@ -39,6 +39,7 @@ object Account {
             ?.takeIf { AccountYtm.valido(it) }
         val pref = app.getSharedPreferences("account", Context.MODE_PRIVATE)
         _stato.value = StatoAccount(cookie != null, pref.getString("nome", null), pref.getBoolean("ricollegare", false))
+        _diario.value = pref.getString("diario", null)?.takeIf { it.isNotBlank() }
         AccountYtm.cookie = { cookie }
         AccountYtm.alRifiuto = {
             pref.edit().putBoolean("ricollegare", true).apply()
@@ -46,19 +47,66 @@ object Account {
         }
     }
 
-    /** Dopo l'accesso nel browser interno: salva i cookie cifrati e legge il nome dell'account. */
-    suspend fun collega(ctx: Context, nuovi: String): Boolean = withContext(Dispatchers.IO) {
-        if (!AccountYtm.valido(nuovi)) return@withContext false
+    /**
+     * Dopo l'accesso nel browser interno: prova i cookie con YouTube Music, li salva cifrati e legge il nome
+     * dell'account. Restituisce null se è andata bene, altrimenti il motivo (detto a chi usa l'app e nel diario).
+     * Se il nome non si legge ma la libreria dell'account risponde, l'account si collega lo stesso (26/11: su alcuni
+     * account il menu con il nome cambia forma e prima l'accesso falliva, lasciando la pagina ferma su YouTube).
+     */
+    suspend fun collega(ctx: Context, nuovi: String): String? = withContext(Dispatchers.IO) {
+        if (!AccountYtm.valido(nuovi)) return@withContext "Google non ha dato a YouTube la chiave di accesso."
         val app = ctx.applicationContext
-        val prima = cookie
+        val pref = app.getSharedPreferences("account", Context.MODE_PRIVATE)
+        val primaCookie = cookie
+        val primaStato = _stato.value
+        val primaRicollegare = pref.getBoolean("ricollegare", false)
         cookie = nuovi
-        val nome = runCatching { YouTubeMusic().nomeAccount() }.onFailure { Log.w("Account", "Nome dell'account non letto: ${it.message}") }.getOrNull()
-        if (nome == null) { cookie = prima; return@withContext false }
+        val yt = YouTubeMusic()
+        val nome = runCatching { yt.nomeAccount() ?: error("nome dell'account non trovato nella risposta") }
+        val prova = if (nome.isSuccess) nome else runCatching { yt.playlistAccount(); "" }
+        if (prova.isFailure) {
+            // Si torna com'era: un tentativo fallito non deve far comparire "ricollega" a chi non era collegato.
+            cookie = primaCookie
+            pref.edit().putBoolean("ricollegare", primaRicollegare).apply()
+            _stato.value = primaStato
+            val e = nome.exceptionOrNull()
+            Log.w("Account", "Collegamento non riuscito: ${e?.message} / ${prova.exceptionOrNull()?.message}")
+            return@withContext when {
+                e?.message?.contains("risposto 401") == true || e?.message?.contains("risposto 403") == true ->
+                    "YouTube Music non accetta l'accesso (${e.message?.substringAfter("risposto ")?.take(3)})."
+                e is java.io.IOException || e?.cause is java.io.IOException -> "Connessione interrotta durante la verifica."
+                else -> "YouTube Music ha risposto in un modo che non conosco (${e?.message ?: "?"})."
+            }
+        }
+        val letto = nome.getOrNull()?.takeIf { it.isNotBlank() }
         scrivi(app, nuovi)
-        app.getSharedPreferences("account", Context.MODE_PRIVATE).edit().putString("nome", nome).putBoolean("ricollegare", false).apply()
-        _stato.value = StatoAccount(true, nome, false)
+        pref.edit().putString("nome", letto).putBoolean("ricollegare", false).apply()
+        _stato.value = StatoAccount(true, letto, false)
         dimenticaBrowser()
-        true
+        null
+    }
+
+    // ---------------------------------------------------------------- Diario dell'ultimo accesso
+
+    /**
+     * Le tappe dell'ultimo tentativo di accesso (indirizzi senza parametri, se c'era la chiave, l'esito), da mostrare
+     * nelle Impostazioni se l'accesso non riesce: una schermata basta per capire dove si ferma. Mai cookie né password.
+     */
+    private val tappe = java.util.concurrent.CopyOnWriteArrayList<String>()
+    fun nuovoTentativo() { tappe.clear() }
+    fun tappa(testo: String) {
+        val ora = java.time.LocalTime.now().withNano(0)
+        if (tappe.lastOrNull()?.endsWith(testo) == true) return
+        tappe += "$ora $testo"
+        if (tappe.size > 40) tappe.removeAt(0)
+    }
+    private val _diario = MutableStateFlow<String?>(null)
+    /** Il diario salvato dell'ultimo tentativo (osservabile: le Impostazioni si aggiornano da sole). */
+    val diario: StateFlow<String?> = _diario.asStateFlow()
+    fun salvaDiario(ctx: Context) {
+        val testo = tappe.joinToString("\n").takeIf { it.isNotBlank() } ?: return
+        ctx.applicationContext.getSharedPreferences("account", Context.MODE_PRIVATE).edit().putString("diario", testo).apply()
+        _diario.value = testo
     }
 
     fun esci(ctx: Context) {
