@@ -91,6 +91,11 @@ class Preferenze(context: Context) {
 
     private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")
     private val kPosizioneCoda = longPreferencesKey("coda_posizione_ms")
+    private val kAscoltiSpotify = longPreferencesKey("spotify_ascolti_fino_a")
+
+    /** Cronologia di Spotify già importata fino a questo momento (così una seconda importazione non raddoppia gli ascolti). */
+    suspend fun ascoltiSpotifyFinoA(): Long = ds.data.first()[kAscoltiSpotify] ?: 0L
+    suspend fun impostaAscoltiSpotifyFinoA(t: Long) { ds.edit { it[kAscoltiSpotify] = t } }
 
     suspend fun salvaPosizioneCoda(indice: Int, ms: Long) { ds.edit { it[kIndiceCoda] = indice; it[kPosizioneCoda] = ms } }
     suspend fun posizioneCoda(): Pair<Int, Long> = ds.data.first().let { (it[kIndiceCoda] ?: 0) to (it[kPosizioneCoda] ?: 0L) }

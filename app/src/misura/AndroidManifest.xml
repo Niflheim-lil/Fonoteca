@@ -6,6 +6,7 @@
         <profileable android:shell="true" />
         <receiver android:name="it.fonoteca.misura.Semina" android:exported="true" />
         <receiver android:name="it.fonoteca.misura.SeminaAscolti" android:exported="true" />
+        <receiver android:name="it.fonoteca.misura.SeminaSpotify" android:exported="true" />
         <provider
             android:name="it.fonoteca.misura.SeminaAllAvvio"
             android:authorities="it.fonoteca.misura.semina"

@@ -12,12 +12,13 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [BranoEntita::class, VoceCatalogo::class, PlaylistEntita::class, VocePlaylist::class, VoceCoda::class,
-        Ascolto::class, PreferitoBrano::class, AlbumEntita::class, PreferitoAlbum::class],
-    version = 3,
+        Ascolto::class, PreferitoBrano::class, AlbumEntita::class, PreferitoAlbum::class, AbbinamentoSpotify::class],
+    version = 4,
     exportSchema = true,
     // 1 → 2 (25/11/2026): solo indici su titolo e data di aggiunta, per le viste con migliaia di brani.
     // 2 → 3 (26/11/2026): cronologia, preferiti di brani e album, album, playlist seguite (colonne con valore predefinito).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 3 → 4 (26/11/2026): abbinamenti dell'importazione da Spotify (tabella nuova).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class FonotecaDb : RoomDatabase() {
     abstract fun brani(): BraniDao
@@ -27,6 +28,7 @@ abstract class FonotecaDb : RoomDatabase() {
     abstract fun ascolti(): AscoltiDao
     abstract fun preferiti(): PreferitiDao
     abstract fun playlistViste(): PlaylistVisteDao
+    abstract fun abbinamenti(): AbbinamentiDao
 
     companion object {
         @Volatile private var istanza: FonotecaDb? = null

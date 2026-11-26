@@ -146,3 +146,20 @@ data class BranoArchiviato(
     val durataSecondi: Int?,
     val copertina: String?,
 )
+
+/**
+ * v4: abbinamenti Spotify → YouTube Music (compito 20). Uno per brano (o album) di Spotify: così un'importazione
+ * interrotta riprende da dove era e non cerca due volte lo stesso brano.
+ * [esito]: CERTO, INCERTO, NESSUNO, SCARTATO (tolto a mano dall'elenco da controllare).
+ */
+@Entity(tableName = "abbinamenti_spotify")
+data class AbbinamentoSpotify(
+    @PrimaryKey val chiaveSpotify: String,
+    val titolo: String,
+    val artisti: String,
+    /** Brano ("yt:...") o, per gli album, id dell'album di YouTube Music. Null se non trovato. */
+    val chiaveBrano: String?,
+    val esito: String,
+    val punteggio: Double,
+    val quando: Long,
+)

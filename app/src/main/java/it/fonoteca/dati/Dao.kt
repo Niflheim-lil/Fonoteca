@@ -147,6 +147,7 @@ interface PlaylistDao {
         tocca(id, adesso)
     }
     @Query("UPDATE playlist SET modificataIl = :adesso WHERE id = :id") suspend fun tocca(id: Long, adesso: Long)
+    @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") suspend fun perIdEsterno(idEsterno: String): Long?
 }
 
 @Dao
@@ -216,6 +217,8 @@ interface PreferitiDao {
     @Query("SELECT * FROM album WHERE id = :id") suspend fun album(id: String): AlbumEntita?
 
     @Upsert suspend fun aggiungiBrano(p: PreferitoBrano)
+    @Upsert suspend fun aggiungiBrani(p: List<PreferitoBrano>)
+    @Upsert suspend fun aggiungiAlbumTutti(p: List<PreferitoAlbum>)
     @Query("DELETE FROM preferiti_brani WHERE chiaveBrano = :chiave") suspend fun togliBrano(chiave: String)
     @Query("SELECT EXISTS(SELECT 1 FROM preferiti_brani WHERE chiaveBrano = :chiave)") fun branoPreferito(chiave: String): Flow<Boolean>
     @Query("SELECT b.* FROM preferiti_brani p JOIN brani b ON b.chiave = p.chiaveBrano ORDER BY p.quando DESC")
@@ -265,3 +268,26 @@ interface PlaylistVisteDao {
     }
     @Query("SELECT chiaveBrano FROM voci_playlist WHERE playlistId = :id") suspend fun presenti(id: Long): List<String>
 }
+
+@Dao
+interface AbbinamentiDao {
+    @Upsert suspend fun salvaTutti(a: List<AbbinamentoSpotify>)
+    @Query("SELECT * FROM abbinamenti_spotify WHERE chiaveSpotify IN (:chiavi)") suspend fun di(chiavi: List<String>): List<AbbinamentoSpotify>
+    @Query("SELECT chiaveSpotify FROM abbinamenti_spotify") suspend fun fatti(): List<String>
+    @Query("SELECT * FROM abbinamenti_spotify WHERE esito = 'INCERTO' AND chiaveSpotify NOT LIKE 'album|%' ORDER BY titolo") fun incerti(): Flow<List<AbbinamentoSpotify>>
+    @Query("SELECT * FROM abbinamenti_spotify WHERE esito = 'NESSUNO' AND chiaveSpotify NOT LIKE 'album|%' ORDER BY titolo") fun nonTrovati(): Flow<List<AbbinamentoSpotify>>
+    @Query("UPDATE abbinamenti_spotify SET esito = :esito WHERE chiaveSpotify = :chiave") suspend fun cambiaEsito(chiave: String, esito: String)
+    @Query("SELECT COUNT(*) FROM abbinamenti_spotify") suspend fun quanti(): Int
+    @Query("DELETE FROM abbinamenti_spotify WHERE esito = 'NESSUNO'") suspend fun dimenticaNonTrovati()
+    @Query("""
+        SELECT a.chiaveSpotify, a.titolo, a.artisti, a.chiaveBrano, b.titolo AS titoloYt, b.artisti AS artistiYt, b.copertina
+        FROM abbinamenti_spotify a JOIN brani b ON b.chiave = a.chiaveBrano
+        WHERE a.esito = 'INCERTO' AND a.chiaveSpotify NOT LIKE 'album|%' ORDER BY a.titolo
+    """)
+    fun daControllare(): Flow<List<IncertoVista>>
+}
+
+data class IncertoVista(
+    val chiaveSpotify: String, val titolo: String, val artisti: String, val chiaveBrano: String,
+    val titoloYt: String, val artistiYt: String, val copertina: String?,
+)

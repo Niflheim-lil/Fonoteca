@@ -39,6 +39,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 enum class SezioneRicerca(val nome: String) { GENERALE("Generale"), ARTISTI("Artisti"), ALBUM("Album"), BRANI("Brani"), PLAYLIST("Playlist") }
@@ -53,6 +56,9 @@ data class StatoCerca(
     val braniPrincipale: List<Brano> = emptyList(),
     val link: Collegamento? = null,
     val braniLink: List<Brano> = emptyList(),
+    /** Link di Spotify (compito 21): nome della playlist o dell'album e quanti brani ha. */
+    val spotifyNome: String? = null,
+    val spotifyTotale: Int = 0,
     val sezione: SezioneRicerca = SezioneRicerca.GENERALE,
     val ordini: Map<SezioneRicerca, Rilevanza.Ordine> = emptyMap(),
 )
@@ -106,7 +112,10 @@ class CercaViewModel : ViewModel() {
         } catch (e: Exception) {
             android.util.Log.w("Cerca", "Ricerca \"$t\" non riuscita", e)
             it.fonoteca.aggiornamenti.Diagnostica.errore()
-            _stato.update { it.copy(inCorso = false, errore = "Ricerca non riuscita. Controlla la connessione e riprova.") }
+            val bloccata = generateSequence<Throwable>(e) { it.cause }.any { it.message?.let { m -> "risposto 403" in m || "risposto 429" in m } == true }
+            _stato.update { it.copy(inCorso = false, errore = if (bloccata)
+                "YouTube Music ha ricevuto troppe richieste da questa rete e per qualche minuto non risponde. Riprova più tardi."
+                else "Ricerca non riuscita. Controlla la connessione e riprova.") }
         }
     }
 
@@ -117,12 +126,29 @@ class CercaViewModel : ViewModel() {
                     is Collegamento.BranoYouTube, is Collegamento.SoundCloud -> listOfNotNull(Flussi.branoDaLink(c))
                     is Collegamento.AlbumYouTube -> ytm.braniAlbum(Album(c.browseId, "", null, null, null))
                     is Collegamento.PlaylistYouTube -> ytm.braniPlaylist(c.id)
+                    is Collegamento.Spotify -> spotify(c)
                     else -> emptyList()
                 }
             }
         }
         _stato.update { it.copy(inCorso = false, braniLink = brani.getOrDefault(emptyList()),
             errore = if (brani.isFailure) "Non riesco ad aprire il link. Controlla la connessione e riprova." else null) }
+    }
+
+    /**
+     * Link di Spotify: si leggono titolo e artisti dalla pagina embed e si cercano su YouTube Music i primi 25 brani,
+     * 5 alla volta. La playlist intera (fino a 100 brani, limite di Spotify) si importa in sottofondo con il tasto.
+     */
+    private suspend fun spotify(c: Collegamento.Spotify): List<Brano> {
+        if (c.tipo == "artist") return emptyList()
+        val contenuto = it.fonoteca.sorgenti.spotify.Embed.leggi(c.tipo, c.id)
+        _stato.update { it.copy(spotifyNome = contenuto.nome, spotifyTotale = contenuto.brani.size) }
+        val insieme = kotlinx.coroutines.sync.Semaphore(5)
+        return kotlinx.coroutines.coroutineScope {
+            contenuto.brani.take(25).map { s ->
+                async { insieme.withPermit { runCatching { it.fonoteca.sorgenti.spotify.Abbinatore.scegli(s, ytm.cercaBrani(it.fonoteca.sorgenti.spotify.Abbinatore.ricerca(s))) }.getOrNull() } }
+            }.awaitAll().mapNotNull { it?.brano }.distinctBy { it.id }
+        }
     }
 
     companion object {
@@ -199,11 +225,37 @@ private fun RisultatiLink(s: StatoCerca) {
         when {
             s.inCorso -> item { Text("Apro il link…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
             s.errore != null -> item { Text(s.errore, style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
-            s.link is Collegamento.Spotify -> item { Text("I link di Spotify si abbinano a YouTube Music: arrivano con l'importazione da Spotify.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
+            s.link is Collegamento.Spotify -> spotifyLink(s, s.link)
             s.braniLink.isEmpty() -> item { Text("Questo tipo di link si apre con le pagine di artisti e playlist (in arrivo).", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
             else -> items(s.braniLink, key = { "l" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b)) { suona(s.braniLink, b) } }
         }
     }
+}
+
+/** Link di Spotify: i brani già trovati su YouTube Music e, per playlist e album, il tasto per importarli tutti. */
+private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
+    if (l.tipo == "artist") {
+        item { Text("I link di artisti di Spotify non si aprono: cerca il nome dell'artista.", style = LocalTema.current.let { it.stileTesto(14.sp, colore = it.colori.testoTenue) }) }
+        return
+    }
+    item {
+        val tema = LocalTema.current
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var importata by remember(l) { mutableStateOf(false) }
+        Column(Modifier.padding(vertical = 4.dp)) {
+            s.spotifyNome?.let { Text(it, style = tema.stileTitolo(22.sp)) }
+            Text(
+                if (l.tipo == "track") "Trovato su YouTube Music:" else "Trovati su YouTube Music ${s.braniLink.size} dei primi ${minOf(25, s.spotifyTotale)} brani (su ${s.spotifyTotale}).",
+                style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
+            )
+            if (l.tipo != "track") {
+                if (importata) Text("Importazione avviata: la playlist compare in Libreria, tra le Seguite.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 10.dp))
+                else it.fonoteca.ui.player.AzioneTesto("Importa tutta come playlist") { it.fonoteca.importa.ImportaSpotify.daLink(ctx, l.tipo, l.id); importata = true }
+            }
+        }
+    }
+    if (s.braniLink.isEmpty()) item { Text("Nessun brano trovato su YouTube Music.", style = LocalTema.current.let { it.stileTesto(14.sp, colore = it.colori.testoTenue) }) }
+    else items(s.braniLink, key = { "s" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b)) { suona(s.braniLink, b) } }
 }
 
 @Composable

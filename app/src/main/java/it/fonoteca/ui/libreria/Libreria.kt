@@ -90,8 +90,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
                 item { IntestazioneSezione("Preferiti", destra = "${preferiti.size}") }
                 if (preferiti.isEmpty()) item {
-                    Text("Tocca il cuore su un brano (nel player o nel menu ⋯): lo ritrovi qui, anche senza account.",
-                        style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 8.dp))
+                    Column {
+                        Text("Tocca il cuore su un brano (nel player o nel menu ⋯): lo ritrovi qui, anche senza account.",
+                            style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 8.dp))
+                        AzioneTesto("Oppure importa i piaciuti da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
+                    }
                 } else {
                     item { Row { AzioneTesto("Riproduci tutti") { r?.suona(preferiti.map { it.brano() }, 0) }; AzioneTesto("Casuale") { r?.suona(preferiti.map { it.brano() }.shuffled(), 0) } } }
                     val brani = preferiti.map { it.brano() }
@@ -120,10 +123,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                             modifier = Modifier.clickable(role = Role.Tab) { filtro = f }.padding(horizontal = 8.dp, vertical = 12.dp))
                     }
                     Spacer(Modifier.weight(1f))
-                    AzioneTesto("Nuova playlist") { nuova = true }
+                    AzioneTesto("Importa") { nav.apri(Destinazione.ImportaSpotify) }
+                    AzioneTesto("Nuova") { nuova = true }
                 }
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
-                if (visibili.isEmpty()) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist importate da Spotify e YouTube Music compaiono tra le Seguite.")
+                if (visibili.isEmpty()) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
                     items(visibili, key = { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
