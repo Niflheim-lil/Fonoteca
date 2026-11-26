@@ -1,4 +1,4 @@
-﻿package it.fonoteca.ui.libreria
+package it.fonoteca.ui.libreria
 
 import it.fonoteca.Marchio
 import androidx.compose.foundation.background
