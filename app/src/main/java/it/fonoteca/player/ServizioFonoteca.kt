@@ -37,6 +37,13 @@ class ServizioFonoteca : MediaLibraryService() {
     /** Equalizzatore, volume uniforme, compressione, dissolvenze (compiti 15-17). */
     private val processore = it.fonoteca.player.audio.ProcessoreFonoteca()
     @Volatile private var audio = it.fonoteca.dati.ImpostazioniAudio()
+    private lateinit var fabbricaDati: ResolvingDataSource.Factory
+    /** Crossfade (compito 17): suona gli ultimi secondi del brano che esce mentre il player principale è già sul successivo. */
+    private var coda: ExoPlayer? = null
+    private var codaInizio = 0L
+    private var codaPronta = false
+    /** Brani saltati di fila perché non si aprono: al terzo ci si ferma. */
+    private var braniSaltatiDiFila = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -47,14 +54,8 @@ class ServizioFonoteca : MediaLibraryService() {
             androidx.media3.datasource.DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER)),
             Risolutore,
         )
-        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
-                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(processore))
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
-        }
+        fabbricaDati = dati
+        val renderers = renderersCon(processore)
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dati))
             // Focus audio: pausa con le chiamate e le altre app; abbassa il volume con le notifiche.
@@ -66,6 +67,10 @@ class ServizioFonoteca : MediaLibraryService() {
             .build()
         player.addListener(object : Player.Listener {
             // Appena cambia brano si prepara già l'indirizzo del successivo: passaggio senza pause.
+            override fun onIsPlayingChanged(suona: Boolean) {
+                if (suona) braniSaltatiDiFila = 0
+                if (!suona && coda != null && player.playbackState != Player.STATE_BUFFERING) chiudiCoda()
+            }
             override fun onMediaItemTransition(voce: MediaItem?, motivo: Int) {
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) riprovati.clear()
                 chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
@@ -86,6 +91,13 @@ class ServizioFonoteca : MediaLibraryService() {
                 if (riprovati.add(voce.mediaId)) {
                     android.util.Log.w("Servizio", "Errore su ${voce.mediaId}, riprovo con un indirizzo nuovo", errore)
                     player.seekTo(player.currentMediaItemIndex, player.currentPosition); player.prepare(); player.play()
+                } else if (++braniSaltatiDiFila >= 3) {
+                    // Tre brani di fila che non si aprono: la rete o YouTube non rispondono. Ci si ferma invece di
+                    // scorrere tutta la coda (con 2000 preferiti sarebbero 2000 richieste, e YouTube blocca la rete).
+                    android.util.Log.w("Servizio", "Tre brani di fila non si aprono: mi fermo")
+                    braniSaltatiDiFila = 0
+                    it.fonoteca.aggiornamenti.Diagnostica.errore()
+                    player.pause()
                 } else if (player.hasNextMediaItem()) {
                     android.util.Log.w("Servizio", "Errore ripetuto su ${voce.mediaId}, passo al successivo")
                     player.seekToNextMediaItem(); player.prepare(); player.play()
@@ -111,6 +123,7 @@ class ServizioFonoteca : MediaLibraryService() {
         ambito.launch(Dispatchers.Main) {
             while (true) {
                 kotlinx.coroutines.delay(100)
+                incrocio(player)
                 processore.dissolvenza = fattoreDissolvenza(player)
                 // In pausa il processore non lavora: il livello scende piano a zero (gli sfondi si calmano).
                 if (!player.isPlaying) it.fonoteca.player.audio.LivelloAudio.valore *= 0.8f
@@ -177,11 +190,74 @@ class ServizioFonoteca : MediaLibraryService() {
         if (t.aFineBrano && dur > 0) f = minOf(f, ((dur - pos) / 8000f).coerceIn(0f, 1f))
         val d = audio.dissolvenzaSecondi * 1000L
         if (d > 0 && dur > 0 && player.isPlaying) {
-            val entrata = (pos.toFloat() / (d / 2)).coerceIn(0f, 1f)
-            val uscita = if (player.hasNextMediaItem()) ((dur - pos).toFloat() / d).coerceIn(0f, 1f) else 1f
+            val entrata = if (coda != null) (pos.toFloat() / d).coerceIn(0f, 1f) else (pos.toFloat() / (d / 2)).coerceIn(0f, 1f)
+            // Senza successivo (ultimo brano, ripeti uno, fine brano) sfuma in chiusura come prima.
+            val uscita = if (player.hasNextMediaItem() && !incrocioPossibile(player)) ((dur - pos).toFloat() / d).coerceIn(0f, 1f) else 1f
             f *= minOf(entrata, uscita).coerceAtLeast(0.05f)
         }
         return f
+    }
+
+    /** Il motore audio con il processore di Fonoteca (equalizzatore, volume uniforme, dissolvenze). */
+    private fun renderersCon(p: it.fonoteca.player.audio.ProcessoreFonoteca) = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+        override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(p))
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .build()
+    }
+
+    private fun incrocioPossibile(player: Player) = audio.dissolvenzaSecondi > 0 && player.hasNextMediaItem() &&
+        player.repeatMode != Player.REPEAT_MODE_ONE && !it.fonoteca.player.audio.TimerSpegnimento.aFineBrano &&
+        player.duration > 0 && player.duration != C.TIME_UNSET && player.duration > audio.dissolvenzaSecondi * 3000L
+
+    /**
+     * Crossfade vero (compito 17). Un secondo player, senza focus audio e senza notifica, riprende il brano che sta
+     * finendo dallo stesso punto; quando è pronto il player principale passa al successivo, che entra sfumando,
+     * mentre quello di coda sfuma in uscita. Notifica, blocco schermo e Android Auto mostrano già il brano nuovo.
+     */
+    private fun incrocio(player: ExoPlayer) {
+        val d = audio.dissolvenzaSecondi * 1000L
+        val c = coda
+        if (c != null) {
+            if (!codaPronta) {
+                // Appena il player di coda ha i dati: si allinea al punto giusto e il principale passa al successivo.
+                if (c.playbackState == Player.STATE_READY) {
+                    c.seekTo(player.currentPosition); c.volume = 1f; c.play()
+                    codaPronta = true; codaInizio = System.currentTimeMillis()
+                    player.seekToNextMediaItem()
+                    android.util.Log.d("Servizio", "Crossfade: il brano che esce continua sul player di coda")
+                } else if (player.duration - player.currentPosition < 400) chiudiCoda() // non pronto in tempo: passaggio normale
+                return
+            }
+            val passati = System.currentTimeMillis() - codaInizio
+            if (passati >= d || c.playbackState == Player.STATE_ENDED) chiudiCoda() else c.volume = 1f - passati.toFloat() / d
+            return
+        }
+        if (d <= 0 || !player.isPlaying || !incrocioPossibile(player)) return
+        // Un secondo e mezzo prima dell'incrocio si prepara il player di coda (per gli archiviati basta molto meno).
+        if (player.duration - player.currentPosition > d + 1500) return
+        val voce = player.currentMediaItem ?: return
+        // Stesso equalizzatore e stesso volume del brano che esce: nessun salto di volume all'incrocio.
+        val suono = it.fonoteca.player.audio.ProcessoreFonoteca().apply {
+            eqAttivo = audio.eqAttivo; guadagni = audio.guadagni; compressione = audio.compressione
+            guadagnoBranoDb = processore.guadagnoBranoDb
+        }
+        val nuovo = ExoPlayer.Builder(this, renderersCon(suono))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(fabbricaDati))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+            .build()
+        nuovo.volume = 0f
+        nuovo.setMediaItem(voce, player.currentPosition)
+        nuovo.prepare()
+        coda = nuovo; codaPronta = false
+    }
+
+    private fun chiudiCoda() {
+        coda?.let { android.util.Log.d("Servizio", "Crossfade: player di coda chiuso dopo ${System.currentTimeMillis() - codaInizio} ms (pronto: $codaPronta)") }
+        coda?.run { stop(); release() }
+        coda = null; codaPronta = false
     }
 
     /** Semi già usati per la radio, per non chiedere due volte la stessa. */
@@ -221,6 +297,7 @@ class ServizioFonoteca : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        chiudiCoda()
         chiudiAscolto(completato = false)
         sessione?.run { player.release(); release() }
         sessione = null

@@ -29,8 +29,9 @@ aggiornata (2000 brani finti).
    ancora bloccata). Si sblocca da solo. Se stamattina YouTube o Fonoteca non vanno sul Wi-Fi di casa, è questo: in
    4G funziona. Ho rallentato l'importazione (una ricerca ogni 0,8 secondi, pausa e ripresa automatica se YouTube
    rifiuta): 2000 brani ora richiedono circa mezz'ora, in sottofondo.
-2. **Crossfade**: per ora è una dissolvenza (il brano sfuma in uscita e il successivo in entrata), non i due brani
-   sovrapposti. Come deciso, si migliora dopo.
+2. **Crossfade vero** (Audio, Passaggio tra i brani, da 2 a 10 secondi): i due brani si sovrappongono, quello che
+   finisce sfuma mentre il successivo entra. Provato sull'emulatore (due flussi insieme), da ascoltare in cuffia.
+   Corretto anche un difetto: se YouTube non risponde il player non scorre più tutta la coda, si ferma al terzo brano.
 3. **Account di YouTube Music**: fatto e provato senza un account vero (cifratura, firma, pagina di Google che si
    apre). La prova vera va fatta con il tuo account.
 4. **Aggiornamenti automatici**: tutto pronto, ma si accendono solo quando crei il repository su GitHub (passi in

@@ -257,8 +257,8 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
     60 minuti o fine brano, con dissolvenza.
   - Accettazione: due brani con volume molto diverso suonano allo stesso livello; il timer ferma la musica.
   - File: `player\audio\VolumeUniforme.kt`, `player\Timer.kt`, test.
-- [ ] **17. Crossfade** (M) · dipende da: 7, 16
-  - ESITO 26/11: per ora DISSOLVENZA (il brano sfuma in uscita e il successivo in entrata, un solo player, senza sovrapporli), come deciso: "implementiamolo, poi se va migliorato lo faremo". Il crossfade vero con due player sovrapposti resta da fare.
+- [x] **17. Crossfade** (M) · dipende da: 7, 16
+  - ESITO 26/11 (fine notte): CROSSFADE VERO. Un secondo player senza focus audio riprende il brano che finisce dallo stesso punto (stesso equalizzatore e volume), il principale passa al successivo che entra sfumando, quello di coda sfuma e si chiude; notifica e Android Auto mostrano già il brano nuovo; pausa o salto chiudono la coda. Provato con due brani di SoundCloud: due flussi audio attivi insieme, coda chiusa dopo 6,1 s con 6 s impostati. Prima era: per ora DISSOLVENZA (il brano sfuma in uscita e il successivo in entrata, un solo player, senza sovrapporli), come deciso: "implementiamolo, poi se va migliorato lo faremo". Il crossfade vero con due player sovrapposti resta da fare.
   - Da 2 a 10 secondi o spento (gapless), due player dietro una sola facciata per notifica e Android Auto.
   - Accettazione: il passaggio è morbido; notifica e blocco schermo mostrano sempre il brano giusto; spento = gapless.
   - File: `player\Crossfade.kt`, `player\ServizioFonoteca.kt`, test.
