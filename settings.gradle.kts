@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Fonoteca"
 include(":sorgenti")
+include(":suono")
 include(":app")

@@ -97,6 +97,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":sorgenti"))
+    implementation(project(":suono"))
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(libs.core.ktx)
