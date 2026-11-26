@@ -333,7 +333,7 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
   - Accettazione: con errori simulati compare l'avviso con la frase dedicata.
   - File: `aggiornamenti\ControlloAggiornamenti.kt`, test.
 - [ ] **27. LEGGIMI e versione 1.0** (S) · dipende da: tutti
-  - ESITO 26/11 notte: LEGGIMI.md scritto (installare, Xiaomi, aggiornamenti, Android Auto, Spotify, pubblicare su GitHub). Versione 0.5.0 in `APK da provare\1 Ultima versione\` (si installa sopra la 0.1.4: provato, database 2 → 4). La 1.0 dopo le prove sul Redmi e il primo rilascio da GitHub.
+  - ESITO 26/11 notte: LEGGIMI.md scritto (installare, Xiaomi, aggiornamenti, Android Auto, Spotify, pubblicare su GitHub). Versione 0.5.1 in `APK da provare\1 Ultima versione\` (la 0.5.0 si installa sopra la 0.1.4: provato, database 2 → 4; la 0.5.1 aggiunge crossfade vero e lo stop dopo tre brani che non si aprono). La 1.0 dopo le prove sul Redmi e il primo rilascio da GitHub.
   - Per Claudio e per chi riceve l'app: installazione, permesso di installare app, Xiaomi, aggiornamenti, Android Auto.
   - Accettazione: i 10 criteri della SPEC verificati e annotati; rilascio 1.0 pubblicato.
   - File: `LEGGIMI.md`, `SPEC.md`.

@@ -2,11 +2,11 @@
 
 ## Da installare
 
-`Musica personale\APK da provare\1 Ultima versione\fonoteca-0.5.0.apk`: si installa sopra la 0.1.4 e tiene i dati
-(provato sull'emulatore). La 0.1.4 è in `3 Versioni precedenti\`. In `2 Prove speciali\` c'è la variante di prova
+`Musica personale\APK da provare\1 Ultima versione\fonoteca-0.5.1.apk`: si installa sopra la 0.1.4 e tiene i dati
+(provato sull'emulatore). La 0.1.4 e la 0.5.0 (superata la notte stessa) sono in `3 Versioni precedenti\`. In `2 Prove speciali\` c'è la variante di prova
 aggiornata (2000 brani finti).
 
-## Cosa c'è di nuovo nella 0.5.0
+## Cosa c'è di nuovo nella 0.5.1
 
 - **Home**: ascoltati di recente, Consigliati per te, Le tue raccolte della settimana (In ripetizione, Scoperte
   della settimana, Riscoperte), Novità (prima gli artisti che ascolti), Fuori tema, scaffali di YouTube Music.
