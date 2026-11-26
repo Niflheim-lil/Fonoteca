@@ -1,5 +1,6 @@
 package it.fonoteca.player
 
+import it.fonoteca.Marchio
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -74,7 +75,7 @@ class AlberoAuto(private val app: FonotecaApp, private val ambito: CoroutineScop
 
     override fun onGetLibraryRoot(sessione: MediaLibrarySession, browser: MediaSession.ControllerInfo, parametri: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> {
         val extra = Bundle().apply { putBoolean(RICERCA, true); putInt(STILE_CARTELLE, GRIGLIA); putInt(STILE_BRANI, ELENCO) }
-        val radice = cartella(RADICE, "Fonoteca", null)
+        val radice = cartella(RADICE, Marchio.NOME, null)
         return immediato(LibraryResult.ofItem(radice, LibraryParams.Builder().setExtras(extra).build()))
     }
 
@@ -91,7 +92,7 @@ class AlberoAuto(private val app: FonotecaApp, private val ambito: CoroutineScop
 
     override fun onGetItem(sessione: MediaLibrarySession, browser: MediaSession.ControllerInfo, id: String): ListenableFuture<LibraryResult<MediaItem>> = futuro {
         val voce = when {
-            id == RADICE -> cartella(RADICE, "Fonoteca", null)
+            id == RADICE -> cartella(RADICE, Marchio.NOME, null)
             leggiBrano(id) != null -> leggiBrano(id)?.let { (ctx, chiave) -> braniDi(ctx).firstOrNull { Riproducibile.chiave(it) == chiave }?.let { voceAuto(ctx, it) } }
             else -> null
         }
@@ -192,7 +193,7 @@ class AlberoAuto(private val app: FonotecaApp, private val ambito: CoroutineScop
 
     /**
      * Un brano toccato sul cruscotto arriva solo col suo id: si suona tutta la sua lista da lì.
-     * "Ok Google, metti Salmo su Fonoteca" arriva senza id e con il testo da cercare.
+     * "Ok Google, metti Salmo su Brotify" arriva senza id e con il testo da cercare.
      */
     override fun onSetMediaItems(
         sessione: MediaSession, controller: MediaSession.ControllerInfo, voci: MutableList<MediaItem>,

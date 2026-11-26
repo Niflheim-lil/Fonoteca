@@ -1,5 +1,6 @@
 package it.fonoteca.ui.account
 
+import it.fonoteca.Marchio
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -42,7 +43,7 @@ fun SchermataAccesso() {
     val ctx = LocalContext.current
     val nav = LocalNavigazione.current
     val ambito = rememberCoroutineScope()
-    var stato by remember { mutableStateOf("Accedi con il tuo account Google: Brotify vedrà le tue playlist e i brani che ti piacciono. " +
+    var stato by remember { mutableStateOf("Accedi con il tuo account Google: ${Marchio.NOME} vedrà le tue playlist e i brani che ti piacciono. " +
         "Google può scrivere \"YouTube\": è normale, YouTube Music usa lo stesso account. " +
         "La password la vede solo Google; sul telefono resta una chiave di accesso cifrata, che puoi cancellare quando vuoi.") }
     var errore by remember { mutableStateOf<String?>(null) }

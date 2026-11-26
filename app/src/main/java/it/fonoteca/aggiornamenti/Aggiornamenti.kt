@@ -1,5 +1,6 @@
 package it.fonoteca.aggiornamenti
 
+import it.fonoteca.Marchio
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -71,7 +72,7 @@ object Aggiornamenti {
     /** Scarica l'APK con l'avanzamento (0..1). */
     suspend fun scarica(ctx: Context, r: Rilascio, avanzamento: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "aggiornamenti").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val f = File(dir, "fonoteca-${r.versione}.apk")
+        val f = File(dir, "brotify-${r.versione}.apk")
         Rete.client.newCall(Request.Builder().url(r.urlApk).build()).execute().use { risposta ->
             if (!risposta.isSuccessful) error("HTTP ${risposta.code}")
             val totale = risposta.body.contentLength().takeIf { it > 0 } ?: r.byte
@@ -96,11 +97,11 @@ object Aggiornamenti {
         attesi > 0 && scaricati != attesi ->
             "Lo scaricamento si è interrotto (%.1f MB su %.1f): riprova.".format(java.util.Locale.ITALIAN, scaricati / 1e6, attesi / 1e6)
         apk == null -> "Il file scaricato non è un'app valida: riprova più tardi."
-        apk.pacchetto != installata.pacchetto -> "Il file scaricato non è un aggiornamento di questa Fonoteca (è «${apk.pacchetto}»): non lo installo."
+        apk.pacchetto != installata.pacchetto -> "Il file scaricato non è un aggiornamento di ${Marchio.NOME} (è «${apk.pacchetto}»): non lo installo."
         apk.versione <= installata.versione -> "Il file scaricato non è più nuovo della versione installata: non serve installarlo."
         apk.firme.isEmpty() || installata.firme.isEmpty() -> null   // Android non ha dato le firme: decide l'installatore
         apk.firme.intersect(installata.firme).isEmpty() ->
-            "Il file scaricato è firmato con una chiave diversa: Android non lo installerebbe sopra la tua Fonoteca, che resta com'è."
+            "Il file scaricato è firmato con una chiave diversa: Android non lo installerebbe sopra l'app che hai, che resta com'è."
         else -> null
     }
 

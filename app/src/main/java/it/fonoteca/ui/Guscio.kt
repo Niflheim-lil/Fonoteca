@@ -1,5 +1,6 @@
 package it.fonoteca.ui
 
+import it.fonoteca.Marchio
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -252,7 +253,7 @@ private fun TarghettaFnt() {
         val ridotte = it.fonoteca.ui.tema.LocalAnimazioniRidotte.current
         // In Cromo le cifre del numero FNT ruotano come un contatore quando cambia brano (compito 4c).
         androidx.compose.animation.AnimatedContent(
-            "FNT %04d".format(v.fnt) + if (v.file == null) " …" else "",
+            Marchio.numero(v.fnt) + if (v.file == null) " …" else "",
             transitionSpec = {
                 if (tema.id == IdTema.CROMO && !ridotte)
                     (androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn()) togetherWith

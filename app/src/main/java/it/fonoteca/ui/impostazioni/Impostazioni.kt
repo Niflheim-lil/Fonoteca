@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.BuildConfig
 import it.fonoteca.FonotecaApp
+import it.fonoteca.Marchio
 import it.fonoteca.aggiornamenti.Aggiornamenti
 import it.fonoteca.archivio.Archivio
 import it.fonoteca.dati.Copia
@@ -237,7 +238,7 @@ private fun SezioneLibreria() {
                     is EsitoRipristino.Fatto -> {
                         if (e.daRiscaricare > 0) Archivio.avviaLavoro(ctx)
                         "Libreria ripristinata: ${e.brani} brani, ${e.playlist} playlist, ${e.preferiti} preferiti." +
-                            if (e.daRiscaricare > 0) " I ${e.daRiscaricare} brani scaricati si riscaricano in sottofondo (circa ${e.mbDaRiscaricare} MB), con i loro numeri FNT." else ""
+                            if (e.daRiscaricare > 0) " I ${e.daRiscaricare} brani scaricati si riscaricano in sottofondo (circa ${e.mbDaRiscaricare} MB), con i loro numeri ${Marchio.SIGLA}." else ""
                     }
                     EsitoRipristino.LibreriaNonVuota -> "Su questo telefono c'è già una libreria: il ripristino serve per un telefono nuovo, o dopo aver reinstallato l'app."
                     is EsitoRipristino.FileNonValido -> e.motivo
@@ -308,7 +309,7 @@ private fun SezioneInformazioni() {
     // Si rilegge ogni volta che la pagina si ricompone: basta per uno stato che cambia ogni qualche minuto.
     val pausa = vigile.pausaFinoA.takeIf { vigile.inPausa }
     Sezione("Informazioni")
-    Nota("Brotify ${BuildConfig.VERSION_NAME}: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
+    Nota("${Marchio.NOME} ${BuildConfig.VERSION_NAME}: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
     Nota(if (pausa == null) "YouTube: tutto regolare. Richieste da quando hai aperto l'app: ${vigile.passate}."
         else "YouTube ha chiesto una pausa a questa rete: riprendo alle %tR.".format(java.util.Date(pausa)))
 }

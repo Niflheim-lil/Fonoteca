@@ -85,12 +85,12 @@ android {
     }
 }
 
-// Nome dell'APK di rilascio: fonoteca-<versione>.apk
+// Nome dell'APK di rilascio: brotify-<versione>.apk (l'app si chiama Brotify dal 26/11; il nome interno resta it.fonoteca)
 androidComponents {
     onVariants(selector().withBuildType("release")) { variante ->
         variante.outputs.forEach { uscita ->
             (uscita as? com.android.build.api.variant.impl.VariantOutputImpl)
-                ?.outputFileName?.set("fonoteca-${uscita.versionName.get()}.apk")
+                ?.outputFileName?.set("brotify-${uscita.versionName.get()}.apk")
         }
     }
 }

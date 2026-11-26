@@ -1,18 +1,21 @@
-# Fonoteca
+# Brotify
+
+Fino al 26/11/2026 si chiamava Brotify: il nome interno `it.fonoteca`, il repository e la chiave di firma
+restano quelli, così gli aggiornamenti arrivano anche a chi l'aveva già.
 
 App di musica per Android, autonoma: cerca e suona da YouTube Music e SoundCloud, archivia i brani sul telefono
-con il loro numero FNT (si ascoltano anche senza rete), playlist, Home con consigli e raccolte della settimana,
+con il loro numero BTY (si ascoltano anche senza rete), playlist, Home con consigli e raccolte della settimana,
 equalizzatore, testi a tempo, Android Auto. Non serve nessun PC acceso e nessun account.
 
 La prima parte è per chi riceve l'app; la seconda è per Claudio (pubblicare gli aggiornamenti).
 
 ---
 
-## 1. Installare Fonoteca
+## 1. Installare Brotify
 
-1. Apri il link dell'ultima versione (o il file `fonoteca-x.y.z.apk` ricevuto) dal telefono.
+1. Apri il link dell'ultima versione (o il file `brotify-x.y.z.apk` ricevuto) dal telefono.
 2. Android chiede di consentire l'installazione da quell'app (browser, WhatsApp o Gestione file): consenti.
-3. Se compare Play Protect ("app non verificata"), tocca *Altri dettagli* e poi *Installa comunque*: Fonoteca non è
+3. Se compare Play Protect ("app non verificata"), tocca *Altri dettagli* e poi *Installa comunque*: Brotify non è
    sul Play Store, per questo Android avvisa.
 4. Al primo avvio consenti le notifiche: servono ai comandi della musica sulla schermata di blocco.
 
@@ -20,17 +23,17 @@ Serve Android 8 o più recente.
 
 ## 2. Musica a schermo spento (soprattutto Xiaomi, Redmi, POCO)
 
-Alcuni telefoni chiudono le app in sottofondo per risparmiare batteria e la musica si ferma. Fonoteca ha una guida
+Alcuni telefoni chiudono le app in sottofondo per risparmiare batteria e la musica si ferma. Brotify ha una guida
 dentro l'app (icona delle regolazioni in alto a destra, pagina *Aspetto*, sezione *Musica a schermo spento*); in breve, su Xiaomi con MIUI o HyperOS:
 
-- *Impostazioni*, *App*, *Gestisci app*, *Fonoteca*: **Avvio automatico** acceso;
+- *Impostazioni*, *App*, *Gestisci app*, *Brotify*: **Avvio automatico** acceso;
 - nella stessa pagina, *Risparmio batteria*: **Nessuna restrizione**;
-- nelle app recenti tieni premuto su Fonoteca e tocca il **lucchetto**.
+- nelle app recenti tieni premuto su Brotify e tocca il **lucchetto**.
 
 ## 3. Aggiornamenti
 
-Arrivano da soli: quando esce una versione nuova, all'apertura di Fonoteca compare un avviso con le novità e il tasto
-*Aggiorna*. Il controllo si fa al massimo ogni 6 ore. La prima volta Android chiede di consentire a Fonoteca di
+Arrivano da soli: quando esce una versione nuova, all'apertura di Brotify compare un avviso con le novità e il tasto
+*Aggiorna*. Il controllo si fa al massimo ogni 6 ore. La prima volta Android chiede di consentire a Brotify di
 installare app: consenti, poi torna indietro e l'installazione parte. Libreria, playlist e brani archiviati restano.
 
 Se ricerca o riproduzione smettono di funzionare (YouTube cambia spesso), di solito entro un giorno esce da sola una
@@ -49,7 +52,7 @@ versione corretta: l'avviso lo dice.
   dopo quelli già messi in coda, prima della radio. Lo stesso fa *In coda* nel menu ⋯.
 - La musica non si ferma a fine coda: se la radio non era ancora arrivata (rete lenta), riparte da lì.
 - **Scarica l'album** (pagina dell'album), **Scarica tutto** (playlist), **Scarica tutti** (Preferiti): i brani si
-  scaricano tre alla volta in sottofondo, anche ad app chiusa, ognuno con il suo numero FNT. Li trovi in *Libreria*,
+  scaricano tre alla volta in sottofondo, anche ad app chiusa, ognuno con il suo numero BTY. Li trovi in *Libreria*,
   *Album scaricati*, e si ascoltano senza rete.
 
 ## 3b-bis. Impostazioni
@@ -60,7 +63,7 @@ Tutto in una pagina sola, dall'ingranaggio in alto a destra (Home, Cerca, Librer
 mancanti), **Libreria** (copia di sicurezza, importazione da Spotify), **Account** (YouTube Music), **Aggiornamenti**
 (versione, controlla adesso), **Musica a schermo spento** (guida per Xiaomi e simili), **Informazioni**.
 
-- **Copia di sicurezza:** *Salva una copia* crea un file (preferiti, playlist, brani scaricati con i numeri FNT,
+- **Copia di sicurezza:** *Salva una copia* crea un file (preferiti, playlist, brani scaricati con i numeri BTY,
   cronologia, abbinamenti di Spotify; la musica no). Su un telefono nuovo, o dopo aver reinstallato l'app,
   *Ripristina* rimette tutto e riscarica i brani con i loro numeri. Su una libreria già piena il ripristino non si fa:
   unire due librerie non è previsto.
@@ -77,7 +80,7 @@ mancanti), **Libreria** (copia di sicurezza, importazione da Spotify), **Account
 - **La ricerca** mentre scrivi fa una sola richiesta (due se in cima c'è un brano); le sezioni Artisti, Album, Brani e
   Playlist si caricano quando le apri. Le ricerche degli ultimi 10 minuti non si richiedono.
 - **Senza rete** la Home dice "Sei offline", propone i brani scaricati e si prepara da sola quando la rete torna.
-- **Aggiornamenti:** prima di installare, l'app controlla che il file sia completo, che sia la Fonoteca, che sia più
+- **Aggiornamenti:** prima di installare, l'app controlla che il file sia completo, che sia Brotify, che sia più
   nuovo e che abbia la stessa firma; se qualcosa non va lo dice e non apre l'installazione.
 
 ## 4. Android Auto
@@ -87,10 +90,10 @@ Android Auto mostra solo le app del Play Store, finché non si attivano le "orig
 1. sul telefono apri le impostazioni di Android Auto, scorri fino a *Versione* e toccala 10 volte: si attivano le
    impostazioni sviluppatore (conferma con OK);
 2. menu con i tre puntini in alto, *Impostazioni sviluppatore*, spunta **Origini sconosciute**;
-3. collega il telefono all'auto: Fonoteca compare tra le app di musica (icona delle cuffie sul cruscotto).
+3. collega il telefono all'auto: Brotify compare tra le app di musica (icona delle cuffie sul cruscotto).
 
 Sul cruscotto: *Per te* (ascoltati di recente, consigliati, raccolte della settimana, fuori tema), *Preferiti*,
-*Playlist*, *Album*; la lente cerca su YouTube Music; anche a voce ("Ok Google, metti Salmo su Fonoteca").
+*Playlist*, *Album*; la lente cerca su YouTube Music; anche a voce ("Ok Google, metti Salmo su Brotify").
 
 ## 5. Portare la musica da Spotify
 
@@ -148,6 +151,6 @@ o per email.
   SoundCloud, Spotify, testi) con le prove sulle risposte vere salvate in `sorgenti/src/test/resources`.
 - `gradlew :sorgenti:test :app:testDebugUnitTest` prove senza rete; `-Pdalvivo` aggiunge quelle dal vivo;
   `gradlew :app:connectedDebugAndroidTest` prove sull'emulatore (database, carico, Android Auto).
-- Variante `misura`: si installa accanto alla Fonoteca vera con 2000 brani finti e i comandi per le prove di carico
+- Variante `misura`: si installa accanto all'app vera con 2000 brani finti e i comandi per le prove di carico
   (cronologia, importazione Spotify da 2000 piaciuti).
 - Piano e stato dei compiti: `tasks/todo.md`; specifica: `SPEC.md`.

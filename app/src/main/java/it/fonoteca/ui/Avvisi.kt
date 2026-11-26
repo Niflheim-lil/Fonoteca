@@ -1,5 +1,6 @@
 package it.fonoteca.ui
 
+import it.fonoteca.Marchio
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
@@ -58,7 +59,7 @@ fun AvvisoAggiornamento() {
     val r = rilascio ?: return
     Finestra({ if (avanzamento == null) Aggiornamenti.trovato.value = null }) {
         Text("È disponibile un aggiornamento", style = tema.stileTitolo(20.sp))
-        Text("Fonoteca ${r.versione}", style = tema.stileTesto(14.sp, FontWeight.SemiBold, tema.colori.accento), modifier = Modifier.padding(top = 4.dp))
+        Text("${Marchio.NOME} ${r.versione}", style = tema.stileTesto(14.sp, FontWeight.SemiBold, tema.colori.accento), modifier = Modifier.padding(top = 4.dp))
         if (Diagnostica.erroriRecenti >= 2) Text("Ultimamente ricerca o riproduzione non funzionano bene: questo aggiornamento probabilmente risolve.",
             style = tema.stileTesto(14.sp, FontWeight.Medium, tema.colori.accento2), modifier = Modifier.padding(top = 8.dp))
         if (r.note.isNotBlank()) Text(r.note, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 8.dp))
@@ -74,7 +75,7 @@ fun AvvisoAggiornamento() {
             if (avanzamento == null) {
                 Bottone("Più tardi") { Aggiornamenti.trovato.value = null }
                 Bottone("Aggiorna", principale = true) {
-                    if (!Aggiornamenti.puoInstallare(ctx)) { Aggiornamenti.apriPermessoInstallazione(ctx); errore = "Consenti a Fonoteca di installare app, poi torna qui e tocca di nuovo Aggiorna."; return@Bottone }
+                    if (!Aggiornamenti.puoInstallare(ctx)) { Aggiornamenti.apriPermessoInstallazione(ctx); errore = "Consenti a ${Marchio.NOME} di installare app, poi torna qui e tocca di nuovo Aggiorna."; return@Bottone }
                     errore = null; avanzamento = 0f
                     ambito.launch {
                         runCatching { Aggiornamenti.scarica(ctx, r) { avanzamento = it } }
@@ -127,9 +128,9 @@ fun GuidaBatteria(forzata: Boolean = false, chiudi: () -> Unit = {}) {
         Text("1. Ottimizzazione batteria: scegli \"Consenti\" (o \"Nessuna restrizione\").", style = tema.stileTesto(14.sp), modifier = Modifier.padding(top = 10.dp))
         Bottone(if (Batteria.esclusa(ctx)) "Fatto ✓" else "Apri ottimizzazione batteria", principale = true) { Batteria.chiediEsclusione(ctx) }
         if (Batteria.xiaomi()) {
-            Text("2. Avvio automatico: attiva l'interruttore accanto a Fonoteca.", style = tema.stileTesto(14.sp), modifier = Modifier.padding(top = 6.dp))
+            Text("2. Avvio automatico: attiva l'interruttore accanto a ${Marchio.NOME}.", style = tema.stileTesto(14.sp), modifier = Modifier.padding(top = 6.dp))
             Bottone("Apri avvio automatico", principale = true) { Batteria.apriAvvioAutomatico(ctx) }
-            Text("Se la musica si ferma ancora: Impostazioni → App → Fonoteca → Risparmio batteria → Nessuna restrizione.",
+            Text("Se la musica si ferma ancora: Impostazioni → App → ${Marchio.NOME} → Risparmio batteria → Nessuna restrizione.",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 6.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Bottone("Ho finito", alTocco = fine) }

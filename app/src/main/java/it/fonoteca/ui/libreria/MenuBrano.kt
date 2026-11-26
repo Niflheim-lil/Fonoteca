@@ -1,5 +1,6 @@
 package it.fonoteca.ui.libreria
 
+import it.fonoteca.Marchio
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,7 +87,7 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
             }
             if (archiviato == null) VoceMenu(Icone.scarica, "Scarica (resta tuo, anche senza rete)") {
                 it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)); avvisa("Scaricamento avviato"); chiudi()
-            } else VoceMenu(Icone.togli, "Togli dall'archivio · FNT %04d".format(archiviato.fnt)) {
+            } else VoceMenu(Icone.togli, "Togli dall'archivio · ${Marchio.numero(archiviato.fnt)}") {
                 it.fonoteca.archivio.Archivio.togli(ctx, b.chiave()); avvisa("Tolto dall'archivio"); chiudi()
             }
             b.albumId?.let { id -> VoceMenu(Icone.fonoteca, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }

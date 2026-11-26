@@ -1,5 +1,6 @@
 package it.fonoteca.ui.player
 
+import it.fonoteca.Marchio
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -42,7 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Effetti dei temi sulla copertina del player (compito 4c), al cambio di brano:
  * - Cromo: lampo a stella e riflesso che attraversa il metallo; il riflesso segue l'inclinazione del telefono;
- * - Segnale: disturbo RGB a righe (shader AGSL da Android 13, righe disegnate sui telefoni più vecchi) e "CERCO FNT";
+ * - Segnale: disturbo RGB a righe (shader AGSL da Android 13, righe disegnate sui telefoni più vecchi) e "CERCO BTY";
  * - Frequenza: la copertina "si sintonizza", da sfocata e ondulata a nitida, con le righe del segnale.
  * Con "Riduci animazioni" niente effetti (resta solo la dissolvenza della copertina).
  */
@@ -57,7 +58,7 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
         if (chiave == null || chiave == mostrata) return@LaunchedEffect
         // All'apertura del player niente effetto: solo quando il brano cambia mentre lo si guarda.
         if (mostrata == null || ridotte) { mostrata = chiave; return@LaunchedEffect }
-        // Mentre la copertina nuova arriva il tema "cerca" (disturbo, CERCO FNT, sintonia); poi si rivela.
+        // Mentre la copertina nuova arriva il tema "cerca" (disturbo, CERCO BTY, sintonia); poi si rivela.
         avanzamento.snapTo(0f)
         withTimeoutOrNull(3000) { snapshotFlow { prontaOra }.first { it } }
         mostrata = chiave
@@ -80,7 +81,7 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
                 IdTema.SEGNALE -> {
                     if (Build.VERSION.SDK_INT < 33) righeDisturbo(tema, p)
                     if (p < 0.55f) {
-                        val scritta = testo.measure("CERCO FNT…", tema.stileNumeri(15.sp, tema.colori.accento))
+                        val scritta = testo.measure("CERCO ${Marchio.SIGLA}…", tema.stileNumeri(15.sp, tema.colori.accento))
                         val y = size.height * 0.5f - scritta.size.height / 2f
                         drawRect(Color.Black.copy(alpha = 0.75f), Offset(0f, y - 8f), Size(size.width, scritta.size.height + 16f))
                         drawText(scritta, topLeft = Offset((size.width - scritta.size.width) / 2f, y))

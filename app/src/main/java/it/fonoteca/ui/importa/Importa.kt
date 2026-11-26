@@ -1,5 +1,6 @@
 package it.fonoteca.ui.importa
 
+import it.fonoteca.Marchio
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -78,7 +79,7 @@ fun SchermataImporta() {
                         "1. Su spotify.com entra nel tuo account e apri Privacy, poi \"Scarica i tuoi dati\".",
                         "2. Spunta \"Dati dell'account\" e chiedi i dati: Spotify manda un'email di conferma.",
                         "3. In pochi giorni arriva un'altra email con il file zip: scaricalo sul telefono.",
-                        "4. Qui sopra tocca \"Scegli il file zip\": brani piaciuti, playlist, album salvati e brani più ascoltati arrivano in Fonoteca.",
+                        "4. Qui sopra tocca \"Scegli il file zip\": brani piaciuti, playlist, album salvati e brani più ascoltati arrivano in ${Marchio.NOME}.",
                     ).forEach { Text(it, style = tema.stileTesto(13.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 2.dp)) }
                     Spacer(Modifier.height(6.dp))
                     Text("Ogni brano si cerca su YouTube Music, con calma per non farsi bloccare da YouTube: con 2000 brani ci vuole circa mezz'ora. Si può chiudere l'app, il lavoro continua e riprende da dove era. " +

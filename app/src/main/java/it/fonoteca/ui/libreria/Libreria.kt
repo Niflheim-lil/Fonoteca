@@ -1,5 +1,6 @@
 package it.fonoteca.ui.libreria
 
+import it.fonoteca.Marchio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -131,7 +132,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
-                StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero FNT si ascolta anche senza rete.")
+                StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero ${Marchio.SIGLA} si ascolta anche senza rete.")
             else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> "${albumScaricati.first { it.first.id == a.id }.second} brani offline" }) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
@@ -206,7 +207,7 @@ fun PannelloAccount() {
     val nav = LocalNavigazione.current
     val account by it.fonoteca.account.Account.stato.collectAsState()
     var conferma by remember { mutableStateOf(false) }
-    if (conferma) FinestraConferma("Scollegare YouTube Music?", "Fonoteca dimentica la chiave di accesso. Libreria e playlist sul telefono restano.", "Scollega") { si ->
+    if (conferma) FinestraConferma("Scollegare YouTube Music?", "${Marchio.NOME} dimentica la chiave di accesso. Libreria e playlist sul telefono restano.", "Scollega") { si ->
         conferma = false; if (si) it.fonoteca.account.Account.esci(ctx)
     }
     Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

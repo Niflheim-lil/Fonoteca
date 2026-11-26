@@ -97,7 +97,7 @@ jobs:
 
       - name: Controllo della firma
         run: |
-          APK="app/build/outputs/apk/release/fonoteca-${{ steps.v.outputs.nome }}.apk"
+          APK="app/build/outputs/apk/release/brotify-${{ steps.v.outputs.nome }}.apk"
           test -f "$APK"
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
 
@@ -107,7 +107,7 @@ jobs:
           V: ${{ steps.v.outputs.nome }}
           NOVITA: ${{ inputs.novita }}
         run: |
-          APK="app/build/outputs/apk/release/fonoteca-$V.apk"
+          APK="app/build/outputs/apk/release/brotify-$V.apk"
           if [ -z "$NOVITA" ]; then
             # Per le etichette: il testo dell'etichetta annotata (git tag -a v0.3.0 -m "Novità...").
             NOVITA="$(git tag -l --format='%(contents)' "v$V" 2>/dev/null | sed '/^-----BEGIN/,$d')"

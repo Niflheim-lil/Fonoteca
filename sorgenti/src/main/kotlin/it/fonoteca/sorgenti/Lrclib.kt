@@ -13,7 +13,7 @@ data class Testo(val righe: List<RigaTesto>, val semplice: String?) {
 
 /** Testi da lrclib.net (archivio libero, compito 14): prima la ricerca esatta, poi quella libera. */
 object Lrclib {
-    private const val UA = "Fonoteca/0.2 (app musicale personale per Android)"
+    private const val UA = "Brotify/0.7 (app musicale personale per Android)"
 
     fun cerca(titolo: String, artista: String, album: String?, durataSecondi: Int?): Testo? {
         val esatta = "https://lrclib.net/api/get".toHttpUrl().newBuilder()

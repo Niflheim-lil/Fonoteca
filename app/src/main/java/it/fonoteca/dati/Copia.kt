@@ -1,5 +1,6 @@
 package it.fonoteca.dati
 
+import it.fonoteca.Marchio
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -76,7 +77,7 @@ object Copia {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** Il nome proposto per il file: fonoteca-copia-2026-11-26.json. */
-    fun nomeFile(oggi: java.time.LocalDate = java.time.LocalDate.now()) = "fonoteca-copia-$oggi.json"
+    fun nomeFile(oggi: java.time.LocalDate = java.time.LocalDate.now()) = "brotify-copia-$oggi.json"
 
     suspend fun esporta(db: FonotecaDb, versioneApp: String): String = db.withTransaction {
         val d = db.copia()
@@ -90,9 +91,9 @@ object Copia {
     /** Legge il file senza toccare nulla: null + motivo se non è una copia della Fonoteca leggibile. */
     fun leggi(testo: String): Pair<CopiaLibreria?, String?> {
         val c = try { json.decodeFromString(CopiaLibreria.serializer(), testo) }
-            catch (e: Exception) { return null to "Il file non è una copia della Fonoteca, oppure è rovinato." }
-        if (c.formato != CopiaLibreria.FORMATO) return null to "Il file non è una copia della Fonoteca."
-        if (c.versione > CopiaLibreria.VERSIONE) return null to "La copia viene da una versione più nuova della Fonoteca: aggiorna l'app e riprova."
+            catch (e: Exception) { return null to "Il file non è una copia di ${Marchio.NOME}, oppure è rovinato." }
+        if (c.formato != CopiaLibreria.FORMATO) return null to "Il file non è una copia di ${Marchio.NOME}."
+        if (c.versione > CopiaLibreria.VERSIONE) return null to "La copia viene da una versione più nuova di ${Marchio.NOME}: aggiorna l'app e riprova."
         return c to null
     }
 
