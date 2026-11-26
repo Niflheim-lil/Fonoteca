@@ -365,4 +365,7 @@ consigli dell'account. Tutto ciò che si può viene salvato in locale, così la 
   tutti" su album, playlist di YouTube, playlist proprie, Preferiti, raccolte della Home; download tre alla volta
   (Semaphore). Emulatore: FLOP, 17 brani, 46 MB in 18 secondi. "Archivia" diventa "Scarica" nelle scritte.
 - [ ] **36. Interfacce delle impostazioni** · da rivedere con Claudio (richiesta del 26/11).
-- [ ] **37. Controllo incrociato con ChatGPT** · brainstorming su cosa migliorare (richiesta del 26/11).
+- [x] **37. Controllo incrociato con ChatGPT** · ESITO 26/11: due giri (alla cieca, poi con i fatti dal codice), piano
+  comune in tre ondate in `tasks\brainstorming 2026-11-26.md`; 4 decisioni per Claudio (radio all'inizio, copia di
+  sicurezza, account Brand, forma delle impostazioni). Nel primo giro la sandbox di Codex sotto Windows non lasciava
+  leggere i file: per un prossimo confronto passare il codice nel testo della domanda.
