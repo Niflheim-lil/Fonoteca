@@ -33,6 +33,7 @@ sealed interface Destinazione {
     data class DiAlbumScaricato(val titolo: String, val artista: String?) : Destinazione
     data class DiRaccolta(val titolo: String, val sottotitolo: String, val brani: List<Brano>) : Destinazione
     data object ImportaSpotify : Destinazione
+    data object AccessoYtm : Destinazione
 }
 
 class Navigazione(val apri: (Destinazione) -> Unit, val indietro: () -> Unit)
@@ -70,6 +71,7 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
             is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
             Destinazione.ImportaSpotify -> it.fonoteca.ui.importa.SchermataImporta()
+            Destinazione.AccessoYtm -> it.fonoteca.ui.account.SchermataAccesso()
         }
     }
 }

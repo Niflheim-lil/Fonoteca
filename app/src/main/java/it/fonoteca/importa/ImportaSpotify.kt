@@ -105,7 +105,8 @@ object ImportaSpotify {
 
 class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : CoroutineWorker(ctx, parametri) {
     private val app = ctx.applicationContext as FonotecaApp
-    private val ytm = YouTubeMusic()
+    // Mai migliaia di ricerche a nome dell'account di YouTube Music: l'importazione le fa da anonima.
+    private val ytm = YouTubeMusic(conAccount = false)
     private val canale = "importa"
     private val insieme = Semaphore(3)
     private val ritmo = Ritmo()

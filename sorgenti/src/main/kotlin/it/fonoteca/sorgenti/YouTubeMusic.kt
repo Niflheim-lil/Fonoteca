@@ -10,8 +10,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** Client minimo per l'API interna di YouTube Music (InnerTube, client WEB_REMIX), senza account. */
-class YouTubeMusic(private val lingua: String = "it", private val paese: String = "IT") {
+/**
+ * Client minimo per l'API interna di YouTube Music (InnerTube, client WEB_REMIX). Senza account funziona tutto;
+ * con l'account collegato (compito 18) le richieste portano i cookie e la firma SAPISIDHASH, e si aprono libreria,
+ * piaciuti, cronologia e il "mi piace". [conAccount] = false per i lavori in blocco (importazione): mai migliaia di
+ * richieste a nome dell'account.
+ */
+class YouTubeMusic(private val lingua: String = "it", private val paese: String = "IT", private val conAccount: Boolean = true) {
 
     private val versioneClient =
         "1." + LocalDate.now().minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE) + ".01.00"
@@ -69,7 +74,45 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
     private fun cerca(testo: String, filtro: Filtro?): JsonObject =
         chiama("search", buildJsonObject { put("query", testo); filtro?.let { put("params", it.params) } })
 
-    private fun chiama(endpoint: String, extra: JsonObject): JsonObject {
+    // ---------------------------------------------------------------- Account (compiti 18-19)
+
+    /** Nome dell'account collegato, o null se i cookie non valgono. */
+    fun nomeAccount(): String? = AccountYtm.nome(chiama("account/account_menu", buildJsonObject { }, obbligoAccount = true))
+
+    /** Le playlist della libreria dell'account (comprese "Brani che ti piacciono" e quelle salvate). */
+    fun playlistAccount(): List<PlaylistTrovata> =
+        AccountYtm.griglia(chiama("browse", buildJsonObject { put("browseId", "FEmusic_liked_playlists") }, obbligoAccount = true))
+            .filterIsInstance<PlaylistTrovata>()
+
+    /** I brani con il "mi piace" su YouTube Music. */
+    fun piaciutiAccount(): List<Brano> =
+        RicercaMista.braniPagina(chiama("browse", buildJsonObject { put("browseId", "VLLM") }, obbligoAccount = true))
+
+    /** La cronologia di YouTube Music (anche quella ascoltata da altri dispositivi). */
+    fun cronologiaAccount(): List<Brano> =
+        RicercaMista.braniPagina(chiama("browse", buildJsonObject { put("browseId", "FEmusic_history") }, obbligoAccount = true))
+
+    /** Il cuore di Fonoteca si riflette su music.youtube.com. */
+    fun mettiMiPiace(videoId: String, piace: Boolean) {
+        chiama(if (piace) "like/like" else "like/removelike", buildJsonObject { putJsonObject("target") { put("videoId", videoId) } }, obbligoAccount = true)
+    }
+
+    private fun chiama(endpoint: String, extra: JsonObject, obbligoAccount: Boolean = false): JsonObject {
+        val cookie = if (conAccount) AccountYtm.cookie?.invoke() else null
+        if (obbligoAccount && cookie == null) throw SorgenteException("Account di YouTube Music non collegato")
+        try {
+            return chiamaVera(endpoint, extra, cookie)
+        } catch (e: SorgenteException) {
+            // Cookie scaduti o revocati: si avvisa (l'app propone di ricollegare) e si riprova senza account.
+            if (cookie != null && e.message?.contains("risposto 401") == true) {
+                AccountYtm.alRifiuto?.invoke()
+                if (!obbligoAccount) return chiamaVera(endpoint, extra, null)
+            }
+            throw e
+        }
+    }
+
+    private fun chiamaVera(endpoint: String, extra: JsonObject, cookie: String?): JsonObject {
         val corpo = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -85,6 +128,7 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
             .header("User-Agent", Rete.USER_AGENT_BROWSER)
             .header("Origin", "https://music.youtube.com")
             .header("Referer", "https://music.youtube.com/")
+            .apply { if (cookie != null) AccountYtm.intestazioni(cookie, System.currentTimeMillis() / 1000).forEach { (k, v) -> header(k, v) } }
             .build()
         Rete.client.newCall(richiesta).execute().use { r ->
             if (!r.isSuccessful) throw SorgenteException("YouTube Music ha risposto ${r.code}")

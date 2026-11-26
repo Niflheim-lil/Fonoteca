@@ -16,6 +16,11 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope) {
     fun cambiaPreferito(b: Brano, preferito: Boolean) = ambito.launch(Dispatchers.IO) {
         db.brani().inserisciSeMancano(listOf(b.entita()))
         if (preferito) db.preferiti().aggiungiBrano(PreferitoBrano(b.chiave(), adesso())) else db.preferiti().togliBrano(b.chiave())
+        // Con l'account collegato il cuore vale anche su music.youtube.com (compito 19).
+        if (b.fonte == it.fonoteca.sorgenti.Fonte.YOUTUBE_MUSIC && it.fonoteca.account.Account.stato.value.collegato) {
+            runCatching { it.fonoteca.sorgenti.YouTubeMusic().mettiMiPiace(b.id, preferito) }
+                .onFailure { e -> android.util.Log.w("Libreria", "Mi piace non inviato a YouTube Music: ${e.message}") }
+        }
     }
 
     fun albumPreferito(id: String): Flow<Boolean> = db.preferiti().albumPreferito(id)

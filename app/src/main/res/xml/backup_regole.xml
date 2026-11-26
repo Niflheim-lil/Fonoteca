@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup di Google (Android 11 e precedenti): libreria e playlist sì; account (cookie cifrati) e brani archiviati no. -->
+<full-backup-content>
+    <exclude domain="file" path="account_ytm.bin" />
+    <exclude domain="sharedpref" path="account.xml" />
+    <exclude domain="file" path="archivio/" />
+    <exclude domain="file" path="importa/" />
+</full-backup-content>

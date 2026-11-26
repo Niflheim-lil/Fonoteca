@@ -84,6 +84,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                         Riassunto("Playlist", playlist.size, Modifier.weight(1f)) { sezione = SezioneLibreria.PLAYLIST }
                     }
                 }
+                item { PannelloAccount() }
                 if (inAttesa > 0) item {
                     Text("Archiviazione in corso: $inAttesa brani in attesa (continua anche ad app chiusa).",
                         style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 8.dp))
@@ -127,7 +128,10 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     AzioneTesto("Nuova") { nuova = true }
                 }
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
-                if (visibili.isEmpty()) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
+                val account by it.fonoteca.account.Account.stato.collectAsState()
+                val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
+                if (conAccount) PlaylistAccount(visibili.isEmpty())
+                if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
                     items(visibili, key = { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
@@ -146,6 +150,68 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Libreria Generale: collegare l'account di YouTube Music, o chi e' collegato (compiti 18-19). */
+@Composable
+private fun PannelloAccount() {
+    val tema = LocalTema.current
+    val ctx = LocalContext.current
+    val nav = LocalNavigazione.current
+    val account by it.fonoteca.account.Account.stato.collectAsState()
+    var conferma by remember { mutableStateOf(false) }
+    if (conferma) FinestraConferma("Scollegare YouTube Music?", "Fonoteca dimentica la chiave di accesso. Libreria e playlist sul telefono restano.", "Scollega") { si ->
+        conferma = false; if (si) it.fonoteca.account.Account.esci(ctx)
+    }
+    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("YOUTUBE MUSIC", style = tema.stileEtichetta(10.sp, tema.colori.accento))
+                Text(when {
+                    account.daRicollegare -> "L\u2019accesso \u00e8 scaduto: ricollega l\u2019account."
+                    account.collegato -> "Collegato come ${account.nome ?: "account Google"}"
+                    else -> "Collega il tuo account per avere qui le tue playlist e i brani che ti piacciono."
+                }, style = tema.stileTesto(13.5.sp, FontWeight.Normal, if (account.collegato && !account.daRicollegare) tema.colori.testo else tema.colori.testoTenue))
+            }
+            when {
+                !account.collegato || account.daRicollegare -> AzioneTesto(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) }
+                else -> {
+                    AzioneTesto("Piaciuti") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
+                    AzioneTesto("Esci") { conferma = true }
+                }
+            }
+        }
+    }
+}
+
+/** Le playlist della libreria di YouTube Music, lette dall'account (si aprono e suonano come le altre). */
+@Composable
+private fun PlaylistAccount(soloQuesta: Boolean) {
+    val tema = LocalTema.current
+    val nav = LocalNavigazione.current
+    var lista by remember { mutableStateOf<List<it.fonoteca.sorgenti.PlaylistTrovata>?>(null) }
+    var errore by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { it.fonoteca.sorgenti.YouTubeMusic().playlistAccount() } }
+            .onSuccess { lista = it }.onFailure { errore = true }
+    }
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        IntestazioneSezione("Da YouTube Music", destra = lista?.size?.toString())
+        val l = lista
+        when {
+            errore -> Text("Non riesco a leggere le playlist dell\u2019account adesso.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+            l == null -> Text("Leggo le playlist dell\u2019account\u2026", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+            else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                items(l, key = { it.id }) { p ->
+                    Column(Modifier.width(120.dp).clickable { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo)) }) {
+                        Copertina(p.copertina, 120.dp)
+                        Text(p.titolo, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+        if (!soloQuesta) IntestazioneSezione("Sul telefono")
     }
 }
 

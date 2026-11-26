@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup e passaggio a un telefono nuovo (Android 12 e successivi): esclusi account e brani archiviati (troppo grandi). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="account_ytm.bin" />
+        <exclude domain="sharedpref" path="account.xml" />
+        <exclude domain="file" path="archivio/" />
+        <exclude domain="file" path="importa/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="account_ytm.bin" />
+        <exclude domain="sharedpref" path="account.xml" />
+    </device-transfer>
+</data-extraction-rules>
