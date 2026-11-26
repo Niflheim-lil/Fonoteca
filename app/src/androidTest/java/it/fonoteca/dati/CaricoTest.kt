@@ -175,6 +175,21 @@ class CaricoTest {
         v3.query("SELECT titolo FROM brani").use { it.moveToFirst(); assertEquals("Città", it.getString(0)) }
     }
 
+    /** Chi ha la 0.2 (database versione 3, con preferiti e cronologia) passa alla 4 (importazione da Spotify) senza perdere nulla. */
+    @Test fun migrazioneDa3a4ConservaIDati() {
+        val nome = "migrazione4.db"
+        migrazioni.createDatabase(nome, 3).apply {
+            execSQL("INSERT INTO brani (chiave, fonte, idFonte, titolo, artisti, artistaPrincipale, aggiuntoIl) VALUES ('yt:a','YOUTUBE_MUSIC','a','Città','Mina','Mina',1)")
+            execSQL("INSERT INTO preferiti_brani (chiaveBrano, quando) VALUES ('yt:a', 5)")
+            execSQL("INSERT INTO ascolti (chiaveBrano, inizio, secondi, saltato) VALUES ('yt:a', 9, 120, 0)")
+            close()
+        }
+        val v4 = migrazioni.runMigrationsAndValidate(nome, 4, true)
+        v4.query("SELECT quando FROM preferiti_brani").use { it.moveToFirst(); assertEquals(5, it.getInt(0)) }
+        v4.query("SELECT secondi FROM ascolti").use { it.moveToFirst(); assertEquals(120, it.getInt(0)) }
+        v4.query("SELECT COUNT(*) FROM abbinamenti_spotify").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+    }
+
     /** Chi ha la 0.1.1 (database versione 1) passa alla 2 senza perdere nulla. */
     @Test fun migrazioneDa1a2ConservaIDati() {
         val nome = "migrazione.db"
