@@ -60,6 +60,10 @@ class Riproduzione(
     private val _coda = MutableStateFlow(StatoCoda())
     val coda: StateFlow<StatoCoda> = _coda.asStateFlow()
 
+    /** La chiave ("yt:…", "sc:…") del brano in ascolto, per evidenziarlo nelle liste; cambia solo quando cambia brano. */
+    private val _inAscolto = MutableStateFlow<String?>(null)
+    val inAscolto: StateFlow<String?> = _inAscolto.asStateFlow()
+
     /** Chiamata a ogni cambio di brano (rotazione dei temi "a ogni brano", cronologia degli ascolti). */
     val alCambioBrano = mutableListOf<(Brano?) -> Unit>()
     private val inAttesa = mutableListOf<(MediaController) -> Unit>()
@@ -105,6 +109,7 @@ class Riproduzione(
     }
 
     private fun aggiorna(p: Player) {
+        _inAscolto.value = p.currentMediaItem?.mediaId
         _stato.value = StatoPlayer(
             brano = p.currentMediaItem?.let(Riproducibile::brano),
             inRiproduzione = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING),
@@ -160,7 +165,13 @@ class Riproduzione(
     /** Suona [brani] partendo da [indice]: i brani dopo diventano la coda. */
     fun suona(brani: List<Brano>, indice: Int = 0) = conController { c ->
         if (brani.isEmpty()) return@conController
-        c.setMediaItems(brani.map(Riproducibile::voce), indice.coerceIn(0, brani.size - 1), 0L)
+        val i = indice.coerceIn(0, brani.size - 1)
+        // Toccare di nuovo il brano che sta già suonando non lo fa ripartire da capo (26/11, riscontro di Claudio:
+        // non si capiva che il brano era partito, lo si toccava ancora e ricominciava, cambiando anche tema).
+        val giaInAscolto = c.currentMediaItem?.mediaId == Riproducibile.voce(brani[i]).mediaId &&
+            c.playbackState != Player.STATE_IDLE && c.playbackState != Player.STATE_ENDED
+        if (giaInAscolto) { if (!c.isPlaying) c.play(); return@conController }
+        c.setMediaItems(brani.map(Riproducibile::voce), i, 0L)
         c.prepare(); c.play()
     }
 

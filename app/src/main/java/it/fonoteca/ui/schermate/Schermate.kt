@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -152,8 +154,15 @@ private fun ContenutoRiga(
 ) {
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tema = LocalTema.current
+    val r = it.fonoteca.player.LocalRiproduzione.current
+    val corrente by (r?.inAscolto ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
+    val inAscolto = brano != null && corrente == (if (brano.fonte == it.fonoteca.sorgenti.Fonte.SOUNDCLOUD) "sc:${brano.id}" else "yt:${brano.id}")
+    val vibra = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
-        modifier.fillMaxWidth().height(64.dp).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo", onClick = alTocco) else Modifier),
+        modifier.fillMaxWidth().height(64.dp).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo") {
+            // Un tocco leggero: il brano è stato scelto (prima non ci si accorgeva e lo si toccava di nuovo).
+            vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); alTocco()
+        } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Negli album il numero della traccia al posto della copertina (che è già in testa alla pagina).
@@ -161,7 +170,11 @@ private fun ContenutoRiga(
         else Copertina(copertina, 48.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (inAscolto) { BarreInAscolto(); Spacer(Modifier.width(6.dp)) }
+                Text(titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold, if (inAscolto) tema.colori.accento else tema.colori.testo),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (fnt != null) Text(it.fonoteca.Marchio.numero(fnt), style = tema.stileNumeri(11.sp), modifier = Modifier.padding(end = 6.dp))
                 etichetta?.let {
@@ -172,5 +185,23 @@ private fun ContenutoRiga(
         }
         durataSecondi?.let { Text("%d:%02d".format(it / 60, it % 60), style = tema.stileNumeri(12.sp), modifier = Modifier.padding(start = 8.dp)) }
         if (brano != null) TastoIcona(Icone.altro, "Altre azioni su $titolo", colore = tema.colori.testoTenue, dimensione = 18.dp) { azioni.apriMenu(brano) }
+    }
+}
+
+/** Tre barre che si muovono accanto al titolo del brano in ascolto (ferme se suona in pausa o con animazioni ridotte). */
+@Composable
+fun BarreInAscolto() {
+    val tema = LocalTema.current
+    val r = it.fonoteca.player.LocalRiproduzione.current
+    val stato by (r?.stato ?: remember { kotlinx.coroutines.flow.MutableStateFlow(it.fonoteca.player.StatoPlayer()) }).collectAsState()
+    val ferme = !stato.inRiproduzione || it.fonoteca.ui.tema.LocalAnimazioniRidotte.current
+    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "barre").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    androidx.compose.foundation.Canvas(Modifier.size(width = 14.dp, height = 12.dp).semantics { contentDescription = "In ascolto" }) {
+        val w = size.width / 5
+        listOf(0f, 0.33f, 0.66f).forEachIndexed { i, fase ->
+            val h = if (ferme) size.height * (0.45f + 0.2f * i) else size.height * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin((t + fase) * Math.PI.toFloat())))
+            drawRect(tema.colori.accento, androidx.compose.ui.geometry.Offset(i * 2 * w, size.height - h), androidx.compose.ui.geometry.Size(w, h))
+        }
     }
 }

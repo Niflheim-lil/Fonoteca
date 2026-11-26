@@ -61,8 +61,19 @@ class MotoreTemi(private val preferenze: Preferenze, private val ambito: Corouti
         imposta(tema)
     }
 
-    /** Chiamata dal player a ogni cambio di brano (compito 6). */
-    fun cambioBrano() = imposta(Rotazione.alCambioBrano(_impostazioni.value, _tema.value))
+    private var ultimoBrano: String? = null
+
+    /**
+     * Chiamata dal player a ogni cambio di brano (compito 6). Il tema cambia solo se il brano è davvero un altro:
+     * toccando due volte lo stesso brano cambiava due volte (riscontro di Claudio del 26/11). Il primo brano dopo
+     * l'apertura non lo cambia: il tema dell'apertura è appena stato scelto.
+     */
+    fun cambioBrano(chiave: String?) {
+        if (chiave == null || chiave == ultimoBrano) return
+        val primo = ultimoBrano == null
+        ultimoBrano = chiave
+        if (!primo) imposta(Rotazione.alCambioBrano(_impostazioni.value, _tema.value))
+    }
 
     private fun imposta(t: IdTema) {
         if (t == _tema.value) return
