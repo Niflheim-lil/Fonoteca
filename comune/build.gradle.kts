@@ -57,6 +57,8 @@ kotlin {
             implementation(libs.sqlite.bundled)
             // Le copertine dalla rete per Coil sul PC (sul telefono le dà già l'app, con lo stesso modulo).
             implementation(libs.coil.okhttp)
+            // Dispatchers.Main sul PC (Swing): Coil carica le immagini su Dispatchers.Main.immediate.
+            implementation(libs.kotlinx.coroutines.swing)
         }
         jvmTest.dependencies {
             implementation(libs.junit)

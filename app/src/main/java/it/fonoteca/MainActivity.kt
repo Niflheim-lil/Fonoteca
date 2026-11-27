@@ -23,7 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.Guscio
 import it.fonoteca.ui.LocalAvvisi
-import it.fonoteca.ui.schermate.SchermataAspetto
 import it.fonoteca.ui.tema.LocalAnimazioniRidotte
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.Temi
