@@ -21,6 +21,8 @@ kotlin {
         }
         minSdk = 26
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        // Le risorse Android del comune (i caratteri in res/font) e la classe it.fonoteca.comune.R.
+        androidResources { enable = true }
     }
     sourceSets {
         // api e non implementation: i tipi di Compose (Shape, ImageVector...) stanno nelle firme pubbliche del comune.
@@ -29,6 +31,8 @@ kotlin {
             api(libs.cmp.foundation)
             api(libs.cmp.ui)
         }
+        // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
+        jvmMain { resources.srcDir("src/androidMain/res") }
         jvmTest.dependencies { implementation(libs.junit) }
     }
 }
