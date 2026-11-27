@@ -49,6 +49,10 @@ kotlin {
             implementation(libs.coil.compose)
             // Il riordino trascinando della playlist propria (Libreria.kt): la stessa reorderable 3.1.0 dell'app.
             implementation(libs.reorderable)
+            // Il ViewModel di Cerca (la ricerca resta cambiando scheda) e collectAsStateWithLifecycle: lo stesso
+            // androidx.lifecycle 2.11.1 dell'app, che ha anche la variante per il PC.
+            implementation(libs.lifecycle.viewmodel.compose)
+            implementation(libs.lifecycle.runtime.compose)
         }
         // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
         androidMain.dependencies { implementation(libs.datastore.preferences) }
@@ -59,7 +63,8 @@ kotlin {
             implementation(libs.sqlite.bundled)
             // Le copertine dalla rete per Coil sul PC (sul telefono le dà già l'app, con lo stesso modulo).
             implementation(libs.coil.okhttp)
-            // Dispatchers.Main sul PC (Swing): Coil carica le immagini su Dispatchers.Main.immediate.
+            // Dispatchers.Main sul PC (Swing): Coil carica le immagini su Dispatchers.Main.immediate e il ViewModel di
+            // Cerca lavora in viewModelScope.
             implementation(libs.kotlinx.coroutines.swing)
         }
         jvmTest.dependencies {

@@ -9,6 +9,7 @@ import it.fonoteca.dati.Libreria
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
+import it.fonoteca.importa.ImportatoreSpotify
 import it.fonoteca.ui.tema.MotoreTemi
 
 /**
@@ -27,6 +28,9 @@ interface ServiziApp {
     val account: ServizioAccount
     val soundCloud: ServizioSoundCloud
     val rete: OsservatoreRete
+
+    /** null dove l'importazione da un link di Spotify non c'è: nella ricerca il tasto Importa tutta come playlist non compare. */
+    val importatoreSpotify: ImportatoreSpotify?
 
     /** false dove manca la pagina di accesso a YouTube Music (il browser interno del telefono): Collega e Ricollega non compaiono. */
     val accessoYtmDisponibile: Boolean

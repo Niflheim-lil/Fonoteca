@@ -8,6 +8,8 @@ import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.di
 import it.fonoteca.home.OsservatoreReteAndroid
+import it.fonoteca.importa.ImportaSpotify
+import it.fonoteca.importa.ImportatoreSpotify
 import it.fonoteca.player.Riproduzione
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.MotoreTemi
@@ -18,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Punto di partenza dell'app: un solo database, una sola copia delle impostazioni e del motore dei temi. Fa anche da
- * [ServiziApp] per le schermate comuni, con gli scaricamenti dell'Archivio, l'account, SoundCloud e la rete del telefono.
+ * [ServiziApp] per le schermate comuni, con gli scaricamenti dell'Archivio, l'account, SoundCloud, la rete e l'importazione da Spotify del telefono.
  */
 class FonotecaApp : Application(), ServiziApp {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -31,6 +33,8 @@ class FonotecaApp : Application(), ServiziApp {
     override val account by lazy { ServizioAccountAndroid(this) }
     override val soundCloud by lazy { ServizioSoundCloudAndroid(this) }
     override val rete by lazy { OsservatoreReteAndroid(this) }
+    // Lo stesso lavoro WorkManager 'importa-spotify' di prima (WorkManager prende comunque il contesto dell'applicazione).
+    override val importatoreSpotify = ImportatoreSpotify { tipo, id -> ImportaSpotify.daLink(this, tipo, id) }
     // Sul telefono ci sono sempre: SchermataAccesso (browser interno) e SchermataImporta.
     override val accessoYtmDisponibile = true
     override val importaSpotifyDisponibile = true

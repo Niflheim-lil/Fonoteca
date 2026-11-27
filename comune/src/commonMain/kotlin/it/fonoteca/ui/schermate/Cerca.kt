@@ -27,6 +27,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.fonoteca.LocalServizi
+import it.fonoteca.Registro
 import it.fonoteca.sorgenti.*
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
@@ -159,7 +161,7 @@ class CercaViewModel : ViewModel() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.w("Cerca", "Ricerca \"$t\" non riuscita", e)
+            Registro.w("Cerca", "Ricerca \"$t\" non riuscita", e)
             it.fonoteca.aggiornamenti.Diagnostica.errore()
             _stato.update { it.copy(inCorso = false, errore = if (Vigile.eRifiuto(e))
                 "YouTube Music ha ricevuto troppe richieste da questa rete e per qualche minuto non risponde. Riprova più tardi."
@@ -182,7 +184,7 @@ class CercaViewModel : ViewModel() {
                 catch (e: kotlinx.coroutines.CancellationException) {
                     _stato.update { if (it.sezioneInCarico == sez) it.copy(sezioneInCarico = null) else it }
                     throw e
-                } catch (e: Exception) { android.util.Log.w("Cerca", "Sezione ${sez.nome} non caricata", e); null }
+                } catch (e: Exception) { Registro.w("Cerca", "Sezione ${sez.nome} non caricata", e); null }
             _stato.update { s2 ->
                 when {
                     s2.testo != t -> s2
@@ -340,7 +342,7 @@ private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
     }
     item {
         val tema = LocalTema.current
-        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val importatore = LocalServizi.current.importatoreSpotify
         var importata by remember(l) { mutableStateOf(false) }
         Column(Modifier.padding(vertical = 4.dp)) {
             s.spotifyNome?.let { Text(it, style = tema.stileTitolo(22.sp)) }
@@ -348,9 +350,10 @@ private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
                 if (l.tipo == "track") "Trovato su YouTube Music:" else "Trovati su YouTube Music ${s.braniLink.size} dei primi ${minOf(25, s.spotifyTotale)} brani (su ${s.spotifyTotale}).",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
             )
-            if (l.tipo != "track") {
+            // Senza importatore (il PC) il tasto non compare; sul telefono c'è sempre.
+            if (l.tipo != "track" && importatore != null) {
                 if (importata) Text("Importazione avviata: la playlist compare in Libreria, tra le Seguite.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(vertical = 10.dp))
-                else it.fonoteca.ui.player.AzioneTesto("Importa tutta come playlist") { it.fonoteca.importa.ImportaSpotify.daLink(ctx, l.tipo, l.id); importata = true }
+                else it.fonoteca.ui.player.AzioneTesto("Importa tutta come playlist") { importatore.daLink(l.tipo, l.id); importata = true }
             }
         }
     }
