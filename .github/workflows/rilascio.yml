@@ -93,7 +93,7 @@ jobs:
           FONOTECA_VERSION_NAME: ${{ steps.v.outputs.nome }}
           FONOTECA_VERSION_CODE: ${{ steps.v.outputs.codice }}
           FONOTECA_AGGIORNAMENTI_URL: https://api.github.com/repos/${{ github.repository }}/releases/latest
-        run: ./gradlew --no-daemon --stacktrace :sorgenti:test :app:testDebugUnitTest :app:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace :sorgenti:test :suono:test :comune:jvmTest :app:testDebugUnitTest :app:assembleRelease
 
       - name: Controllo della firma
         run: |

@@ -165,8 +165,8 @@ o per email.
 
 - Progetto Android in Kotlin (Compose, Media3, Room, WorkManager); modulo `sorgenti` in Kotlin puro (YouTube Music,
   SoundCloud, Spotify, testi) con le prove sulle risposte vere salvate in `sorgenti/src/test/resources`.
-- `gradlew :sorgenti:test :app:testDebugUnitTest` prove senza rete; `-Pdalvivo` aggiunge quelle dal vivo;
-  `gradlew :app:connectedDebugAndroidTest` prove sull'emulatore (database, carico, Android Auto).
+- `gradlew :sorgenti:test :suono:test :comune:jvmTest :app:testDebugUnitTest` prove senza rete; `-Pdalvivo` aggiunge
+  quelle dal vivo; `gradlew :app:connectedDebugAndroidTest` prove sull'emulatore (database, carico, Android Auto).
 - Variante `misura`: si installa accanto all'app vera con 2000 brani finti e i comandi per le prove di carico
   (cronologia, importazione Spotify da 2000 piaciuti).
 - Piano e stato dei compiti: `tasks/todo.md`; specifica: `SPEC.md`.

@@ -113,6 +113,9 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    // Il foundation di Compose Multiplatform del modulo comune chiede graphics-shapes 1.1.0: nell'APK resta la 1.0.1 di
+    // foundation 1.13.0 e material3 1.5.0 del BOM, come prima del modulo comune.
+    constraints { implementation("androidx.graphics:graphics-shapes") { version { strictly("1.0.1") } } }
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

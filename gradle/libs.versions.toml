@@ -7,6 +7,11 @@ kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 junit = "4.13.2"
 composeBom = "2026.11.01"
+# Compose Multiplatform del modulo comune: la rc serve solo a compilare il codice comune, sul telefono restano le
+# librerie stabili del BOM (le varianti Android di Compose Multiplatform sono gusci che portano le androidx; per
+# graphics-shapes c'è il vincolo in app/build.gradle.kts). Si passa alla 1.13.0 appena esce, comunque prima di
+# distribuire il programma per Windows.
+composeMultiplatform = "1.13.0-rc01"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
@@ -36,6 +41,9 @@ compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+cmp-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+cmp-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

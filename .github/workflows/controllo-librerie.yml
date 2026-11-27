@@ -41,7 +41,7 @@ jobs:
 
       - name: Prove senza rete (obbligatorie)
         if: steps.c.outputs.nuova != ''
-        run: ./gradlew --no-daemon :sorgenti:test :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :sorgenti:test :suono:test :comune:jvmTest :app:testDebugUnitTest
 
       - name: Prove dal vivo con YouTube e SoundCloud (informative)
         if: steps.c.outputs.nuova != ''

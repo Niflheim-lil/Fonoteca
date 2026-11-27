@@ -10,12 +10,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
-enum class IdTema(val nome: String, val descrizione: String) {
-    CROMO("Cromo", "Un lettore di CD del Duemila in metallo fresato"),
-    SEGNALE("Segnale", "Un monitor a tubo che trasmette la tua musica"),
-    FREQUENZA("Frequenza", "La musica come una frequenza che si sintonizza"),
-}
-
 @Immutable
 data class ColoriTema(
     val fondo: Color,
