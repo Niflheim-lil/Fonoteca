@@ -1,6 +1,5 @@
 package it.fonoteca.dati
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -8,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.tema.Fascia
 import it.fonoteca.ui.tema.IdTema
@@ -19,11 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.archivioPreferenze: DataStore<Preferences> by preferencesDataStore(name = "impostazioni")
-
-/** Impostazioni dell'app salvate sul telefono. Valori sconosciuti (per esempio da versioni future) tornano al predefinito. */
-class Preferenze(context: Context) {
-    private val ds = context.applicationContext.archivioPreferenze
+/**
+ * Impostazioni dell'app salvate sul telefono. Valori sconosciuti (per esempio da versioni future) tornano al predefinito.
+ * Il DataStore arriva da fuori, uno solo per file: su Android Preferenze(context), sul PC preferenzePc(file).
+ * Nomi e tipi delle chiavi non cambiano mai, altrimenti chi aggiorna perde le impostazioni in silenzio.
+ */
+class Preferenze(private val ds: DataStore<Preferences>) {
 
     private object K {
         val modo = stringPreferencesKey("aspetto_modo")

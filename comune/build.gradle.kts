@@ -42,8 +42,12 @@ kotlin {
             api(project(":sorgenti"))
             api(libs.room.runtime)
             api(libs.kotlinx.coroutines.core)
+            // Preferenze riceve un DataStore<Preferences>: il tipo sta nella firma pubblica.
+            api(libs.datastore.preferences.core)
             implementation(libs.kotlinx.serialization.json)
         }
+        // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
+        androidMain.dependencies { implementation(libs.datastore.preferences) }
         // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
         jvmMain { resources.srcDir("src/androidMain/res") }
         // Lo SQLite incluso solo sul PC: sul telefono Room resta sullo SQLite di sistema.
