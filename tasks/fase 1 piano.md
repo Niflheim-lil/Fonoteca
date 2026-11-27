@@ -108,7 +108,7 @@ minori cambiano le fette così:
   *Perché:* Ogni file del comune può usare solo ciò che è già nel comune, mai l'app; le dipendenze fra le schermate (Pagine, Home, Libreria, MenuBrano, Schermate) obbligano a quest'ordine.
 - **Routine di verifica di ogni fetta** Prima della fetta: si salvano l'elenco delle dipendenze di rilascio, gli APK debug e misura della fetta precedente in prove/fase1/apk e le schermate di riferimento. Dopo la fetta, nell'ordine: gradlew :sorgenti:test :suono:test :pc:test :comune:jvmTest :app:testDebugUnitTest; gradlew :comune:compileKotlinJvm :app:assembleDebug :app:assembleRelease :app:assembleMisura; confronto di :app:dependencies --configuration releaseRuntimeClasspath; emulatore Fonoteca_Redmi12 (API 34). Se la fetta tocca database, impostazioni o file salvati: prova di aggiornamento con adb install -r. Se tocca temi o schermate: confronto pixel per pixel. Per ultimo :app:connectedDebugAndroidTest, che disinstalla la variante di prova (e ImportaSpotifyTest svuota la sua libreria).  
   *Perché:* Così ogni fetta resta compilabile, identica e verificabile da sola.
-- **Cosa resta per la fase 2** Guscio del PC, contenitore ServiziPc e LettorePc; StatoNavigazione estratta da Guscio; righe da 52 dp e altri adattamenti come parametri con i valori di oggi come predefiniti; scala degli sfondi per il desktop; testi per il PC; regole pure del lettore (cronologia, radio a fine coda) estratte con prove che fissano il comportamento di oggi.  
+- **Cosa resta per la fase 2** Guscio del PC, contenitore ServiziPc e LettorePc; StatoNavigazione estratta da Guscio; righe da 52 dp e altri adattamenti come parametri con i valori di oggi come predefiniti; scala degli sfondi per il desktop; testi per il PC; regole pure del lettore (cronologia, radio a fine coda) estratte con prove che fissano il comportamento di oggi; nel pacchetto per Windows le licenze dei caratteri (CARATTERI.txt e OFL-Oxanium.txt, oggi solo in app/src/main/assets/licenze), perché il jar del comune porta i 20 TTF senza i testi che la clausola 2 della SIL OFL 1.1 chiede in ogni copia distribuita.  
   *Perché:* Toccano il telefono o decidono cose del PC: meglio farle con il guscio del PC davanti.
 
 ## Le fette
@@ -207,7 +207,7 @@ minori cambiano le fette così:
 **Modifiche all'app.**
 
 - Nessun file Kotlin da toccare: MainActivity, Impostazioni.kt (riga 314, Caratteri.jetbrainsMono) e tutte le schermate leggono Temi, LocalTema e Caratteri dallo stesso pacchetto, ora nel comune
-- assets/licenze resta nell'app e accompagna i font nell'APK
+- assets/licenze resta nell'app e accompagna i font nell'APK; sul PC i TTF entrano nel jar senza licenze, che vanno aggiunte al pacchetto per Windows (vedi Cosa resta per la fase 2)
 
 **Verifiche.**
 

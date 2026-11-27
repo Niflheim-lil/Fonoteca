@@ -21,7 +21,11 @@ internal enum class FileCarattere {
 /** Il carattere di un file con il suo peso: su Android dalle risorse (R.font), sul PC dal classpath. */
 internal expect fun carattere(file: FileCarattere, peso: FontWeight): Font
 
-/** Caratteri incorporati (licenza OFL, vedi assets/licenze). Pesi fissi: funzionano da Android 8 in su. */
+/**
+ * Caratteri incorporati, con licenza OFL. I testi delle licenze stanno in app/src/main/assets/licenze e viaggiano solo
+ * nell'APK: il pacchetto per Windows deve includerli (piano della fase 1, cosa resta per la fase 2).
+ * Pesi fissi: funzionano da Android 8 in su.
+ */
 object Caratteri {
     val oxanium = FontFamily(
         carattere(FileCarattere.OXANIUM_500, FontWeight.Medium),
