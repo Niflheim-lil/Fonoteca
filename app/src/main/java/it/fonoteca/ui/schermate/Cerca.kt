@@ -522,7 +522,7 @@ private fun dettagliDi(e: Elemento) = when (e) {
 }
 
 /** Fa partire [scelto] e mette in coda gli altri brani della stessa lista, nell'ordine in cui si vedono. */
-private var riproduzioneCorrente: it.fonoteca.player.Riproduzione? = null
+private var riproduzioneCorrente: it.fonoteca.player.Lettore? = null
 
 @Composable
 private fun suonaInit() { riproduzioneCorrente = it.fonoteca.player.LocalRiproduzione.current }

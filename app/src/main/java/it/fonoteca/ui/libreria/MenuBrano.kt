@@ -37,10 +37,6 @@ import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
 
-/** Azioni su un brano disponibili ovunque: il menu ⋯ e la scelta della playlist. */
-class AzioniBrano(val apriMenu: (Brano) -> Unit, val aggiungiAPlaylist: (List<Brano>) -> Unit)
-val LocalAzioniBrano = staticCompositionLocalOf { AzioniBrano({}, {}) }
-
 /** Ospita il menu ⋯ e le finestre delle playlist sopra tutta l'app. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

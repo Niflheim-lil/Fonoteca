@@ -27,25 +27,6 @@ import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Una pagina aperta sopra la scheda: album, artista o playlist (compito 8). */
-sealed interface Destinazione {
-    data class DiAlbum(val id: String, val anteprima: Album? = null) : Destinazione
-    data class DiArtista(val id: String, val nome: String? = null) : Destinazione
-    data class DiPlaylist(val id: String, val titolo: String? = null) : Destinazione
-    data class DiPlaylistLocale(val id: Long) : Destinazione
-    data class DiAlbumScaricato(val titolo: String, val artista: String?) : Destinazione
-    data class DiRaccolta(val titolo: String, val sottotitolo: String, val brani: List<Brano>) : Destinazione
-    data object ImportaSpotify : Destinazione
-    data object AccessoYtm : Destinazione
-    /** Impostazioni (pagina sola a sezioni) e le due pagine che si aprono da lì. */
-    data object Impostazioni : Destinazione
-    data object Aspetto : Destinazione
-    data object Audio : Destinazione
-}
-
-class Navigazione(val apri: (Destinazione) -> Unit, val indietro: () -> Unit)
-val LocalNavigazione = staticCompositionLocalOf { Navigazione({}, {}) }
-
 /** Carica in sottofondo, con stato di attesa ed errore (con Riprova). */
 @Composable
 private fun <T> Caricamento(chiave: Any, carica: suspend () -> T, contenuto: @Composable (T) -> Unit) {

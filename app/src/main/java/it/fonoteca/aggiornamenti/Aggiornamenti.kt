@@ -152,10 +152,3 @@ object Aggiornamenti {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
-
-/** Errori di rete ripetuti (ricerca, riproduzione): se c'è un aggiornamento, l'avviso dice che probabilmente risolve (compito 26). */
-object Diagnostica {
-    @Volatile var erroriRecenti = 0
-    fun errore() { erroriRecenti++ }
-    fun tuttoBene() { erroriRecenti = 0 }
-}

@@ -2,7 +2,6 @@ package it.fonoteca.player
 
 import android.content.ComponentName
 import android.content.Context
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -27,26 +26,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Ripeti { NO, TUTTO, UNO }
-
-data class StatoPlayer(
-    val brano: Brano? = null,
-    val inRiproduzione: Boolean = false,
-    val inCaricamento: Boolean = false,
-    val posizioneMs: Long = 0,
-    val durataMs: Long = 0,
-    val haSuccessivo: Boolean = false,
-    val haPrecedente: Boolean = false,
-    val casuale: Boolean = false,
-    val ripeti: Ripeti = Ripeti.NO,
-)
-
-/** La coda come la vede l'interfaccia: i brani nell'ordine della lista e quale suona. */
-/** La coda vista dall'interfaccia; [daRadio] dice, voce per voce, se l'ha aggiunta la radio. */
-data class StatoCoda(val brani: List<Brano> = emptyList(), val indice: Int = -1, val daRadio: List<Boolean> = emptyList())
-
 /**
- * Il collegamento tra l'interfaccia e il servizio di riproduzione (MediaController di Media3).
+ * Il collegamento tra l'interfaccia e il servizio di riproduzione (MediaController di Media3): il [Lettore] del telefono.
  * Si collega una volta sola per tutta l'app. Salva coda e posizione, e le ritrova alla riapertura (compito 7).
  */
 class Riproduzione(
@@ -54,19 +35,19 @@ class Riproduzione(
     private val ambito: CoroutineScope,
     private val db: FonotecaDb,
     private val preferenze: Preferenze,
-) {
+) : Lettore {
     private var controller: MediaController? = null
     private val _stato = MutableStateFlow(StatoPlayer())
-    val stato: StateFlow<StatoPlayer> = _stato.asStateFlow()
+    override val stato: StateFlow<StatoPlayer> = _stato.asStateFlow()
     private val _coda = MutableStateFlow(StatoCoda())
-    val coda: StateFlow<StatoCoda> = _coda.asStateFlow()
+    override val coda: StateFlow<StatoCoda> = _coda.asStateFlow()
 
     /** La chiave ("yt:…", "sc:…") del brano in ascolto, per evidenziarlo nelle liste; cambia solo quando cambia brano. */
     private val _inAscolto = MutableStateFlow<String?>(null)
-    val inAscolto: StateFlow<String?> = _inAscolto.asStateFlow()
+    override val inAscolto: StateFlow<String?> = _inAscolto.asStateFlow()
 
     /** Chiamata a ogni cambio di brano (rotazione dei temi "a ogni brano", cronologia degli ascolti). */
-    val alCambioBrano = mutableListOf<(Brano?) -> Unit>()
+    override val alCambioBrano = mutableListOf<(Brano?) -> Unit>()
     private val inAttesa = mutableListOf<(MediaController) -> Unit>()
     private var salvataggio: Job? = null
 
@@ -164,7 +145,7 @@ class Riproduzione(
     // ---------------------------------------------------------------- Comandi
 
     /** Suona [brani] partendo da [indice]: i brani dopo diventano la coda. */
-    fun suona(brani: List<Brano>, indice: Int = 0) = conController { c ->
+    override fun suona(brani: List<Brano>, indice: Int) = conController { c ->
         if (brani.isEmpty()) return@conController
         val i = indice.coerceIn(0, brani.size - 1)
         // Toccare di nuovo il brano che sta già suonando non lo fa ripartire da capo (26/11, riscontro di Claudio:
@@ -176,19 +157,19 @@ class Riproduzione(
         c.prepare(); c.play()
     }
 
-    fun playPausa() = conController { c -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } }
-    fun successivo() = conController { it.seekToNextMediaItem() }
-    fun precedente() = conController { it.seekToPrevious() }
-    fun vaiA(ms: Long) = conController { it.seekTo(ms) }
-    fun vaiAlBrano(indice: Int) = conController { c -> c.seekTo(indice, 0); if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
-    fun suonaDopo(b: Brano) = conController { c -> c.addMediaItem((c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount), Riproducibile.voce(b)) }
-    fun aggiungiInCoda(b: Brano) = aggiungiInCoda(listOf(b))
+    override fun playPausa() = conController { c -> if (c.isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } }
+    override fun successivo() = conController { it.seekToNextMediaItem() }
+    override fun precedente() = conController { it.seekToPrevious() }
+    override fun vaiA(ms: Long) = conController { it.seekTo(ms) }
+    override fun vaiAlBrano(indice: Int) = conController { c -> c.seekTo(indice, 0); if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
+    override fun suonaDopo(b: Brano) = conController { c -> c.addMediaItem((c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount), Riproducibile.voce(b)) }
+    override fun aggiungiInCoda(b: Brano) = aggiungiInCoda(listOf(b))
 
     /**
      * "In coda" (menu, trascinamento a destra, tasto degli album): subito dopo il brano in ascolto e dopo quelli già
      * messi in coda a mano, prima della radio. Con la coda vuota i brani diventano la coda.
      */
-    fun aggiungiInCoda(brani: List<Brano>) = conController { c ->
+    override fun aggiungiInCoda(brani: List<Brano>) = conController { c ->
         if (brani.isEmpty()) return@conController
         val voci = brani.map { Riproducibile.voce(it, Riproducibile.Origine.A_MANO) }
         val aMano = (0 until c.mediaItemCount).map { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.A_MANO }
@@ -197,13 +178,13 @@ class Riproduzione(
     }
 
     /** Come continua la musica a fine coda: stesso genere, stesso artista o spenta (scelta nella Coda). */
-    val modoRadio = preferenze.modoRadio
+    override val modoRadio = preferenze.modoRadio
 
     /**
      * "Radio da questo brano" (menu ⋯, richiesta di Claudio del 26/11): parte [b] e la radio continua nel modo [m],
      * che diventa anche la scelta della Coda.
      */
-    fun avviaRadio(b: Brano, m: ModoRadio) {
+    override fun avviaRadio(b: Brano, m: ModoRadio) {
         ambito.launch {
             preferenze.salvaModoRadio(m)
             withContext(Dispatchers.Main) { suona(listOf(b)) }
@@ -211,7 +192,7 @@ class Riproduzione(
     }
 
     /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */
-    fun togliSuggerimenti() = conController { c -> togliRadioDopoIlCorrente(c) }
+    override fun togliSuggerimenti() = conController { c -> togliRadioDopoIlCorrente(c) }
 
     private fun togliRadioDopoIlCorrente(c: MediaController): Boolean {
         val i = c.currentMediaItemIndex
@@ -221,7 +202,7 @@ class Riproduzione(
     }
 
     /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto (o la toglie, se spenta). */
-    fun cambiaModoRadio(m: ModoRadio) {
+    override fun cambiaModoRadio(m: ModoRadio) {
         ambito.launch { preferenze.salvaModoRadio(m) }
         conController { c ->
             if (!togliRadioDopoIlCorrente(c) || m == ModoRadio.SPENTA) return@conController
@@ -233,15 +214,15 @@ class Riproduzione(
             }
         }
     }
-    fun togli(indice: Int) = conController { c -> if (indice in 0 until c.mediaItemCount) c.removeMediaItem(indice) }
-    fun sposta(da: Int, a: Int) = conController { c -> if (da != a && da in 0 until c.mediaItemCount && a in 0 until c.mediaItemCount) c.moveMediaItem(da, a) }
-    fun casuale() = conController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
-    fun cambiaRipeti() = conController { c ->
+    override fun togli(indice: Int) = conController { c -> if (indice in 0 until c.mediaItemCount) c.removeMediaItem(indice) }
+    override fun sposta(da: Int, a: Int) = conController { c -> if (da != a && da in 0 until c.mediaItemCount && a in 0 until c.mediaItemCount) c.moveMediaItem(da, a) }
+    override fun casuale() = conController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    override fun cambiaRipeti() = conController { c ->
         c.repeatMode = when (c.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
     }
 
     /** Mescola i brani dopo quello in ascolto (quelli già sentiti restano dove sono). */
-    fun mescolaIlResto() = conController { c ->
+    override fun mescolaIlResto() = conController { c ->
         val da = c.currentMediaItemIndex + 1
         val n = c.mediaItemCount
         if (n - da < 2) return@conController
@@ -250,12 +231,10 @@ class Riproduzione(
     }
 
     /** Svuota la coda tranne il brano in ascolto. */
-    fun svuota() = conController { c ->
+    override fun svuota() = conController { c ->
         val i = c.currentMediaItemIndex
         if (c.mediaItemCount == 0) return@conController
         if (i + 1 < c.mediaItemCount) c.removeMediaItems(i + 1, c.mediaItemCount)
         if (i > 0) c.removeMediaItems(0, i)
     }
 }
-
-val LocalRiproduzione = staticCompositionLocalOf<Riproduzione?> { null }
