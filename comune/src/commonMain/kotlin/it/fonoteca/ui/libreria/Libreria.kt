@@ -295,17 +295,6 @@ fun albumDaArchivio(l: List<BranoArchiviato>): List<Pair<Album, Int>> = l.filter
     .sortedBy { it.first.titolo.lowercase() }
 
 @Composable
-private fun Riassunto(nome: String, quanti: Int, modifier: Modifier, alTocco: () -> Unit) {
-    val tema = LocalTema.current
-    Pannello(modifier.height(72.dp).clickable(onClick = alTocco)) {
-        Column(Modifier.padding(10.dp)) {
-            Text("$quanti", style = tema.stileTitolo(22.sp))
-            Text(nome, style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
 private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Album) -> Unit) {
     val tema = LocalTema.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {

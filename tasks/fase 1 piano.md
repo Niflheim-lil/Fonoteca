@@ -46,8 +46,12 @@ minori cambiano le fette così:
 - **F6.** LocalNavigazione e LocalAzioniBrano con un predefinito che fallisce (`error("... non fornito")`), come gli
   altri locali nuovi; LocalRiproduzione resta nullabile, con il KDoc per il guscio del PC.
 - **F9 e F12.** Gli ingressi delle funzioni solo del telefono si nascondono dove si entra, non solo dove si arriva:
-  Scaricati e Album scaricati solo con `servizi.scaricamenti != null`, Importa da Spotify solo se c'è l'importatore,
-  Collega e Ricollega di YouTube Music solo se c'è l'accesso. Sul telefono ci sono sempre: nessun cambiamento.
+  Scaricati e Album scaricati solo con `servizi.scaricamenti != null`, Importa da Spotify solo se c'è la pagina
+  dello zip, Collega e Ricollega di YouTube Music solo se c'è la pagina di accesso. Sul telefono ci sono sempre:
+  nessun cambiamento. In F9 lo dicono due Boolean provvisori di ServiziApp, `accessoYtmDisponibile` e
+  `importaSpotifyDisponibile` (la pagina Destinazione.ImportaSpotify, non l'`importatoreSpotify` della F10); in F12
+  diventano `LocalPartiPiattaforma.current.accessoYtm != null` e `.importaSpotify != null` e i due membri si tolgono
+  da ServiziApp e da FonotecaApp nello stesso commit, così la fonte resta una sola.
 - **F11 (grave).** Gli effetti dei temi riscritti in expect/actual vanno provati anche su un emulatore Android 10 o 11
   (API 29 o 30, senza RenderEffect): cambio di brano con il player aperto nei tre temi, animazioni accese, prova e
   misura, e niente effetti con Riduci animazioni. Anche Android 8.1 (AVD Brotify_Android81, API 27) con l'APK di
@@ -85,7 +89,7 @@ minori cambiano le fette così:
   *Perché:* I 12 file che leggono LocalRiproduzione non cambiano import. Il PC fornirà un LettorePc sopra il motore FFmpeg nella fase 2.
 - **Gesto indietro** @Composable expect fun GestoIndietro(attivo: Boolean, alIndietro: () -> Unit), senza valori predefiniti, più l'overload comune GestoIndietro(alIndietro). Su Android è androidx.activity.compose.BackHandler come oggi; sul PC NavigationBackHandler di navigationevent, che risponde a Esc. Va chiamato sempre, mai dentro un if. I due BackHandler di Guscio restano nel guscio del telefono.  
   *Perché:* Sul telefono restano gli stessi punti di registrazione e lo stesso ordine (vince l'ultimo attivo). Non si usano API deprecate o sperimentali: il BackHandler di CMP è deprecato. Sul PC Esc arriva già dalla finestra.
-- **Come le schermate ricevono Context e servizi** Le schermate comuni non vedono mai un Context. interface ServiziApp ha db, preferenze, temi, libreria, home, scaricamenti?, account, soundCloud, rete, importatoreSpotify?, cartellaDati e versione. Si fornisce con LocalServizi, il cui predefinito fallisce, e la implementa FonotecaApp con gli stessi lazy di oggi. I membri non hanno valori predefiniti.  
+- **Come le schermate ricevono Context e servizi** Le schermate comuni non vedono mai un Context. interface ServiziApp ha db, preferenze, temi, libreria, home, scaricamenti?, account, soundCloud, rete, importatoreSpotify?, cartellaDati e versione (più i due Boolean provvisori accessoYtmDisponibile e importaSpotifyDisponibile, dalla F9 alla F12: vedi i rischi "F9 e F12"). Si fornisce con LocalServizi, il cui predefinito fallisce, e la implementa FonotecaApp con gli stessi lazy di oggi. I membri non hanno valori predefiniti.  
   *Perché:* LocalContext.current.applicationContext as FonotecaApp diventa LocalServizi.current, con gli stessi nomi dei membri. Il compilatore obbliga ogni piattaforma a dichiarare tutto, così nessuna funzione sparisce in silenzio dal telefono.
 - **Toast** fun interface Avvisatore { fun avvisa(testo: String) } con LocalAvvisi, il cui predefinito fallisce. Su Android fa Toast.makeText(Activity, testo, Toast.LENGTH_SHORT).show(); si crea una volta in MainActivity.onCreate, fuori da setContent, e si chiama solo dove oggi c'è il Toast (thread principale).  
   *Perché:* Restano lo stesso contesto, la stessa durata e gli stessi testi. Un provider dimenticato si vede subito. Un valore ricreato a ogni ricomposizione farebbe ricomporre tutto l'albero, perché è uno staticCompositionLocalOf.
@@ -527,6 +531,7 @@ minori cambiano le fette così:
 - interface ServizioSoundCloud { val stato: StateFlow<StatoSoundCloud>; fun collega(testo: String); fun aggiorna(); fun scollega() }; su Android: SoundCloudProfilo con l'applicationContext
 - fun interface OsservatoreRete { fun allaRiconnessione(azione: () -> Unit): AutoCloseable }. Su Android sono le righe 56-63 di oggi: registerDefaultNetworkCallback dentro runCatching e unregisterNetworkCallback alla chiusura
 - ServiziApp aggiunge val account: ServizioAccount, val soundCloud: ServizioSoundCloud e val rete: OsservatoreRete
+- ServiziApp aggiunge anche val accessoYtmDisponibile: Boolean e val importaSpotifyDisponibile: Boolean, provvisori fino alla F12 (sul telefono true): nascondono Collega e Ricollega e il tasto Importa da Spotify dove la pagina non c'è
 
 **Modifiche alla build.**
 
@@ -683,6 +688,7 @@ minori cambiano le fette così:
 **Modifiche all'app.**
 
 - FonotecaApp: override val versione get() = BuildConfig.VERSION_NAME
+- Via i Boolean provvisori della F9: Libreria.kt usa LocalPartiPiattaforma.current.accessoYtm != null e LocalPartiPiattaforma.current.importaSpotify != null, e accessoYtmDisponibile e importaSpotifyDisponibile si tolgono da ServiziApp e da FonotecaApp nello stesso commit
 - MainActivity: PartiPiattaforma creato una volta in onCreate, con SchermataImporta, SchermataAccesso e le quattro sezioni di ImpostazioniTelefono.kt
 - MainActivity: setContent { RadiceTema(app.temi, sistemaSenzaAnimazioni, { LivelloAudio.valore }) { CompositionLocalProvider(LocalRiproduzione provides app.riproduzione, LocalServizi provides app, LocalAvvisi provides avvisatore, LocalPartiPiattaforma provides parti) { Guscio(); AvvisoAggiornamento(); GuidaBatteria() } } }. enableEdgeToEdge, collega() e il permesso delle notifiche restano dove sono
 - Importa.kt e Accesso.kt restano nell'app e si raggiungono dalle parti di piattaforma
