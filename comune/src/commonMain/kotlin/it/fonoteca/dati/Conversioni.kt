@@ -18,3 +18,10 @@ fun BranoEntita.brano(): Brano = Brano(
     artisti = artisti.split(BranoEntita.SEPARATORE_ARTISTI).filter { it.isNotBlank() }, album = album,
     durataSecondi = durataSecondi, copertina = copertina, albumId = albumId,
 )
+
+/** Un brano dell'archivio come brano da suonare: la fonte si ricava dal prefisso della chiave, l'album resta senza id. */
+fun BranoArchiviato.brano(): Brano = Brano(
+    fonte = if (chiave.startsWith("sc:")) Fonte.SOUNDCLOUD else Fonte.YOUTUBE_MUSIC,
+    id = chiave.substringAfter(':'), titolo = titolo, artisti = artisti.split(BranoEntita.SEPARATORE_ARTISTI).filter { it.isNotBlank() },
+    album = album, durataSecondi = durataSecondi, copertina = copertina,
+)

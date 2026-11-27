@@ -33,7 +33,7 @@ import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.RigaBrano
-import it.fonoteca.ui.libreria.brano as branoArchiviato
+import it.fonoteca.dati.brano as branoArchiviato
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
 

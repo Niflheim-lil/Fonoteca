@@ -269,7 +269,7 @@ class ServizioFonoteca : MediaLibraryService() {
         val presenti = (0 until player.mediaItemCount).mapNotNull { Riproducibile.brano(player.getMediaItemAt(it)) }
         ambito.launch {
             val modo = it.fonoteca.dati.Preferenze(this@ServizioFonoteca).modoRadio.first()
-            val nuovi = CostruttoreRadio.brani(seme, presenti, modo, application as it.fonoteca.FonotecaApp).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
+            val nuovi = CostruttoreRadio.brani(seme, presenti, modo, (application as it.fonoteca.FonotecaApp).db).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (nuovi.isEmpty()) {
                     // Nessuna risposta (rete, YouTube): si riproverà al prossimo cambio di brano o a fine coda.

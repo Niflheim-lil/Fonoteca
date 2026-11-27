@@ -19,7 +19,7 @@ class FonotecaApp : Application() {
     val preferenze by lazy { Preferenze(this) }
     val temi by lazy { MotoreTemi(preferenze, ambito) }
     val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
-    val home by lazy { it.fonoteca.home.MotoreHome(this) }
+    val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
 
     override fun onCreate() {

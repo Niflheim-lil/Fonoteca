@@ -1,10 +1,8 @@
 package it.fonoteca.home
 
-import android.content.Context
-import android.util.Log
-import androidx.work.*
-import it.fonoteca.FonotecaApp
+import it.fonoteca.Registro
 import it.fonoteca.dati.BranoAscoltato
+import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.sorgenti.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +16,6 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
 import java.time.temporal.IsoFields
-import java.util.concurrent.TimeUnit
 
 @Serializable
 data class Raccolta(val id: String, val titolo: String, val sottotitolo: String, val brani: List<Brano>)
@@ -47,10 +44,10 @@ enum class ProblemaHome { RETE, PAUSA }
 /**
  * La Home (compiti 28-30), calcolata sul telefono dalla cronologia degli ascolti e da YouTube Music, senza account.
  * Si salva in un file: all'apertura si vede subito (anche offline), poi si aggiorna in sottofondo se è vecchia.
+ * [db] si chiede solo quando serve (il database non si apre per mostrare la Home salvata); [file] sul telefono è
+ * files/home.json, lo stesso di sempre, altrimenti chi aggiorna l'app partirebbe con la Home vuota.
  */
-class MotoreHome(private val ctx: Context) {
-    private val app get() = ctx.applicationContext as FonotecaApp
-    private val file get() = File(ctx.filesDir, "home.json")
+class MotoreHome(private val db: () -> FonotecaDb, private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val ytm = YouTubeMusic()
     private val blocco = Mutex()
@@ -92,14 +89,14 @@ class MotoreHome(private val ctx: Context) {
             try {
                 val prova = runCatching { ytm.home() }
                 prova.exceptionOrNull()?.let { e ->
-                    Log.w("Home", "YouTube Music non risponde: tengo la Home salvata (${e.message})")
+                    Registro.w("Home", "YouTube Music non risponde: tengo la Home salvata (${e.message})")
                     _problema.value = if (it.fonoteca.sorgenti.Vigile.eRifiuto(e)) ProblemaHome.PAUSA else ProblemaHome.RETE
                     return@withContext
                 }
                 _problema.value = null
                 val prima = _contenuto.value ?: ContenutoHome()
                 val adesso = System.currentTimeMillis()
-                val asc = app.db.ascolti()
+                val asc = db().ascolti()
                 val semi = asc.piuAscoltati(adesso - 30 * GIORNO, 8).map { it.brano() }.filter { it.fonte == Fonte.YOUTUBE_MUSIC }
                 val recenti = asc.recenti(40).first().map { it.chiave }.toSet()
                 val noti = asc.artistiPiuAscoltati(0, 100).map { Rilevanza.normalizza(it.nome) }.toSet()
@@ -116,7 +113,7 @@ class MotoreHome(private val ctx: Context) {
                     file.writeText(json.encodeToString(ContenutoHome.serializer(), nuovo))
                 }
             } catch (e: Exception) {
-                Log.w("Home", "Aggiornamento della Home non riuscito", e)
+                Registro.w("Home", "Aggiornamento della Home non riuscito", e)
             } finally { _inAggiornamento.value = false }
         }
     }
@@ -150,7 +147,7 @@ class MotoreHome(private val ctx: Context) {
 
     /** Le raccolte della settimana (compito 30). */
     private suspend fun raccolte(adesso: Long): List<Raccolta> = coroutineScope {
-        val asc = app.db.ascolti()
+        val asc = db().ascolti()
         val l = mutableListOf<Raccolta>()
         val ripetizione = asc.piuAscoltati(adesso - 28 * GIORNO, 30).map { it.brano() }
         if (ripetizione.size >= 5) l += Raccolta("ripetizione", "In ripetizione", "I brani che hai sentito di più nelle ultime quattro settimane", ripetizione)
@@ -170,20 +167,5 @@ class MotoreHome(private val ctx: Context) {
         val r = mutableListOf<T>(); var i = 0
         while (liste.any { i < it.size }) { liste.forEach { if (i < it.size) r += it[i] }; i++ }
         return r
-    }
-}
-
-/** Ogni giorno (con la rete): aggiorna la Home; il lunedì rifà le raccolte della settimana (compito 30). */
-class LavoroHome(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
-    override suspend fun doWork(): Result {
-        (applicationContext as FonotecaApp).home.aggiorna()
-        return Result.success()
-    }
-    companion object {
-        fun pianifica(ctx: Context) = WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
-            "home", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<LavoroHome>(1, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
-        )
     }
 }

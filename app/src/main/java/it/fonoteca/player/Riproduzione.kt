@@ -209,7 +209,7 @@ class Riproduzione(
             val seme = c.currentMediaItem?.let(Riproducibile::brano) ?: return@conController
             val presenti = (0 until c.mediaItemCount).mapNotNull { Riproducibile.brano(c.getMediaItemAt(it)) }
             ambito.launch {
-                val nuovi = CostruttoreRadio.brani(seme, presenti, m, context.applicationContext as it.fonoteca.FonotecaApp).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
+                val nuovi = CostruttoreRadio.brani(seme, presenti, m, db).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
                 if (nuovi.isNotEmpty()) withContext(Dispatchers.Main) { conController { it.addMediaItems(nuovi) } }
             }
         }

@@ -26,7 +26,6 @@ import it.fonoteca.FonotecaApp
 import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
-import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
@@ -51,12 +50,6 @@ private fun corrisponde(testo: String, vararg campi: String?): Boolean {
     val q = it.fonoteca.sorgenti.Rilevanza.normalizza(testo)
     return campi.any { campo -> campo != null && it.fonoteca.sorgenti.Rilevanza.normalizza(campo).contains(q) }
 }
-
-fun BranoArchiviato.brano(): Brano = Brano(
-    fonte = if (chiave.startsWith("sc:")) it.fonoteca.sorgenti.Fonte.SOUNDCLOUD else it.fonoteca.sorgenti.Fonte.YOUTUBE_MUSIC,
-    id = chiave.substringAfter(':'), titolo = titolo, artisti = artisti.split(BranoEntita.SEPARATORE_ARTISTI).filter { it.isNotBlank() },
-    album = album, durataSecondi = durataSecondi, copertina = copertina,
-)
 
 fun AlbumEntita.album() = Album(id, titolo, artista, anno, copertina, tipo, idArtista)
 
