@@ -43,7 +43,7 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
 }
 
 @Composable
-fun PaginaAlbumVista(p: PaginaAlbum) {
+internal fun PaginaAlbumVista(p: PaginaAlbum) {
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -66,7 +66,7 @@ fun PaginaAlbumVista(p: PaginaAlbum) {
 }
 
 @Composable
-fun PaginaArtistaVista(p: PaginaArtista) {
+internal fun PaginaArtistaVista(p: PaginaArtista) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
@@ -119,7 +119,7 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
 }
 
 @Composable
-fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
+internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     val r = LocalRiproduzione.current
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {

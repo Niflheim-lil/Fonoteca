@@ -735,6 +735,50 @@ minori cambiano le fette così:
 - `app/src/main/res/, app/src/main/AndroidManifest.xml, app/src/main/assets/licenze/`: Icone, tema di sistema Theme.Fonoteca, colori, nome, regole di backup e di rete, FileProvider, Android Auto, licenze dei caratteri nell'APK. I font passano al comune.
 - `app/build.gradle.kts e app/proguard-rules.pro`: Firma, varianti debug, release e misura, BuildConfig (AGGIORNAMENTI_URL, versione), BOM di Compose. Le regole R8 valgono per tutto l'APK, compreso il codice del comune.
 
+## Esito della fase 1 (F12, 28/11)
+
+**Schermate nel comune** (comune/src/commonMain/kotlin/it/fonoteca/ui), pronte per il guscio del PC della fase 2:
+
+- Home con la pagina della raccolta (home/Home.kt); Libreria con la playlist propria, l'album scaricato e il pannello
+  dell'account (libreria/Libreria.kt), menu ⋯ del brano e azioni sul brano (MenuBrano.kt, AzioniBrano.kt); Cerca con
+  il suo ViewModel (schermate/Cerca.kt); righe, copertine e selettori (schermate/Schermate.kt, Interruttore.kt).
+- Pagine di album, artista e playlist (pagine/Pagine.kt, di nuovo `internal`) e lo smistamento delle pagine aperte
+  sopra le schede, PaginaDestinazione (pagine/Smistamento.kt); navigazione e destinazioni (pagine/Navigazione.kt).
+- Lettore a schermo intero, Coda, Testo, Audio e Timer, effetti della copertina (player/*.kt con gli actual
+  Effetti.android.kt ed Effetti.jvm.kt); Aspetto (schermate/Aspetto.kt); mini player e mini player vuoto (MiniPlayer.kt).
+- Impostazioni con le sezioni comuni Aspetto, Audio, Radio e coda, Account (YouTube Music, ultimo tentativo di
+  accesso, SoundCloud) e Informazioni, e i mattoni Sezione, RigaApri, RigaInterruttore, RigaScelta e Nota pubblici
+  (impostazioni/Impostazioni.kt).
+- Testata, Scheda e StatoVuoto (Testata.kt), finestre e bottoni (Finestre.kt), gesto indietro (GestoIndietro.kt con
+  gli actual), avvisi brevi (Avvisatore.kt), parti di piattaforma (PartiPiattaforma.kt) e la radice dei temi
+  RadiceTema (tema/RadiceTema.kt) con tutti i temi, i caratteri, gli sfondi e il motore dei temi.
+
+**Solo Android** (app/src/main/java/it/fonoteca): MainActivity, FonotecaApp, ui/Guscio.kt, ui/Avvisi.kt,
+ui/account/Accesso.kt, ui/importa/Importa.kt, ui/impostazioni/ImpostazioniTelefono.kt (Scaricamenti, Libreria con la
+copia di sicurezza e la riga Importa da Spotify, Aggiornamenti, Musica a schermo spento), player/Riproduzione.kt,
+ServizioFonoteca.kt, Risolutore.kt, AlberoAuto.kt, ProviderCopertine.kt, ScudoCuffie.kt, player/audio/Audio.kt,
+archivio/Archivio.kt e ScaricamentiAndroid.kt, importa/ImportaSpotify.kt, home/LavoroHome.kt e
+OsservatoreReteAndroid.kt, account/Account.kt, SoundCloudProfilo.kt e ServiziAccountAndroid.kt,
+aggiornamenti/Aggiornamenti.kt.
+
+**Confronto con "Cosa resta solo Android".** Coincide file per file, con una sola aggiunta: player/ScudoCuffie.kt,
+arrivato da main dopo la stesura del piano (cuffie che rimandano pausa, compito 58). Fa parte del servizio di
+riproduzione di Media3 come ServizioFonoteca e resta Android per lo stesso motivo; sul PC il lettore della fase 2
+avrà le sue regole. Le pagine Importa e Accesso e le quattro sezioni del telefono arrivano alle schermate comuni da
+MainActivity con LocalPartiPiattaforma; i due Boolean provvisori della F9 (`accessoYtmDisponibile` e
+`importaSpotifyDisponibile`) non ci sono più: Libreria guarda `accessoYtm != null` e `importaSpotify != null`.
+
+**Differenze rispetto al piano della F12.** ServiziApp ha anche `versione` (le Informazioni comuni non vedono il
+BuildConfig dell'app). Il comune dichiara `implementation(libs.okhttp)` (la stessa 5.5.1 di sorgenti e dell'app):
+le Informazioni leggono Rete.vigile, che è un Interceptor di OkHttp, e senza il tipo il comune non compila;
+nell'elenco delle dipendenze di rilascio compare solo il ramo comune -> okhttp 5.5.1 verso un modulo già presente.
+
+**Dipendenze di rilascio dalla F1 alla F12** (stessi 217 moduli dopo la F12 come prima, 212 prima della F1): F1
+porta i gusci org.jetbrains.compose (animation, foundation, runtime, ui) da 1.12.0 (li portava già reorderable) a
+1.13.0-rc01 e il vincolo `strictly 1.0.1` di graphics-shapes; F3 aggiunge i gusci material3, material3-ripple e
+material-ripple 1.13.0-rc01; F4 toglie androidx.room:room-ktx 2.8.5 (vuoto dalla 2.7, deciso nella F4). Nessun
+androidx cambia versione: navigationevent resta 1.1.0.
+
 ## Rischi trovati dalle mappe (da tenere presenti nelle fette)
 
 ### dati

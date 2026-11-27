@@ -37,9 +37,8 @@ class FonotecaApp : Application(), ServiziApp {
     override val importatoreSpotify = ImportatoreSpotify { tipo, id -> ImportaSpotify.daLink(this, tipo, id) }
     // Letta ogni volta, come prima faceva CacheTesti con ctx.filesDir.
     override val cartellaDati: java.io.File get() = filesDir
-    // Sul telefono ci sono sempre: SchermataAccesso (browser interno) e SchermataImporta.
-    override val accessoYtmDisponibile = true
-    override val importaSpotifyDisponibile = true
+    // Con -prova e -misura nelle varianti, come prima nelle Informazioni.
+    override val versione: String get() = BuildConfig.VERSION_NAME
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
 
     override fun onCreate() {

@@ -25,6 +25,7 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
+import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
@@ -57,6 +58,7 @@ fun AlbumEntita.album() = Album(id, titolo, artista, anno, copertina, tipo, idAr
 fun SchermataLibreria(apriAspetto: () -> Unit) {
     val tema = LocalTema.current
     val app = LocalServizi.current
+    val parti = LocalPartiPiattaforma.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     var sezione by rememberSaveable { mutableStateOf(SezioneLibreria.GENERALE) }
@@ -102,7 +104,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                             account.collegato && !account.daRicollegare ->
                                 Scorciatoia(Icone.play, "YouTube Music", account.nome ?: "Collegato") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
                             // Senza la pagina di accesso (il PC) non c'è niente da collegare: la riga non compare.
-                            app.accessoYtmDisponibile -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
+                            parti.accessoYtm != null -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
                                 azione = { Pulsante(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) } }) { nav.apri(Destinazione.AccessoYtm) }
                         }
                         val sc by app.soundCloud.stato.collectAsState()
@@ -115,7 +117,8 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     Column {
                         Text("Tocca il cuore su un brano: lo ritrovi qui, anche senza account.",
                             style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 4.dp))
-                        if (app.importaSpotifyDisponibile) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
+                        // Senza la pagina dello zip (il PC) il tasto non compare.
+                        if (parti.importaSpotify != null) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
                     }
                 } else {
                     val brani = preferitiVisti.map { it.brano() }
@@ -227,6 +230,7 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
 fun PannelloAccount() {
     val tema = LocalTema.current
     val app = LocalServizi.current
+    val parti = LocalPartiPiattaforma.current
     val nav = LocalNavigazione.current
     val account by app.account.stato.collectAsState()
     var conferma by remember { mutableStateOf(false) }
@@ -244,7 +248,7 @@ fun PannelloAccount() {
                 }, style = tema.stileTesto(13.5.sp, FontWeight.Normal, if (account.collegato && !account.daRicollegare) tema.colori.testo else tema.colori.testoTenue))
             }
             when {
-                !account.collegato || account.daRicollegare -> if (app.accessoYtmDisponibile) AzioneTesto(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) }
+                !account.collegato || account.daRicollegare -> if (parti.accessoYtm != null) AzioneTesto(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) }
                 else -> {
                     AzioneTesto("Piaciuti") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
                     AzioneTesto("Esci") { conferma = true }

@@ -7,25 +7,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.CompositionLocalProvider
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.Guscio
 import it.fonoteca.ui.LocalAvvisi
-import it.fonoteca.ui.tema.LocalAnimazioniRidotte
-import it.fonoteca.ui.tema.LocalTema
-import it.fonoteca.ui.tema.Temi
+import it.fonoteca.ui.LocalPartiPiattaforma
+import it.fonoteca.ui.PartiPiattaforma
+import it.fonoteca.ui.account.SchermataAccesso
+import it.fonoteca.ui.importa.SchermataImporta
+import it.fonoteca.ui.impostazioni.SezioneAggiornamenti
+import it.fonoteca.ui.impostazioni.SezioneLibreria
+import it.fonoteca.ui.impostazioni.SezioneScaricamenti
+import it.fonoteca.ui.impostazioni.SezioneSchermoSpento
+import it.fonoteca.ui.tema.RadiceTema
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +32,16 @@ class MainActivity : ComponentActivity() {
         val app = application as FonotecaApp
         // Gli avvisi brevi delle schermate comuni: Toast con l'Activity, creato una volta (fuori da setContent).
         val avvisatore = Avvisatore { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        // Le pagine e le sezioni delle Impostazioni che esistono solo sul telefono, tutte presenti: create una volta,
+        // come l'avvisatore, perché un valore nuovo a ogni ricomposizione farebbe ricomporre tutto l'albero.
+        val parti = PartiPiattaforma(
+            importaSpotify = { SchermataImporta() },
+            accessoYtm = { SchermataAccesso() },
+            sezioneScaricamenti = { SezioneScaricamenti() },
+            sezioneLibreria = { SezioneLibreria() },
+            sezioneAggiornamenti = { SezioneAggiornamenti() },
+            sezioneSchermoSpento = { SezioneSchermoSpento() },
+        )
         // Se in Android le animazioni sono spente (accessibilità), anche Fonoteca le riduce.
         val sistemaSenzaAnimazioni = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         app.riproduzione.collega()
@@ -49,27 +53,19 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val pronto by app.temi.pronto.collectAsStateWithLifecycle()
-            val idTema by app.temi.tema.collectAsStateWithLifecycle()
-            val impostazioni by app.temi.impostazioni.collectAsStateWithLifecycle()
-
-            if (!pronto) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF08071A)))
-                return@setContent
-            }
-            CompositionLocalProvider(
-                LocalTema provides Temi.di(idTema),
-                LocalAnimazioniRidotte provides (impostazioni.riduciAnimazioni || sistemaSenzaAnimazioni),
-                it.fonoteca.player.LocalRiproduzione provides app.riproduzione,
-                // Livello vero della musica, dal processore audio del player (niente microfono): muove gli sfondi.
-                it.fonoteca.ui.tema.LocalLivelloAudio provides { it.fonoteca.player.audio.LivelloAudio.valore },
-                LocalServizi provides app,
-                LocalAvvisi provides avvisatore,
-            ) {
-                Guscio()
-                // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.
-                it.fonoteca.ui.AvvisoAggiornamento()
-                it.fonoteca.ui.GuidaBatteria()
+            // Livello vero della musica, dal processore audio del player (niente microfono): muove gli sfondi.
+            RadiceTema(app.temi, sistemaSenzaAnimazioni, { it.fonoteca.player.audio.LivelloAudio.valore }) {
+                CompositionLocalProvider(
+                    it.fonoteca.player.LocalRiproduzione provides app.riproduzione,
+                    LocalServizi provides app,
+                    LocalAvvisi provides avvisatore,
+                    LocalPartiPiattaforma provides parti,
+                ) {
+                    Guscio()
+                    // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.
+                    it.fonoteca.ui.AvvisoAggiornamento()
+                    it.fonoteca.ui.GuidaBatteria()
+                }
             }
         }
     }

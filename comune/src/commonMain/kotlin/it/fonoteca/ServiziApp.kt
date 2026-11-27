@@ -36,11 +36,8 @@ interface ServiziApp {
     /** La cartella dei file dell'app (sul telefono filesDir): dentro, per esempio, i testi salvati in `testi`. */
     val cartellaDati: File
 
-    /** false dove manca la pagina di accesso a YouTube Music (il browser interno del telefono): Collega e Ricollega non compaiono. */
-    val accessoYtmDisponibile: Boolean
-
-    /** false dove manca l'importazione da Spotify del telefono: il tasto Importa da Spotify non compare. */
-    val importaSpotifyDisponibile: Boolean
+    /** La versione installata, per le Informazioni: il modulo comune non ha una versione sua (sul telefono quella dell'APK). */
+    val versione: String
 }
 
 /** Lo fornisce la radice dell'interfaccia: se manca ci si ferma subito invece di tacere. */

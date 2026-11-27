@@ -9,14 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.LocalServizi
 import it.fonoteca.sorgenti.YouTubeMusic
+import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Lo smistamento delle pagine resta nel telefono finché tutte le destinazioni non sono comuni (fetta F12 del piano):
-// Impostazioni, Importa e Accesso sono ancora qui. Le pagine di album, artista e playlist, la raccolta, la playlist
-// propria, l'album scaricato, Aspetto e Audio sono comuni.
+// Lo smistamento delle pagine aperte sopra le schede. Le pagine di una sola piattaforma (sul telefono Importa da
+// Spotify e l'accesso a YouTube Music) arrivano dalle parti di piattaforma, sotto la stessa riga Indietro delle altre.
 
 /** Carica in sottofondo, con stato di attesa ed errore (con Riprova). */
 @Composable
@@ -43,10 +44,10 @@ fun PaginaDestinazione(d: Destinazione) {
         Destinazione.Impostazioni -> { it.fonoteca.ui.impostazioni.SchermataImpostazioni(); return }
         Destinazione.Audio -> { it.fonoteca.ui.player.SchermataAudio(chiudi = nav.indietro, daImpostazioni = true); return }
         Destinazione.Aspetto -> {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
-            val imp by app.temi.impostazioni.collectAsState()
-            val idTema by app.temi.tema.collectAsState()
-            it.fonoteca.ui.schermate.SchermataAspetto(imp, idTema, app.temi::aggiorna, nav.indietro)
+            val temi = LocalServizi.current.temi
+            val imp by temi.impostazioni.collectAsState()
+            val idTema by temi.tema.collectAsState()
+            it.fonoteca.ui.schermate.SchermataAspetto(imp, idTema, temi::aggiorna, nav.indietro)
             return
         }
         else -> {}
@@ -63,8 +64,8 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiPlaylistLocale -> it.fonoteca.ui.libreria.PaginaPlaylistLocale(d.id)
             is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
             is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
-            Destinazione.ImportaSpotify -> it.fonoteca.ui.importa.SchermataImporta()
-            Destinazione.AccessoYtm -> it.fonoteca.ui.account.SchermataAccesso()
+            Destinazione.ImportaSpotify -> LocalPartiPiattaforma.current.importaSpotify?.invoke()
+            Destinazione.AccessoYtm -> LocalPartiPiattaforma.current.accessoYtm?.invoke()
             Destinazione.Impostazioni, Destinazione.Aspetto, Destinazione.Audio -> {}
         }
     }

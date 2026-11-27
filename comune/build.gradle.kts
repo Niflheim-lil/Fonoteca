@@ -42,6 +42,9 @@ kotlin {
             api(project(":sorgenti"))
             // Bande, preset e timer di spegnimento per le pagine Audio e Timer: come sorgenti, un modulo JVM puro.
             implementation(project(":suono"))
+            // Le Informazioni delle Impostazioni leggono Rete.vigile, che è un Interceptor di OkHttp: la stessa
+            // okhttp 5.5.1 che sorgenti e l'app hanno già, solo perché il compilatore veda il tipo.
+            implementation(libs.okhttp)
             api(libs.room.runtime)
             api(libs.kotlinx.coroutines.core)
             // Preferenze riceve un DataStore<Preferences>: il tipo sta nella firma pubblica.
