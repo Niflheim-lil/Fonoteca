@@ -553,7 +553,11 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   tempo o dall'uscita che arriva a -45 dB prima della fine vera. Già annotato (memoria, 0.8.1): sul telefono il ciclo
   del volume gira sul thread principale; se servono, spostare la dissolvenza nel processore audio. Misurare con
   `adb logcat -s Dissolvenza` nella build di prova su più passaggi, anche a mano.
-- [ ] **61. Migliorare il cambio dei temi** · Claudio: "dobbiamo migliorare lo switch dei temi". Da capire con lui cosa
-  non va: passaggio brusco (serve una transizione animata tra i colori e gli effetti), momento sbagliato, o la scelta
-  della rotazione. `ui\tema\MotoreTemi.kt`, `ui\player\Effetti.kt`.
-
+- [ ] **61. Migliorare il cambio dei temi** · Claudio: "dobbiamo migliorare lo switch dei temi". Precisato (27/11): con
+  la rotazione "a ogni brano" il tema cambia di colpo e, siccome i temi hanno caratteri e grandezze delle scritte molto
+  diversi, titoli, testi e liste dei brani **si spostano** (cambiano altezza e a capo): "sembra tutto così meccanico e
+  sporco". Da fare: passaggio morbido tra un tema e l'altro (colori e sfondi in dissolvenza) e niente salti di
+  impaginazione: le righe devono tenere la stessa altezza e posizione in tutti i temi (misure comuni per titoli e
+  righe delle liste, caratteri scalati per occupare lo stesso spazio), oppure cambiare carattere solo con una
+  transizione che non faccia saltare il contenuto. `ui\tema\MotoreTemi.kt`, `ui\tema` (tipografia dei temi),
+  `ui\player\Effetti.kt`. Solo DOPO le fasi dell'app PC.
