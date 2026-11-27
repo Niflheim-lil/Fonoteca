@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
- * Impostazioni dell'app salvate sul telefono. Valori sconosciuti (per esempio da versioni future) tornano al predefinito.
+ * Impostazioni dell'app salvate sul dispositivo (telefono o PC). Valori sconosciuti (per esempio da versioni future) tornano al predefinito.
  * Il DataStore arriva da fuori, uno solo per file: su Android Preferenze(context), sul PC preferenzePc(file).
  * Nomi e tipi delle chiavi non cambiano mai, altrimenti chi aggiorna perde le impostazioni in silenzio.
  */
