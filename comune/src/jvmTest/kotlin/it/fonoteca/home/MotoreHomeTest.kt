@@ -4,6 +4,7 @@ import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.copiaDiProva
 import it.fonoteca.sorgenti.Fonte
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,6 +41,18 @@ class MotoreHomeTest {
         assertEquals(listOf(1, 0), c.scaffali.map { it.brani.size })
         assertEquals("VLPLprova30", c.scaffali[1].playlist.single().id)
         assertEquals("MPREbprova20", c.scaffali[1].album.single().id)
+    }
+
+    /**
+     * Il file scritto a mano è proprio quello che scriverebbe aggiorna(): rileggerlo e riscriverlo con la stessa
+     * serializzazione di MotoreHome dà lo stesso testo. Un campo con un nome che le classi non hanno (che
+     * ignoreUnknownKeys scarterebbe in silenzio) o un valore predefinito scritto per esteso farebbero fallire la prova.
+     */
+    @Test fun ilFileHaLaFormaCheScriveLaHome() = runTest {
+        val file = copiaDiProva("home.json", cartella.root)
+        val c = requireNotNull(MotoreHome(senzaDatabase, file).salvata())
+        val riscritto = Json { ignoreUnknownKeys = true }.encodeToString(ContenutoHome.serializer(), c)
+        assertEquals(file.readText().trimEnd(), riscritto)
     }
 
     @Test fun ignoraICampiSconosciuti() = runTest {

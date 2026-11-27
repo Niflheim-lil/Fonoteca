@@ -34,7 +34,8 @@ minori cambiano le fette così:
   nell'app dalla F1 (19a97fe), perché graphics-shapes 1.1.0 lo chiede anche il foundation di Compose Multiplatform
   1.13.0-rc01, non solo il suo Material3: la F3 non lo aggiunge.
 - **F4, F5, F7 (file veri nelle prove JVM).** fonoteca.db (con -wal e -shm), impostazioni.preferences_pb e home.json
-  di prova vanno in `comune/src/jvmTest/resources/`, presi dalla variante di prova con dati FINTI (mai dal Redmi), e in
+  di prova vanno in `comune/src/jvmTest/resources/`, presi dalla variante di prova con dati FINTI (mai dal Redmi);
+  home.json invece è scritto a mano con brani inventati (vedi F7), e in
   `.gitattributes` *.db, *.db-wal, *.db-shm e *.preferences_pb diventano binary. Nelle prove si copiano in una cartella
   temporanea prima di aprirli (SQLite e DataStore li modificano). Per estrarli: am force-stop, poi da Bash (non
   PowerShell, che ricodifica) `adb -s emulator-5554 exec-out run-as it.fonoteca.prova cat databases/fonoteca.db`.
@@ -423,7 +424,8 @@ minori cambiano le fette così:
 
 - app/src/main/java/it/fonoteca/home/LavoroHome.kt
 - comune/src/jvmTest/kotlin/it/fonoteca/player/CostruttoreRadioTest.kt: modo Dai preferiti senza rete (solo preferiti e scaricati con file, non quelli già in coda, al massimo 25); modo Spenta vuoto
-- comune/src/jvmTest/kotlin/it/fonoteca/home/MotoreHomeTest.kt: salvata() legge un home.json, anche con campi sconosciuti e con un file vero dell'emulatore
+- comune/src/jvmTest/kotlin/it/fonoteca/home/MotoreHomeTest.kt: salvata() legge un home.json, anche con campi sconosciuti; riletto e riscritto con la serializzazione di MotoreHome dà lo stesso testo
+- comune/src/jvmTest/resources/home.json: scritto a mano con brani inventati, non preso dall'emulatore (la Home della variante di prova contiene i brani veri di YouTube Music). Il confronto con il home.json scritto davvero dalla 0.8.x è affidato alla prova di aggiornamento sull'emulatore (Verifiche)
 
 **Astrazioni.**
 
@@ -775,7 +777,7 @@ minori cambiano le fette così:
 - Impostazioni in SharedPreferences con tipi fissi: 'soundcloud' (id Long, mi_piace e playlist Int), 'aggiornamenti' (ultimo Long), 'account' (ricollegare Boolean). Un archivio comune che legge con un altro tipo dà ClassCastException. Uno che migra a DataStore senza copiare i valori fa sembrare SoundCloud scollegato e azzera il limite delle 6 ore.  
   *Contromisura:* PreferenzeSemplici con le stesse letture tipizzate di oggi e nessuna migrazione di formato nella fase 1. Prova con le SharedPreferences di un telefono vero copiate nell'emulatore.
 - La Home salvata: MotoreHome legge filesDir/home.json all'apertura, anche senza rete. Un percorso diverso o un cambio nella forma di ContenutoHome, Raccolta o Scaffale fa partire l'app con la Home vuota; senza rete compare solo l'avviso, senza contenuti.  
-  *Contromisura:* Costruttore MotoreHome(db, File(filesDir, 'home.json')) e classi @Serializable con gli stessi nomi di campo (ignoreUnknownKeys resta). Prova con un home.json della 0.8.x.
+  *Contromisura:* Costruttore MotoreHome(db, File(filesDir, 'home.json')) e classi @Serializable con gli stessi nomi di campo (ignoreUnknownKeys resta). Prova con un home.json della 0.8.x: la prova di aggiornamento della F7 sull'emulatore (il home.json delle prove JVM è scritto a mano).
 - Thread del lettore: MediaController si usa solo dal thread principale, altrimenti lancia IllegalStateException. Oggi tutte le chiamate arrivano dai clic di Compose o passano da Dispatchers.Main (avviaRadio, cambiaModoRadio). Codice comune nuovo che chiama Lettore da una coroutine su Default o IO (per esempio dopo una ricerca) romperebbe il telefono. Sul PC il Motore gira sul suo thread, e alCambioBrano arriverebbe fuori dal thread dell'interfaccia (MotoreTemi non è protetto: ultimoBrano è una variabile semplice).  
   *Contromisura:* Scrivere nel KDoc di Lettore 'da chiamare dal thread principale'. Nel comune chiamate sempre con withContext(Dispatchers.Main). LettorePc riporta stato e alCambioBrano su Dispatchers.Main (Swing).
 - CostruttoreRadio con il parametro nullo: oggi è app: FonotecaApp? = null. Se diventa db: FonotecaDb? e un chiamante dimentica il database, PREFERITI restituisce una lista vuota e SCOPERTE perde il filtro degli artisti già noti, senza errori: la radio si ferma o propone artisti già ascoltati.  
