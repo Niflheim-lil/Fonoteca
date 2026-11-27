@@ -264,8 +264,9 @@ class CercaViewModel : ViewModel() {
     }
 }
 
+/** Il ViewModel si crea con il costruttore esplicito: sul PC non c'e' una regola ProGuard che protegga quello per riflessione. */
 @Composable
-fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel()) {
+fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { CercaViewModel() }) {
     val tema = LocalTema.current
     val s by vm.stato.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
