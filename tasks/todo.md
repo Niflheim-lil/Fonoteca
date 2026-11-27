@@ -537,3 +537,23 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   Da notare: subito dopo l'aggiornamento, con l'app appena aperta, un PLAY esterno (cuffie) non ha fatto partire nulla
   finché non si è suonato dall'app (preesistente? da verificare con la 0.8.1).
 
+## Appunti di Claudio per DOPO le fasi dell'app PC (27/11 mattina), in ordine di importanza
+
+- [ ] **59. (LA PIÙ IMPORTANTE) La Coda deve aggiornarsi quando si cambia sezione** · Claudio: "la coda quando cambi
+  sezione, esempio da casuale ad autore, deve aggiornarsi, sennò è inutile". Cambiando linguetta nella Coda (modi della
+  radio: Stesso genere, Stesso artista, Scoperte, Dai preferiti; "casuale" detto da lui) i brani in arrivo devono
+  cambiare subito e visibilmente. Pista: `Riproduzione.cambiaModoRadio` ricostruisce solo se
+  `togliRadioDopoIlCorrente` ha tolto qualcosa (`if (!togliRadioDopoIlCorrente(c) || ...) return`): con una coda senza
+  brani della radio dopo il corrente, o mentre la radio sta ancora arrivando, non succede niente; e i nuovi arrivano in
+  ritardo senza nessun segno di attesa. Chiarire con Claudio cosa intende per "casuale" prima di cominciare.
+- [ ] **60. Dissolvenza ancora irregolare all'attacco** · Claudio: "a volte quando la canzone attacca arriva subito con
+  il volume al massimo, o a volte attacca in ritardo e si sente il vuoto". Pista: entrata calcolata in
+  `onMediaItemTransition` con `player.duration` che al cambio può essere ancora sconosciuta (C.TIME_UNSET → durata 0 →
+  niente entrata = volume pieno); il vuoto può venire dalla risoluzione dell'indirizzo del successivo non pronta in
+  tempo o dall'uscita che arriva a -45 dB prima della fine vera. Già annotato (memoria, 0.8.1): sul telefono il ciclo
+  del volume gira sul thread principale; se servono, spostare la dissolvenza nel processore audio. Misurare con
+  `adb logcat -s Dissolvenza` nella build di prova su più passaggi, anche a mano.
+- [ ] **61. Migliorare il cambio dei temi** · Claudio: "dobbiamo migliorare lo switch dei temi". Da capire con lui cosa
+  non va: passaggio brusco (serve una transizione animata tra i colori e gli effetti), momento sbagliato, o la scelta
+  della rotazione. `ui	ema\MotoreTemi.kt`, `ui\player\Effetti.kt`.
+
