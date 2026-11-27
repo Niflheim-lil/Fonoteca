@@ -46,6 +46,21 @@ class ServizioFonoteca : MediaLibraryService() {
     private var entrataLungaAlProssimo = false
     /** Brani saltati di fila perché non si aprono: al terzo ci si ferma. */
     private var braniSaltatiDiFila = 0
+    /** Quando il lettore ha iniziato a suonare (elapsedRealtime), 0 se è fermo: per [ScudoCuffie]. */
+    private var avvioMs = 0L
+
+    /** Le cuffie che mandano "pausa" appena il brano parte (compito 58): quel tasto si ignora. */
+    private fun tastoDaIgnorare(controller: MediaSession.ControllerInfo, intent: Intent): Boolean {
+        val tasto = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+            ?: return false
+        val msDallAvvio = if (avvioMs > 0) android.os.SystemClock.elapsedRealtime() - avvioMs else -1
+        if (tasto.action == android.view.KeyEvent.ACTION_DOWN) android.util.Log.d("Servizio",
+            "Tasto ${android.view.KeyEvent.keyCodeToString(tasto.keyCode)} da ${controller.packageName} (uid ${controller.uid}), $msDallAvvio ms dopo l'avvio")
+        val ignora = ScudoCuffie.ignora(tasto.keyCode, controller.packageName == packageName, msDallAvvio)
+        if (ignora && tasto.action == android.view.KeyEvent.ACTION_DOWN) android.util.Log.i("Servizio",
+            "Pausa da ${controller.packageName} ignorata: arrivata $msDallAvvio ms dopo l'avvio (cuffie che rimandano pausa)")
+        return ignora
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +86,7 @@ class ServizioFonoteca : MediaLibraryService() {
             // Appena cambia brano si prepara già l'indirizzo del successivo: passaggio senza pause.
             override fun onIsPlayingChanged(suona: Boolean) {
                 if (suona) braniSaltatiDiFila = 0
+                avvioMs = if (suona) android.os.SystemClock.elapsedRealtime() else 0L
             }
             // Coda finita senza radio (per esempio YouTube non ha risposto al momento giusto): la radio riparte da qui
             // e la musica continua invece di fermarsi (riscontro di Claudio sulla 0.6.0).
@@ -127,7 +143,7 @@ class ServizioFonoteca : MediaLibraryService() {
         val apriApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Android Auto (compito 22): l'albero da sfogliare, la ricerca e la ripresa dopo un riavvio.
-        sessione = MediaLibrarySession.Builder(this, player, AlberoAuto(application as it.fonoteca.FonotecaApp, ambito))
+        sessione = MediaLibrarySession.Builder(this, player, AlberoAuto(application as it.fonoteca.FonotecaApp, ambito, ::tastoDaIgnorare))
             .setSessionActivity(apriApp)
             .build()
         // Impostazioni audio: valgono subito, anche a metà brano.
