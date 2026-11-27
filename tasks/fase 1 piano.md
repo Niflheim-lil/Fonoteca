@@ -22,7 +22,12 @@ minori cambiano le fette così:
   releaseRuntimeClasspath`) tutti gli androidx.* restano identici, tranne androidx.navigationevent e
   navigationevent-compose da 1.1.0 a 1.1.1 (innocuo). Nuovi moduli ammessi solo org.jetbrains.compose.* e
   org.jetbrains.androidx.{lifecycle,savedstate,navigationevent}.*, dopo aver visto che i loro AAR non hanno codice
-  (classes.jar con il solo .kotlin_module) né provider nel manifest. Qualunque altra voce ferma la fetta.
+  (classes.jar con il solo .kotlin_module) né provider nel manifest. Sono ammessi anche i salti di versione dei gusci
+  org.jetbrains.compose.* già presenti (per esempio quando una fetta aggiunge material3 e porta gli altri gusci alla
+  stessa versione), con lo stesso controllo degli AAR. Qualunque altra voce ferma la fetta.
+- **Visibilità `internal` (tutte le fette).** I membri `internal` del comune nel bytecode prendono il suffisso
+  `$Fonoteca_comune` e dall'app non si vedono: tutto ciò che l'app o le prove dell'app usano va reso pubblico, oppure
+  la prova si sposta nel comune.
 - **F1.** Nel comune solo runtime, foundation e ui di Compose Multiplatform: Rotazione, Forme e Icone non usano
   Material3. Il Material3 di Compose Multiplatform entra nella F3, la prima fetta che usa Text e Icon. Il vincolo
   `constraints { implementation("androidx.graphics:graphics-shapes") { version { strictly("1.0.1") } } }` è già
@@ -44,7 +49,9 @@ minori cambiano le fette così:
   Collega e Ricollega di YouTube Music solo se c'è l'accesso. Sul telefono ci sono sempre: nessun cambiamento.
 - **F11 (grave).** Gli effetti dei temi riscritti in expect/actual vanno provati anche su un emulatore Android 10 o 11
   (API 29 o 30, senza RenderEffect): cambio di brano con il player aperto nei tre temi, animazioni accese, prova e
-  misura, e niente effetti con Riduci animazioni. Non Android 8 finché `context.mainExecutor` (API 28) non è corretto.
+  misura, e niente effetti con Riduci animazioni. Anche Android 8.1 (AVD Brotify_Android81, API 27) con l'APK di
+  rilascio R8: `context.mainExecutor` è corretto in app-pc dall'unione di main (91f20ca), e il cast a `RuntimeShader`
+  dopo `remember` si vede solo con R8 (compito 57): il controllo della versione resta fuori da `remember`.
   Le schermate Coda, Testo, Audio, Timer, Player e Aspetto ricevono `indietroAttivo: Boolean = true` per il gesto
   indietro: sul PC i pannelli passano false (Esc deve chiudere prima menu e viste sovrapposte).
 - **F12 (prova finale di aggiornamento).** Release di prova con `FONOTECA_VERSION_CODE=801` e
@@ -52,8 +59,12 @@ minori cambiano le fette così:
   di prova; serve il via di Claudio per usare la chiave di firma, da chiedere prima (almeno dopo F4 e F5).
 - **Emulatori.** L'altra sessione usa un secondo emulatore (emulator-5556): ogni comando adb usa
   `-s emulator-5554` (o `ANDROID_SERIAL`); mai `connectedDebugAndroidTest` (disinstalla e gira su tutti i
-  dispositivi collegati) né ImportaSpotifyTest (svuota la libreria): le prove strumentali si lanciano con
-  `am instrument -e notClass it.fonoteca.importa.ImportaSpotifyTest`.
+  dispositivi collegati) né ImportaSpotifyTest (svuota la libreria) né AutoTest (scrive brani, una playlist, preferiti
+  e ascolti finti nel database vero e non li toglie: è successo nella verifica della F1): le prove strumentali si
+  lanciano con `am instrument -e notClass it.fonoteca.importa.ImportaSpotifyTest,it.fonoteca.auto.AutoTest`. Dove le
+  fette chiedono AutoTest (F4, F7, F8 e le altre che toccano lettore, Home o database), si lancia solo dopo aver salvato
+  i dati con `exec-out run-as it.fonoteca.prova tar -cf - databases files/datastore shared_prefs` e si rimettono subito
+  dopo (app ferma), controllando che la Libreria torni a 2 album scaricati, 0 preferiti, 19 playlist.
 
 ## Decisioni
 
