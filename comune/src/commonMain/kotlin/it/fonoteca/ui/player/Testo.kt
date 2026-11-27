@@ -1,7 +1,5 @@
 package it.fonoteca.ui.player
 
-import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,15 +15,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.LocalServizi
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.player.StatoPlayer
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Lrclib
 import it.fonoteca.sorgenti.Testo
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.tema.*
@@ -34,12 +33,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Testi salvati sul telefono: un file per brano, così funzionano anche offline (compito 14). */
+/**
+ * Testi salvati sul telefono: un file per brano, così funzionano anche offline (compito 14). Stanno in `testi` dentro
+ * la cartella dei dati dell'app (sul telefono filesDir), con gli stessi nomi di sempre: i testi già salvati restano.
+ */
 object CacheTesti {
-    private fun file(ctx: Context, b: Brano, est: String) = File(File(ctx.filesDir, "testi").apply { mkdirs() }, "${b.fonte.name}_${b.id.hashCode()}.$est")
+    private fun file(cartellaDati: File, b: Brano, est: String) = File(File(cartellaDati, "testi").apply { mkdirs() }, "${b.fonte.name}_${b.id.hashCode()}.$est")
 
-    suspend fun testo(ctx: Context, b: Brano): Testo? = withContext(Dispatchers.IO) {
-        val lrc = file(ctx, b, "lrc"); val txt = file(ctx, b, "txt"); val nessuno = file(ctx, b, "nessuno")
+    suspend fun testo(cartellaDati: File, b: Brano): Testo? = withContext(Dispatchers.IO) {
+        val lrc = file(cartellaDati, b, "lrc"); val txt = file(cartellaDati, b, "txt"); val nessuno = file(cartellaDati, b, "nessuno")
         when {
             lrc.exists() -> return@withContext Testo(Lrclib.leggiLrc(lrc.readText()), txt.takeIf { it.exists() }?.readText())
             txt.exists() -> return@withContext Testo(emptyList(), txt.readText())
@@ -55,15 +57,16 @@ object CacheTesti {
     }
 }
 
+/** Il testo del brano in ascolto. `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli). */
 @Composable
-fun SchermataTesto(chiudi: () -> Unit) {
+fun SchermataTesto(chiudi: () -> Unit, indietroAttivo: Boolean = true) {
     val tema = LocalTema.current
-    val ctx = LocalContext.current
+    val cartellaDati = LocalServizi.current.cartellaDati
     val r = LocalRiproduzione.current
     val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
-    BackHandler(onBack = chiudi)
+    GestoIndietro(indietroAttivo, chiudi)
     val b = s.brano
-    val testo by produceState<Result<Testo?>?>(null, b?.id) { value = b?.let { runCatching { CacheTesti.testo(ctx, it) } } ?: Result.success(null) }
+    val testo by produceState<Result<Testo?>?>(null, b?.id) { value = b?.let { runCatching { CacheTesti.testo(cartellaDati, it) } } ?: Result.success(null) }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Testo", "P500", apriAspetto = null, sinistra = { TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi) })

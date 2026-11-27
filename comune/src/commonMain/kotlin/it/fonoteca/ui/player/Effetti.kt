@@ -1,15 +1,6 @@
 package it.fonoteca.ui.player
 
 import it.fonoteca.Marchio
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.Shader
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -23,10 +14,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
@@ -65,16 +55,15 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
         avanzamento.animateTo(1f, tween(durata(tema.id), easing = LinearEasing))
     }
     val inclinazione = if (tema.id == IdTema.CROMO && !ridotte) rememberInclinazione() else null
-    // Il controllo della versione va FUORI da remember: dopo remember Kotlin aggiunge un cast a RuntimeShader che gira
-    // su ogni telefono, e fino ad Android 10 la classe non esiste (NoClassDefFoundError aprendo il player, solo nelle
-    // build di rilascio; in quelle di prova D8 aggiunge una classe finta e non si vede).
-    val shader = if (Build.VERSION.SDK_INT >= 33) remember(tema.id) { Shaders.per(tema.id) } else null
+    // Il controllo della versione va FUORI da remember (compito 57). Qui il valore ricordato è uno ShaderTema, che
+    // esiste su ogni telefono: le classi di Android 13 (RuntimeShader) stanno solo dentro le parti Android.
+    val shader = if (shaderDisponibili) remember(tema.id) { creaShaderTema(tema.id) } else null
     val testo = rememberTextMeasurer()
 
     Box(modifier) {
         Box(Modifier.matchParentSize().graphicsLayer {
             val p = avanzamento.value
-            renderEffect = if (p >= 1f || Build.VERSION.SDK_INT < 31) null else effettoContenuto(tema.id, p, shader, size.width, size.height)
+            renderEffect = if (p >= 1f || !sfocaturaDisponibile) null else effettoContenuto(tema.id, p, shader, size.width, size.height)
         }) { contenuto() }
         Canvas(Modifier.matchParentSize()) {
             val p = avanzamento.value
@@ -82,7 +71,7 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
             if (p < 1f) when (tema.id) {
                 IdTema.CROMO -> lampoStella(tema, p)
                 IdTema.SEGNALE -> {
-                    if (Build.VERSION.SDK_INT < 33) righeDisturbo(tema, p)
+                    if (!shaderDisponibili) righeDisturbo(tema, p)
                     if (p < 0.55f) {
                         val scritta = testo.measure("CERCO ${Marchio.SIGLA}…", tema.stileNumeri(15.sp, tema.colori.accento))
                         val y = size.height * 0.5f - scritta.size.height / 2f
@@ -90,7 +79,7 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
                         drawText(scritta, topLeft = Offset((size.width - scritta.size.width) / 2f, y))
                     }
                 }
-                IdTema.FREQUENZA -> sintonia(tema, p, Build.VERSION.SDK_INT < 31)
+                IdTema.FREQUENZA -> sintonia(tema, p, !sfocaturaDisponibile)
             }
         }
     }
@@ -98,28 +87,29 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
 
 private fun durata(id: IdTema) = when (id) { IdTema.CROMO -> 750; IdTema.SEGNALE -> 600; IdTema.FREQUENZA -> 950 }
 
-@RequiresApi(31)
-private fun effettoContenuto(id: IdTema, p: Float, shader: RuntimeShader?, w: Float, h: Float): androidx.compose.ui.graphics.RenderEffect? {
-    val forza = 1f - p
-    return when (id) {
-        IdTema.CROMO -> null
-        IdTema.SEGNALE -> if (shader != null && Build.VERSION.SDK_INT >= 33) Shaders.disturbo(shader, forza, (p * 14).toInt().toFloat()) else null
-        IdTema.FREQUENZA -> {
-            val raggio = 26f * forza * forza
-            val sfocatura = if (raggio > 0.5f) RenderEffect.createBlurEffect(raggio, raggio, Shader.TileMode.CLAMP) else null
-            val onda = if (shader != null && Build.VERSION.SDK_INT >= 33) Shaders.ondaNativa(shader, forza, p * 6f) else null
-            when {
-                sfocatura != null && onda != null -> RenderEffect.createChainEffect(sfocatura, onda)
-                else -> sfocatura ?: onda
-            }?.asComposeRenderEffect()
-        }
-    }
-}
+// ---------------------------------------------------------------- Parti della piattaforma
 
-/** Shader AGSL (Android 13 e successivi). */
-@RequiresApi(33)
-private object Shaders {
-    private const val DISTURBO = """
+/** Sfocatura del contenuto disponibile (sul telefono da Android 12): senza, Frequenza vela la copertina. */
+internal expect val sfocaturaDisponibile: Boolean
+
+/** Shader AGSL disponibili (sul telefono da Android 13): senza, Segnale disegna le righe del disturbo. */
+internal expect val shaderDisponibili: Boolean
+
+/** Lo shader di un tema, creato dalla piattaforma: il codice comune lo tiene e lo ripassa, senza vederne il tipo. */
+internal interface ShaderTema
+
+/** Lo shader del tema (disturbo per Segnale, onda per Frequenza), o null dove non serve o non c'è. */
+internal expect fun creaShaderTema(id: IdTema): ShaderTema?
+
+/** L'effetto sul contenuto della copertina al punto `p` dell'animazione (sfocatura e shader), o null. */
+internal expect fun effettoContenuto(id: IdTema, p: Float, shader: ShaderTema?, w: Float, h: Float): RenderEffect?
+
+/** Inclinazione del dispositivo da -1 a 1 sui due assi, addolcita, per il riflesso di Cromo. */
+@Composable
+internal expect fun rememberInclinazione(): State<Offset>
+
+/** Segnale: righe spostate con i canali rosso e blu separati (AGSL). */
+internal const val DISTURBO = """
         uniform shader contenuto;
         uniform float forza;
         uniform float seme;
@@ -134,7 +124,9 @@ private object Shaders {
             return half4(r, c.g, b, c.a);
         }
     """
-    private const val ONDA = """
+
+/** Frequenza: la copertina ondeggia in orizzontale mentre si sintonizza (AGSL). */
+internal const val ONDA = """
         uniform shader contenuto;
         uniform float forza;
         uniform float tempo;
@@ -143,23 +135,6 @@ private object Shaders {
             return contenuto.eval(float2(p.x + dx, p.y));
         }
     """
-
-    fun per(id: IdTema): RuntimeShader? = when (id) {
-        IdTema.SEGNALE -> RuntimeShader(DISTURBO)
-        IdTema.FREQUENZA -> RuntimeShader(ONDA)
-        IdTema.CROMO -> null
-    }
-
-    fun disturbo(s: RuntimeShader, forza: Float, seme: Float): androidx.compose.ui.graphics.RenderEffect {
-        s.setFloatUniform("forza", forza); s.setFloatUniform("seme", seme)
-        return RenderEffect.createRuntimeShaderEffect(s, "contenuto").asComposeRenderEffect()
-    }
-
-    fun ondaNativa(s: RuntimeShader, forza: Float, tempo: Float): RenderEffect {
-        s.setFloatUniform("forza", forza); s.setFloatUniform("tempo", tempo)
-        return RenderEffect.createRuntimeShaderEffect(s, "contenuto")
-    }
-}
 
 // ---------------------------------------------------------------- Disegni sopra la copertina
 
@@ -219,30 +194,4 @@ private fun DrawScope.sintonia(tema: Tema, p: Float, senzaSfocatura: Boolean) {
     val scansione = p * size.height
     drawRect(Brush.verticalGradient(listOf(Color.Transparent, tema.colori.accento.copy(alpha = 0.45f * forza), Color.Transparent),
         startY = scansione - 40f, endY = scansione + 40f), Offset(0f, scansione - 40f), Size(size.width, 80f))
-}
-
-// ---------------------------------------------------------------- Inclinazione (Cromo)
-
-/** Inclinazione del telefono da -1 a 1 sui due assi, addolcita; il sensore resta acceso solo mentre il player è aperto. */
-@Composable
-fun rememberInclinazione(): State<Offset> {
-    val ctx = LocalContext.current
-    val stato = remember { mutableStateOf(Offset.Zero) }
-    DisposableEffect(Unit) {
-        val sm = ctx.getSystemService(SensorManager::class.java)
-        val sensore = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val ascolto = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                val x = (-e.values[0] / 9.81f).coerceIn(-1f, 1f)
-                // Telefono tenuto in mano (circa 45 gradi): quella è la posizione "dritta".
-                val y = ((e.values[1] / 9.81f) - 0.7f).coerceIn(-1f, 1f)
-                val v = stato.value
-                stato.value = Offset(v.x + (x - v.x) * 0.12f, v.y + (y - v.y) * 0.12f)
-            }
-            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
-        }
-        if (sensore != null) sm.registerListener(ascolto, sensore, SensorManager.SENSOR_DELAY_GAME)
-        onDispose { sm?.unregisterListener(ascolto) }
-    }
-    return stato
 }

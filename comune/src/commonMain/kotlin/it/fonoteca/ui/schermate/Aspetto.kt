@@ -1,6 +1,5 @@
 package it.fonoteca.ui.schermate
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,16 +18,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.tema.*
 
 /**
  * Impostazioni → Aspetto (si apre dalla riga "Tema" delle Impostazioni): tema fisso oppure a rotazione; nella rotazione si tolgono o rimettono i temi e si
  * sceglie il tipo (ogni giorno, a ogni apertura, secondo l'ora, a ogni brano, casuale).
+ * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli).
  */
 @Composable
-fun SchermataAspetto(impostazioni: ImpostazioniAspetto, temaAttuale: IdTema, cambia: (ImpostazioniAspetto) -> Unit, chiudi: () -> Unit) {
+fun SchermataAspetto(impostazioni: ImpostazioniAspetto, temaAttuale: IdTema, cambia: (ImpostazioniAspetto) -> Unit, chiudi: () -> Unit,
+                     indietroAttivo: Boolean = true) {
     val tema = LocalTema.current
-    BackHandler(onBack = chiudi)
+    GestoIndietro(indietroAttivo, chiudi)
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {

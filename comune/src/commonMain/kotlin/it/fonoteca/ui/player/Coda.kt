@@ -1,6 +1,5 @@
 package it.fonoteca.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +25,7 @@ import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.ModoRadio
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Copertina
@@ -65,13 +65,16 @@ private fun TitoloCoda(testo: String, azione: (@Composable () -> Unit)? = null) 
 /** Una voce della coda con un'identità stabile anche se lo stesso brano compare due volte. */
 private data class VoceVista(val uid: String, val brano: Brano)
 
-/** La coda (compito 7): brano in ascolto evidenziato, tocco per saltare, maniglia per riordinare, togli, mescola, svuota. */
+/**
+ * La coda (compito 7): brano in ascolto evidenziato, tocco per saltare, maniglia per riordinare, togli, mescola, svuota.
+ * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli).
+ */
 @Composable
-fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Brano>) -> Unit = {}) {
+fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtra: @Composable RowScope.(List<Brano>) -> Unit = {}) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val coda by (r?.coda ?: remember { MutableStateFlow(StatoCoda()) }).collectAsState()
-    BackHandler(onBack = chiudi)
+    GestoIndietro(indietroAttivo, chiudi)
 
     val voci = remember(coda) {
         val visti = HashMap<String, Int>()

@@ -15,8 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // Lo smistamento delle pagine resta nel telefono finché tutte le destinazioni non sono comuni (fetta F12 del piano):
-// Impostazioni, Aspetto, Audio, Importa e Accesso sono ancora qui. Le pagine di album, artista e playlist, la raccolta,
-// la playlist propria e l'album scaricato sono comuni.
+// Impostazioni, Importa e Accesso sono ancora qui. Le pagine di album, artista e playlist, la raccolta, la playlist
+// propria, l'album scaricato, Aspetto e Audio sono comuni.
 
 /** Carica in sottofondo, con stato di attesa ed errore (con Riprova). */
 @Composable

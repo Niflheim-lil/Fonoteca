@@ -1,6 +1,5 @@
 package it.fonoteca.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ import coil3.compose.AsyncImage
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.player.Ripeti
 import it.fonoteca.player.StatoPlayer
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -43,14 +43,15 @@ fun tempo(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%
 /**
  * Il player a schermo intero (compito 7). Struttura comune ai tre temi; cambiano cornice della copertina,
  * cursore dell'avanzamento e tasto play. Gli effetti più ricchi (glitch, lampo, sintonia) arrivano con il compito 4c.
+ * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC Esc chiude prima menu e viste sovrapposte).
  */
 @Composable
 fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit, apriAudio: () -> Unit, apriTimer: () -> Unit,
-                    cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
+                    indietroAttivo: Boolean = true, cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
-    BackHandler(onBack = chiudi)
+    GestoIndietro(indietroAttivo, chiudi)
     val b = s.brano
 
     // Velo in basso: titolo, tempi e comandi restano leggibili sopra le onde (piene nel resto del player).

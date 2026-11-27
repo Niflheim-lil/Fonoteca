@@ -1,6 +1,5 @@
 package it.fonoteca.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +21,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,28 +28,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import it.fonoteca.FonotecaApp
+import it.fonoteca.LocalServizi
 import it.fonoteca.dati.ImpostazioniAudio
 import it.fonoteca.player.audio.BANDE
 import it.fonoteca.player.audio.Preset
 import it.fonoteca.player.audio.TimerSpegnimento
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Interruttore
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Pagina Audio (compiti 15-17): equalizzatore, preset, volume uniforme, compressione, dissolvenza. */
+/**
+ * Pagina Audio (compiti 15-17): equalizzatore, preset, volume uniforme, compressione, dissolvenza.
+ * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli).
+ */
 @Composable
-fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false) {
+fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false, indietroAttivo: Boolean = true) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
-    val salvate by app.preferenze.audio.collectAsState(initial = null)
+    val preferenze = LocalServizi.current.preferenze
+    val salvate by preferenze.audio.collectAsState(initial = null)
     var a by remember { mutableStateOf<ImpostazioniAudio?>(null) }
     LaunchedEffect(salvate) { if (a == null) a = salvate }
     val ambito = rememberCoroutineScope()
-    fun cambia(n: ImpostazioniAudio) { a = n; ambito.launch { app.preferenze.salvaAudio(n) } }
-    BackHandler(onBack = chiudi)
+    fun cambia(n: ImpostazioniAudio) { a = n; ambito.launch { preferenze.salvaAudio(n) } }
+    // Prima del return qui sotto, come sempre: il gesto indietro c'è anche mentre le impostazioni si caricano.
+    GestoIndietro(indietroAttivo, chiudi)
     val s = a ?: return
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -142,11 +145,11 @@ private fun CursoreBanda(valore: Float, etichetta: String, modifier: Modifier, c
     }
 }
 
-/** Timer di spegnimento (compito 16): la musica sfuma e si ferma. */
+/** Timer di spegnimento (compito 16): la musica sfuma e si ferma. `indietroAttivo` come nella pagina Audio. */
 @Composable
-fun SchermataTimer(chiudi: () -> Unit) {
+fun SchermataTimer(chiudi: () -> Unit, indietroAttivo: Boolean = true) {
     val tema = LocalTema.current
-    BackHandler(onBack = chiudi)
+    GestoIndietro(indietroAttivo, chiudi)
     var adesso by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); adesso = System.currentTimeMillis() } }
     val t = TimerSpegnimento

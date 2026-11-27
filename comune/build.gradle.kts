@@ -40,6 +40,8 @@ kotlin {
             api(libs.cmp.material3)
             // Il database (FonotecaDb, entità, DAO) sta nelle firme pubbliche, con Brano di sorgenti e i Flow.
             api(project(":sorgenti"))
+            // Bande, preset e timer di spegnimento per le pagine Audio e Timer: come sorgenti, un modulo JVM puro.
+            implementation(project(":suono"))
             api(libs.room.runtime)
             api(libs.kotlinx.coroutines.core)
             // Preferenze riceve un DataStore<Preferences>: il tipo sta nella firma pubblica.
@@ -54,8 +56,12 @@ kotlin {
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.lifecycle.runtime.compose)
         }
-        // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
-        androidMain.dependencies { implementation(libs.datastore.preferences) }
+        androidMain.dependencies {
+            // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
+            implementation(libs.datastore.preferences)
+            // Il BackHandler del gesto indietro (GestoIndietro.android.kt): la stessa activity-compose 1.13.0 dell'app.
+            implementation(libs.activity.compose)
+        }
         // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
         jvmMain { resources.srcDir("src/androidMain/res") }
         jvmMain.dependencies {
@@ -66,6 +72,8 @@ kotlin {
             // Dispatchers.Main sul PC (Swing): Coil carica le immagini su Dispatchers.Main.immediate e il ViewModel di
             // Cerca lavora in viewModelScope.
             implementation(libs.kotlinx.coroutines.swing)
+            // Il gesto indietro sul PC (GestoIndietro.jvm.kt, il tasto Esc): solo qui, sul telefono c'è activity-compose.
+            implementation(libs.navigationevent.compose)
         }
         jvmTest.dependencies {
             implementation(libs.junit)

@@ -11,6 +11,7 @@ import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.importa.ImportatoreSpotify
 import it.fonoteca.ui.tema.MotoreTemi
+import java.io.File
 
 /**
  * I servizi dell'app come li vedono le schermate comuni, senza Context: sul telefono li dà FonotecaApp. Nessun membro
@@ -31,6 +32,9 @@ interface ServiziApp {
 
     /** null dove l'importazione da un link di Spotify non c'è: nella ricerca il tasto Importa tutta come playlist non compare. */
     val importatoreSpotify: ImportatoreSpotify?
+
+    /** La cartella dei file dell'app (sul telefono filesDir): dentro, per esempio, i testi salvati in `testi`. */
+    val cartellaDati: File
 
     /** false dove manca la pagina di accesso a YouTube Music (il browser interno del telefono): Collega e Ricollega non compaiono. */
     val accessoYtmDisponibile: Boolean
