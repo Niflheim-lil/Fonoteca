@@ -2,6 +2,7 @@ package it.fonoteca
 
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,7 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.Guscio
+import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.schermate.SchermataAspetto
 import it.fonoteca.ui.tema.LocalAnimazioniRidotte
 import it.fonoteca.ui.tema.LocalTema
@@ -34,6 +37,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         val app = application as FonotecaApp
+        // Gli avvisi brevi delle schermate comuni: Toast con l'Activity, creato una volta (fuori da setContent).
+        val avvisatore = Avvisatore { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         // Se in Android le animazioni sono spente (accessibilità), anche Fonoteca le riduce.
         val sistemaSenzaAnimazioni = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         app.riproduzione.collega()
@@ -59,6 +64,8 @@ class MainActivity : ComponentActivity() {
                 it.fonoteca.player.LocalRiproduzione provides app.riproduzione,
                 // Livello vero della musica, dal processore audio del player (niente microfono): muove gli sfondi.
                 it.fonoteca.ui.tema.LocalLivelloAudio provides { it.fonoteca.player.audio.LivelloAudio.valore },
+                LocalServizi provides app,
+                LocalAvvisi provides avvisatore,
             ) {
                 Guscio()
                 // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.

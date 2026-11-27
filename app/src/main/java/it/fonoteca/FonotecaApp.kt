@@ -1,6 +1,7 @@
 package it.fonoteca
 
 import android.app.Application
+import it.fonoteca.archivio.ScaricamentiAndroid
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.di
@@ -12,14 +13,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Punto di partenza dell'app: un solo database, una sola copia delle impostazioni e del motore dei temi. */
-class FonotecaApp : Application() {
+/**
+ * Punto di partenza dell'app: un solo database, una sola copia delle impostazioni e del motore dei temi. Fa anche da
+ * [ServiziApp] per le schermate comuni, con gli scaricamenti dell'Archivio.
+ */
+class FonotecaApp : Application(), ServiziApp {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val db by lazy { FonotecaDb.di(this) }
-    val preferenze by lazy { Preferenze(this) }
-    val temi by lazy { MotoreTemi(preferenze, ambito) }
-    val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
-    val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
+    override val db by lazy { FonotecaDb.di(this) }
+    override val preferenze by lazy { Preferenze(this) }
+    override val temi by lazy { MotoreTemi(preferenze, ambito) }
+    override val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
+    override val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
+    override val scaricamenti by lazy { ScaricamentiAndroid(this) }
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
 
     override fun onCreate() {

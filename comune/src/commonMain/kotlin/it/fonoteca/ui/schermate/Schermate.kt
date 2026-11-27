@@ -1,18 +1,14 @@
 package it.fonoteca.ui.schermate
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
@@ -22,7 +18,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -35,12 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import it.fonoteca.FonotecaApp
-import it.fonoteca.dati.BranoArchiviato
-import it.fonoteca.dati.BranoEntita
-import it.fonoteca.ui.Scheda
-import it.fonoteca.ui.StatoVuoto
-import it.fonoteca.ui.Testata
+import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.tema.*
 
 // ------------------------------------------------------------------------------------------------ Componenti comuni
@@ -103,7 +93,7 @@ fun RigaBrano(
         ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina, modifier, etichetta, brano, numero, alTocco)
         return
     }
-    val ctx = LocalContext.current
+    val avvisi = LocalAvvisi.current
     val vibra = androidx.compose.ui.platform.LocalHapticFeedback.current
     val densita = androidx.compose.ui.platform.LocalDensity.current
     val soglia = with(densita) { 96.dp.toPx() }
@@ -111,7 +101,7 @@ fun RigaBrano(
     val ambito = rememberCoroutineScope()
     fun inCoda() {
         r.aggiungiInCoda(brano)
-        android.widget.Toast.makeText(ctx, "In coda: $titolo", android.widget.Toast.LENGTH_SHORT).show()
+        avvisi.avvisa("In coda: $titolo")
     }
     Box(modifier.fillMaxWidth().height(64.dp)
         .semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Aggiungi in coda") { inCoda(); true }) }

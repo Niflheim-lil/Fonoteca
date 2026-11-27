@@ -25,8 +25,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 
-enum class StatoLavoro { IN_CORSO, IN_ATTESA, FERMO }
-
 /**
  * La fonoteca vera (compito 11): ogni brano archiviato riceve subito il suo numero FNT e viene scaricato in
  * sottofondo nella memoria privata dell'app (decisione di Claudio: privati). Si ascolta anche senza rete.

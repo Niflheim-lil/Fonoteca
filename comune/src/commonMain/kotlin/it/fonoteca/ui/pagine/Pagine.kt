@@ -16,68 +16,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.LocalServizi
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.*
+import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
 import it.fonoteca.ui.schermate.RigaBrano
 import it.fonoteca.ui.tema.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-/** Carica in sottofondo, con stato di attesa ed errore (con Riprova). */
-@Composable
-private fun <T> Caricamento(chiave: Any, carica: suspend () -> T, contenuto: @Composable (T) -> Unit) {
-    val tema = LocalTema.current
-    var tentativo by remember { mutableIntStateOf(0) }
-    val esito by produceState<Result<T>?>(null, chiave, tentativo) { value = runCatching { withContext(Dispatchers.IO) { carica() } } }
-    when {
-        esito == null -> Text("Carico…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(20.dp))
-        esito!!.isFailure -> Column(Modifier.padding(20.dp)) {
-            Text("Non riesco a caricare la pagina. Controlla la connessione.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue))
-            Text("Riprova", style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento),
-                modifier = Modifier.clickable { tentativo++ }.padding(vertical = 12.dp))
-        }
-        else -> contenuto(esito!!.getOrThrow())
-    }
-}
-
-@Composable
-fun PaginaDestinazione(d: Destinazione) {
-    // Impostazioni, Aspetto e Audio hanno già la loro intestazione con "indietro".
-    val nav = LocalNavigazione.current
-    when (d) {
-        Destinazione.Impostazioni -> { it.fonoteca.ui.impostazioni.SchermataImpostazioni(); return }
-        Destinazione.Audio -> { it.fonoteca.ui.player.SchermataAudio(chiudi = nav.indietro, daImpostazioni = true); return }
-        Destinazione.Aspetto -> {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
-            val imp by app.temi.impostazioni.collectAsState()
-            val idTema by app.temi.tema.collectAsState()
-            it.fonoteca.ui.schermate.SchermataAspetto(imp, idTema, app.temi::aggiorna, nav.indietro)
-            return
-        }
-        else -> {}
-    }
-    val ytm = remember { YouTubeMusic() }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            TastoIcona(Icone.indietro, "Indietro", alTocco = LocalNavigazione.current.indietro)
-        }
-        when (d) {
-            is Destinazione.DiAlbum -> Caricamento(d.id, { ytm.paginaAlbum(d.id) }) { PaginaAlbumVista(it) }
-            is Destinazione.DiArtista -> Caricamento(d.id, { ytm.paginaArtista(d.id) }) { PaginaArtistaVista(it) }
-            is Destinazione.DiPlaylist -> Caricamento(d.id, { ytm.braniPlaylist(d.id) }) { PaginaPlaylistVista(d.titolo, it) }
-            is Destinazione.DiPlaylistLocale -> it.fonoteca.ui.libreria.PaginaPlaylistLocale(d.id)
-            is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
-            is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
-            Destinazione.ImportaSpotify -> it.fonoteca.ui.importa.SchermataImporta()
-            Destinazione.AccessoYtm -> it.fonoteca.ui.account.SchermataAccesso()
-            Destinazione.Impostazioni, Destinazione.Aspetto, Destinazione.Audio -> {}
-        }
-    }
-}
 
 @Composable
 private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
@@ -95,7 +43,7 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
 }
 
 @Composable
-private fun PaginaAlbumVista(p: PaginaAlbum) {
+fun PaginaAlbumVista(p: PaginaAlbum) {
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -118,7 +66,7 @@ private fun PaginaAlbumVista(p: PaginaAlbum) {
 }
 
 @Composable
-private fun PaginaArtistaVista(p: PaginaArtista) {
+fun PaginaArtistaVista(p: PaginaArtista) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
@@ -171,7 +119,7 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
 }
 
 @Composable
-private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
+fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     val r = LocalRiproduzione.current
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -194,7 +142,7 @@ private fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
 @Composable
 private fun AzioniAlbum(p: PaginaAlbum) {
     val tema = LocalTema.current
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as it.fonoteca.FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val preferito by app.libreria.albumPreferito(p.album.id).collectAsState(initial = false)
@@ -213,16 +161,16 @@ private fun AzioniAlbum(p: PaginaAlbum) {
 /**
  * Quanti brani di questo album (o playlist) sono scaricati, mentre si scaricano e dopo (piano del 26/11, punto 9):
  * "Scarico… 12 di 17", "in attesa del Wi-Fi", oppure i mancanti con "Riprova i mancanti". Non compare finché non si
- * è chiesto di scaricare almeno un brano della lista.
+ * è chiesto di scaricare almeno un brano della lista. Dove non ci sono scaricamenti (il PC) non compare mai.
  */
 @Composable
 fun AvanzamentoScaricamento(brani: List<Brano>) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val app = ctx.applicationContext as it.fonoteca.FonotecaApp
+    val app = LocalServizi.current
+    val scaricamenti = app.scaricamenti ?: return
     val tema = LocalTema.current
     val chiavi = remember(brani) { brani.map { it.chiave() }.distinct().take(900) }
     val voci by remember(chiavi) { app.db.catalogo().vociAttive(chiavi) }.collectAsState(initial = emptyList())
-    val lavoro by remember { it.fonoteca.archivio.Archivio.stato(ctx) }.collectAsState(initial = it.fonoteca.archivio.StatoLavoro.FERMO)
+    val lavoro by remember { scaricamenti.stato() }.collectAsState(initial = it.fonoteca.archivio.StatoLavoro.FERMO)
     val soloWifi by app.preferenze.soloWifi.collectAsState(initial = false)
     if (voci.isEmpty()) return
     val fatti = voci.count { it.file != null }
@@ -242,7 +190,7 @@ fun AvanzamentoScaricamento(brani: List<Brano>) {
             // "Riprova" serve se il lavoro è fermo o aspetta il prossimo tentativo; non se aspetta solo il Wi-Fi.
             val aspettaWifi = soloWifi && lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA
             if (mancanti > 0 && lavoro != it.fonoteca.archivio.StatoLavoro.IN_CORSO && !aspettaWifi)
-                it.fonoteca.ui.player.AzioneTesto("Riprova i mancanti") { it.fonoteca.archivio.Archivio.avviaLavoro(ctx, sostituisci = true) }
+                it.fonoteca.ui.player.AzioneTesto("Riprova i mancanti") { scaricamenti.riprovaMancanti() }
         }
         if (mancanti > 0) Box(Modifier.padding(top = 2.dp, bottom = 6.dp).fillMaxWidth().height(3.dp).background(tema.colori.bordo)) {
             Box(Modifier.fillMaxWidth(fatti.toFloat() / totale).fillMaxHeight().background(tema.pennelloMateriale()))
@@ -252,15 +200,17 @@ fun AvanzamentoScaricamento(brani: List<Brano>) {
 
 /**
  * Scarica tutti i brani insieme (album, playlist, preferiti; 26/11, richiesta di Claudio): ognuno riceve subito il suo
- * numero FNT e si scaricano in sottofondo, tre alla volta, anche ad app chiusa. Si ascoltano poi senza rete.
+ * numero FNT e si scaricano in sottofondo, tre alla volta, anche ad app chiusa. Si ascoltano poi senza rete. Dove non
+ * ci sono scaricamenti (il PC) il pulsante non compare.
  */
 @Composable
 fun PulsanteScarica(brani: List<Brano>, testo: String = "Scarica tutto") {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scaricamenti = LocalServizi.current.scaricamenti ?: return
+    val avvisi = LocalAvvisi.current
     Pulsante(testo, icona = Icone.scarica) {
         if (brani.isNotEmpty()) {
-            it.fonoteca.archivio.Archivio.archivia(ctx, brani)
-            android.widget.Toast.makeText(ctx, "Scarico ${brani.size} brani in sottofondo", android.widget.Toast.LENGTH_SHORT).show()
+            scaricamenti.archivia(brani)
+            avvisi.avvisa("Scarico ${brani.size} brani in sottofondo")
         }
     }
 }

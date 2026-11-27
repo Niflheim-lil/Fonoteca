@@ -1,7 +1,6 @@
 package it.fonoteca.ui.libreria
 
 import it.fonoteca.Marchio
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,17 +19,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import it.fonoteca.FonotecaApp
+import it.fonoteca.LocalServizi
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
+import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.schermate.Copertina
@@ -55,10 +54,10 @@ fun OspiteAzioniBrano(contenuto: @Composable () -> Unit) {
 @Composable
 private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
-    val ctx = LocalContext.current
+    val avvisi = LocalAvvisi.current
     val preferito by app.libreria.preferito(b).collectAsState(initial = false)
     val voceArchivio by remember(b.id) { app.db.catalogo().voceFlusso(b.chiave()) }.collectAsState(initial = null)
     val archiviato = voceArchivio?.takeIf { it.rimossoIl == null }
@@ -74,7 +73,7 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            fun avvisa(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
+            fun avvisa(t: String) = avvisi.avvisa(t)
             VoceMenu(Icone.avanti, "Suona dopo") { r?.suonaDopo(b); avvisa("Suona dopo questo"); chiudi() }
             VoceMenu(Icone.coda, "Aggiungi in coda") { r?.aggiungiInCoda(b); avvisa("Aggiunto in coda"); chiudi() }
             VoceMenu(Icone.aggiungi, "Aggiungi a playlist", aPlaylist)
@@ -96,10 +95,13 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
             VoceMenu(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dai preferiti" else "Aggiungi ai preferiti") {
                 app.libreria.cambiaPreferito(b, !preferito); chiudi()
             }
-            if (archiviato == null) VoceMenu(Icone.scarica, "Scarica (resta tuo, anche senza rete)") {
-                it.fonoteca.archivio.Archivio.archivia(ctx, listOf(b)); avvisa("Scaricamento avviato"); chiudi()
-            } else VoceMenu(Icone.togli, "Togli dall'archivio · ${Marchio.numero(archiviato.fnt)}") {
-                it.fonoteca.archivio.Archivio.togli(ctx, b.chiave()); avvisa("Tolto dall'archivio"); chiudi()
+            // Dove non ci sono scaricamenti (il PC) le due voci non compaiono; sul telefono ci sono sempre.
+            app.scaricamenti?.let { s ->
+                if (archiviato == null) VoceMenu(Icone.scarica, "Scarica (resta tuo, anche senza rete)") {
+                    s.archivia(listOf(b)); avvisa("Scaricamento avviato"); chiudi()
+                } else VoceMenu(Icone.togli, "Togli dall'archivio · ${Marchio.numero(archiviato.fnt)}") {
+                    s.togli(b.chiave()); avvisa("Tolto dall'archivio"); chiudi()
+                }
             }
             b.albumId?.let { id -> VoceMenu(Icone.fonoteca, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }
             b.idArtisti.firstOrNull()?.let { id -> VoceMenu(Icone.home, "Vai all'artista") { nav.apri(Destinazione.DiArtista(id, b.artisti.firstOrNull())); chiudi() } }
@@ -121,8 +123,8 @@ private fun VoceMenu(icona: ImageVector, testo: String, alTocco: () -> Unit) {
 @Composable
 private fun SceltaPlaylist(brani: List<Brano>, chiudi: () -> Unit) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
-    val ctx = LocalContext.current
+    val app = LocalServizi.current
+    val avvisi = LocalAvvisi.current
     val ambito = rememberCoroutineScope()
     val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
     var nuova by remember { mutableStateOf(false) }
@@ -131,7 +133,7 @@ private fun SceltaPlaylist(brani: List<Brano>, chiudi: () -> Unit) {
             nuova = false
             if (nome != null) ambito.launch {
                 app.libreria.creaPlaylist(nome, brani)
-                Toast.makeText(ctx, "Playlist «$nome» creata", Toast.LENGTH_SHORT).show(); chiudi()
+                avvisi.avvisa("Playlist «$nome» creata"); chiudi()
             }
         }
         return
@@ -150,7 +152,7 @@ private fun SceltaPlaylist(brani: List<Brano>, chiudi: () -> Unit) {
                     Row(Modifier.fillMaxWidth().height(56.dp).clickable {
                         ambito.launch {
                             val n = app.libreria.aggiungiAPlaylist(p.id, brani)
-                            Toast.makeText(ctx, if (n == 0) "Già presente in «${p.nome}»" else "Aggiunto a «${p.nome}»", Toast.LENGTH_SHORT).show()
+                            avvisi.avvisa(if (n == 0) "Già presente in «${p.nome}»" else "Aggiunto a «${p.nome}»")
                             chiudi()
                         }
                     }, verticalAlignment = Alignment.CenterVertically) {

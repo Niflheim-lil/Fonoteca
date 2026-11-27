@@ -45,13 +45,19 @@ kotlin {
             // Preferenze riceve un DataStore<Preferences>: il tipo sta nella firma pubblica.
             api(libs.datastore.preferences.core)
             implementation(libs.kotlinx.serialization.json)
+            // Le copertine (Copertina in Schermate.kt): la stessa Coil 3.6.3 dell'app.
+            implementation(libs.coil.compose)
         }
         // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
         androidMain.dependencies { implementation(libs.datastore.preferences) }
         // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
         jvmMain { resources.srcDir("src/androidMain/res") }
-        // Lo SQLite incluso solo sul PC: sul telefono Room resta sullo SQLite di sistema.
-        jvmMain.dependencies { implementation(libs.sqlite.bundled) }
+        jvmMain.dependencies {
+            // Lo SQLite incluso solo sul PC: sul telefono Room resta sullo SQLite di sistema.
+            implementation(libs.sqlite.bundled)
+            // Le copertine dalla rete per Coil sul PC (sul telefono le dà già l'app, con lo stesso modulo).
+            implementation(libs.coil.okhttp)
+        }
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)
