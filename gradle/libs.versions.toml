@@ -12,6 +12,7 @@ composeBom = "2026.11.01"
 # graphics-shapes c'è il vincolo in app/build.gradle.kts). Si passa alla 1.13.0 appena esce, comunque prima di
 # distribuire il programma per Windows.
 composeMultiplatform = "1.13.0-rc01"
+composeMultiplatformMaterial3 = "1.13.0-rc01"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
@@ -44,6 +45,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 cmp-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 cmp-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatformMaterial3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

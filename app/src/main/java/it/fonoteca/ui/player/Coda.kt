@@ -157,8 +157,3 @@ fun SchermataCoda(chiudi: () -> Unit, azioniExtra: @Composable RowScope.(List<Br
         }
     }
 }
-
-/** Azione secondaria: dal 26/11 un pulsante tonale (prima un link azzurro, che con tanti link faceva "mappazzone"). */
-@Composable
-fun AzioneTesto(testo: String, primaria: Boolean = false, icona: androidx.compose.ui.graphics.vector.ImageVector? = null, alTocco: () -> Unit) =
-    Pulsante(testo, primario = primaria, icona = icona, alTocco = alTocco)

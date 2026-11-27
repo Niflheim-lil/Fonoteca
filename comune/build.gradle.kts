@@ -30,6 +30,7 @@ kotlin {
             api(libs.cmp.runtime)
             api(libs.cmp.foundation)
             api(libs.cmp.ui)
+            api(libs.cmp.material3)
         }
         // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
         jvmMain { resources.srcDir("src/androidMain/res") }

@@ -2,7 +2,6 @@ package it.fonoteca.ui.schermate
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -196,18 +194,5 @@ private fun RigaFascia(fascia: Fascia, scelto: IdTema, alTocco: () -> Unit) {
         val t = Temi.di(scelto)
         Text(scelto.nome, style = t.stileTesto(14.sp, FontWeight.SemiBold, t.colori.suChiaro),
             modifier = Modifier.clip(t.forme.piccola).background(t.colori.accento).padding(horizontal = 10.dp, vertical = 6.dp))
-    }
-}
-
-/** Interruttore squadrato (niente pillole): binario rettangolare, cursore quadrato che scorre. */
-@Composable
-fun Interruttore(acceso: Boolean) {
-    val tema = LocalTema.current
-    val x by animateDpAsState(if (acceso) 22.dp else 2.dp, label = "cursore")
-    Box(Modifier.size(width = 46.dp, height = 26.dp).clip(tema.forme.piccola)
-        .background(if (acceso) tema.colori.accento.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
-        .border(1.dp, if (acceso) tema.colori.accento else tema.colori.bordo, tema.forme.piccola)) {
-        Box(Modifier.offset(x = x, y = 3.dp).size(20.dp).clip(tema.forme.piccola)
-            .background(if (acceso) tema.colori.accento else tema.colori.testoTenue))
     }
 }

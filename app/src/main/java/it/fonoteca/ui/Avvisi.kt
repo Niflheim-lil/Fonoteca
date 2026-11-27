@@ -10,41 +10,19 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import it.fonoteca.aggiornamenti.Aggiornamenti
 import it.fonoteca.aggiornamenti.Diagnostica
 import it.fonoteca.aggiornamenti.Rilascio
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
-
-@Composable
-private fun Finestra(chiudi: () -> Unit, contenuto: @Composable ColumnScope.() -> Unit) {
-    val tema = LocalTema.current
-    Dialog(onDismissRequest = chiudi) {
-        Column(Modifier.clip(tema.forme.pannello).background(tema.colori.fondo2).border(1.dp, tema.colori.bordo, tema.forme.pannello)
-            .padding(18.dp).verticalScroll(rememberScrollState()), content = contenuto)
-    }
-}
-
-@Composable
-private fun Bottone(testo: String, principale: Boolean = false, alTocco: () -> Unit) {
-    val tema = LocalTema.current
-    Text(testo, style = tema.stileTesto(15.sp, FontWeight.SemiBold, if (principale) tema.colori.accento else tema.colori.testoTenue),
-        modifier = Modifier.clickable(onClick = alTocco).padding(12.dp))
-}
 
 /** All'apertura: se c'è una versione più nuova, l'avviso con le novità (compiti 9 e 26). */
 @Composable
