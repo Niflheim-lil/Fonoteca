@@ -37,7 +37,15 @@ import java.util.concurrent.ConcurrentHashMap
  * ("recenti", "consigliati", "fuori", "racc:<id>", "preferiti", "pl:<id>", "albloc:<titolo>\n<artista>",
  * "albyt:<id>", "cerca:<testo>") ed è codificato con Uri.encode.
  */
-class AlberoAuto(private val app: FonotecaApp, private val ambito: CoroutineScope) : MediaLibrarySession.Callback {
+class AlberoAuto(
+    private val app: FonotecaApp,
+    private val ambito: CoroutineScope,
+    /** Tasti multimediali (cuffie, auto) che il servizio vuole fermare prima di Media3: true = ignorato (compito 58). */
+    private val filtroTasti: (MediaSession.ControllerInfo, android.content.Intent) -> Boolean = { _, _ -> false },
+) : MediaLibrarySession.Callback {
+
+    override fun onMediaButtonEvent(sessione: MediaSession, controller: MediaSession.ControllerInfo, intent: android.content.Intent): Boolean =
+        filtroTasti(controller, intent)
 
     companion object {
         const val RADICE = "radice"

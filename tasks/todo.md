@@ -518,4 +518,32 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   GitHub: il controllo della firma ora fallisce davvero (`set -o pipefail`), e `Controllo librerie` apre una
   segnalazione anche se si ferma il rilascio. Restano fuori dal controllo automatico i cast impliciti come quello di
   `RuntimeShader`: per quelli serve provare l'APK di rilascio su un emulatore con Android 8 (vedi compito 48).
+- [x] **58. Sul Redmi i brani si fermano subito e non partono** · Claudio (27/11 mattina, 0.8.0 da GitHub, Wi-Fi):
+  "seleziono le canzoni, vedo che le seleziona ma si stoppano in automatico e non partono", nessun messaggio.
+  Verificato: YouTube non blocca la rete di casa; prove dal vivo di `sorgenti` passano (YouTube, SoundCloud,
+  ricerca); la 0.8.1 sugli emulatori suonava. Da chiedere: account YouTube Music collegato sul telefono? Da fare:
+  emulatore `Brotify_Android14` (API 34, `-port 5556`) con la 0.8.0, poi la 0.8.1, logcat; se non si riproduce,
+  registro dal telefono via USB.
+  **Causa trovata (27/11, registro del Redmi via USB, Redmi 23053RN02Y Android 15, 0.8.0, account YTM collegato):**
+  non è la rete né YouTube (nessun errore di apertura, nessun "Servizio: Errore su"). Sono le **cuffie Bluetooth JBL
+  Tune 530BT**: ogni volta che il lettore passa a PLAYING, entro 50-100 ms arriva dalle cuffie il comando AVRCP PAUSE
+  (`AvrcpTargetService: sendMediaKeyEvent ... key=70 pushed=true to it.fonoteca`, poi `KEYCODE_MEDIA_PAUSE` dal servizio
+  Bluetooth), quindi il brano parte e si ferma subito. Successo solo dalle 09:49 alle 10:00 (dal 20/11 mai altrove),
+  subito dopo che WhatsApp aveva preso il focus audio per un video/vocale (09:46:53 e 09:49:01): le cuffie sono rimaste
+  in uno stato "in pausa" e rispondevano con PAUSE a ogni avvio; alle 10:07 è tornato tutto normale da solo.
+  Emulatore Android 14 con la 0.8.0 senza account: suona. Difesa possibile nell'app (0.8.2): in
+  `MediaSession.Callback.onMediaButtonEvent` (c'è in Media3 1.11.1) ignorare un PAUSE dalle cuffie che arriva entro
+  ~1,5 s da un avvio chiesto nell'app. Notato anche: dopo il focus restituito da WhatsApp (09:47:07) la 0.8.0 non è
+  ripartita da sola (restava PAUSED a 64 s): da verificare con la 0.8.1.
+  **Fatto (0.8.2, Claudio: "procedi con entrambe"):** (1) `player\ScudoCuffie.kt` + `ScudoCuffieTest` (5 prove): un
+  KEYCODE_MEDIA_PAUSE che non viene da Brotify e arriva entro 1,5 s da quando il lettore suona si ignora (PLAY_PAUSE e
+  HEADSETHOOK restano a Media3 per il doppio tocco); collegato in `AlberoAuto.onMediaButtonEvent` tramite
+  `ServizioFonoteca.tastoDaIgnorare`. Nel registro ogni tasto ricevuto (`Servizio: Tasto ... da <pacchetto>`) e ogni
+  pausa ignorata. Provato con l'APK di rilascio su Android 14 e 8.1 (`input keyevent` arriva come pacchetto "android"):
+  pausa a 0,5-1,4 s ignorata, pausa dopo 3 s valida; pausa dalla notifica subito dopo l'avvio valida; player a schermo
+  intero su 8.1 senza crash. (2) Ripresa dopo WhatsApp: **non è un difetto**, alle 09:42:17 Brotify era già in pausa
+  (messa da Claudio), quindi al focus restituito è giustamente rimasto fermo; sull'emulatore con una chiamata finta
+  (`adb emu gsm call` / `gsm cancel`, focus GAIN_TRANSIENT della suoneria) la 0.8.0 riparte da sola.
+  Da notare: subito dopo l'aggiornamento, con l'app appena aperta, un PLAY esterno (cuffie) non ha fatto partire nulla
+  finché non si è suonato dall'app (preesistente? da verificare con la 0.8.1).
 

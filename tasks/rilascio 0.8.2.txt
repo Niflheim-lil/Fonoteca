@@ -1,0 +1,9 @@
+Brotify 0.8.2
+
+- Non si chiude più sui telefoni con Android 8, 9, 10, 11 e 12 (all'apertura, al primo brano o aprendo il player)
+- Dissolvenza tra i brani rifatta: niente più brani incrociati né audio sporco, il volume scende e sale morbido
+- Radio con due modi nuovi: Scoperte (artisti che non ascolti ancora) e Dai preferiti (anche senza rete)
+- "Radio da questo brano" nel menu di ogni brano
+- Il brano in ascolto si riconosce nelle liste; toccarlo di nuovo non lo fa ripartire da capo
+- Il tema "a ogni brano" cambia solo quando cambia davvero il brano
+- Cuffie Bluetooth che mandano "pausa" appena il brano parte (per esempio dopo un video di WhatsApp): il brano ora continua
