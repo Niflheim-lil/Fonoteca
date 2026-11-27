@@ -20,8 +20,10 @@ data class StatoPlayer(
     val ripeti: Ripeti = Ripeti.NO,
 )
 
-/** La coda come la vede l'interfaccia: i brani nell'ordine della lista e quale suona. */
-/** La coda vista dall'interfaccia; [daRadio] dice, voce per voce, se l'ha aggiunta la radio. */
+/**
+ * La coda vista dall'interfaccia: i brani nell'ordine della lista, quale suona ([indice]) e, voce per voce, se l'ha
+ * aggiunta la radio ([daRadio]).
+ */
 data class StatoCoda(val brani: List<Brano> = emptyList(), val indice: Int = -1, val daRadio: List<Boolean> = emptyList())
 
 /**
