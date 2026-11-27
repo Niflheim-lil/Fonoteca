@@ -561,3 +561,13 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   righe delle liste, caratteri scalati per occupare lo stesso spazio), oppure cambiare carattere solo con una
   transizione che non faccia saltare il contenuto. `ui\tema\MotoreTemi.kt`, `ui\tema` (tipografia dei temi),
   `ui\player\Effetti.kt`. Solo DOPO le fasi dell'app PC.
+- [ ] **62. Immagini delle playlist: modificarle e importarle** · Claudio (27/11): poter cambiare l'immagine di una
+  playlist e importare quelle delle playlist esportate o collegate da Spotify, YouTube Music e SoundCloud. Oggi
+  `PlaylistEntita.copertina` c'e' gia' (colonna, NULL = si usa la copertina del primo brano, vedi `PlaylistRiassunto`
+  in `dati\Dao.kt`). Da fare: (a) nel menu della playlist "Cambia immagine" (dalla galleria del telefono, con
+  ritaglio quadrato, file copiato nella memoria dell'app; anche "Torna all'automatica"); (b) all'importazione
+  prendere l'immagine originale: Spotify dalla pagina embed della playlist (`sorgenti\spotify\Embed.kt`; lo zip di
+  esportazione di Spotify probabilmente non contiene immagini: verificare), YouTube Music dalle miniature della
+  playlist (InnerTube), SoundCloud da artwork_url (`sorgenti\ProfiloSoundCloud.kt`); (c) le immagini scelte a mano
+  devono entrare nella copia di sicurezza (`dati\Copia.kt`) e, con l'app unica, nell'allineamento telefono-PC.
+  Solo DOPO le fasi dell'app PC.
