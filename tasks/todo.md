@@ -555,5 +555,5 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   `adb logcat -s Dissolvenza` nella build di prova su più passaggi, anche a mano.
 - [ ] **61. Migliorare il cambio dei temi** · Claudio: "dobbiamo migliorare lo switch dei temi". Da capire con lui cosa
   non va: passaggio brusco (serve una transizione animata tra i colori e gli effetti), momento sbagliato, o la scelta
-  della rotazione. `ui	ema\MotoreTemi.kt`, `ui\player\Effetti.kt`.
+  della rotazione. `ui\tema\MotoreTemi.kt`, `ui\player\Effetti.kt`.
 
