@@ -15,16 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Lo stato del collegamento a SoundCloud, per le Impostazioni e la Libreria. */
-data class StatoSoundCloud(
-    val nome: String? = null,
-    val link: String? = null,
-    val miPiace: Int = 0,
-    val playlist: Int = 0,
-    val inCorso: String? = null,
-    val errore: String? = null,
-) { val collegato get() = link != null }
-
 /**
  * SoundCloud collegato dal profilo pubblico (26/11, richiesta di Claudio): si scrive il nome o si incolla il link,
  * e i "Mi piace" e le playlist arrivano in Libreria tra le playlist seguite ("Mi piace su SoundCloud" più una per

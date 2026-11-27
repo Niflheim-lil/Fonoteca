@@ -19,8 +19,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class StatoAccount(val collegato: Boolean = false, val nome: String? = null, val daRicollegare: Boolean = false)
-
 /**
  * Account di YouTube Music (compito 18). I cookie del browser interno si salvano CIFRATI (AES-GCM con una chiave
  * del Keystore di Android, che non esce dal telefono) nella memoria privata dell'app; non vanno nei log né nei backup.

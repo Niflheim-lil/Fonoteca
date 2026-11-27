@@ -14,12 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import it.fonoteca.FonotecaApp
+import it.fonoteca.LocalServizi
 import it.fonoteca.home.ProblemaHome
 import it.fonoteca.home.Raccolta
 import it.fonoteca.home.brano
@@ -41,7 +40,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SchermataHome(apriAspetto: () -> Unit) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val c by app.home.contenuto.collectAsState()
@@ -51,16 +50,11 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     val ambito = rememberCoroutineScope()
     LaunchedEffect(Unit) { app.home.apri() }
     // Tornata la rete, la Home si prepara da sola (oltre al tasto "Riprova").
-    val ctx = LocalContext.current
     DisposableEffect(Unit) {
-        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
-        val richiamo = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) {
-                if (app.home.problema.value == ProblemaHome.RETE) ambito.launch { app.home.aggiorna() }
-            }
+        val avviso = app.rete.allaRiconnessione {
+            if (app.home.problema.value == ProblemaHome.RETE) ambito.launch { app.home.aggiorna() }
         }
-        runCatching { cm?.registerDefaultNetworkCallback(richiamo) }
-        onDispose { runCatching { cm?.unregisterNetworkCallback(richiamo) } }
+        onDispose { avviso.close() }
     }
     val saluto = remember { when (java.time.LocalTime.now().hour) { in 5..12 -> "Buongiorno"; in 13..17 -> "Buon pomeriggio"; in 18..22 -> "Buonasera"; else -> "Buonanotte" } }
 
@@ -137,7 +131,7 @@ fun SchermataHome(apriAspetto: () -> Unit) {
 @Composable
 private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean, riprova: () -> Unit) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val scaricati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val brani = remember(scaricati) { scaricati.filter { it.file != null }.map { it.branoArchiviato() } }
@@ -203,7 +197,6 @@ fun PaginaRaccolta(titolo: String, sottotitolo: String, brani: List<Brano>) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
-    val ctx = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {

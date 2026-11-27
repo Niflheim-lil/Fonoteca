@@ -1,10 +1,13 @@
 package it.fonoteca
 
 import android.app.Application
+import it.fonoteca.account.ServizioAccountAndroid
+import it.fonoteca.account.ServizioSoundCloudAndroid
 import it.fonoteca.archivio.ScaricamentiAndroid
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.di
+import it.fonoteca.home.OsservatoreReteAndroid
 import it.fonoteca.player.Riproduzione
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.MotoreTemi
@@ -15,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Punto di partenza dell'app: un solo database, una sola copia delle impostazioni e del motore dei temi. Fa anche da
- * [ServiziApp] per le schermate comuni, con gli scaricamenti dell'Archivio.
+ * [ServiziApp] per le schermate comuni, con gli scaricamenti dell'Archivio, l'account, SoundCloud e la rete del telefono.
  */
 class FonotecaApp : Application(), ServiziApp {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -25,6 +28,12 @@ class FonotecaApp : Application(), ServiziApp {
     override val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
     override val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
     override val scaricamenti by lazy { ScaricamentiAndroid(this) }
+    override val account by lazy { ServizioAccountAndroid(this) }
+    override val soundCloud by lazy { ServizioSoundCloudAndroid(this) }
+    override val rete by lazy { OsservatoreReteAndroid(this) }
+    // Sul telefono ci sono sempre: SchermataAccesso (browser interno) e SchermataImporta.
+    override val accessoYtmDisponibile = true
+    override val importaSpotifyDisponibile = true
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
 
     override fun onCreate() {

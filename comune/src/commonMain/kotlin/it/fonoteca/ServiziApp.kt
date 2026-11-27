@@ -1,11 +1,14 @@
 package it.fonoteca
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import it.fonoteca.account.ServizioAccount
+import it.fonoteca.account.ServizioSoundCloud
 import it.fonoteca.archivio.Scaricamenti
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.home.MotoreHome
+import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.ui.tema.MotoreTemi
 
 /**
@@ -21,6 +24,15 @@ interface ServiziApp {
 
     /** null dove gli scaricamenti non ci sono (il PC): Scarica, l'avanzamento e Togli dall'archivio non compaiono. */
     val scaricamenti: Scaricamenti?
+    val account: ServizioAccount
+    val soundCloud: ServizioSoundCloud
+    val rete: OsservatoreRete
+
+    /** false dove manca la pagina di accesso a YouTube Music (il browser interno del telefono): Collega e Ricollega non compaiono. */
+    val accessoYtmDisponibile: Boolean
+
+    /** false dove manca l'importazione da Spotify del telefono: il tasto Importa da Spotify non compare. */
+    val importaSpotifyDisponibile: Boolean
 }
 
 /** Lo fornisce la radice dell'interfaccia: se manca ci si ferma subito invece di tacere. */

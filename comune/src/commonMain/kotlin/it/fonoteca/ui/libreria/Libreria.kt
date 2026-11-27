@@ -16,13 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import it.fonoteca.FonotecaApp
+import it.fonoteca.LocalServizi
 import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
@@ -57,7 +56,7 @@ fun AlbumEntita.album() = Album(id, titolo, artista, anno, copertina, tipo, idAr
 @Composable
 fun SchermataLibreria(apriAspetto: () -> Unit) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     var sezione by rememberSaveable { mutableStateOf(SezioneLibreria.GENERALE) }
@@ -73,11 +72,13 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     val inAttesa by app.db.catalogo().quantiInAttesa().collectAsState(initial = 0)
     val ambito = rememberCoroutineScope()
 
-    if (nuova) FinestraNome("Nuova playlist", "", "Crea") { nome -> nuova = false; if (nome != null) ambito.launchCrea(app, nome) }
+    if (nuova) FinestraNome("Nuova playlist", "", "Crea") { nome -> nuova = false; if (nome != null) ambito.launchCrea(app.libreria, nome) }
 
     Column(Modifier.fillMaxSize()) {
         Testata(Scheda.LIBRERIA, apriAspetto)
-        SelettoreSezioni(SezioneLibreria.entries, sezione, { it.nome }) { sezione = it }
+        // Dove gli scaricamenti non ci sono (il PC) la linguetta Album scaricati non compare; sul telefono c'è sempre.
+        val sezioni = remember(app) { if (app.scaricamenti != null) SezioneLibreria.entries else SezioneLibreria.entries - SezioneLibreria.ALBUM_SCARICATI }
+        SelettoreSezioni(sezioni, sezione, { it.nome }) { sezione = it }
         CercaEOrdina(testo, { testo = it }, ordine) { ordine = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size] }
         // Ricerca e ordinamento valgono per la sezione aperta (preferiti, album, playlist).
         val preferitiVisti = remember(preferiti, testo, ordine) {
@@ -92,18 +93,19 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
             SezioneLibreria.GENERALE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 // Scorciatoie (piano estetico del 26/11, al posto dei riquadri con i numeri): una riga per sezione.
                 item {
-                    val account by it.fonoteca.account.Account.stato.collectAsState()
+                    val account by app.account.stato.collectAsState()
                     Column(Modifier.padding(top = 4.dp)) {
-                        Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · $inAttesa brani in arrivo" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
+                        if (app.scaricamenti != null) Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · $inAttesa brani in arrivo" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
                         Scorciatoia(Icone.cuore, "Album preferiti", "${albumPreferiti.size}") { sezione = SezioneLibreria.ALBUM_PREFERITI }
                         Scorciatoia(Icone.playlist, "Playlist", "${playlist.size}") { sezione = SezioneLibreria.PLAYLIST }
                         when {
                             account.collegato && !account.daRicollegare ->
                                 Scorciatoia(Icone.play, "YouTube Music", account.nome ?: "Collegato") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
-                            else -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
+                            // Senza la pagina di accesso (il PC) non c'è niente da collegare: la riga non compare.
+                            app.accessoYtmDisponibile -> Scorciatoia(Icone.play, "YouTube Music", if (account.daRicollegare) "Accesso scaduto" else null,
                                 azione = { Pulsante(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) } }) { nav.apri(Destinazione.AccessoYtm) }
                         }
-                        val sc by it.fonoteca.account.SoundCloudProfilo.stato.collectAsState()
+                        val sc by app.soundCloud.stato.collectAsState()
                         if (sc.collegato) Scorciatoia(Icone.audio, "SoundCloud", sc.inCorso ?: sc.nome) { filtro = FiltroPlaylist.SEGUITE; sezione = SezioneLibreria.PLAYLIST }
                         else Scorciatoia(Icone.audio, "SoundCloud", null, azione = { Pulsante("Collega") { nav.apri(Destinazione.Impostazioni) } }) { nav.apri(Destinazione.Impostazioni) }
                     }
@@ -113,7 +115,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                     Column {
                         Text("Tocca il cuore su un brano: lo ritrovi qui, anche senza account.",
                             style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 4.dp))
-                        Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
+                        if (app.importaSpotifyDisponibile) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
                     }
                 } else {
                     val brani = preferitiVisti.map { it.brano() }
@@ -153,7 +155,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
                     .filter { corrisponde(testo, it.nome, it.autore) }
                     .let { l -> when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.nome.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.autore.orEmpty().lowercase() } } }
-                val account by it.fonoteca.account.Account.stato.collectAsState()
+                val account by app.account.stato.collectAsState()
                 val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
                 if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
@@ -224,12 +226,12 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
 @Composable
 fun PannelloAccount() {
     val tema = LocalTema.current
-    val ctx = LocalContext.current
+    val app = LocalServizi.current
     val nav = LocalNavigazione.current
-    val account by it.fonoteca.account.Account.stato.collectAsState()
+    val account by app.account.stato.collectAsState()
     var conferma by remember { mutableStateOf(false) }
     if (conferma) FinestraConferma("Scollegare YouTube Music?", "${Marchio.NOME} dimentica la chiave di accesso. Libreria e playlist sul telefono restano.", "Scollega") { si ->
-        conferma = false; if (si) it.fonoteca.account.Account.esci(ctx)
+        conferma = false; if (si) app.account.esci()
     }
     Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +244,7 @@ fun PannelloAccount() {
                 }, style = tema.stileTesto(13.5.sp, FontWeight.Normal, if (account.collegato && !account.daRicollegare) tema.colori.testo else tema.colori.testoTenue))
             }
             when {
-                !account.collegato || account.daRicollegare -> AzioneTesto(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) }
+                !account.collegato || account.daRicollegare -> if (app.accessoYtmDisponibile) AzioneTesto(if (account.daRicollegare) "Ricollega" else "Collega") { nav.apri(Destinazione.AccessoYtm) }
                 else -> {
                     AzioneTesto("Piaciuti") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
                     AzioneTesto("Esci") { conferma = true }
@@ -284,7 +286,7 @@ private fun PlaylistAccount(soloQuesta: Boolean) {
 
 private fun origine(o: String) = when (o) { "spotify" -> "da Spotify"; "youtube" -> "da YouTube Music"; "soundcloud" -> "da SoundCloud"; else -> null }
 
-private fun kotlinx.coroutines.CoroutineScope.launchCrea(app: FonotecaApp, nome: String) = launch { app.libreria.creaPlaylist(nome) }
+private fun kotlinx.coroutines.CoroutineScope.launchCrea(libreria: Libreria, nome: String) = launch { libreria.creaPlaylist(nome) }
 
 /** Album con almeno un brano archiviato, ricavati dall'archivio FNT (nome album + artista), con quanti brani. */
 fun albumDaArchivio(l: List<BranoArchiviato>): List<Pair<Album, Int>> = l.filter { !it.album.isNullOrBlank() }
@@ -324,7 +326,7 @@ private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Albu
 @Composable
 fun PaginaPlaylistLocale(id: Long) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val pl by app.db.playlistViste().playlist(id).collectAsState(initial = null)
@@ -387,7 +389,7 @@ fun PaginaPlaylistLocale(id: Long) {
 @Composable
 fun PaginaAlbumScaricato(titolo: String, artista: String?) {
     val tema = LocalTema.current
-    val app = LocalContext.current.applicationContext as FonotecaApp
+    val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val suoi = remember(archiviati) {

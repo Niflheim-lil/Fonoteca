@@ -47,6 +47,8 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             // Le copertine (Copertina in Schermate.kt): la stessa Coil 3.6.3 dell'app.
             implementation(libs.coil.compose)
+            // Il riordino trascinando della playlist propria (Libreria.kt): la stessa reorderable 3.1.0 dell'app.
+            implementation(libs.reorderable)
         }
         // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.
         androidMain.dependencies { implementation(libs.datastore.preferences) }
