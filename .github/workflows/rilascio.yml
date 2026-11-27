@@ -97,6 +97,7 @@ jobs:
 
       - name: Controllo della firma
         run: |
+          set -o pipefail   # senza, "| head -3" nasconde una firma che non va
           APK="app/build/outputs/apk/release/brotify-${{ steps.v.outputs.nome }}.apk"
           test -f "$APK"
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
