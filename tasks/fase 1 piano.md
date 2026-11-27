@@ -24,9 +24,10 @@ minori cambiano le fette così:
   org.jetbrains.androidx.{lifecycle,savedstate,navigationevent}.*, dopo aver visto che i loro AAR non hanno codice
   (classes.jar con il solo .kotlin_module) né provider nel manifest. Qualunque altra voce ferma la fetta.
 - **F1.** Nel comune solo runtime, foundation e ui di Compose Multiplatform: Rotazione, Forme e Icone non usano
-  Material3. Il Material3 di Compose Multiplatform 1.13.0-rc01 porterebbe nell'APK androidx.graphics:graphics-shapes
-  1.1.0 (oggi 1.0.1): entra nella F3, la prima fetta che usa Text e Icon, con nell'app il vincolo
-  `constraints { implementation("androidx.graphics:graphics-shapes") { version { strictly("1.0.1") } } }`.
+  Material3. Il Material3 di Compose Multiplatform entra nella F3, la prima fetta che usa Text e Icon. Il vincolo
+  `constraints { implementation("androidx.graphics:graphics-shapes") { version { strictly("1.0.1") } } }` è già
+  nell'app dalla F1 (19a97fe), perché graphics-shapes 1.1.0 lo chiede anche il foundation di Compose Multiplatform
+  1.13.0-rc01, non solo il suo Material3: la F3 non lo aggiunge.
 - **F4, F5, F7 (file veri nelle prove JVM).** fonoteca.db (con -wal e -shm), impostazioni.preferences_pb e home.json
   di prova vanno in `comune/src/jvmTest/resources/`, presi dalla variante di prova con dati FINTI (mai dal Redmi), e in
   `.gitattributes` *.db, *.db-wal, *.db-shm e *.preferences_pb diventano binary. Nelle prove si copiano in una cartella
@@ -56,7 +57,7 @@ minori cambiano le fette così:
 
 ## Decisioni
 
-- **Versione di Compose Multiplatform nel modulo comune** 1.13.0-rc01 adesso (runtime, foundation, ui e material3 1.13.0-rc01, con le coordinate dirette nel catalogo, niente alias compose.* e niente plugin org.jetbrains.compose nel comune). Si passa alla 1.13.0 appena esce, comunque prima di distribuire il programma per Windows. Nell'app restano il BOM 2026.11.01 e le dipendenze Compose dirette.  
+- **Versione di Compose Multiplatform nel modulo comune** 1.13.0-rc01 adesso (runtime, foundation e ui 1.13.0-rc01 dalla F1, material3 1.13.0-rc01 dalla F3, con le coordinate dirette nel catalogo, niente alias compose.* e niente plugin org.jetbrains.compose nel comune). Si passa alla 1.13.0 appena esce, comunque prima di distribuire il programma per Windows. Nell'app restano il BOM 2026.11.01 e le dipendenze Compose dirette.  
   *Perché:* Sul telefono il codice di Compose è sempre quello androidx: le varianti Android di CMP sono gusci vuoti e Gradle prende la versione più alta. Quindi con tutte e due le scelte l'APK resta con Compose 1.13.0 e Material3 1.5.0 come oggi. Con la 1.12.2 però il comune compilerebbe contro Compose 1.12.1 e Material3 1.5.0-alpha22, le cui API sperimentali (il ModalBottomSheet del menu ⋯) sono cambiate prima della 1.5.0: un errore così si vede solo usando l'app. La rc01 ha le API definitive di Compose 1.13.0 e Material3 1.5.0, dà al PC lo stesso Material3 del telefono e porta le correzioni delle risorse. In cambio chiede compileSdk 37.1 (il comune passa a 37.2 come l'app), Kotlin 2.4.20 (siamo a 2.4.21) e minSdk 24 (siamo a 26).
 - **Caratteri: risorse Compose o R.font su Android** Su Android resta Font(R.font.x, peso), tramite internal expect fun carattere(file: FileCarattere, peso: FontWeight): Font con un when esaustivo sulle 20 costanti R.font del comune (it.fonoteca.comune.R). I 20 TTF vanno in comune/src/androidMain/res/font, con le risorse Android abilitate nel comune. La stessa cartella entra nel jar del PC, dove carattere() usa androidx.compose.ui.text.platform.Font(resource = 'font/<nome>.ttf', peso). Niente risorse Compose (Res).  
   *Perché:* Il telefono tiene lo stesso caricamento bloccante, la stessa scelta del peso e lo stesso grassetto sintetico di VT323. Caratteri, Temi e il predefinito di LocalTema restano val non @Composable (con Font(Res.font.x) andrebbero ristrutturati). I file esistono in un solo originale. Il when esplicito serve perché R8 con isShrinkResources toglierebbe i font cercati per nome.
@@ -138,11 +139,11 @@ minori cambiano le fette così:
 
 **Modifiche alla build.**
 
-- gradle/libs.versions.toml: versioni composeMultiplatform = 1.13.0-rc01 e composeMultiplatformMaterial3 = 1.13.0-rc01; librerie cmp-runtime (org.jetbrains.compose.runtime:runtime), cmp-foundation (org.jetbrains.compose.foundation:foundation), cmp-ui (org.jetbrains.compose.ui:ui) e cmp-material3 (org.jetbrains.compose.material3:material3)
-- comune/build.gradle.kts: plugin kotlin-compose (org.jetbrains.kotlin.plugin.compose 2.4.21, opzioni predefinite come nell'app); nel blocco android compileSdk { version = release(37) { minorApiLevel = 2 } } al posto di compileSdk = 36; commonMain.dependencies con api di cmp-runtime, cmp-foundation, cmp-ui e cmp-material3; jvmTest.dependencies con junit; task jvmTest con lo stesso testLogging degli altri moduli
+- gradle/libs.versions.toml: versione composeMultiplatform = 1.13.0-rc01; librerie cmp-runtime (org.jetbrains.compose.runtime:runtime), cmp-foundation (org.jetbrains.compose.foundation:foundation) e cmp-ui (org.jetbrains.compose.ui:ui). Material3 arriva nella F3
+- comune/build.gradle.kts: plugin kotlin-compose (org.jetbrains.kotlin.plugin.compose 2.4.21, opzioni predefinite come nell'app); nel blocco android compileSdk { version = release(37) { minorApiLevel = 2 } } al posto di compileSdk = 36; commonMain.dependencies con api di cmp-runtime, cmp-foundation e cmp-ui; jvmTest.dependencies con junit; task jvmTest con lo stesso testLogging degli altri moduli
 - Niente plugin org.jetbrains.compose nel comune (servirà al modulo pc per l'installatore) e niente alias compose.*
 - Nel comando delle prove di .github/workflows/controllo-librerie.yml (riga 44) e di rilascio.yml (riga 96) si aggiungono :suono:test e :comune:jvmTest
-- app/build.gradle.kts invariato: il BOM 2026.11.01 e le dipendenze Compose dirette restano e decidono le versioni nell'APK
+- app/build.gradle.kts riceve solo il vincolo strictly 1.0.1 su androidx.graphics:graphics-shapes (lo chiede il foundation di Compose Multiplatform); il BOM 2026.11.01 e le dipendenze Compose dirette restano e decidono le versioni nell'APK
 
 **Modifiche all'app.**
 
@@ -232,7 +233,7 @@ minori cambiano le fette così:
 
 **Modifiche alla build.**
 
-- Nessuna
+- gradle/libs.versions.toml: versione composeMultiplatformMaterial3 = 1.13.0-rc01 e libreria cmp-material3 (org.jetbrains.compose.material3:material3); comune/build.gradle.kts: api di cmp-material3 in commonMain.dependencies. Il vincolo su graphics-shapes nell'app c'è già dalla F1
 
 **Modifiche all'app.**
 
