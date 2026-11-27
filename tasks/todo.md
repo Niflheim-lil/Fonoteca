@@ -482,4 +482,30 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   leggero di vibrazione alla scelta. Emulatore: A, A, A → un solo cambio; B, B → un solo cambio.
 - [ ] **55. Brotify per il PC, in pari con il telefono** · piano in `tasks\app PC 2026-11-26.md` (strada A consigliata:
   una sola app Kotlin con parte comune; fase 0 = prototipo audio con FFmpeg). Aspetta le 5 decisioni di Claudio.
+- [x] **56. L'app si chiudeva a ogni brano sul telefono di un amico** · Claudio: "ogni volta che prova a riprodurre un
+  brano l'applicazione si chiude". Causa: NewPipe Extractor (`Utils.decodeUrlUtf8`/`encodeUrlUtf8`) usa
+  `URLDecoder.decode` e `URLEncoder.encode` con `Charset`, che esistono solo da Android 13: su Android 12 e precedenti
+  ogni brano finiva in `NoSuchMethodError` sul thread di ExoPlayer e l'app si chiudeva (il Redmi con Android 14/15 e
+  gli emulatori 34/35 non lo vedevano). ESITO: libreria di compatibilità `desugar_jdk_libs_nio` al posto di
+  `desugar_jdk_libs` (porta quelle funzioni, e `InputStream.transferTo`, fino ad Android 8); in `Flussi.kt` un
+  `LinkageError` diventa un errore del brano invece di chiudere l'app; `scripts\controlla_api.py` cerca nell'APK le
+  chiamate Java più nuove di Android 8 e ferma il rilascio (passo "Controllo per i telefoni con Android vecchio" in
+  `rilascio.yml`, vale anche per gli aggiornamenti automatici di NewPipe). Emulatore Android 12 (API 31, 27/11 notte):
+  la 0.8.0 si chiude premendo Riproduci su "Oh Rosa! Oh Rosa" (`NoSuchMethodError` su `URLDecoder.decode` nel
+  registro); la versione corretta suona lo stesso brano (in riproduzione, posizione che avanza, nessun crash). Da
+  chiedere all'amico: modello del telefono e versione di Android, per conferma.
+- [x] **57. Altri due crash sui telefoni vecchi, trovati dalla revisione della 56** · (1) `Riproduzione.collega()`
+  chiamava `context.mainExecutor` (Android 9) a ogni avvio: su Android 8.0/8.1 l'app non si apriva; ora
+  `ContextCompat.getMainExecutor`. (2) `Effetti.kt`: dopo `remember { if (SDK_INT >= 33) … }` Kotlin aggiunge un cast a
+  `RuntimeShader` che gira su ogni telefono; fino ad Android 10 la classe non c'è e il player a schermo intero si
+  chiudeva (solo nelle build di rilascio: in quelle di prova D8 aggiunge una classe finta). Ora il controllo della
+  versione sta fuori da `remember`. ESITO: lint `NewApi` è "fatal" (`lint { fatal += "NewApi"; checkDependencies =
+  true }`): la build di rilascio si ferma, provato sul codice di prima (fermo su `Riproduzione.kt:104`).
+  `controlla_api.py` rinforzato su indicazione della revisione: tipi e campi oltre alle chiamate, classi dell'APK che
+  estendono classi Java (`Coda : ArrayList` → `removeFirst`, API 35), "da quando" della classe e dei legami
+  extends/implements, `invoke-polymorphic` (VarHandle), Java che Android non ha (errore se è NewPipe o il nostro codice),
+  e si ferma se dexdump fallisce o mancano gli strumenti su GitHub; provato su un dex finto con 6 casi a rischio.
+  GitHub: il controllo della firma ora fallisce davvero (`set -o pipefail`), e `Controllo librerie` apre una
+  segnalazione anche se si ferma il rilascio. Restano fuori dal controllo automatico i cast impliciti come quello di
+  `RuntimeShader`: per quelli serve provare l'APK di rilascio su un emulatore con Android 8 (vedi compito 48).
 

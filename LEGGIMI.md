@@ -155,7 +155,9 @@ Da quel momento:
   (compaiono nell'avviso dell'app); oppure un'etichetta `git tag -a v0.3.1 -m "Novità" && git push --tags`;
 - **le correzioni di NewPipe** (la libreria che legge YouTube): l'azione *Controllo librerie* gira ogni mattina; se
   c'è una versione nuova la prova e pubblica da sola un rilascio. Se le prove non passano apre una segnalazione
-  (*Issues*) e GitHub ti manda un'email.
+  (*Issues*) e GitHub ti manda un'email. Ogni rilascio, anche questo, si ferma se l'APK chiama funzioni di Java che
+  mancano sui telefoni con Android 8 a 12 (passo "Controllo per i telefoni con Android vecchio"): lì l'app si
+  chiuderebbe al primo brano, come è successo con la 0.8.0.
 
 La chiave di firma (`keystore\fonoteca.jks`) va custodita: senza, nessun aggiornamento si installa più sopra la
 versione vecchia. Copie: `keystore\`, `_copia_chiave_firma\`, chiavetta esterna, segreti di GitHub. Mai su WhatsApp
@@ -167,6 +169,9 @@ o per email.
   SoundCloud, Spotify, testi) con le prove sulle risposte vere salvate in `sorgenti/src/test/resources`.
 - `gradlew :sorgenti:test :app:testDebugUnitTest` prove senza rete; `-Pdalvivo` aggiunge quelle dal vivo;
   `gradlew :app:connectedDebugAndroidTest` prove sull'emulatore (database, carico, Android Auto).
+- `python scripts/controlla_api.py <file.apk>`: cerca nell'APK le chiamate a funzioni di Java più nuove di Android 8
+  (minSdk 26), che sui telefoni vecchi chiudono l'app; la libreria di compatibilità è `desugar_jdk_libs_nio`, non
+  quella normale, perché NewPipe usa `URLEncoder`/`URLDecoder` con `Charset` (Android 13).
 - Variante `misura`: si installa accanto all'app vera con 2000 brani finti e i comandi per le prove di carico
   (cronologia, importazione Spotify da 2000 piaciuti).
 - Piano e stato dei compiti: `tasks/todo.md`; specifica: `SPEC.md`.
