@@ -3,6 +3,7 @@ package it.fonoteca.player
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -101,7 +102,7 @@ class Riproduzione(
                     delay(250)
                 }
             }
-        }, context.mainExecutor)
+        }, ContextCompat.getMainExecutor(context))   // context.mainExecutor esiste solo da Android 9: su Android 8 l'app non si apriva
     }
 
     private fun conController(azione: (MediaController) -> Unit) {

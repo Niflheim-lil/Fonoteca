@@ -65,7 +65,10 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
         avanzamento.animateTo(1f, tween(durata(tema.id), easing = LinearEasing))
     }
     val inclinazione = if (tema.id == IdTema.CROMO && !ridotte) rememberInclinazione() else null
-    val shader = remember(tema.id) { if (Build.VERSION.SDK_INT >= 33) Shaders.per(tema.id) else null }
+    // Il controllo della versione va FUORI da remember: dopo remember Kotlin aggiunge un cast a RuntimeShader che gira
+    // su ogni telefono, e fino ad Android 10 la classe non esiste (NoClassDefFoundError aprendo il player, solo nelle
+    // build di rilascio; in quelle di prova D8 aggiunge una classe finta e non si vede).
+    val shader = if (Build.VERSION.SDK_INT >= 33) remember(tema.id) { Shaders.per(tema.id) } else null
     val testo = rememberTextMeasurer()
 
     Box(modifier) {

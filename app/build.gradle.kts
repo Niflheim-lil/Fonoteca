@@ -80,6 +80,14 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
+    // NewApi (funzioni di Android più nuove di minSdk usate senza controllo della versione) ferma la build di
+    // rilascio: lintVitalRelease, che parte con assembleRelease, guarda solo i difetti "fatal". Senza questa riga il
+    // 27/11 è uscito context.mainExecutor (Android 9) chiamato all'avvio: su Android 8 l'app non si apriva.
+    lint {
+        fatal += "NewApi"
+        checkDependencies = true
+    }
+
     packaging {
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
