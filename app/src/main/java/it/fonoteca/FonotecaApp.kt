@@ -3,6 +3,7 @@ package it.fonoteca
 import android.app.Application
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
+import it.fonoteca.dati.di
 import it.fonoteca.player.Riproduzione
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.MotoreTemi
@@ -17,7 +18,7 @@ class FonotecaApp : Application() {
     val db by lazy { FonotecaDb.di(this) }
     val preferenze by lazy { Preferenze(this) }
     val temi by lazy { MotoreTemi(preferenze, ambito) }
-    val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) }
+    val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
     val home by lazy { it.fonoteca.home.MotoreHome(this) }
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
 

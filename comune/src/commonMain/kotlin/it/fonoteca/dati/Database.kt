@@ -1,9 +1,7 @@
 package it.fonoteca.dati
 
-import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
@@ -31,11 +29,12 @@ abstract class FonotecaDb : RoomDatabase() {
     abstract fun abbinamenti(): AbbinamentiDao
     abstract fun copia(): CopiaDao
 
-    companion object {
-        @Volatile private var istanza: FonotecaDb? = null
-        fun di(context: Context): FonotecaDb = istanza ?: synchronized(this) {
-            istanza ?: Room.databaseBuilder(context.applicationContext, FonotecaDb::class.java, "fonoteca.db")
-                .build().also { istanza = it }
-        }
-    }
+    /** Vuoto: le aperture stanno nelle piattaforme, `FonotecaDb.di(context)` su Android e `apriDatabasePc(file)` sul PC. */
+    companion object
 }
+
+/**
+ * Esegue [blocco] in una transazione di scrittura: o passa tutto o non cambia niente (copia di sicurezza). Su Android
+ * è withTransaction come prima del modulo comune; sul PC una transazione immediata sulla connessione di scrittura.
+ */
+internal expect suspend fun <R> FonotecaDb.inTransazione(blocco: suspend () -> R): R

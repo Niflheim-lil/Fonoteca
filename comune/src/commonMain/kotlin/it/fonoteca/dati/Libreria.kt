@@ -1,5 +1,6 @@
 package it.fonoteca.dati
 
+import it.fonoteca.Registro
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Brano
 import kotlinx.coroutines.CoroutineScope
@@ -8,8 +9,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Operazioni sulla libreria personale: preferiti di brani e album, playlist proprie (compiti 12 e 13). */
-class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope) {
+/**
+ * Operazioni sulla libreria personale: preferiti di brani e album, playlist proprie (compiti 12 e 13).
+ * [accountCollegato] dice se c'è l'account di YouTube Music: senza valore predefinito, così nessuna piattaforma
+ * smette in silenzio di mandare i mi piace.
+ */
+class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, private val accountCollegato: () -> Boolean) {
     private fun adesso() = System.currentTimeMillis()
 
     fun preferito(b: Brano): Flow<Boolean> = db.preferiti().branoPreferito(b.chiave())
@@ -17,9 +22,9 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope) {
         db.brani().inserisciSeMancano(listOf(b.entita()))
         if (preferito) db.preferiti().aggiungiBrano(PreferitoBrano(b.chiave(), adesso())) else db.preferiti().togliBrano(b.chiave())
         // Con l'account collegato il cuore vale anche su music.youtube.com (compito 19).
-        if (b.fonte == it.fonoteca.sorgenti.Fonte.YOUTUBE_MUSIC && it.fonoteca.account.Account.stato.value.collegato) {
+        if (b.fonte == it.fonoteca.sorgenti.Fonte.YOUTUBE_MUSIC && accountCollegato()) {
             runCatching { it.fonoteca.sorgenti.YouTubeMusic().mettiMiPiace(b.id, preferito) }
-                .onFailure { e -> android.util.Log.w("Libreria", "Mi piace non inviato a YouTube Music: ${e.message}") }
+                .onFailure { e -> Registro.w("Libreria", "Mi piace non inviato a YouTube Music: ${e.message}") }
         }
     }
 

@@ -9,4 +9,9 @@
 *.jks binary
 *.apk binary
 *.zip binary
+# Database e impostazioni di prova presi dall'emulatore (comune/src/jvmTest/resources): byte per byte
+*.db binary
+*.db-wal binary
+*.db-shm binary
+*.preferences_pb binary
 *.bat text eol=crlf

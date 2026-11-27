@@ -4,7 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
+
+// Schema del database esportato a ogni versione, in una sola copia: serve alle migrazioni automatiche (i dati non si
+// perdono mai) e alle prove di migrazione dell'app, che lo ricevono negli asset di androidTest.
+room { schemaDirectory("$projectDir/schemas") }
 
 // Il codice comune di Brotify per telefono (android) e PC (jvm), fase 1 del piano in tasks/fase 1 piano.md.
 // Con soli bersagli JVM (Android e desktop) il commonMain può usare le classi Java e i moduli JVM puri come `sorgenti`
@@ -31,11 +38,26 @@ kotlin {
             api(libs.cmp.foundation)
             api(libs.cmp.ui)
             api(libs.cmp.material3)
+            // Il database (FonotecaDb, entità, DAO) sta nelle firme pubbliche, con Brano di sorgenti e i Flow.
+            api(project(":sorgenti"))
+            api(libs.room.runtime)
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
         }
         // I caratteri restano in un solo originale: sul PC la stessa cartella res entra nel jar (font/<nome>.ttf).
         jvmMain { resources.srcDir("src/androidMain/res") }
-        jvmTest.dependencies { implementation(libs.junit) }
+        // Lo SQLite incluso solo sul PC: sul telefono Room resta sullo SQLite di sistema.
+        jvmMain.dependencies { implementation(libs.sqlite.bundled) }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlinx.coroutines.test)
+        }
     }
+}
+
+dependencies {
+    add("kspAndroid", libs.room.compiler)
+    add("kspJvm", libs.room.compiler)
 }
 
 tasks.named<Test>("jvmTest") {

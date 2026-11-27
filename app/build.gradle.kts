@@ -4,12 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
-
-// Schema del database esportato a ogni versione: serve per le migrazioni (i dati non si perdono mai).
-room { schemaDirectory("$projectDir/schemas") }
 
 // La chiave di firma vive in keystore\ (fuori dal controllo di versione). Su GitHub arriva dai segreti.
 val firma = Properties().apply {
@@ -101,6 +96,9 @@ androidComponents {
                 ?.outputFileName?.set("brotify-${uscita.versionName.get()}.apk")
         }
     }
+    // Il database sta nel modulo comune con i suoi schemi: le prove di migrazione (MigrationTestHelper) li leggono
+    // dagli asset delle prove, dove prima li metteva il plugin Room applicato qui.
+    onVariants { v -> v.androidTest?.sources?.assets?.addStaticSourceDirectory(rootProject.file("comune/schemas").path) }
 }
 
 dependencies {
@@ -126,8 +124,6 @@ dependencies {
     constraints { implementation("androidx.graphics:graphics-shapes") { version { strictly("1.0.1") } } }
 
     implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
-    ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)

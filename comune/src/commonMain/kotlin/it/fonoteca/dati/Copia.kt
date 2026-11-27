@@ -6,7 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.withTransaction
+import it.fonoteca.Registro
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -79,7 +79,7 @@ object Copia {
     /** Il nome proposto per il file: fonoteca-copia-2026-11-26.json. */
     fun nomeFile(oggi: java.time.LocalDate = java.time.LocalDate.now()) = "brotify-copia-$oggi.json"
 
-    suspend fun esporta(db: FonotecaDb, versioneApp: String): String = db.withTransaction {
+    suspend fun esporta(db: FonotecaDb, versioneApp: String): String = db.inTransazione {
         val d = db.copia()
         json.encodeToString(CopiaLibreria.serializer(), CopiaLibreria(
             creataIl = System.currentTimeMillis(), app = versioneApp,
@@ -105,9 +105,9 @@ object Copia {
         val (c, motivo) = leggi(testo)
         if (c == null) return EsitoRipristino.FileNonValido(motivo!!)
         return try {
-            db.withTransaction<EsitoRipristino> {
+            db.inTransazione<EsitoRipristino> {
                 val d = db.copia()
-                if (d.contenutiPersonali() > 0) return@withTransaction EsitoRipristino.LibreriaNonVuota
+                if (d.contenutiPersonali() > 0) return@inTransazione EsitoRipristino.LibreriaNonVuota
                 d.metti(c.brani)
                 d.mettiAlbum(c.album)
                 d.mettiCatalogo(c.catalogo.map { it.copy(file = null, byte = 0, formato = null) })
@@ -121,7 +121,7 @@ object Copia {
                 EsitoRipristino.Fatto(c.brani.size, c.playlist.size, c.preferitiBrani.size, attive.size, attive.sumOf { it.byte } / 1_000_000)
             }
         } catch (e: Exception) {
-            android.util.Log.w("Copia", "Ripristino non riuscito, libreria intatta", e)
+            Registro.w("Copia", "Ripristino non riuscito, libreria intatta", e)
             EsitoRipristino.FileNonValido("La copia non si può ripristinare (dati incoerenti): sul telefono non è cambiato niente.")
         }
     }
