@@ -768,8 +768,7 @@ avrà le sue regole. Le pagine Importa e Accesso e le quattro sezioni del telefo
 MainActivity con LocalPartiPiattaforma; i due Boolean provvisori della F9 (`accessoYtmDisponibile` e
 `importaSpotifyDisponibile`) non ci sono più: Libreria guarda `accessoYtm != null` e `importaSpotify != null`.
 
-**Differenze rispetto al piano della F12.** ServiziApp ha anche `versione` (le Informazioni comuni non vedono il
-BuildConfig dell'app). Il comune dichiara `implementation(libs.okhttp)` (la stessa 5.5.1 di sorgenti e dell'app):
+**Differenze rispetto al piano della F12.** Il comune dichiara `implementation(libs.okhttp)` (la stessa 5.5.1 di sorgenti e dell'app):
 le Informazioni leggono Rete.vigile, che è un Interceptor di OkHttp, e senza il tipo il comune non compila;
 nell'elenco delle dipendenze di rilascio compare solo il ramo comune -> okhttp 5.5.1 verso un modulo già presente.
 
