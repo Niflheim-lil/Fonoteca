@@ -28,6 +28,8 @@ class ProcessoreFonoteca : BaseAudioProcessor() {
     var compressione: Boolean get() = catena.compressione; set(v) { catena.compressione = v }
     /** L'entrata breve dopo un cambio di brano a mano, sui campioni (compito 60): il servizio la arma prima del salto. */
     val entrata = EntrataDopoUnSalto()
+    /** Solo il lettore della sessione muove gli sfondi: durante la sovrapposizione l'altro suona ma non conta (P4b). */
+    @Volatile var misuraIlLivello = true
 
     private var formato = AudioFormat.NOT_SET
     private var appoggio = FloatArray(0)
@@ -59,7 +61,7 @@ class ProcessoreFonoteca : BaseAudioProcessor() {
             val x = a[i]
             if (float) uscita.putFloat(x) else uscita.putShort((x * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
         }
-        LivelloAudio.valore = catena.livello
+        if (misuraIlLivello) LivelloAudio.valore = catena.livello
         uscita.flip()
     }
 

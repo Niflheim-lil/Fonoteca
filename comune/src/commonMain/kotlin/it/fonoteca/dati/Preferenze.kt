@@ -73,6 +73,7 @@ class Preferenze(private val ds: DataStore<Preferences>) {
         val uniforme = booleanPreferencesKey("audio_volume_uniforme")
         val compressione = booleanPreferencesKey("audio_compressione")
         val dissolvenza = androidx.datastore.preferences.core.intPreferencesKey("audio_dissolvenza_s")
+        val precarica = stringPreferencesKey("audio_precarica")
     }
     val audio: Flow<ImpostazioniAudio> = ds.data.map { p ->
         ImpostazioniAudio(
@@ -82,11 +83,13 @@ class Preferenze(private val ds: DataStore<Preferences>) {
             volumeUniforme = p[A.uniforme] ?: true,
             compressione = p[A.compressione] ?: false,
             dissolvenzaSecondi = p[A.dissolvenza] ?: 0,
+            precarica = p[A.precarica].enumO(Precarica.WIFI),
         )
     }
     suspend fun salvaAudio(a: ImpostazioniAudio) = ds.edit { p ->
         p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
         p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
+        p[A.precarica] = a.precarica.name
     }
 
     // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
@@ -123,10 +126,31 @@ data class ImpostazioniAudio(
     val preset: String? = null,
     val volumeUniforme: Boolean = true,
     val compressione: Boolean = false,
-    /** 0 = senza pause (gapless); 2..10 = dissolvenza tra un brano e l'altro. */
+    /** 0 = senza pause (gapless); 2..10 = i due brani si sovrappongono per tanti secondi. */
     val dissolvenzaSecondi: Int = 0,
+    /** Quando il brano dopo si carica in anticipo (P4b). */
+    val precarica: Precarica = Precarica.WIFI,
 ) {
     override fun equals(other: Any?) = other is ImpostazioniAudio && eqAttivo == other.eqAttivo && guadagni.contentEquals(other.guadagni) &&
-        preset == other.preset && volumeUniforme == other.volumeUniforme && compressione == other.compressione && dissolvenzaSecondi == other.dissolvenzaSecondi
-    override fun hashCode() = guadagni.contentHashCode() * 31 + dissolvenzaSecondi
+        preset == other.preset && volumeUniforme == other.volumeUniforme && compressione == other.compressione &&
+        dissolvenzaSecondi == other.dissolvenzaSecondi && precarica == other.precarica
+    override fun hashCode() = (guadagni.contentHashCode() * 31 + dissolvenzaSecondi) * 31 + precarica.hashCode()
+}
+
+/**
+ * Precarica del brano dopo (P4b, Claudio: "si può decidere se permetterlo con il wi-fi, con i dati o di non usarlo"):
+ * mentre suona un brano, il successivo si carica in un secondo lettore, così il salto con Successivo parte subito e la
+ * sovrapposizione comincia in tempo. Costa i dati di un brano che magari si salta.
+ */
+enum class Precarica(val nome: String, val spiegazione: String) {
+    WIFI("Con il Wi-Fi", "Su una rete senza limiti di traffico; con i dati del telefono si carica quando parte."),
+    DATI("Anche con i dati", "Sempre pronto; con i dati del telefono consuma qualcosa in più se poi lo salti."),
+    MAI("Mai", "Il brano dopo si carica quando parte (con la dissolvenza, pochi secondi prima); il salto aspetta il caricamento.");
+
+    /** Si può caricare adesso il brano dopo, su una rete [aConsumo] (dati del telefono o Wi-Fi a consumo)? */
+    fun permessa(aConsumo: Boolean): Boolean = when (this) {
+        WIFI -> !aConsumo
+        DATI -> true
+        MAI -> false
+    }
 }

@@ -111,6 +111,48 @@ class DissolvenzaTest {
         assertTrue(dopo.all { it == 1f })
     }
 
+    @Test fun nellIncrocioIlVolumeInsiemeNonCalaMai() {
+        // P4b: con uscita ed entrata in fila, a 6 s il volume restava sotto -30 dB per 4,5 s. Incrociati, la somma
+        // delle potenze resta 1 (0 dB) dall'inizio alla fine, ogni 33 ms (un giro del servizio).
+        val d = 6000L
+        for (t in 0L..d step 33) {
+            val esce = Dissolvenza.uscitaIncrociata(d - t, d)
+            val entra = Dissolvenza.entrataIncrociata(t, d)
+            assertEquals("a $t ms", 1f, esce * esce + entra * entra, 1e-4f)
+            assertTrue("sotto -30 dB a $t ms", db(kotlin.math.sqrt(esce * esce + entra * entra)) > -30f)
+        }
+        // A metà tutti e due a -3 dB; agli estremi uno pieno e l'altro muto, esatti.
+        assertEquals(-3f, db(Dissolvenza.uscitaIncrociata(3000, d)), 0.05f)
+        assertEquals(-3f, db(Dissolvenza.entrataIncrociata(3000, d)), 0.05f)
+        assertEquals(1f, Dissolvenza.uscitaIncrociata(d, d), 0f); assertEquals(0f, Dissolvenza.uscitaIncrociata(0, d), 0f)
+        assertEquals(0f, Dissolvenza.entrataIncrociata(0, d), 0f); assertEquals(1f, Dissolvenza.entrataIncrociata(d, d), 0f)
+        // Fuori dall'incrocio niente cambia; durata 0 = nessun incrocio.
+        assertEquals(1f, Dissolvenza.uscitaIncrociata(60_000, d), 0f)
+        assertEquals(1f, Dissolvenza.entrataIncrociata(60_000, d), 0f)
+        assertEquals(1f, Dissolvenza.uscitaIncrociata(100, 0), 0f)
+    }
+
+    @Test fun lIncrocioScendeESaleSenzaSalti() {
+        val d = 4000L
+        var esce = 1f; var entra = 0f
+        for (t in 33L..d step 33) {
+            val u = Dissolvenza.uscitaIncrociata(d - t, d); val e = Dissolvenza.entrataIncrociata(t, d)
+            assertTrue("chi esce risale a $t ms", u <= esce + 1e-6f)
+            assertTrue("chi entra riscende a $t ms", e >= entra - 1e-6f)
+            assertTrue("salto in uscita a $t ms", esce - u < 0.03f)
+            assertTrue("salto in entrata a $t ms", e - entra < 0.03f)
+            esce = u; entra = e
+        }
+    }
+
+    @Test fun lIncrocioDuraQuantoSceltoMaiPiuDiUnTerzoDeiDueBrani() {
+        assertEquals(6000L, Dissolvenza.durataIncrocio(6, 200_000, 180_000))
+        assertEquals(6000L, Dissolvenza.durataIncrocio(6, 200_000, 0))         // durata del successivo ignota
+        assertEquals(5000L, Dissolvenza.durataIncrocio(10, 15_000, 200_000))   // brano che finisce corto
+        assertEquals(4000L, Dissolvenza.durataIncrocio(10, 200_000, 12_000))   // brano che entra corto
+        assertEquals(0L, Dissolvenza.durataIncrocio(0, 200_000, 200_000))      // "Senza pause"
+    }
+
     @Test fun laCurvaNonHaSalti() {
         var prima = Dissolvenza.curva(0f)
         var p = 0f
