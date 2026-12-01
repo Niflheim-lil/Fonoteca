@@ -64,6 +64,28 @@ class SoloSuSoundCloudTest {
         assertEquals(listOf("CENERE", "OUVERTURE"), RilevanzaSoundCloud.soloSuSoundCloud(artista).map { it.titolo })
     }
 
+    @Test fun iBraniDellArtistaCercatoContano() {
+        // P1c: la ricerca "lazza" non porta CENERE, la lista intera dei brani di Lazza sì.
+        val r = RisultatiRicerca(emptyList(), emptyList(), emptyList(), soundcloud = listOf(sc("Lazza", "CENERE"), sc("Lazza", "BOZZA 2019")),
+            principaleYtm = Elemento.DiArtista(Artista("UC1", "Lazza", null)))
+        assertEquals(listOf("CENERE", "BOZZA 2019"), RilevanzaSoundCloud.soloSuSoundCloud(r).map { it.titolo })
+        assertEquals(listOf("BOZZA 2019"), RilevanzaSoundCloud.soloSuSoundCloud(r.copy(braniArtista = listOf(yt("CENERE", "Lazza")))).map { it.titolo })
+    }
+
+    @Test fun artistaNominatoNellaRicerca() {
+        val lazza = Artista("UC1", "Lazza", null)
+        val vuoto = RisultatiRicerca(emptyList(), emptyList(), emptyList())
+        assertEquals("UC1", RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(principaleYtm = Elemento.DiArtista(lazza)), "lazza"))
+        // Un brano in cima: i suoi artisti, se la ricerca li nomina.
+        val cenere = yt("CENERE", "Lazza").copy(idArtisti = listOf("UC1"))
+        assertEquals("UC1", RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(principaleYtm = Elemento.DiBrano(cenere)), "Lazza Cenere"))
+        assertNull(RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(principaleYtm = Elemento.DiBrano(cenere)), "cenere"))
+        // Fra gli artisti trovati; parte di una parola non vale ("lazzaro"), nemmeno un nome troppo corto.
+        assertEquals("UC1", RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(artisti = listOf(Artista("UC2", "Sfera Ebbasta", null), lazza)), "lazza e sfera"))
+        assertNull(RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(artisti = listOf(lazza)), "lazzaro"))
+        assertNull(RilevanzaSoundCloud.artistaDaConfrontare(vuoto.copy(artisti = listOf(Artista("UC3", "BB", null))), "bb king"))
+    }
+
     @Test fun senzaYouTubeMusicRestanoTutti() {
         val soundcloud = listOf(sc("Lazza", "CENERE"), sc("Lazza", "OUVERTURE"))
         assertEquals(soundcloud, RilevanzaSoundCloud.soloSuSoundCloud(soundcloud, emptyList()))

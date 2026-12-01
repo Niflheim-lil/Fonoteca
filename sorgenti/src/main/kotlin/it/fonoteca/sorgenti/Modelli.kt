@@ -72,6 +72,8 @@ data class RisultatiRicerca(
     val misti: List<Elemento> = emptyList(),
     /** Se YouTube Music ha corretto un refuso ("salmmo" → "salmo"), la ricerca corretta. */
     val correzione: String? = null,
+    /** Tutti i brani dell'artista cercato su YouTube Music: servono solo a riconoscere i doppioni di SoundCloud (P1c). */
+    val braniArtista: List<Brano> = emptyList(),
 )
 
 /** Un flusso audio pronto da suonare. */

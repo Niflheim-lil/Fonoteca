@@ -53,6 +53,8 @@ class YouTubeMusic(private val lingua: String = "it", private val paese: String 
     fun novita(): List<Album> = HomeYtm.novita(chiama("browse", buildJsonObject { put("browseId", "FEmusic_new_releases_albums") }))
 
     fun paginaArtista(id: String): PaginaArtista = Pagine.artista(chiama("browse", buildJsonObject { put("browseId", id) }), id)
+    /** Tutti i brani dell'artista [id] (la lista intera dei suoi brani, due richieste); i più ascoltati se la lista non c'è. */
+    fun braniArtista(id: String): List<Brano> = paginaArtista(id).let { p -> p.idTuttiIBrani?.let(::braniPlaylist) ?: p.braniTop }
     fun paginaAlbum(id: String): PaginaAlbum = Pagine.album(chiama("browse", buildJsonObject { put("browseId", id) }), id)
 
     /** Brani simili a [videoId], per continuare quando la coda finisce. */

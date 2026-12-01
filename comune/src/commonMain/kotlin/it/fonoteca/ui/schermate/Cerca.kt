@@ -34,6 +34,7 @@ import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -72,7 +73,8 @@ data class StatoCerca(
 
 /**
  * La ricerca, leggera (piano del 26/11, punto 2): mentre si scrive, dopo una pausa, UNA richiesta a YouTube Music (la
- * ricerca mista), più la sezione Brani solo se in cima c'è un brano di cui serve l'album; SoundCloud a parte. Le sezioni
+ * ricerca mista), più la sezione Brani solo se in cima c'è un brano di cui serve l'album o se SoundCloud ha trovato
+ * brani da confrontare (P1c, con in più tutti i brani dell'artista nominato); SoundCloud a parte. Le sezioni
  * Artisti, Album, Brani e Playlist si caricano quando le apri. Le ricerche degli ultimi 10 minuti si riusano senza
  * richiedere nulla; scrivendo altro, le richieste vecchie si annullano davvero.
  */
@@ -83,6 +85,8 @@ class CercaViewModel : ViewModel() {
     val stato: StateFlow<StatoCerca> = _stato
     private var lavoro: Job? = null
     private var lavoroSezione: Job? = null
+    /** La sezione Brani in arrivo e il testo per cui è stata chiesta (vedi [sezioneBrani]). */
+    private var braniInArrivo: Pair<String, Deferred<RisultatiRicerca>>? = null
 
     /** Le ultime ricerche, per non richiederle tornando indietro con la cancellazione. */
     private class Ricordo(val stato: StatoCerca, val quando: Long)
@@ -93,14 +97,14 @@ class CercaViewModel : ViewModel() {
 
     fun scrivi(t: String) {
         _stato.update { it.copy(testo = t) }
-        lavoro?.cancel(); lavoroSezione?.cancel()
+        lavoro?.cancel(); lavoroSezione?.cancel(); braniInArrivo?.second?.cancel()
         if (t.isBlank()) { _stato.update { StatoCerca(sezione = it.sezione, ordini = it.ordini) }; return }
         lavoro = viewModelScope.launch { delay(450); avvia(t) }
     }
 
     /** Tasto "cerca" o "Riprova": si chiede di nuovo a YouTube, senza usare la ricerca ricordata. */
     fun cercaSubito() {
-        lavoro?.cancel(); lavoroSezione?.cancel()
+        lavoro?.cancel(); lavoroSezione?.cancel(); braniInArrivo?.second?.cancel()
         val t = _stato.value.testo
         if (t.isNotBlank()) { memoria.remove(chiave(t)); lavoro = viewModelScope.launch { avvia(t) } }
     }
@@ -146,7 +150,24 @@ class CercaViewModel : ViewModel() {
                 launch {
                     // Fino a 30 nella sezione Brani, i primi 5 nella Generale (patch 0.9).
                     val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, QUANTI_SC) } }.getOrDefault(emptyList())
-                    _stato.update { st -> st.risultati?.takeIf { st.testo == t }?.let { conRisultati(st, it.copy(soundcloud = brani)) } ?: st }
+                    // P1c: col nome di un artista la ricerca mista porta pochi brani di YouTube Music, e quelli famosi
+                    // (CENERE di Lazza) passerebbero per "solo su SoundCloud". Prima si aspettano la sezione Brani (la
+                    // stessa della linguetta) e tutti i brani dell'artista nominato; intanto la sezione di SoundCloud
+                    // non c'è, così compare una volta sola e già filtrata. Quello che non arriva non conta.
+                    var dellArtista = emptyList<Brano>()
+                    if (brani.isNotEmpty()) coroutineScope {
+                        if (SezioneRicerca.BRANI !in _stato.value.caricate) launch {
+                            try { sezioneBrani(t, r).await() }
+                            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) { Registro.w("Cerca", "Brani di YouTube Music per SoundCloud non caricati", e) }
+                        }
+                        RilevanzaSoundCloud.artistaDaConfrontare(r, r.correzione ?: t)?.let { id -> launch {
+                            dellArtista = try { withContext(Dispatchers.IO) { ytm.braniArtista(id) } }
+                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (e: Exception) { Registro.w("Cerca", "Brani dell'artista $id non caricati", e); emptyList() }
+                        } }
+                    }
+                    _stato.update { st -> if (st.testo == t) conSoundCloud(st, brani, dellArtista) else st }
                     ricorda(t)
                 }
                 g.daCaricare?.let { e ->
@@ -181,20 +202,34 @@ class CercaViewModel : ViewModel() {
         lavoroSezione?.cancel()
         _stato.update { it.copy(sezioneInCarico = sez) }
         lavoroSezione = viewModelScope.launch {
-            val nuovo = try { ytm.sezione(t, filtro, r) }
+            val nuovo = try { if (sez == SezioneRicerca.BRANI) sezioneBrani(t, r).await() else ytm.sezione(t, filtro, r) }
                 catch (e: kotlinx.coroutines.CancellationException) {
                     _stato.update { if (it.sezioneInCarico == sez) it.copy(sezioneInCarico = null) else it }
                     throw e
                 } catch (e: Exception) { Registro.w("Cerca", "Sezione ${sez.nome} non caricata", e); null }
-            _stato.update { s2 ->
-                when {
-                    s2.testo != t -> s2
-                    nuovo == null -> s2.copy(sezioneInCarico = null, sezioneNonRiuscita = sez)
-                    else -> (s2.risultati?.let { conRisultati(s2, conSezione(it, nuovo, filtro)) } ?: s2).copy(caricate = s2.caricate + sez, sezioneInCarico = null)
-                }
-            }
-            ricorda(t)
+            if (nuovo == null) _stato.update { s2 -> if (s2.testo != t) s2 else s2.copy(sezioneInCarico = null, sezioneNonRiuscita = sez) }
+            else aggiungiSezione(t, sez, nuovo)
         }
+    }
+
+    /**
+     * La sezione Brani di YouTube Music per [t], con una richiesta sola anche se la chiedono sia la linguetta Brani sia
+     * il filtro "Solo su SoundCloud" (P1c): chi arriva mentre è in corso aspetta la stessa. Cambiare linguetta non la
+     * annulla (il filtro la aspetta ancora); scrivere altro sì. Arrivata, entra subito nei risultati.
+     */
+    private fun sezioneBrani(t: String, r: RisultatiRicerca): Deferred<RisultatiRicerca> =
+        braniInArrivo?.takeIf { it.first == t && it.second.isActive }?.second
+            ?: viewModelScope.async { ytm.sezione(t, YouTubeMusic.Filtro.BRANI, r).also { aggiungiSezione(t, SezioneRicerca.BRANI, it) } }
+                .also { braniInArrivo = t to it }
+
+    private fun aggiungiSezione(t: String, sez: SezioneRicerca, nuovo: RisultatiRicerca) {
+        val filtro = filtroDi(sez) ?: return
+        _stato.update { s2 ->
+            if (s2.testo != t) s2
+            else (s2.risultati?.let { conRisultati(s2, conSezione(it, nuovo, filtro)) } ?: s2)
+                .copy(caricate = s2.caricate + sez, sezioneInCarico = s2.sezioneInCarico.takeUnless { it == sez })
+        }
+        ricorda(t)
     }
 
     private fun ricorda(t: String) {
@@ -255,6 +290,10 @@ class CercaViewModel : ViewModel() {
          */
         fun conRisultati(st: StatoCerca, r: RisultatiRicerca) =
             st.copy(risultati = r, generale = st.generale?.copy(soundcloud = RilevanzaSoundCloud.soloSuSoundCloud(r).take(QUANTI_SC_GENERALE)))
+
+        /** I brani di SoundCloud arrivati, filtrati con tutto quello che YouTube Music ha dato finora e con [dellArtista]. */
+        fun conSoundCloud(st: StatoCerca, soundcloud: List<Brano>, dellArtista: List<Brano> = emptyList()) =
+            st.risultati?.let { conRisultati(st, it.copy(soundcloud = soundcloud, braniArtista = dellArtista)) } ?: st
 
         /** Prende da [nuovo] solo la sezione [f], lasciando il resto di [base] (es. SoundCloud arrivato nel frattempo). */
         fun conSezione(base: RisultatiRicerca, nuovo: RisultatiRicerca, f: YouTubeMusic.Filtro) = when (f) {

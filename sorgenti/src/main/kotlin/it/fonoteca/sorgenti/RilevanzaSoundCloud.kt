@@ -117,7 +117,8 @@ object RilevanzaSoundCloud {
      * I brani di SoundCloud che YouTube Music non ha fra i risultati della stessa ricerca. Claudio (01/12): "a noi
      * interessa la ricerca su SoundCloud solo per i brani che si trovano solo lì o quasi"; gli stessi brani caricati
      * anche su SoundCloud (dall'artista o da un fan) sono doppioni. Si confronta con tutto quello che YouTube Music ha
-     * dato finora (scheda in cima, ricerca mista, sezione Brani se caricata): chi chiama rifà il filtro quando arriva altro.
+     * dato finora (scheda in cima, ricerca mista, sezione Brani, tutti i brani dell'artista cercato): chi chiama rifà il
+     * filtro quando arriva altro.
      */
     fun soloSuSoundCloud(r: RisultatiRicerca): List<Brano> = soloSuSoundCloud(r.soundcloud, braniYouTube(r))
 
@@ -129,7 +130,25 @@ object RilevanzaSoundCloud {
 
     private fun braniYouTube(r: RisultatiRicerca): List<Brano> =
         (listOfNotNull((r.principaleYtm as? Elemento.DiBrano)?.brano) + r.misti.filterIsInstance<Elemento.DiBrano>().map { it.brano } +
-            r.brani + r.correlatiPrincipale).filter { it.fonte == Fonte.YOUTUBE_MUSIC }
+            r.brani + r.correlatiPrincipale + r.braniArtista).filter { it.fonte == Fonte.YOUTUBE_MUSIC }
+
+    /**
+     * L'artista di YouTube Music nominato nella ricerca ("lazza", "lazza cenere"), di cui prendere tutti i brani per il
+     * confronto (P1c): le ricerche di YouTube Music non portano tutti i suoi brani noti (il 01/12 "lazza" non dava
+     * CENERE neanche fra i 43 della sezione Brani), mentre su SoundCloud lui o i fan li hanno caricati. Si guarda il risultato
+     * principale, i suoi artisti e gli artisti trovati; il nome deve stare nella ricerca a parole intere, da 3 lettere.
+     */
+    fun artistaDaConfrontare(r: RisultatiRicerca, ricerca: String): String? {
+        val q = " ${normalizza(ricerca)} "
+        val principale = when (val p = r.principaleYtm) {
+            is Elemento.DiArtista -> listOf(p.artista.id to p.artista.nome)
+            is Elemento.DiBrano -> p.brano.idArtisti.zip(p.brano.artisti)
+            else -> emptyList()
+        }
+        val trovati = (r.misti.filterIsInstance<Elemento.DiArtista>().map { it.artista } + r.artisti).map { it.id to it.nome }
+        return (principale + trovati).firstOrNull { (id, nome) -> val n = normalizza(nome)
+            id.startsWith("UC") && n.length >= 3 && q.contains(" $n ") }?.first
+    }
 
     /** Un modo di leggere un titolo: il titolo vero (base, senza parentesi e ospiti) e chi lo canta. */
     private class Lettura(val titolo: String, val artisti: List<String>)

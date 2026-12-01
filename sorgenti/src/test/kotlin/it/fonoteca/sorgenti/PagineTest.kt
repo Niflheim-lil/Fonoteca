@@ -14,6 +14,7 @@ class PagineTest {
         assertEquals("Salmo", p.artista.nome)
         assertNotNull(p.artista.copertina)
         assertEquals(5, p.braniTop.size)
+        assertEquals("VLOLAK5uy_m2UE-TkIsTAzgFRL0HRV6eBv6LPkU6Rdo", p.idTuttiIBrani)
         assertTrue(p.braniTop.all { it.titolo.isNotBlank() && it.artisti.isNotEmpty() })
         assertTrue(p.album.size >= 5); assertTrue(p.singoli.isNotEmpty())
         assertTrue(p.album.all { it.id.startsWith("MPREb") && it.artista == "Salmo" })

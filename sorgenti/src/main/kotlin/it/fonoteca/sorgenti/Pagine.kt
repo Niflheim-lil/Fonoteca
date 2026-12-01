@@ -10,6 +10,8 @@ data class PaginaArtista(
     val singoli: List<Album>,
     val simili: List<Artista>,
     val playlist: List<PlaylistTrovata>,
+    /** La lista di tutti i brani dell'artista ("Brani più ascoltati" → Mostra tutto, una playlist VL...), se c'è. */
+    val idTuttiIBrani: String? = null,
 )
 
 data class PaginaAlbum(val album: Album, val brani: List<Brano>, val dettagli: String?)
@@ -30,13 +32,14 @@ object Pagine {
         val artista = Artista(id, nome, copertina)
         val sezioni = r.percorso("contents", "singleColumnBrowseResultsRenderer", "tabs")?.jsonArray?.firstOrNull()?.jsonObject
             ?.percorso("tabRenderer", "content", "sectionListRenderer", "contents")?.jsonArray.orEmpty().map { it.jsonObject }
-        var braniTop = emptyList<Brano>(); val album = mutableListOf<Album>(); val singoli = mutableListOf<Album>()
+        var braniTop = emptyList<Brano>(); var tuttiIBrani: String? = null; val album = mutableListOf<Album>(); val singoli = mutableListOf<Album>()
         val simili = mutableListOf<Artista>(); val playlist = mutableListOf<PlaylistTrovata>()
         for (s in sezioni) {
             s["musicShelfRenderer"]?.jsonObject?.let { sh ->
                 braniTop = sh["contents"]?.jsonArray.orEmpty().mapNotNull { c ->
                     c.jsonObject["musicResponsiveListItemRenderer"]?.jsonObject?.let(YouTubeMusic::comeBrano)
                 }.map { b -> if (b.artisti.isEmpty() || b.artisti.first().any(Char::isDigit) && b.idArtisti.isEmpty()) b.copy(artisti = listOf(nome), idArtisti = listOf(id)) else b }
+                tuttiIBrani = sh.percorso("bottomEndpoint", "browseEndpoint", "browseId")?.jsonPrimitive?.content
             }
             val car = s["musicCarouselShelfRenderer"]?.jsonObject ?: continue
             val titolo = testo(car.percorso("header", "musicCarouselShelfBasicHeaderRenderer", "title", "runs")?.jsonArray).lowercase()
@@ -59,7 +62,7 @@ object Pagine {
         }
         val descrizione = sezioni.firstNotNullOfOrNull { it["musicDescriptionShelfRenderer"]?.jsonObject }?.let { testo(runs(it, "description")) }
             ?: testo(runs(h, "description")).takeIf { it.isNotBlank() }
-        return PaginaArtista(artista, descrizione, braniTop, album, singoli, simili, playlist)
+        return PaginaArtista(artista, descrizione, braniTop, album, singoli, simili, playlist, tuttiIBrani)
     }
 
     fun album(r: JsonObject, id: String): PaginaAlbum {
