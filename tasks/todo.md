@@ -547,3 +547,37 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   Da notare: subito dopo l'aggiornamento, con l'app appena aperta, un PLAY esterno (cuffie) non ha fatto partire nulla
   finché non si è suonato dall'app (preesistente? da verificare con la 0.8.1).
 
+## Appunti di Claudio per DOPO le fasi dell'app PC (27/11 mattina), in ordine di importanza
+
+- [ ] **59. (LA PIÙ IMPORTANTE) La Coda deve aggiornarsi quando si cambia sezione** · Claudio: "la coda quando cambi
+  sezione, esempio da casuale ad autore, deve aggiornarsi, sennò è inutile". Cambiando linguetta nella Coda (modi della
+  radio: Stesso genere, Stesso artista, Scoperte, Dai preferiti; "casuale" detto da lui) i brani in arrivo devono
+  cambiare subito e visibilmente. Pista: `Riproduzione.cambiaModoRadio` ricostruisce solo se
+  `togliRadioDopoIlCorrente` ha tolto qualcosa (`if (!togliRadioDopoIlCorrente(c) || ...) return`): con una coda senza
+  brani della radio dopo il corrente, o mentre la radio sta ancora arrivando, non succede niente; e i nuovi arrivano in
+  ritardo senza nessun segno di attesa. Chiarire con Claudio cosa intende per "casuale" prima di cominciare.
+- [ ] **60. Dissolvenza ancora irregolare all'attacco** · Claudio: "a volte quando la canzone attacca arriva subito con
+  il volume al massimo, o a volte attacca in ritardo e si sente il vuoto". Pista: entrata calcolata in
+  `onMediaItemTransition` con `player.duration` che al cambio può essere ancora sconosciuta (C.TIME_UNSET → durata 0 →
+  niente entrata = volume pieno); il vuoto può venire dalla risoluzione dell'indirizzo del successivo non pronta in
+  tempo o dall'uscita che arriva a -45 dB prima della fine vera. Già annotato (memoria, 0.8.1): sul telefono il ciclo
+  del volume gira sul thread principale; se servono, spostare la dissolvenza nel processore audio. Misurare con
+  `adb logcat -s Dissolvenza` nella build di prova su più passaggi, anche a mano.
+- [ ] **61. Migliorare il cambio dei temi** · Claudio: "dobbiamo migliorare lo switch dei temi". Precisato (27/11): con
+  la rotazione "a ogni brano" il tema cambia di colpo e, siccome i temi hanno caratteri e grandezze delle scritte molto
+  diversi, titoli, testi e liste dei brani **si spostano** (cambiano altezza e a capo): "sembra tutto così meccanico e
+  sporco". Da fare: passaggio morbido tra un tema e l'altro (colori e sfondi in dissolvenza) e niente salti di
+  impaginazione: le righe devono tenere la stessa altezza e posizione in tutti i temi (misure comuni per titoli e
+  righe delle liste, caratteri scalati per occupare lo stesso spazio), oppure cambiare carattere solo con una
+  transizione che non faccia saltare il contenuto. `ui\tema\MotoreTemi.kt`, `ui\tema` (tipografia dei temi),
+  `ui\player\Effetti.kt`. Solo DOPO le fasi dell'app PC.
+- [ ] **62. Immagini delle playlist: modificarle e importarle** · Claudio (27/11): poter cambiare l'immagine di una
+  playlist e importare quelle delle playlist esportate o collegate da Spotify, YouTube Music e SoundCloud. Oggi
+  `PlaylistEntita.copertina` c'e' gia' (colonna, NULL = si usa la copertina del primo brano, vedi `PlaylistRiassunto`
+  in `dati\Dao.kt`). Da fare: (a) nel menu della playlist "Cambia immagine" (dalla galleria del telefono, con
+  ritaglio quadrato, file copiato nella memoria dell'app; anche "Torna all'automatica"); (b) all'importazione
+  prendere l'immagine originale: Spotify dalla pagina embed della playlist (`sorgenti\spotify\Embed.kt`; lo zip di
+  esportazione di Spotify probabilmente non contiene immagini: verificare), YouTube Music dalle miniature della
+  playlist (InnerTube), SoundCloud da artwork_url (`sorgenti\ProfiloSoundCloud.kt`); (c) le immagini scelte a mano
+  devono entrare nella copia di sicurezza (`dati\Copia.kt`) e, con l'app unica, nell'allineamento telefono-PC.
+  Solo DOPO le fasi dell'app PC.
