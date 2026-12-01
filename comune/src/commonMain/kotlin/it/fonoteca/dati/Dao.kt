@@ -138,6 +138,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist ORDER BY modificataIl DESC") fun tutte(): Flow<List<PlaylistEntita>>
     @Query("UPDATE playlist SET nome = :nome, modificataIl = :adesso WHERE id = :id") suspend fun rinomina(id: Long, nome: String, adesso: Long)
     @Query("DELETE FROM playlist WHERE id = :id") suspend fun elimina(id: Long)
+    @Query("SELECT copertina FROM playlist WHERE id = :id") suspend fun copertina(id: Long): String?
+    /** L'immagine scelta a mano (indirizzo file:) o, con null, di nuovo la copertina del primo brano. */
+    @Query("UPDATE playlist SET copertina = :copertina, modificataIl = :adesso WHERE id = :id") suspend fun cambiaCopertina(id: Long, copertina: String?, adesso: Long)
     @Query("SELECT * FROM voci_playlist WHERE playlistId = :id ORDER BY posizione") suspend fun voci(id: Long): List<VocePlaylist>
     @Query("DELETE FROM voci_playlist WHERE playlistId = :id") suspend fun svuota(id: Long)
     @Insert suspend fun inserisciVoci(voci: List<VocePlaylist>)

@@ -315,7 +315,10 @@ private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Albu
     }
 }
 
-/** Una playlist propria: suona, rinomina, elimina, riordina trascinando, togli brani (compito 13). */
+/**
+ * Una playlist della Libreria: suona, rinomina, elimina, riordina trascinando, togli brani (compito 13); in quelle
+ * proprie toccando la copertina si cambia l'immagine (compito 62).
+ */
 @Composable
 fun PaginaPlaylistLocale(id: Long) {
     val tema = LocalTema.current
@@ -333,7 +336,13 @@ fun PaginaPlaylistLocale(id: Long) {
         val i = da.index - 2; val j = a.index - 2
         if (i in lista.indices && j in lista.indices) lista = lista.toMutableList().apply { add(j, removeAt(i)) }
     }
+    // L'immagine si cambia solo nelle playlist proprie e dove c'è un selettore di foto (il telefono, non il PC).
+    val sceltaImmagine = LocalPartiPiattaforma.current.sceltaImmagine
+    val apriGalleria = sceltaImmagine?.invoke { jpeg -> app.libreria.cambiaImmagine(id, jpeg) }
+    var finestraImmagine by remember { mutableStateOf(false) }
     val p = pl ?: return
+    if (finestraImmagine && apriGalleria != null) FinestraImmaginePlaylist(ImmaginiPlaylist.sceltaAMano(p.copertina), scegli = apriGalleria,
+        automatica = { app.libreria.immagineAutomatica(id) }, chiudi = { finestraImmagine = false })
     if (rinomina) FinestraNome("Rinomina playlist", p.nome, "Salva") { n -> rinomina = false; if (n != null) app.libreria.rinomina(id, n) }
     if (conferma) FinestraConferma("Eliminare «${p.nome}»?", "La playlist sparisce dalla Libreria. I brani restano dove sono (preferiti, archivio).", "Elimina") { si ->
         conferma = false; if (si) { app.libreria.elimina(id); nav.indietro() }
@@ -342,7 +351,14 @@ fun PaginaPlaylistLocale(id: Long) {
     LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         item(key = "intestazione") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                Copertina(brani.firstOrNull()?.copertina, 104.dp)
+                val copertina = p.copertina ?: brani.firstOrNull()?.copertina
+                if (apriGalleria != null && !p.seguita) Box(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia immagine") { finestraImmagine = true }) {
+                    Copertina(copertina, 104.dp)
+                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(tema.colori.fondo2.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                        Icon(Icone.modifica, "Cambia immagine", Modifier.size(14.dp), tint = tema.colori.testo)
+                    }
+                } else Copertina(copertina, 104.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (p.seguita) "PLAYLIST SEGUITA" else "LA TUA PLAYLIST", style = tema.stileEtichetta(10.sp, tema.colori.accento))

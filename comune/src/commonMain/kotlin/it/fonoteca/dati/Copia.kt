@@ -9,12 +9,16 @@ import androidx.room.Transaction
 import it.fonoteca.Registro
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
+import kotlin.io.encoding.Base64
 
 /**
  * La copia di sicurezza della libreria in un file (piano del 26/11, punto 8; decisione di Claudio: solo ripristino).
  * Dentro: brani conosciuti, catalogo FNT (numeri compresi, anche quelli dei brani tolti, che restano riservati),
  * playlist nel loro ordine, preferiti, album preferiti, cronologia degli ascolti e abbinamenti con Spotify (così una
  * nuova importazione non rifà migliaia di ricerche). Niente musica (si riscarica) e niente chiavi dell'account.
+ * Dalla patch 0.9 anche le immagini delle playlist scelte a mano, dentro il file (le copie di prima non le hanno:
+ * [immaginiPlaylist] vuota, e si ripristinano come prima).
  */
 @Serializable
 data class CopiaLibreria(
@@ -31,12 +35,19 @@ data class CopiaLibreria(
     val preferitiAlbum: List<PreferitoAlbum>,
     val ascolti: List<Ascolto>,
     val abbinamenti: List<AbbinamentoSpotify>,
+    val immaginiPlaylist: List<ImmaginePlaylist> = emptyList(),
 ) {
     companion object {
         const val FORMATO = "fonoteca-copia"
+        // Resta 1: le immagini sono un campo in più che le versioni di prima ignorano. Nelle playlist della copia la
+        // copertina scelta a mano è null, così lì la playlist torna semplicemente automatica.
         const val VERSIONE = 1
     }
 }
+
+/** L'immagine scelta a mano della playlist [playlistId]: il JPEG (già piccolo, 600 x 600) in base64. */
+@Serializable
+data class ImmaginePlaylist(val playlistId: Long, val jpeg: String)
 
 /** Com'è andato un ripristino. */
 sealed interface EsitoRipristino {
@@ -79,12 +90,21 @@ object Copia {
     /** Il nome proposto per il file: fonoteca-copia-2026-11-26.json. */
     fun nomeFile(oggi: java.time.LocalDate = java.time.LocalDate.now()) = "brotify-copia-$oggi.json"
 
-    suspend fun esporta(db: FonotecaDb, versioneApp: String): String = db.inTransazione {
+    /** [cartellaDati]: dove stanno le immagini delle playlist scelte a mano (sul telefono filesDir). */
+    suspend fun esporta(db: FonotecaDb, versioneApp: String, cartellaDati: File): String = db.inTransazione {
         val d = db.copia()
+        val playlist = d.playlist()
+        // Un'immagine il cui file manca (cancellato a mano) non entra: la playlist nella copia torna automatica.
+        val immagini = playlist.mapNotNull { p ->
+            ImmaginiPlaylist.file(p.copertina, cartellaDati)?.takeIf { it.isFile }?.let { ImmaginePlaylist(p.id, Base64.encode(it.readBytes())) }
+        }
         json.encodeToString(CopiaLibreria.serializer(), CopiaLibreria(
             creataIl = System.currentTimeMillis(), app = versioneApp,
-            brani = d.brani(), album = d.album(), catalogo = d.catalogo(), playlist = d.playlist(), vociPlaylist = d.vociPlaylist(),
+            brani = d.brani(), album = d.album(), catalogo = d.catalogo(),
+            playlist = playlist.map { if (ImmaginiPlaylist.sceltaAMano(it.copertina)) it.copy(copertina = null) else it },
+            vociPlaylist = d.vociPlaylist(),
             preferitiBrani = d.preferitiBrani(), preferitiAlbum = d.preferitiAlbum(), ascolti = d.ascolti(), abbinamenti = d.abbinamenti(),
+            immaginiPlaylist = immagini,
         ))
     }
 
@@ -100,10 +120,12 @@ object Copia {
     /**
      * Ripristino su un telefono nuovo: tutto in una transazione, quindi o entra tutta la copia o non cambia niente.
      * I brani scaricati tornano nel catalogo con il loro numero FNT, senza file: si riscaricano con lo stesso numero.
+     * Le immagini delle playlist si riscrivono in [cartellaDati]; se il ripristino non riesce si cancellano.
      */
-    suspend fun ripristina(db: FonotecaDb, testo: String): EsitoRipristino {
+    suspend fun ripristina(db: FonotecaDb, testo: String, cartellaDati: File): EsitoRipristino {
         val (c, motivo) = leggi(testo)
         if (c == null) return EsitoRipristino.FileNonValido(motivo!!)
+        val scritte = mutableListOf<File>()
         return try {
             db.inTransazione<EsitoRipristino> {
                 val d = db.copia()
@@ -111,7 +133,18 @@ object Copia {
                 d.metti(c.brani)
                 d.mettiAlbum(c.album)
                 d.mettiCatalogo(c.catalogo.map { it.copy(file = null, byte = 0, formato = null) })
-                d.mettiPlaylist(c.playlist)
+                // Un indirizzo file: arrivato nella copia punterebbe al telefono vecchio: vale solo l'immagine dentro la copia.
+                val immagini = c.immaginiPlaylist.associate { it.playlistId to it.jpeg }
+                d.mettiPlaylist(c.playlist.map { p ->
+                    val jpeg = immagini[p.id]?.let { runCatching { Base64.decode(it) }.getOrNull() }
+                    when {
+                        jpeg != null -> p.copy(copertina = ImmaginiPlaylist.scrivi(cartellaDati, p.id, jpeg).also { u ->
+                            scritte += ImmaginiPlaylist.file(u, cartellaDati)!!
+                        })
+                        ImmaginiPlaylist.sceltaAMano(p.copertina) -> p.copy(copertina = null)
+                        else -> p
+                    }
+                })
                 d.mettiVociPlaylist(c.vociPlaylist)
                 d.mettiPreferitiBrani(c.preferitiBrani)
                 d.mettiPreferitiAlbum(c.preferitiAlbum)
@@ -121,6 +154,7 @@ object Copia {
                 EsitoRipristino.Fatto(c.brani.size, c.playlist.size, c.preferitiBrani.size, attive.size, attive.sumOf { it.byte } / 1_000_000)
             }
         } catch (e: Exception) {
+            scritte.forEach { it.delete() }
             Registro.w("Copia", "Ripristino non riuscito, libreria intatta", e)
             EsitoRipristino.FileNonValido("La copia non si può ripristinare (dati incoerenti): sul telefono non è cambiato niente.")
         }

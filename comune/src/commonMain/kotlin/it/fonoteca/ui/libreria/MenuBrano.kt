@@ -110,7 +110,7 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
 }
 
 @Composable
-private fun VoceMenu(icona: ImageVector, testo: String, alTocco: () -> Unit) {
+internal fun VoceMenu(icona: ImageVector, testo: String, alTocco: () -> Unit) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxWidth().height(52.dp).clickable(role = Role.Button, onClick = alTocco), verticalAlignment = Alignment.CenterVertically) {
         Icon(icona, null, Modifier.size(20.dp), tint = tema.colori.testoTenue)
@@ -187,6 +187,20 @@ fun FinestraNome(titolo: String, iniziale: String, conferma: String, fatto: (Str
                 Text(conferma, style = tema.stileTesto(15.sp, FontWeight.SemiBold, tema.colori.accento),
                     modifier = Modifier.clickable(enabled = testo.isNotBlank()) { fatto(testo) }.padding(12.dp))
             }
+        }
+    }
+}
+
+/** Finestra dell'immagine di una playlist propria: sceglierne una dalla galleria o tornare a quella automatica. */
+@Composable
+fun FinestraImmaginePlaylist(sceltaAMano: Boolean, scegli: () -> Unit, automatica: () -> Unit, chiudi: () -> Unit) {
+    val tema = LocalTema.current
+    Dialog(onDismissRequest = chiudi) {
+        Column(Modifier.clip(tema.forme.pannello).background(tema.colori.fondo2).border(1.dp, tema.colori.bordo, tema.forme.pannello).padding(16.dp)) {
+            Text("Immagine della playlist", style = tema.stileTitolo(20.sp))
+            Spacer(Modifier.height(8.dp))
+            VoceMenu(Icone.modifica, "Cambia immagine") { chiudi(); scegli() }
+            if (sceltaAMano) VoceMenu(Icone.togli, "Torna all'automatica") { chiudi(); automatica() }
         }
     }
 }

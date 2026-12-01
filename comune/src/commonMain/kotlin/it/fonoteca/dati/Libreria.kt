@@ -8,13 +8,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Operazioni sulla libreria personale: preferiti di brani e album, playlist proprie (compiti 12 e 13).
  * [accountCollegato] dice se c'è l'account di YouTube Music: senza valore predefinito, così nessuna piattaforma
- * smette in silenzio di mandare i mi piace.
+ * smette in silenzio di mandare i mi piace. In [cartellaDati] stanno le immagini delle playlist scelte a mano.
  */
-class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, private val accountCollegato: () -> Boolean) {
+class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, private val cartellaDati: File,
+               private val accountCollegato: () -> Boolean) {
     private fun adesso() = System.currentTimeMillis()
 
     fun preferito(b: Brano): Flow<Boolean> = db.preferiti().branoPreferito(b.chiave())
@@ -52,7 +54,25 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
     suspend fun aggiungiAPlaylist(id: Long, brani: List<Brano>): Int = withContext(Dispatchers.IO) { aggiungiSubito(id, brani) }
 
     fun rinomina(id: Long, nome: String) = ambito.launch(Dispatchers.IO) { db.playlist().rinomina(id, nome.trim(), adesso()) }
-    fun elimina(id: Long) = ambito.launch(Dispatchers.IO) { db.playlist().elimina(id) }
+    fun elimina(id: Long) = ambito.launch(Dispatchers.IO) {
+        val immagine = ImmaginiPlaylist.file(db.playlist().copertina(id), cartellaDati)
+        db.playlist().elimina(id)
+        immagine?.delete()
+    }
+
+    /** L'immagine della playlist scelta dalla galleria (JPEG già quadrato e ridotto dalla piattaforma); la vecchia si cancella. */
+    fun cambiaImmagine(id: Long, jpeg: ByteArray) = ambito.launch(Dispatchers.IO) {
+        sostituisciImmagine(id, ImmaginiPlaylist.scrivi(cartellaDati, id, jpeg))
+    }
+
+    /** Torna alla copertina automatica (quella del primo brano) e cancella l'immagine scelta a mano. */
+    fun immagineAutomatica(id: Long) = ambito.launch(Dispatchers.IO) { sostituisciImmagine(id, null) }
+
+    private suspend fun sostituisciImmagine(id: Long, nuova: String?) {
+        val vecchia = ImmaginiPlaylist.file(db.playlist().copertina(id), cartellaDati)
+        db.playlist().cambiaCopertina(id, nuova, adesso())
+        vecchia?.delete()
+    }
     fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().impostaBrani(id, chiavi, adesso()) }
     fun togliDaPlaylist(id: Long, chiavi: List<String>, daTogliere: String) = riordina(id, chiavi.filter { it != daTogliere })
 }
