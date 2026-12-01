@@ -13,6 +13,15 @@ class AggiornamentiTest {
         assertFalse(Aggiornamenti.piuNuova("0.1.4-prova", "0.1.4"))
     }
 
+    @Test fun anteprimaPoiVersioneVera() {
+        // Chi ha l'anteprima 0.9.0-anteprima2 deve vedere l'avviso della 0.9.0 vera, e non quello di un'anteprima.
+        assertTrue(Aggiornamenti.piuNuova("0.9.0", "0.9.0-anteprima2"))
+        assertFalse(Aggiornamenti.piuNuova("0.9.0-anteprima2", "0.9.0"))
+        assertFalse(Aggiornamenti.piuNuova("0.9.0-anteprima2", "0.9.0-anteprima1"))
+        assertFalse(Aggiornamenti.piuNuova("0.8.2", "0.9.0-anteprima1"))
+        assertTrue(Aggiornamenti.piuNuova("0.9.0-anteprima1", "0.8.2"))
+    }
+
     @Test fun letturaRilascioGitHub() {
         val json = """{"tag_name":"v0.2.0","name":"Fonoteca 0.2.0","body":"Novità: testi a tempo.\r\n","assets":[
             {"name":"note.txt","browser_download_url":"https://x/note.txt","size":10},

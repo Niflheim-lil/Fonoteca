@@ -70,11 +70,18 @@ jobs:
         run: |
           V="${VERSIONE:-${GITHUB_REF_NAME#v}}"
           V="${V#v}"
-          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Versione non valida: $V (serve 0.3.0)"; exit 1; fi
-          IFS=. read -r MA MI PA <<< "$V"
-          # Il codice cresce sempre: 0.2.0 = 200, 0.2.1 = 201, 1.0.0 = 10000 (la 0.1.4 aveva 5).
+          # Anteprima per le prove di Claudio: 0.9.0-anteprima1. Esce come "pre-release": l'app degli amici legge solo
+          # releases/latest, che le anteprime non le vede mai; Claudio la installa a mano dalla pagina dei Rilasci.
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-anteprima[0-9]+)?$ ]]; then echo "Versione non valida: $V (serve 0.3.0 o 0.3.0-anteprima1)"; exit 1; fi
+          IFS=. read -r MA MI PA <<< "${V%%-*}"
+          # Il codice cresce sempre: 0.2.0 = 200, 0.2.1 = 201, 1.0.0 = 10000 (la 0.1.4 aveva 5). Un'anteprima ha il
+          # codice della versione vera meno 1, cosi' la versione vera si installa sopra l'anteprima.
+          CODICE=$((MA * 10000 + MI * 100 + PA))
+          ANTEPRIMA=false
+          if [[ "$V" == *-anteprima* ]]; then CODICE=$((CODICE - 1)); ANTEPRIMA=true; fi
           echo "nome=$V" >> "$GITHUB_OUTPUT"
-          echo "codice=$((MA * 10000 + MI * 100 + PA))" >> "$GITHUB_OUTPUT"
+          echo "codice=$CODICE" >> "$GITHUB_OUTPUT"
+          echo "anteprima=$ANTEPRIMA" >> "$GITHUB_OUTPUT"
 
       - name: Chiave di firma
         env:
@@ -111,6 +118,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.nome }}
+          ANTEPRIMA: ${{ steps.v.outputs.anteprima }}
           NOVITA: ${{ inputs.novita }}
         run: |
           APK="app/build/outputs/apk/release/brotify-$V.apk"
@@ -122,6 +130,10 @@ jobs:
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "$APK" --clobber
           else
-            gh release create "v$V" "$APK" --title "Brotify $V" --notes "$NOVITA" --target "$(git rev-parse HEAD)"
+            if [ "$ANTEPRIMA" = "true" ]; then
+              gh release create "v$V" "$APK" --title "Brotify $V (anteprima)" --notes "$NOVITA" --target "$(git rev-parse HEAD)" --prerelease --latest=false
+            else
+              gh release create "v$V" "$APK" --title "Brotify $V" --notes "$NOVITA" --target "$(git rev-parse HEAD)"
+            fi
           fi
           rm -f keystore/fonoteca.jks
