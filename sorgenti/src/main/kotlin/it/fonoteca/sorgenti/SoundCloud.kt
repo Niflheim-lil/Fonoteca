@@ -38,10 +38,23 @@ class SoundCloud {
         RilevanzaSoundCloud.ordina(trovati.getOrDefault(emptyList()) + suoi.orEmpty(), testo).take(quanti)
     }
 
+    /**
+     * Ricerca leggera per abbinare i brani di Spotify (patch 0.9, P2): una sola richiesta, senza profili né brani
+     * dell'artista, perché con qualche centinaio di brani da ricontrollare ogni richiesta in più pesa. Sceglie poi
+     * l'Abbinatore con il suo punteggio.
+     */
+    fun cercaPerAbbinare(testo: String): List<Brano> {
+        val q = URLEncoder.encode(testo, "UTF-8")
+        val risposta = try { ProfiloSoundCloud.get("$API/search/tracks?q=$q&limit=$PER_ABBINARE") }
+            catch (e: SorgenteException) { throw e } catch (e: Exception) { throw SorgenteException("Ricerca su SoundCloud non riuscita", e) }
+        return RilevanzaSoundCloud.ordina(candidati(risposta), testo)
+    }
+
     companion object {
         private const val API = "https://api-v2.soundcloud.com"
         private const val CANDIDATI = 40
         private const val DELL_ARTISTA = 20
+        private const val PER_ABBINARE = 20
 
         /** I brani di una risposta dell'API (ricerca o brani più ascoltati di un profilo). */
         fun candidati(risposta: JsonElement): List<Candidato> =
