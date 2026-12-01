@@ -110,4 +110,57 @@ object RilevanzaSoundCloud {
             .sortedWith(compareByDescending<Pair<Int, Utente>> { it.first }.thenByDescending { it.second.verificato }.thenByDescending { it.second.seguaci })
             .firstOrNull()?.second
     }
+
+    // ------------------------------------------------------------ Solo su SoundCloud (patch 0.9, P1b)
+
+    /**
+     * I brani di SoundCloud che YouTube Music non ha fra i risultati della stessa ricerca. Claudio (01/12): "a noi
+     * interessa la ricerca su SoundCloud solo per i brani che si trovano solo lì o quasi"; gli stessi brani caricati
+     * anche su SoundCloud (dall'artista o da un fan) sono doppioni. Si confronta con tutto quello che YouTube Music ha
+     * dato finora (scheda in cima, ricerca mista, sezione Brani se caricata): chi chiama rifà il filtro quando arriva altro.
+     */
+    fun soloSuSoundCloud(r: RisultatiRicerca): List<Brano> = soloSuSoundCloud(r.soundcloud, braniYouTube(r))
+
+    fun soloSuSoundCloud(soundcloud: List<Brano>, youtube: List<Brano>): List<Brano> {
+        if (soundcloud.isEmpty() || youtube.isEmpty()) return soundcloud
+        val noti = youtube.map { it to letture(it) }
+        return soundcloud.filterNot { s -> val sue = letture(s); noti.any { (y, loro) -> stessoBrano(s, sue, y, loro) } }
+    }
+
+    private fun braniYouTube(r: RisultatiRicerca): List<Brano> =
+        (listOfNotNull((r.principaleYtm as? Elemento.DiBrano)?.brano) + r.misti.filterIsInstance<Elemento.DiBrano>().map { it.brano } +
+            r.brani + r.correlatiPrincipale).filter { it.fonte == Fonte.YOUTUBE_MUSIC }
+
+    /** Un modo di leggere un titolo: il titolo vero (base, senza parentesi e ospiti) e chi lo canta. */
+    private class Lettura(val titolo: String, val artisti: List<String>)
+
+    /**
+     * "Artista - Titolo" (o, più di rado, "Titolo - Artista") si legge in tutti e due i modi; il titolo intero vale con
+     * gli artisti dichiarati (su SoundCloud il profilo, "Lazza Official" vale Lazza). Vale anche per i video di YouTube.
+     */
+    private fun letture(b: Brano): List<Lettura> {
+        val dichiarati = b.artisti.map(::nomeProfilo).filter { it.isNotEmpty() }
+        val pezzi = b.titolo.split(TRATTINO, limit = 2)
+        val l = mutableListOf(Lettura(Rilevanza.titoloBase(b.titolo), dichiarati))
+        if (pezzi.size == 2) {
+            l += Lettura(Rilevanza.titoloBase(pezzi[1]), dichiarati + nomeProfilo(pezzi[0]))
+            l += Lettura(Rilevanza.titoloBase(pezzi[0]), dichiarati + nomeProfilo(pezzi[1]))
+        }
+        return l.filter { it.titolo.isNotEmpty() }
+    }
+
+    /**
+     * Lo stesso brano: stesso titolo e un artista in comune ("Lazza" e "Lazza & Sfera Ebbasta" valgono); senza artista
+     * in comune basta la stessa durata, entro 3 secondi (un fan che lo carica col solo titolo). Un remix, una versione
+     * rallentata e simili che YouTube Music non nomina sono un altro brano: restano.
+     */
+    private fun stessoBrano(s: Brano, sue: List<Lettura>, y: Brano, loro: List<Lettura>): Boolean {
+        if (versioneNonCercata((listOf(s.titolo) + s.artisti).joinToString(" "), y.titolo)) return false
+        val stessaDurata = s.durataSecondi != null && y.durataSecondi != null && kotlin.math.abs(s.durataSecondi - y.durataSecondi) <= 3
+        return sue.any { a -> loro.any { b -> a.titolo == b.titolo && (stessaDurata || a.artisti.any { x -> b.artisti.any { stessoArtista(x, it) } }) } }
+    }
+
+    /** Uguali, oppure uno è parte dell'altro a parole intere ("lazza" in "lazza sfera ebbasta"), da 3 lettere in su. */
+    private fun stessoArtista(a: String, b: String): Boolean = a.isNotEmpty() && b.isNotEmpty() &&
+        (a == b || (b.length >= 3 && " $a ".contains(" $b ")) || (a.length >= 3 && " $b ".contains(" $a ")))
 }

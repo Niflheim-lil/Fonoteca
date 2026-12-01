@@ -70,6 +70,7 @@ object Rilevanza {
         val daCaricare: Elemento?,
         /** Tutto il resto, per grado di corrispondenza: prima chi contiene tutta la ricerca, poi chi ne contiene una parte. */
         val resto: List<Elemento>,
+        /** Solo i brani di SoundCloud che YouTube Music non ha (patch 0.9, P1b). */
         val soundcloud: List<Brano>,
         /** La ricerca usata per i confronti: quella corretta da YouTube Music se c'era un refuso. */
         val ricercaUsata: String,
@@ -147,7 +148,7 @@ object Rilevanza {
         val resto = candidati.filter { it.chiave !in giaMostrati }
             .withIndex().sortedWith(compareByDescending<IndexedValue<Elemento>> { gradoElemento(it.value, q) }.thenBy { it.index })
             .map { it.value }.take(quantiResto)
-        return Generale(principale, gruppi, daCaricare, resto, r.soundcloud.take(quantiSc), q)
+        return Generale(principale, gruppi, daCaricare, resto, RilevanzaSoundCloud.soloSuSoundCloud(r).take(quantiSc), q)
     }
 
     /**

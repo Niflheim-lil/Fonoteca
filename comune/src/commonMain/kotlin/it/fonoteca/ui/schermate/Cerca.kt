@@ -146,7 +146,7 @@ class CercaViewModel : ViewModel() {
                 launch {
                     // Fino a 30 nella sezione Brani, i primi 5 nella Generale (patch 0.9).
                     val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, QUANTI_SC) } }.getOrDefault(emptyList())
-                    _stato.update { st -> if (st.testo != t) st else st.copy(risultati = st.risultati?.copy(soundcloud = brani), generale = st.generale?.copy(soundcloud = brani.take(QUANTI_SC_GENERALE))) }
+                    _stato.update { st -> st.risultati?.takeIf { st.testo == t }?.let { conRisultati(st, it.copy(soundcloud = brani)) } ?: st }
                     ricorda(t)
                 }
                 g.daCaricare?.let { e ->
@@ -190,7 +190,7 @@ class CercaViewModel : ViewModel() {
                 when {
                     s2.testo != t -> s2
                     nuovo == null -> s2.copy(sezioneInCarico = null, sezioneNonRiuscita = sez)
-                    else -> s2.copy(risultati = s2.risultati?.let { conSezione(it, nuovo, filtro) }, caricate = s2.caricate + sez, sezioneInCarico = null)
+                    else -> (s2.risultati?.let { conRisultati(s2, conSezione(it, nuovo, filtro)) } ?: s2).copy(caricate = s2.caricate + sez, sezioneInCarico = null)
                 }
             }
             ricorda(t)
@@ -248,6 +248,13 @@ class CercaViewModel : ViewModel() {
             SezioneRicerca.PLAYLIST -> YouTubeMusic.Filtro.PLAYLIST
             SezioneRicerca.GENERALE -> null
         }
+
+        /**
+         * Risultati cresciuti dopo la Generale (SoundCloud o una sezione di YouTube Music arrivati dopo, in qualunque
+         * ordine): i brani "Solo su SoundCloud" della Generale si rifanno, così un brano che YouTube Music ha non compare.
+         */
+        fun conRisultati(st: StatoCerca, r: RisultatiRicerca) =
+            st.copy(risultati = r, generale = st.generale?.copy(soundcloud = RilevanzaSoundCloud.soloSuSoundCloud(r).take(QUANTI_SC_GENERALE)))
 
         /** Prende da [nuovo] solo la sezione [f], lasciando il resto di [base] (es. SoundCloud arrivato nel frattempo). */
         fun conSezione(base: RisultatiRicerca, nuovo: RisultatiRicerca, f: YouTubeMusic.Filtro) = when (f) {
@@ -398,7 +405,7 @@ private fun Generale(s: StatoCerca) {
             items(g.resto, key = { "r" + it.chiave }) { e -> RigaElemento(e, conTipo = true) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, g.soundcloud) } } }
         }
         if (g.soundcloud.isNotEmpty()) {
-            item(key = "tsc") { IntestazioneSezione("Da SoundCloud") }
+            item(key = "tsc") { IntestazioneSezione("Solo su SoundCloud") }
             items(g.soundcloud, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suonaTrovato(b, g.soundcloud) } }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -425,26 +432,26 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
     val elementi: List<Elemento> = when (s.sezione) {
         SezioneRicerca.ARTISTI -> Rilevanza.ordinaArtisti(Rilevanza.artisti(r.artisti, q), ordine).map(Elemento::DiArtista)
         SezioneRicerca.ALBUM -> Rilevanza.ordinaAlbum(Rilevanza.album(r.album, q, principaleArtista), ordine).map(Elemento::DiAlbum)
-        SezioneRicerca.BRANI -> Rilevanza.ordinaBrani(Rilevanza.brani(r.brani, q, principaleArtista), ordine).map { Elemento.DiBrano(it) } +
-            r.soundcloud.map { Elemento.DiBrano(it) }
+        SezioneRicerca.BRANI -> Rilevanza.ordinaBrani(Rilevanza.brani(r.brani, q, principaleArtista), ordine).map { Elemento.DiBrano(it) }
         SezioneRicerca.PLAYLIST -> Rilevanza.ordinaPlaylist(Rilevanza.playlist(r.playlist, q), ordine).map(Elemento::DiPlaylist)
         SezioneRicerca.GENERALE -> emptyList()
     }
+    // Sotto i brani di YouTube Music, solo quelli di SoundCloud che YouTube Music non ha (P1b); nessuno, nessuna intestazione.
+    val soloSc = remember(r, s.sezione) { if (s.sezione == SezioneRicerca.BRANI) RilevanzaSoundCloud.soloSuSoundCloud(r) else emptyList() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClickLabel = "Cambia ordinamento") { vm.cambiaOrdine(s.sezione) },
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("${elementi.size} risultati", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
+                Text("${elementi.size + soloSc.size} risultati", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
                 Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testo))
                 Icon(Icone.giu, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tema.colori.testoTenue)
             }
         }
-        if (elementi.isEmpty()) item { Text("Nessun risultato in questa sezione.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
-        val brani = elementi.filterIsInstance<Elemento.DiBrano>().map { it.brano }
-        items(elementi, key = { it.chiave }) { e ->
-            RigaElemento(e, etichetta = if (e is Elemento.DiBrano && e.brano.fonte == Fonte.SOUNDCLOUD) "SOUNDCLOUD" else null) {
-                (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, brani.filter { b -> b.fonte == Fonte.SOUNDCLOUD }) }
-            }
+        if (elementi.isEmpty() && soloSc.isEmpty()) item { Text("Nessun risultato in questa sezione.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
+        items(elementi, key = { it.chiave }) { e -> RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano) } } }
+        if (soloSc.isNotEmpty()) {
+            item(key = "tsc") { IntestazioneSezione("Solo su SoundCloud") }
+            items(soloSc, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suonaTrovato(b, soloSc) } }
         }
     }
 }
