@@ -43,6 +43,18 @@ class SorgentiDalVivoTest {
         assertEquals(256 * 1024, letti)
     }
 
+    /** Patch 0.9, P1: i primi 10 per le ricerche di Claudio, con il tempo (al massimo 3 richieste ciascuna). */
+    @Test fun ricercaSoundCloudRiordinata() {
+        val sc = SoundCloud()
+        for (q in listOf("salmo", "lazza cenere", "anna desire", "kid yugi", "geolier")) {
+            val t0 = System.currentTimeMillis()
+            val brani = sc.cercaBrani(q, 30)
+            println("SC \"$q\" in ${System.currentTimeMillis() - t0} ms: ${brani.size} brani")
+            brani.take(10).forEachIndexed { i, b -> println("  ${i + 1}. ${b.artisti.firstOrNull()} | ${b.titolo} | ${b.durataSecondi}s") }
+            assertTrue(brani.isNotEmpty())
+        }
+    }
+
     @Test fun soundcloud() {
         val brani = SoundCloud().cercaBrani("lucio dalla")
         brani.take(3).forEach { println("  SC $it") }

@@ -144,8 +144,9 @@ class CercaViewModel : ViewModel() {
             // playlist principale.
             coroutineScope {
                 launch {
-                    val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, 8) } }.getOrDefault(emptyList())
-                    _stato.update { st -> if (st.testo != t) st else st.copy(risultati = st.risultati?.copy(soundcloud = brani), generale = st.generale?.copy(soundcloud = brani.take(3))) }
+                    // Fino a 30 nella sezione Brani, i primi 5 nella Generale (patch 0.9).
+                    val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, QUANTI_SC) } }.getOrDefault(emptyList())
+                    _stato.update { st -> if (st.testo != t) st else st.copy(risultati = st.risultati?.copy(soundcloud = brani), generale = st.generale?.copy(soundcloud = brani.take(QUANTI_SC_GENERALE))) }
                     ricorda(t)
                 }
                 g.daCaricare?.let { e ->
@@ -237,6 +238,8 @@ class CercaViewModel : ViewModel() {
     companion object {
         private const val RICORDI = 20
         private const val DURATA_RICORDO_MS = 10 * 60_000L
+        private const val QUANTI_SC = 30
+        private const val QUANTI_SC_GENERALE = 5
 
         fun filtroDi(s: SezioneRicerca) = when (s) {
             SezioneRicerca.ARTISTI -> YouTubeMusic.Filtro.ARTISTI

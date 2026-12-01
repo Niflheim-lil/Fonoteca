@@ -39,13 +39,13 @@ object ProfiloSoundCloud {
 
     // ---------------------------------------------------------------- Rete
 
-    private fun clientId(): String {
+    internal fun clientId(): String {
         Rete.inizializza()
         return try { org.schabi.newpipe.extractor.services.soundcloud.SoundcloudParsingHelper.clientId() }
         catch (e: Exception) { throw SorgenteException("SoundCloud non risponde", e) }
     }
 
-    private fun get(url: String): JsonElement {
+    internal fun get(url: String): JsonElement {
         val conId = url + (if ('?' in url) "&" else "?") + "client_id=" + clientId()
         Rete.client.newCall(Request.Builder().url(conId).header("User-Agent", Rete.USER_AGENT_BROWSER).build()).execute().use { r ->
             if (r.code == 404) throw SorgenteException("Profilo non trovato su SoundCloud", definitivo = true)

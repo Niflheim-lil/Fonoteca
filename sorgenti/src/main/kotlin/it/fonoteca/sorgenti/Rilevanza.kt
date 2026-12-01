@@ -81,7 +81,7 @@ object Rilevanza {
      *    YouTube Music mette in cima (che conosce popolarità e refusi), poi l'ordine di YouTube Music.
      * 2) Subito dopo i suoi collegati. 3) Poi il resto per grado di corrispondenza.
      */
-    fun generale(r: RisultatiRicerca, ricercaScritta: String, quantiResto: Int = 25, quantiSc: Int = 3): Generale {
+    fun generale(r: RisultatiRicerca, ricercaScritta: String, quantiResto: Int = 25, quantiSc: Int = 5): Generale {
         val q = r.correzione ?: ricercaScritta
         // Tutti i candidati, senza doppioni, nell'ordine di YouTube Music: prima la ricerca mista, poi quelle filtrate.
         val tutti = LinkedHashMap<String, Elemento>()

@@ -1,0 +1,113 @@
+package it.fonoteca.sorgenti
+
+import it.fonoteca.sorgenti.Rilevanza.normalizza
+
+/**
+ * Ordine dei risultati di SoundCloud (patch 0.9, P1). SoundCloud ordina per testo e non sa che "salmo" è un rapper:
+ * in cima finivano salmi religiosi, remix di "Salmo Wave", omonimi. Qui si riordinano i candidati con un punteggio:
+ * conta soprattutto quante parole cercate stanno nel titolo o nel nome dell'autore, poi se l'autore (il profilo o
+ * l'artista scritto in "Artista - Titolo") è proprio l'artista cercato; remix, versioni rallentate, cover e simili scendono se non si cercavano, e così le registrazioni
+ * oltre 15 minuti (mix, dirette). A parità resta l'ordine di SoundCloud.
+ */
+object RilevanzaSoundCloud {
+
+    /**
+     * Un brano trovato, con il nome del profilo che l'ha caricato: l'artista dichiarato dai profili è spesso sbagliato
+     * (i remix di "Salmo Wave" dichiarano "SALMO").
+     */
+    data class Candidato(val brano: Brano, val autore: String, val profilo: Utente? = null, val anteprima: Boolean = false)
+
+    /** Un profilo di SoundCloud, dalla ricerca fra gli utenti o dall'autore di un brano. */
+    data class Utente(val id: Long, val nome: String, val seguaci: Int = 0, val brani: Int = 1, val verificato: Boolean = false)
+
+    /** Aggiunte che indicano un'altra versione del brano: si cercano anche dentro le parole ("WaveRemix"). */
+    private val DENTRO = listOf("remix", "rmx", "mashup", "mashboot", "rework", "bootleg", "nightcore", "karaoke", "instrumental", "strumentale")
+
+    /** Aggiunte che contano solo come parole intere ("edit" sì, "credit" no; "Piano Version"). */
+    private val PAROLE = listOf("mash up", "edit", "edits", "flip", "slowed", "sped up", "speed up", "reverb", "cover", "live",
+        "type beat", "version", "versione")
+
+    /** Parole di contorno nei nomi dei profili: "Salmo Official" è Salmo. */
+    private val CONTORNO = Regex(" (official|ufficiale|music)$")
+
+    /** "Artista - Titolo": così si caricano spesso i brani di altri. */
+    private val TRATTINO = Regex(" [-–—] ")
+
+    private const val OLTRE_SECONDI = 15 * 60
+
+    fun nomeProfilo(nome: String): String = normalizza(nome).replace(CONTORNO, "")
+
+    /** True se il titolo dice che è un'altra versione (remix, slowed...) che la ricerca non chiedeva. */
+    fun versioneNonCercata(titolo: String, ricerca: String): Boolean {
+        val t = " ${normalizza(titolo)} "; val q = " ${normalizza(ricerca)} "
+        return DENTRO.any { it in t && it !in q } || PAROLE.any { " $it " in t && " $it " !in q }
+    }
+
+    fun punteggio(c: Candidato, ricerca: String): Int {
+        val q = normalizza(ricerca)
+        if (q.isEmpty()) return 0
+        val parole = q.split(" ")
+        // L'autore è il profilo, ma anche l'artista scritto nel titolo ("Geolier - MIAMI" caricato da un altro).
+        val pezzi = c.brano.titolo.split(TRATTINO, limit = 2)
+        val titolo = normalizza(pezzi.last()).ifEmpty { normalizza(c.brano.titolo) }
+        val autori = (listOf(nomeProfilo(c.autore)) + if (pezzi.size == 2) listOf(nomeProfilo(pezzi[0])) else emptyList()).filter { it.isNotEmpty() }
+        val nel = (normalizza(c.brano.titolo).split(" ") + autori.flatMap { it.split(" ") }).toSet()
+        val coperte = parole.count { it in nel }
+        val p = 40 * coperte / parole.size + (if (coperte == parole.size) 20 else 0) +
+            (autori.ifEmpty { listOf("") }.maxOf { perAutore(it, q, titolo) }) -
+            (if (versioneNonCercata(c.brano.titolo, ricerca)) 50 else 0) -
+            (if ((c.brano.durataSecondi ?: 0) > OLTRE_SECONDI) 40 else 0)
+        return p
+    }
+
+    /**
+     * L'autore: la ricerca è il suo nome, oppure lo contiene ("lazza cenere"), oppure è parte di un nome più lungo
+     * ("Salmo Wave"). Poi il resto della ricerca, tolto l'autore: è il titolo del brano o una sua parte?
+     */
+    private fun perAutore(autore: String, q: String, titolo: String): Int {
+        val conAutore = autore.isNotEmpty() && " $q ".contains(" $autore ")
+        val perNome = when {
+            autore == q -> 40
+            conAutore -> 15
+            autore.isNotEmpty() && " $autore ".contains(" $q ") -> 5
+            else -> 0
+        }
+        val resto = if (conAutore) " $q ".replaceFirst(" $autore ", " ").trim() else q
+        return perNome + when {
+            resto.isEmpty() -> 0
+            titolo == resto -> 15
+            " $titolo ".contains(" $resto ") -> 8
+            else -> 0
+        }
+    }
+
+    /**
+     * I candidati senza doppioni e senza le anteprime da 30 secondi dei brani a pagamento, dal più pertinente.
+     * A parità di punteggio resta l'ordine in cui arrivano (prima la ricerca di SoundCloud, poi i brani dell'artista).
+     */
+    fun ordina(candidati: List<Candidato>, ricerca: String): List<Brano> = candidati
+        .filter { !it.anteprima && it.brano.durataSecondi !in 29..31 }
+        .distinctBy { it.brano.id }
+        .withIndex().sortedWith(compareByDescending<IndexedValue<Candidato>> { punteggio(it.value, ricerca) }.thenBy { it.index })
+        .map { it.value.brano }
+
+    /**
+     * L'artista di cui si cercano i brani: un profilo con brani il cui nome è la ricerca, o il suo inizio ("lazza
+     * cenere" → Lazza). Prima il nome uguale, poi i profili verificati, poi quelli con più seguaci (i profili dei fan
+     * hanno lo stesso nome ma pochi seguaci). null se nessuno corrisponde.
+     */
+    fun artistaCercato(utenti: List<Utente>, ricerca: String): Utente? {
+        val q = normalizza(ricerca)
+        if (q.isEmpty()) return null
+        return utenti.filter { it.brani > 0 }
+            .mapNotNull { u -> val n = nomeProfilo(u.nome)
+                when {
+                    n == q -> 2 to u
+                    n.length >= 3 && q.startsWith("$n ") -> 1 to u
+                    else -> null
+                }
+            }
+            .sortedWith(compareByDescending<Pair<Int, Utente>> { it.first }.thenByDescending { it.second.verificato }.thenByDescending { it.second.seguaci })
+            .firstOrNull()?.second
+    }
+}
