@@ -104,3 +104,16 @@ solo sulla variante misura.
 | Abbinamenti sbagliati da SoundCloud (remix, cover) | Stesso punteggio con durata e autore; i dubbi vanno fra gli "incerti" da controllare |
 | P5b cambia l'aspetto di tutte le schermate | Foto prima/dopo da mostrare a Claudio prima del rilascio |
 | La fase 1 arriva agli utenti con la patch | Provata identica in 12 fette e con la prova firmata; in più prova sopra la 0.8.0 su tre Android |
+
+## Stato al 01/12 sera (lavoro fermato da Claudio per le planimetrie)
+- FATTI e verificati sui dati veri dell'emulatore: P1, P1b, P1c, P2a, P2b, P3, P4 (commit da 6d67d20 a 9370f1d).
+  Verifica: tutto passato; da correggere: brani SoundCloud bloccati in Italia (GIORNO DA CANI, "Could not get any
+  stream": scartare policy BLOCK/non riproducibili), doppioni SoundCloud di utenti diversi, un fotogramma con "Dalla
+  radio" doppio nella Coda al cambio di linguetta, "1 brani" -> "1 brano".
+- A META' (non verificati):
+  - ritocchi qui sopra: `git stash` su app-pc ("Ritocchi SoundCloud e Coda dalla verifica P1-P4, A META'");
+  - P4b (sovrapposizione + precarica): ramo `patch-p4b`, cartella `Musica personale\patch-p4b`, commit 1aa5d18;
+  - P6 (immagini playlist): ramo `patch-p6`, cartella `Musica personale\patch-p6`, commit 918536b.
+- DA FARE: P5 (temi), poi unire patch-p4b e patch-p6 in app-pc, verifica finale, P7 rilascio.
+- main e' andato avanti (c9e9599, altra sessione): anteprime pre-release `vX.Y.Z-anteprimaN`; unirlo in app-pc prima
+  del rilascio e usare un'anteprima 0.9.0 per far provare a Claudio il ricontrollo di Spotify sul telefono.
