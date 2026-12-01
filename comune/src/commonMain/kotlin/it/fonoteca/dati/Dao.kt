@@ -153,6 +153,8 @@ interface PlaylistDao {
     @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") suspend fun perIdEsterno(idEsterno: String): Long?
     /** Scollegando SoundCloud: via le playlist arrivate da lì (le voci si cancellano con loro). */
     @Query("DELETE FROM playlist WHERE idEsterno LIKE 'sc:%'") suspend fun eliminaDaSoundCloud()
+    /** Le playlist importate da un link di Spotify ("spotify:playlist:<id>"...), non quelle dello zip ("spotify:zip:<nome>"). */
+    @Query("SELECT * FROM playlist WHERE idEsterno LIKE 'spotify:%' AND idEsterno NOT LIKE 'spotify:zip:%'") suspend fun daLinkSpotify(): List<PlaylistEntita>
 }
 
 @Dao
@@ -284,12 +286,31 @@ interface AbbinamentiDao {
     @Query("UPDATE abbinamenti_spotify SET esito = :esito WHERE chiaveSpotify = :chiave") suspend fun cambiaEsito(chiave: String, esito: String)
     @Query("SELECT COUNT(*) FROM abbinamenti_spotify") suspend fun quanti(): Int
     @Query("DELETE FROM abbinamenti_spotify WHERE esito = 'NESSUNO'") suspend fun dimenticaNonTrovati()
+
+    /*
+     * Ricontrollo dei non trovati (patch 0.9, P2b). Ogni brano ricontrollato si risalva con l'ora del ricontrollo:
+     * così, se il lavoro si interrompe, riprende dai brani con l'ora più vecchia, e l'esito si conta dal database.
+     */
+    /** I brani non trovati cercati l'ultima volta prima di [prima]: quelli ancora da ricontrollare. */
+    @Query("SELECT * FROM abbinamenti_spotify WHERE esito = 'NESSUNO' AND quando < :prima AND chiaveSpotify NOT LIKE 'album|%' ORDER BY titolo")
+    suspend fun nonTrovatiPrima(prima: Long): List<AbbinamentoSpotify>
+    /** I brani (non gli album) cercati da [dal] in poi: quelli già ricontrollati. */
+    @Query("SELECT * FROM abbinamenti_spotify WHERE quando >= :dal AND chiaveSpotify NOT LIKE 'album|%'")
+    suspend fun cercatiDal(dal: Long): List<AbbinamentoSpotify>
+
     @Query("""
         SELECT a.chiaveSpotify, a.titolo, a.artisti, a.chiaveBrano, b.titolo AS titoloYt, b.artisti AS artistiYt, b.copertina
         FROM abbinamenti_spotify a JOIN brani b ON b.chiave = a.chiaveBrano
         WHERE a.esito = 'INCERTO' AND a.chiaveSpotify NOT LIKE 'album|%' ORDER BY a.titolo
     """)
     fun daControllare(): Flow<List<IncertoVista>>
+    /** I brani trovati con certezza su SoundCloud ("sc:..."): nella pagina Importa si vedono a parte, per riconoscerli. */
+    @Query("""
+        SELECT a.chiaveSpotify, a.titolo, a.artisti, a.chiaveBrano, b.titolo AS titoloYt, b.artisti AS artistiYt, b.copertina
+        FROM abbinamenti_spotify a JOIN brani b ON b.chiave = a.chiaveBrano
+        WHERE a.esito = 'CERTO' AND a.chiaveBrano LIKE 'sc:%' ORDER BY a.titolo
+    """)
+    fun suSoundCloud(): Flow<List<IncertoVista>>
 }
 
 data class IncertoVista(

@@ -31,8 +31,10 @@ import it.fonoteca.importa.ImportaSpotify.ALBUM
 import it.fonoteca.importa.ImportaSpotify.ASCOLTI
 import it.fonoteca.importa.ImportaSpotify.NOME
 import it.fonoteca.sorgenti.Album
+import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.sorgenti.Rilevanza
+import it.fonoteca.sorgenti.SoundCloud
 import it.fonoteca.sorgenti.YouTubeMusic
 import it.fonoteca.sorgenti.spotify.Abbinatore
 import it.fonoteca.sorgenti.spotify.AlbumSpotify
@@ -65,12 +67,19 @@ import java.time.Duration
  * - ogni 50 brani si salva (abbinamenti e brani insieme): se l'app si chiude, il lavoro riprende da lì
  *   (WorkManager lo rilancia da solo) e non cerca di nuovo quelli già fatti;
  * - alla fine si applica tutto (preferiti, playlist, album, cronologia) in modo ripetibile: rifarlo non crea doppioni.
+ *
+ * Patch 0.9 (P2b): i brani che "titolo artista" non trova passano subito per le ricerche di riserva dell'Abbinatore
+ * (ricerche più semplici su YouTube Music e, solo se lì non c'è, SoundCloud), e la pagina Importa ha "Ricontrolla i
+ * non trovati" per chi ha importato prima: lo stesso lavoro, con lo stesso nome unico, così non ne partono due insieme.
  */
 object ImportaSpotify {
     const val LAVORO = "importa-spotify"
     const val FASE = "fase"; const val FATTI = "fatti"; const val TOTALE = "totale"
     const val CERTI = "certi"; const val INCERTI = "incerti"; const val NESSUNO = "nessuno"
     const val PLAYLIST = "playlist"; const val ALBUM = "album"; const val ASCOLTI = "ascolti"; const val NOME = "nome"
+    const val SU_YTM = "suYtm"; const val SU_SC = "suSc"
+    /** Etichetta del lavoro di ricontrollo: la pagina Importa la usa per le scritte anche quando il lavoro è finito o annullato. */
+    const val RICONTROLLO = "ricontrollo"
 
     fun fileZip(ctx: Context) = File(ctx.filesDir, "importa/spotify.zip")
 
@@ -89,8 +98,17 @@ object ImportaSpotify {
     /** Playlist (o album) da un link di Spotify: diventa una playlist seguita. */
     fun daLink(ctx: Context, tipo: String, id: String) = avvia(ctx, workDataOf("tipo" to tipo, "id" to id))
 
-    private fun avvia(ctx: Context, dati: Data) {
+    /**
+     * Ricontrolla i brani non trovati con le ricerche di riserva. L'ora di partenza resta nel lavoro: i brani cercati
+     * da quell'ora in poi sono già fatti, e se il lavoro riparte (app chiusa, YouTube che chiede di rallentare) non si
+     * cercano di nuovo.
+     */
+    fun ricontrolla(ctx: Context) = avvia(ctx, workDataOf(RICONTROLLO to System.currentTimeMillis()), RICONTROLLO)
+
+    private fun avvia(ctx: Context, dati: Data, etichetta: String? = null) {
         val r = OneTimeWorkRequestBuilder<LavoroImportaSpotify>()
+            .apply { etichetta?.let(::addTag) }
+            .addTag(QUANDO + System.currentTimeMillis())
             .setInputData(dati)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
@@ -100,16 +118,46 @@ object ImportaSpotify {
 
     fun stato(ctx: Context): Flow<List<WorkInfo>> = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(LAVORO)
 
+    private const val QUANDO = "quando:"
+
+    /**
+     * Il lavoro da mostrare: quello in corso, altrimenti l'ultimo avviato. WorkManager li elenca in ordine sparso e,
+     * con il ricontrollo, nella stessa catena ce ne sono di più (la prova del 01/12 mostrava ancora l'esito del
+     * ricontrollo dopo un'importazione nuova): l'ora di avvio sta in un'etichetta. I lavori di prima ne sono senza.
+     */
+    fun daMostrare(lavori: List<WorkInfo>): WorkInfo? = lavori.firstOrNull { it.state == WorkInfo.State.RUNNING }
+        ?: lavori.maxByOrNull { l -> l.tags.firstNotNullOfOrNull { t -> if (t.startsWith(QUANDO)) t.removePrefix(QUANDO).toLongOrNull() else null } ?: 0L }
+
     fun annulla(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork(LAVORO) }
+
+    /** Esito di un ricontrollo, contato dalle righe ricontrollate: vale anche se il lavoro è ripartito a metà. */
+    data class EsitoRicontrollo(val totale: Int, val suYtm: Int, val suSc: Int) {
+        val trovati get() = suYtm + suSc
+    }
+
+    fun esitoRicontrollo(righe: List<AbbinamentoSpotify>): EsitoRicontrollo {
+        val trovati = righe.filter { it.chiaveBrano != null && (it.esito == "CERTO" || it.esito == "INCERTO") }
+        return EsitoRicontrollo(righe.size, trovati.count { it.chiaveBrano!!.startsWith("yt:") }, trovati.count { it.chiaveBrano!!.startsWith("sc:") })
+    }
+
+    /**
+     * Il brano di Spotify di una riga non trovata: dallo zip, se c'è, che ha anche album e a volte la durata
+     * (utile al punteggio); altrimenti da titolo e artisti salvati nella riga.
+     */
+    fun branoDi(riga: AbbinamentoSpotify, dalloZip: Map<String, BranoSpotify>): BranoSpotify =
+        dalloZip[riga.chiaveSpotify] ?: BranoSpotify(riga.titolo, riga.artisti.split(BranoEntita.SEPARATORE_ARTISTI).filter { it.isNotBlank() })
 }
 
 class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : CoroutineWorker(ctx, parametri) {
     private val app = ctx.applicationContext as FonotecaApp
     // Mai migliaia di ricerche a nome dell'account di YouTube Music: l'importazione le fa da anonima.
     private val ytm = YouTubeMusic(conAccount = false)
+    private val soundCloud = SoundCloud()
     private val canale = "importa"
     private val insieme = Semaphore(3)
     private val ritmo = Ritmo()
+    /** SoundCloud ha il suo ritmo, più prudente: una ricerca ogni due secondi, solo per i brani che YouTube Music non ha. */
+    private val ritmoSc = Ritmo(intervalloMs = 2000)
 
     companion object {
         private const val BLOCCO = 50
@@ -124,13 +172,17 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         Rete.inizializza()
         try {
             val zip = inputData.getString("zip")
-            val esito = if (zip != null) daZip(File(zip)) else daLink(inputData.getString("tipo") ?: "", inputData.getString("id") ?: "")
-            esito
+            val ricontrollo = inputData.getLong(ImportaSpotify.RICONTROLLO, 0L)
+            when {
+                ricontrollo > 0 -> ricontrolla(ricontrollo)
+                zip != null -> daZip(File(zip))
+                else -> daLink(inputData.getString("tipo") ?: "", inputData.getString("id") ?: "")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Rallenta) {
-            Log.w("Importa", "Sospesa: YouTube Music chiede di rallentare; riprendo più tardi (tentativo $runAttemptCount)")
-            if (runAttemptCount < 20) Result.retry() else Result.failure(workDataOf(FASE to "errore", NOME to "YouTube Music non risponde, riprova domani"))
+            Log.w("Importa", "Sospesa: ${e.sito} chiede di rallentare; riprendo più tardi (tentativo $runAttemptCount)")
+            if (runAttemptCount < 20) Result.retry() else Result.failure(workDataOf(FASE to "errore", NOME to "${e.sito} non risponde, riprova domani"))
         } catch (e: Exception) {
             Log.w("Importa", "Importazione non riuscita", e)
             if (runAttemptCount < 5) Result.retry() else Result.failure(workDataOf(FASE to "errore", NOME to (e.message ?: "errore")))
@@ -173,6 +225,70 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         return Result.success(workDataOf(FASE to "fatto", NOME to c.nome, PLAYLIST to 1, CERTI to chiavi.size, NESSUNO to c.brani.size - chiavi.size))
     }
 
+    // ------------------------------------------------------------ Ricontrollo dei non trovati (patch 0.9, P2b)
+
+    /**
+     * Rilegge i brani non trovati (non gli album) e li cerca con le ricerche di riserva, al ritmo dell'importazione.
+     * Ogni brano ricontrollato si risalva con l'ora di adesso, trovato o no: i brani con l'ora prima di [dal] sono
+     * quelli ancora da fare, e l'esito finale si conta dal database. Poi i brani trovati entrano in preferiti e playlist
+     * come con l'importazione: si riapplica lo zip salvato e si rifanno le playlist importate da un link.
+     */
+    private suspend fun ricontrolla(dal: Long): Result {
+        avanza("leggo", 0, 0)
+        val zip = ImportaSpotify.fileZip(applicationContext)
+        val esportazione = if (zip.exists()) runCatching { zip.inputStream().buffered().use { Esportazione.leggi(it) } }
+            .onFailure { Log.w("Importa", "Zip salvato non leggibile: ricontrollo senza", it) }.getOrNull() else null
+        val dalloZip = esportazione?.braniUnici()?.associateBy { it.chiave }.orEmpty()
+        val daFare = app.db.abbinamenti().nonTrovatiPrima(dal)
+        val totale = app.db.abbinamenti().cercatiDal(dal).size + daFare.size
+        var fatti = totale - daFare.size
+        var errori = 0
+        Log.i("Importa", "Ricontrollo: ${daFare.size} non trovati da cercare ($fatti già fatti)")
+        avanza("ricontrollo", fatti, totale)
+        for (blocco in daFare.chunked(BLOCCO)) {
+            if (isStopped) break
+            val risultati = coroutineScope {
+                blocco.map { v -> async { insieme.withPermit { Abbinatore.conRiserva(ImportaSpotify.branoDi(v, dalloZip), ::cercaYtm, ::cercaSc)?.let { v to it } } } }.awaitAll()
+            }
+            val riusciti = risultati.filterNotNull()
+            errori += risultati.size - riusciti.size
+            val adesso = System.currentTimeMillis()
+            app.db.brani().inserisciSeMancano(riusciti.mapNotNull { it.second.brano?.entita() })
+            app.db.abbinamenti().salvaTutti(riusciti.map { (v, a) -> v.copy(chiaveBrano = a.brano?.chiave(), esito = a.esito.name, punteggio = a.punteggio, quando = adesso) })
+            fatti += riusciti.size
+            avanza("ricontrollo", fatti, totale)
+        }
+        if (isStopped) return Result.retry()
+        // Ricerche non riuscite (rete): più tardi si rifanno solo quelle, gli altri restano fatti.
+        if (errori > 0 && runAttemptCount < 5) { Log.w("Importa", "$errori ricerche da rifare"); return Result.retry() }
+        val esito = ImportaSpotify.esitoRicontrollo(app.db.abbinamenti().cercatiDal(dal))
+        Log.i("Importa", "Ricontrollo: trovati ${esito.trovati} su ${esito.totale} (${esito.suYtm} su YouTube Music, ${esito.suSc} su SoundCloud)")
+        if (esito.trovati > 0) {
+            esportazione?.let { applica(it) }
+            rifaiPlaylistDaLink()
+        }
+        return Result.success(workDataOf(FASE to "ricontrollato", TOTALE to esito.totale, CERTI to esito.trovati,
+            ImportaSpotify.SU_YTM to esito.suYtm, ImportaSpotify.SU_SC to esito.suSc))
+    }
+
+    /**
+     * Le playlist importate da un link si rifanno con i brani ora abbinati, nell'ordine della playlist di Spotify:
+     * si rilegge la sua pagina (una richiesta a Spotify per playlist, nessuna ricerca su YouTube). I brani aggiunti su
+     * Spotify dopo l'importazione e mai cercati restano fuori: per quelli si reincolla il link.
+     */
+    private suspend fun rifaiPlaylistDaLink() {
+        for (p in app.db.playlist().daLinkSpotify()) {
+            val parti = p.idEsterno.orEmpty().removePrefix("spotify:").split(':', limit = 2)
+            if (parti.size != 2) continue
+            val c = try { Embed.leggi(parti[0], parti[1]) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Log.w("Importa", "Playlist \"${p.nome}\" da link non riletta: ${e.message}"); continue
+            }
+            val mappa = abbinati(c.brani.map { it.chiave })
+            val chiavi = c.brani.mapNotNull { mappa[it.chiave] }.distinct()
+            if (chiavi.isNotEmpty()) app.db.playlist().impostaBrani(p.id, chiavi, System.currentTimeMillis())
+        }
+    }
+
     // ------------------------------------------------------------ Abbinamento
 
     /** Abbina i brani non ancora abbinati. Ritorna quanti non è stato possibile cercare (rete, 429). */
@@ -199,27 +315,41 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         return errori
     }
 
-    private suspend fun abbina(s: BranoSpotify): Pair<BranoSpotify, Abbinatore.Abbinamento>? =
-        conRitmo(s.titolo) { s to Abbinatore.scegli(s, ytm.cercaBrani(Abbinatore.ricerca(s))) }
+    /**
+     * "Titolo artista" su YouTube Music e, se non lo trova, subito le ricerche di riserva (anche SoundCloud). Una
+     * ricerca di riserva non riuscita non ferma l'importazione: il brano resta fra i non trovati, da ricontrollare.
+     */
+    private suspend fun abbina(s: BranoSpotify): Pair<BranoSpotify, Abbinatore.Abbinamento>? {
+        val primo = Abbinatore.scegli(s, cercaYtm(Abbinatore.ricerca(s)) ?: return null)
+        if (primo.esito != Abbinatore.Esito.NESSUNO) return s to primo
+        val riserva = Abbinatore.conRiserva(s, { cercaYtm(it).orEmpty() }, { cercaSc(it).orEmpty() }) ?: primo
+        return s to Abbinatore.migliore(primo, riserva)
+    }
+
+    private suspend fun cercaYtm(testo: String): List<Brano>? = conRitmo(ritmo, "YouTube Music", testo) { ytm.cercaBrani(testo) }
+
+    /** Due tentativi soli: se SoundCloud non risponde, meglio lasciare il brano fra i non trovati che aspettare un minuto per brano. */
+    private suspend fun cercaSc(testo: String): List<Brano>? = conRitmo(ritmoSc, "SoundCloud", testo, tentativi = 2) { soundCloud.cercaPerAbbinare(testo) }
 
     /**
      * Una ricerca al ritmo giusto. YouTube Music, dopo un paio di migliaia di ricerche in pochi minuti, risponde 403
      * a tutta la rete per un po' (provato il 26/11): meglio poco più di una ricerca al secondo e, al primo rifiuto, un minuto di
      * pausa per tutti. Dopo 4 rifiuti di fila si sospende il lavoro: WorkManager lo riprende più tardi, da dove era.
+     * SoundCloud ha il suo [Ritmo] e le stesse regole.
      */
-    private suspend fun <T> conRitmo(cosa: String, ricerca: () -> T): T? {
-        repeat(5) { tentativo ->
+    private suspend fun <T> conRitmo(ritmo: Ritmo, sito: String, cosa: String, tentativi: Int = 5, ricerca: () -> T): T? {
+        repeat(tentativi) { tentativo ->
             ritmo.attendi()
             try {
                 return ricerca().also { ritmo.riuscito() }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 if (Ritmo.eRifiuto(e)) {
                     ritmo.rifiutato()
-                    Log.w("Importa", "YouTube Music rifiuta le ricerche (${e.message}): pausa di un minuto")
-                    runCatching { setProgress(workDataOf(FASE to "pausa", FATTI to ultimi.first, TOTALE to ultimi.second)) }
-                    if (ritmo.rifiutiDiFila >= 4) throw Rallenta()
+                    Log.w("Importa", "$sito rifiuta le ricerche (${e.message}): pausa di un minuto")
+                    runCatching { setProgress(workDataOf(FASE to "pausa", NOME to sito, FATTI to ultimi.first, TOTALE to ultimi.second)) }
+                    if (ritmo.rifiutiDiFila >= 4) throw Rallenta(sito)
                 } else {
-                    Log.d("Importa", "Ricerca di \"$cosa\" non riuscita (tentativo ${tentativo + 1}): ${e.message}")
+                    Log.d("Importa", "Ricerca di \"$cosa\" su $sito non riuscita (tentativo ${tentativo + 1}): ${e.message}")
                     delay(2000L shl tentativo)
                 }
             }
@@ -227,8 +357,8 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         return null
     }
 
-    /** Troppi rifiuti di YouTube: si sospende e si riprende più tardi (le ricerche fatte restano salvate). */
-    private class Rallenta : Exception("YouTube Music chiede di rallentare")
+    /** Troppi rifiuti di YouTube (o di SoundCloud): si sospende e si riprende più tardi (le ricerche fatte restano salvate). */
+    private class Rallenta(val sito: String) : Exception("$sito chiede di rallentare")
 
     private suspend fun abbinaAlbum(album: List<AlbumSpotify>): Int {
         if (album.isEmpty()) return 0
@@ -255,7 +385,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
     private suspend fun cercaAlbum(a: AlbumSpotify): kotlin.Result<Album?>? {
         val titolo = Rilevanza.normalizza(Abbinatore.pulisci(a.titolo))
         val artista = Rilevanza.normalizza(a.artista)
-        return conRitmo(a.titolo) {
+        return conRitmo(ritmo, "YouTube Music", a.titolo) {
             val scelto = ytm.cercaAlbum("${a.titolo} ${a.artista}").take(6).firstOrNull { c ->
                 val t2 = Rilevanza.normalizza(c.titolo)
                 (t2 == titolo || " $t2 ".contains(" $titolo ") || " $titolo ".contains(" $t2 ")) &&
@@ -328,7 +458,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         if (totale > 0) ultimi = fatti to totale
         setProgress(workDataOf(ImportaSpotify.FASE to fase, ImportaSpotify.FATTI to fatti, ImportaSpotify.TOTALE to totale))
         runCatching { setForeground(avviso(fase, fatti, totale)) }
-        if (fase == "abbino" && (fatti % 200 < BLOCCO || fatti == totale)) Log.i("Importa", "Abbinati $fatti di $totale")
+        if ((fase == "abbino" || fase == "ricontrollo") && (fatti % 200 < BLOCCO || fatti == totale)) Log.i("Importa", "Abbinati $fatti di $totale")
     }
 
     private fun avviso(fase: String, fatti: Int, totale: Int): ForegroundInfo {
@@ -337,6 +467,7 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
         val testo = when (fase) {
             "abbino" -> "Cerco i brani su YouTube Music: $fatti di $totale"
             "album" -> "Cerco gli album: $fatti di $totale"
+            "ricontrollo" -> "Ricontrollo i non trovati: $fatti di $totale"
             "salvo" -> "Salvo preferiti e playlist"
             else -> "Leggo il file di Spotify"
         }
