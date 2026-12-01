@@ -276,6 +276,16 @@ class ServizioFonoteca : MediaLibraryService() {
                     semiRadio.remove(seme.id)
                     return@withContext
                 }
+                // Intanto la coda si è allungata: la Coda ha rifatto la radio in un altro modo (compito 59) o si sono
+                // aggiunti brani. Niente doppioni né brani di due modi; se la musica era finita, riparte dal successivo.
+                val dopo = player.mediaItemCount - 1 - player.currentMediaItemIndex
+                if (dopo >= 2 || (dopo >= 1 && player.playbackState == Player.STATE_ENDED)) {
+                    if (player.playbackState == Player.STATE_ENDED) {
+                        entrataLungaAlProssimo = true
+                        player.seekTo(player.currentMediaItemIndex + 1, 0); player.prepare(); player.play()
+                    }
+                    return@withContext
+                }
                 val primo = player.mediaItemCount
                 player.addMediaItems(nuovi)
                 // Se la coda era già finita, si riparte dal primo brano della radio.

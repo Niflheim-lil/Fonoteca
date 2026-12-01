@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
+import it.fonoteca.player.RicercaRadio
 import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.ModoRadio
@@ -36,8 +37,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * "Poi continua con": stesso genere, stesso artista o spenta (26/11), come selettore a tre segmenti (piano estetico:
- * prima era una riga di scritte schiacciata). Niente altre versioni dello stesso brano; cambiando, la radio già in
- * coda si rifà subito (o sparisce, se la si spegne).
+ * prima era una riga di scritte schiacciata). Niente altre versioni dello stesso brano; cambiando, i brani della radio
+ * dopo quello in ascolto si rifanno subito nel modo scelto (o spariscono, se la si spegne: compito 59).
  */
 @Composable
 private fun SceltaRadio() {
@@ -74,6 +75,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val coda by (r?.coda ?: remember { MutableStateFlow(StatoCoda()) }).collectAsState()
+    val ricercaRadio by (r?.ricercaRadio ?: remember { MutableStateFlow<RicercaRadio?>(null) }).collectAsState()
     GestoIndietro(indietroAttivo, chiudi)
 
     val voci = remember(coda) {
@@ -154,6 +156,16 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
                     }
+                    }
+                }
+            }
+            // Radio che si rifà dopo un cambio di modo (compito 59): al posto dei brani in arrivo, cosa sta succedendo.
+            ricercaRadio?.let { rr ->
+                item(key = "ricercaRadio") {
+                    Column {
+                        if (primaDellaRadio == null) TitoloCoda("Dalla radio")
+                        Text(rr.testo, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue),
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp))
                     }
                 }
             }

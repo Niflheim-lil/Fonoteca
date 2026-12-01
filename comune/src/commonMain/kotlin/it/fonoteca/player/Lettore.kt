@@ -41,6 +41,9 @@ interface Lettore {
     /** Come continua la musica a fine coda: stesso genere, stesso artista o spenta (scelta nella Coda). */
     val modoRadio: Flow<ModoRadio>
 
+    /** La radio che si sta rifacendo dopo un cambio di modo (compito 59), o null: la Coda la mostra al posto dei brani in arrivo. */
+    val ricercaRadio: StateFlow<RicercaRadio?>
+
     /** Chiamata a ogni cambio di brano (rotazione dei temi "a ogni brano", cronologia degli ascolti). */
     val alCambioBrano: MutableList<(Brano?) -> Unit>
 
@@ -63,14 +66,17 @@ interface Lettore {
     /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */
     fun togliSuggerimenti()
 
-    /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto (o la toglie, se spenta). */
+    /**
+     * Cambia la scelta e rifà subito i brani della radio dopo quello in ascolto (anche se prima non ce n'erano), sotto
+     * quelli scelti dall'utente; spenta li toglie e basta. Un cambio nuovo annulla la ricostruzione di prima.
+     */
     fun cambiaModoRadio(m: ModoRadio)
     fun togli(indice: Int)
     fun sposta(da: Int, a: Int)
     fun casuale()
     fun cambiaRipeti()
 
-    /** Mescola i brani dopo quello in ascolto (quelli già sentiti restano dove sono). */
+    /** Mescola i brani dopo quello in ascolto (quelli già sentiti restano dove sono; i tuoi restano sopra quelli della radio). */
     fun mescolaIlResto()
 
     /** Svuota la coda tranne il brano in ascolto. */

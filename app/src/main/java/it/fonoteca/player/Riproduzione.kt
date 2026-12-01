@@ -9,6 +9,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import it.fonoteca.sorgenti.ModoRadio
 import androidx.media3.session.SessionToken
+import it.fonoteca.Registro
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.brano
@@ -105,8 +106,9 @@ class Riproduzione(
 
     private fun aggiornaCoda(p: Player) {
         val voci = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }.filter { Riproducibile.brano(it) != null }
-        _coda.value = StatoCoda(voci.mapNotNull(Riproducibile::brano), p.currentMediaItemIndex,
-            voci.map { Riproducibile.origine(it) == Riproducibile.Origine.RADIO })
+        val daRadio = voci.map { Riproducibile.origine(it) == Riproducibile.Origine.RADIO }
+        _coda.value = StatoCoda(voci.mapNotNull(Riproducibile::brano), p.currentMediaItemIndex, daRadio)
+        if (CodaRadio.daTogliere(p.currentMediaItemIndex, daRadio).isNotEmpty()) guida.radioArrivata()
     }
 
     // ---------------------------------------------------------------- Coda salvata
@@ -153,6 +155,7 @@ class Riproduzione(
         val giaInAscolto = c.currentMediaItem?.mediaId == Riproducibile.voce(brani[i]).mediaId &&
             c.playbackState != Player.STATE_IDLE && c.playbackState != Player.STATE_ENDED
         if (giaInAscolto) { if (!c.isPlaying) c.play(); return@conController }
+        guida.ferma()
         c.setMediaItems(brani.map(Riproducibile::voce), i, 0L)
         c.prepare(); c.play()
     }
@@ -192,25 +195,46 @@ class Riproduzione(
     }
 
     /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */
-    override fun togliSuggerimenti() = conController { c -> togliRadioDopoIlCorrente(c) }
+    override fun togliSuggerimenti() = conController { c -> guida.ferma(); togliRadioDopoIlCorrente(c) }
 
-    private fun togliRadioDopoIlCorrente(c: MediaController): Boolean {
-        val i = c.currentMediaItemIndex
-        val radio = (c.mediaItemCount - 1 downTo i + 1).filter { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.RADIO }
-        radio.forEach { c.removeMediaItem(it) }
-        return radio.isNotEmpty()
+    private fun togliRadioDopoIlCorrente(c: MediaController) {
+        val daRadio = (0 until c.mediaItemCount).map { Riproducibile.origine(c.getMediaItemAt(it)) == Riproducibile.Origine.RADIO }
+        CodaRadio.daTogliere(c.currentMediaItemIndex, daRadio).forEach { c.removeMediaItem(it) }
     }
 
-    /** Cambia la scelta e, se la radio sta già suonando, la rifà subito dal brano in ascolto (o la toglie, se spenta). */
+    /** Le ricostruzioni della radio dopo un cambio di modo: una sola valida alla volta (compito 59). */
+    private val guida = GuidaRadio()
+    override val ricercaRadio = guida.stato
+    private var lavoroRadio: Job? = null
+
+    /**
+     * Cambia la scelta e rifà subito i brani della radio dal brano in ascolto (compito 59, Claudio: "la coda quando
+     * cambi sezione deve aggiornarsi, sennò è inutile"), anche se dopo non ce n'erano: prima succedeva solo se c'erano
+     * già brani della radio da togliere. I brani scelti dall'utente restano sopra. Mentre si cercano la Coda lo dice;
+     * un cambio nuovo, la radio spenta o una coda nuova annullano la ricostruzione in corso ([GuidaRadio]).
+     */
     override fun cambiaModoRadio(m: ModoRadio) {
         ambito.launch { preferenze.salvaModoRadio(m) }
         conController { c ->
-            if (!togliRadioDopoIlCorrente(c) || m == ModoRadio.SPENTA) return@conController
-            val seme = c.currentMediaItem?.let(Riproducibile::brano) ?: return@conController
+            lavoroRadio?.cancel()
+            togliRadioDopoIlCorrente(c)
+            val seme = c.currentMediaItem?.let(Riproducibile::brano)
+            if (m == ModoRadio.SPENTA || seme == null) { guida.ferma(); return@conController }
+            val turno = guida.inizia(m, seme)
             val presenti = (0 until c.mediaItemCount).mapNotNull { Riproducibile.brano(c.getMediaItemAt(it)) }
-            ambito.launch {
-                val nuovi = CostruttoreRadio.brani(seme, presenti, m, db).map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }
-                if (nuovi.isNotEmpty()) withContext(Dispatchers.Main) { conController { it.addMediaItems(nuovi) } }
+            lavoroRadio = ambito.launch {
+                val nuovi = try { CostruttoreRadio.brani(seme, presenti, m, db) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Registro.w("Radio", "Radio non rifatta: ${e.message}"); emptyList() }
+                withContext(Dispatchers.Main) {
+                    if (!guida.arrivati(turno, nuovi.size)) return@withContext
+                    conController { c2 ->
+                        // Intanto la radio a fine coda può averne aggiunti altri (ServizioFonoteca): si tengono solo questi.
+                        togliRadioDopoIlCorrente(c2)
+                        val gia = (0 until c2.mediaItemCount).map { c2.getMediaItemAt(it).mediaId }.toSet()
+                        c2.addMediaItems(nuovi.map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }.filter { it.mediaId !in gia })
+                    }
+                }
             }
         }
     }
@@ -226,12 +250,14 @@ class Riproduzione(
         val da = c.currentMediaItemIndex + 1
         val n = c.mediaItemCount
         if (n - da < 2) return@conController
-        val resto = (da until n).map { c.getMediaItemAt(it) }.shuffled()
-        c.replaceMediaItems(da, n, resto)
+        val resto = (da until n).map { c.getMediaItemAt(it) }
+        val ordine = CodaRadio.mescola(resto.map { Riproducibile.origine(it) == Riproducibile.Origine.RADIO })
+        c.replaceMediaItems(da, n, ordine.map { resto[it] })
     }
 
     /** Svuota la coda tranne il brano in ascolto. */
     override fun svuota() = conController { c ->
+        guida.ferma()
         val i = c.currentMediaItemIndex
         if (c.mediaItemCount == 0) return@conController
         if (i + 1 < c.mediaItemCount) c.removeMediaItems(i + 1, c.mediaItemCount)

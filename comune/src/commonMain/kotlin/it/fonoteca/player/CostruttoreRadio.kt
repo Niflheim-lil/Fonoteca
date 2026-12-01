@@ -74,6 +74,8 @@ object CostruttoreRadio {
         val scaricati = db.catalogo().archiviati().first().filter { it.file != null }.map { it.brano() }
         val giaInCoda = presenti.map { it.chiave() }.toSet()
         val tutti = (preferiti + scaricati).distinctBy { it.chiave() }.filter { it.chiave() !in giaInCoda }.shuffled()
-        return Radio.diversifica(tutti, presenti, ModoRadio.PREFERITI, presenti.lastOrNull()).take(QUANTI)
+        // Ne servono 25: si passano a diversifica solo i primi a caso, perché confronta ogni brano con tutti quelli già
+        // tenuti. Con 2000 preferiti ci metteva minuti e la Coda restava in attesa (prova del 01/12, compito 59).
+        return Radio.diversifica(tutti.take(QUANTI * 8), presenti, ModoRadio.PREFERITI, presenti.lastOrNull()).take(QUANTI)
     }
 }
