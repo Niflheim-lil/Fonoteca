@@ -122,9 +122,10 @@ class CatenaEffetti {
 
 /**
  * Dissolvenza tra i brani, rifatta il 26/11 (riscontro di Claudio sulla 0.8.0: "le canzoni si incrociano, l'audio è
- * sporco, il volume si abbassa tutto insieme e risale quasi a caso"). Niente più due brani insieme: il brano che
- * finisce si abbassa piano negli ultimi secondi, il successivo parte dal silenzio e si alza piano. Sul telefono il
- * volume si regola sul lettore (dove si sente); sul PC campione per campione.
+ * sporco, il volume si abbassa tutto insieme e risale quasi a caso"). Il brano che finisce si abbassa piano negli
+ * ultimi secondi, il successivo parte dal silenzio e si alza piano: così sul PC e, sul telefono, quando il successivo
+ * non si può sovrapporre (fine coda, radio che riparte). Sul telefono dalla 0.9 i due brani si sovrappongono davvero
+ * (vedi [uscitaIncrociata]). Sul telefono il volume si regola sul lettore (dove si sente); sul PC campione per campione.
  *
  * La curva è in decibel (fino a -45 dB, poi zero) con partenza e arrivo morbidi: l'orecchio sente un calo regolare,
  * non un crollo alla fine come con un calo lineare dell'ampiezza.
@@ -172,6 +173,34 @@ object Dissolvenza {
      * volume pieno: compito 60).
      */
     fun entrataDopoSpostamento(daMs: Long, entrataMs: Long): Long = if (daMs >= entrataMs) 0L else entrataMs
+
+    // ---- Sovrapposizione vera (P4b, scelta di Claudio del 01/12, solo telefono)
+    // Con uscita ed entrata una dopo l'altra il volume restava sotto -30 dB per circa 4,5 s attorno al giunto (6 s,
+    // misura di P4): il vuoto che Claudio sentiva. Ora i due brani suonano insieme per tutta la durata scelta, con le
+    // curve a potenza costante: coseno per chi esce, seno per chi entra. La somma resta allo stesso livello percepito
+    // (a metà ciascuno è a -3 dB), senza buco e senza gobba. Il PC per ora resta con uscita ed entrata in fila (curva).
+
+    /** Volume del brano che finisce, a [restaMs] dalla fine di un incrocio lungo [incrocioMs]: da 1 a 0. */
+    fun uscitaIncrociata(restaMs: Long, incrocioMs: Long): Float =
+        if (incrocioMs <= 0 || restaMs >= incrocioMs) 1f
+        else quartoDiCoseno(1f - restaMs.coerceAtLeast(0).toFloat() / incrocioMs)
+
+    /** Volume del brano che entra, a [posMs] dall'inizio di un incrocio lungo [incrocioMs]: da 0 a 1. */
+    fun entrataIncrociata(posMs: Long, incrocioMs: Long): Float =
+        if (incrocioMs <= 0 || posMs >= incrocioMs) 1f
+        else quartoDiCoseno(1f - posMs.coerceAtLeast(0).toFloat() / incrocioMs)
+
+    /** cos(p·π/2) per p da 0 a 1: da 1 a 0 esatto. L'entrata è la stessa curva letta al contrario (il seno). */
+    private fun quartoDiCoseno(p: Float): Float = if (p >= 1f) 0f else cos(p.coerceAtLeast(0f) * PI.toFloat() / 2).coerceIn(0f, 1f)
+
+    /**
+     * Quanto dura l'incrocio per una scelta di [secondi]: mai più di un terzo del brano che finisce ([uscenteMs]) né di
+     * quello che entra ([entranteMs], 0 se non si sa ancora: allora non limita).
+     */
+    fun durataIncrocio(secondi: Int, uscenteMs: Long, entranteMs: Long): Long {
+        val d = durata(secondi, uscenteMs)
+        return if (entranteMs > 0) minOf(d, entranteMs / 3) else d
+    }
 }
 
 /**

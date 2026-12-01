@@ -96,6 +96,16 @@ object Risolutore : ResolvingDataSource.Resolver {
         val chiave = "${uri.host}:${uri.lastPathSegment}"
         fileArchiviato?.invoke(chiave)?.let { return Uri.fromFile(java.io.File(it)).toString() }
         cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it.url }
+        // Lo stesso brano chiesto due volte insieme (indirizzo del successivo e precarica, P4b): una richiesta sola.
+        synchronized(lucchetti.getOrPut(chiave) { Any() }) {
+            cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it.url }
+            return risolvi(uri, chiave)
+        }
+    }
+    /** Un lucchetto per brano (pochi byte ciascuno, solo per i brani aperti in questa sessione). */
+    private val lucchetti = ConcurrentHashMap<String, Any>()
+
+    private fun risolvi(uri: Uri, chiave: String): String {
         val flusso = try {
             when (uri.host) {
                 "yt" -> Flussi.youtube(uri.lastPathSegment ?: throw IOException("Brano senza id"))
