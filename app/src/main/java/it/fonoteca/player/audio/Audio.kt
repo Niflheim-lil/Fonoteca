@@ -26,6 +26,8 @@ class ProcessoreFonoteca : BaseAudioProcessor() {
     /** Volume uniforme: guadagno del brano in dB (da loudness di YouTube). Cambia piano, mai di colpo. */
     var guadagnoBranoDb: Float get() = catena.guadagnoBranoDb; set(v) { catena.guadagnoBranoDb = v }
     var compressione: Boolean get() = catena.compressione; set(v) { catena.compressione = v }
+    /** L'entrata breve dopo un cambio di brano a mano, sui campioni (compito 60): il servizio la arma prima del salto. */
+    val entrata = EntrataDopoUnSalto()
 
     private var formato = AudioFormat.NOT_SET
     private var appoggio = FloatArray(0)
@@ -34,8 +36,12 @@ class ProcessoreFonoteca : BaseAudioProcessor() {
         if (f.encoding != C.ENCODING_PCM_16BIT && f.encoding != C.ENCODING_PCM_FLOAT) throw UnhandledAudioFormatException(f)
         formato = f
         catena.configura(f.sampleRate, f.channelCount)
+        entrata.configura(f.sampleRate, f.channelCount)
         return f
     }
+
+    /** Il suono riparte (salto, brano riaperto): se il servizio l'ha armata, qui comincia l'entrata. */
+    override fun onFlush(flusso: androidx.media3.common.audio.AudioProcessor.StreamMetadata) { entrata.ripartiSeArmata() }
 
     override fun queueInput(ingresso: ByteBuffer) {
         val n = ingresso.remaining()
@@ -48,6 +54,7 @@ class ProcessoreFonoteca : BaseAudioProcessor() {
         ingresso.order(ByteOrder.nativeOrder()); uscita.order(ByteOrder.nativeOrder())
         for (i in 0 until campioni) a[i] = if (float) ingresso.float else ingresso.short / 32768f
         catena.elabora(a, campioni)
+        entrata.applica(a, campioni)
         for (i in 0 until campioni) {
             val x = a[i]
             if (float) uscita.putFloat(x) else uscita.putShort((x * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())

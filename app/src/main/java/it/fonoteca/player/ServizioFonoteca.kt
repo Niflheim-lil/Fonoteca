@@ -44,6 +44,8 @@ class ServizioFonoteca : MediaLibraryService() {
     private var entrataMs = 0L
     /** La radio riparte a coda finita: il brano che entra si alza piano come dopo un passaggio da solo. */
     private var entrataLungaAlProssimo = false
+    /** I passaggi fra i brani nel registro (adb logcat -s Dissolvenza), nelle build di prova e di misura. */
+    private val registro = RegistroDissolvenza(it.fonoteca.BuildConfig.DEBUG || it.fonoteca.BuildConfig.BUILD_TYPE == "misura") { processore.entrata.partitaNs }
     /** Brani saltati di fila perché non si aprono: al terzo ci si ferma. */
     private var braniSaltatiDiFila = 0
     /** Quando il lettore ha iniziato a suonare (elapsedRealtime), 0 se è fermo: per [ScudoCuffie]. */
@@ -98,14 +100,19 @@ class ServizioFonoteca : MediaLibraryService() {
                 if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) { riprovati.clear(); semiRadio.clear() }
                 chiudiAscolto(completato = motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
                 // Dissolvenza: dopo un passaggio da solo il brano nuovo si alza con lo stesso passo con cui il vecchio
-                // si è abbassato; dopo un cambio a mano parte subito, con un attimo di entrata contro gli scatti.
+                // si è abbassato, anche se la sua durata non è ancora nota. Dopo un cambio a mano parte subito, con un
+                // attimo di entrata contro gli scatti fatto dal processore audio ([LettoreDellaSessione]).
                 val lunga = entrataLungaAlProssimo.also { entrataLungaAlProssimo = false }
+                val durata = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
                 entrataMs = when {
                     lunga || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ->
-                        Dissolvenza.durata(audio.dissolvenzaSecondi, player.duration.takeIf { it != C.TIME_UNSET } ?: 0L)
-                            .let { if (it == 0L && audio.dissolvenzaSecondi > 0) audio.dissolvenzaSecondi * 1000L else it }
-                    else -> Dissolvenza.ENTRATA_A_MANO_MS
+                        Dissolvenza.entrataAutomatica(audio.dissolvenzaSecondi, durata)
+                    else -> 0L
                 }
+                registro.cambio(motivo, durata, entrataMs, player.volume)
+                // Compito 60: il volume di partenza si mette qui, insieme al cambio, senza aspettare il giro del volume
+                // (che col tema "a ogni brano" ha tardato fino a 0,8 s).
+                player.volume = volumeDissolvenza(player)
                 volumeDelBrano(voce)
                 // Timer "a fine brano": il brano è finito, ci si ferma qui.
                 if (it.fonoteca.player.audio.TimerSpegnimento.aFineBrano && motivo == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -115,13 +122,17 @@ class ServizioFonoteca : MediaLibraryService() {
                 preparaSuccessivo(player)
                 radioSeServe(player)
             }
-            // Spostarsi dentro lo stesso brano non rifà l'entrata (tornando all'inizio non si sente un calo).
+            // Spostarsi dentro lo stesso brano non rifà l'entrata (tornando all'inizio non si sente un calo); durante
+            // l'entrata, per esempio riaprendo il brano dopo un errore, l'entrata continua invece di saltare al massimo.
             override fun onPositionDiscontinuity(vecchia: Player.PositionInfo, nuova: Player.PositionInfo, motivo: Int) {
-                if (motivo == Player.DISCONTINUITY_REASON_SEEK && vecchia.mediaItemIndex == nuova.mediaItemIndex) entrataMs = 0
+                if (motivo == Player.DISCONTINUITY_REASON_SEEK && vecchia.mediaItemIndex == nuova.mediaItemIndex)
+                    entrataMs = Dissolvenza.entrataDopoSpostamento(vecchia.positionMs, entrataMs)
             }
             override fun onPlayerError(errore: androidx.media3.common.PlaybackException) {
                 val voce = player.currentMediaItem ?: return
                 voce.localConfiguration?.uri?.let(Risolutore::dimentica)
+                // Il brano riaperto (o il successivo) riparte dal silenzio, non al massimo dopo il vuoto dell'errore.
+                processore.entrata.arma()
                 // Primo errore su questo brano (es. 403 di YouTube su un indirizzo): si chiede un indirizzo nuovo e si
                 // riprova dallo stesso punto. Al secondo errore si passa al successivo invece di fermarsi.
                 if (riprovati.add(voce.mediaId)) {
@@ -143,7 +154,7 @@ class ServizioFonoteca : MediaLibraryService() {
         val apriApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Android Auto (compito 22): l'albero da sfogliare, la ricerca e la ripresa dopo un riavvio.
-        sessione = MediaLibrarySession.Builder(this, player, AlberoAuto(application as it.fonoteca.FonotecaApp, ambito, ::tastoDaIgnorare))
+        sessione = MediaLibrarySession.Builder(this, LettoreDellaSessione(player), AlberoAuto(application as it.fonoteca.FonotecaApp, ambito, ::tastoDaIgnorare))
             .setSessionActivity(apriApp)
             .build()
         // Impostazioni audio: valgono subito, anche a metà brano.
@@ -160,11 +171,13 @@ class ServizioFonoteca : MediaLibraryService() {
             while (true) {
                 kotlinx.coroutines.delay(33)
                 val v = volumeDissolvenza(player)
-                if (kotlin.math.abs(player.volume - v) > 0.0005f) {
-                    player.volume = v
-                    // Nelle build di prova il volume durante le dissolvenze va nel registro (adb logcat -s Dissolvenza).
-                    if (it.fonoteca.BuildConfig.DEBUG && player.isPlaying) android.util.Log.d("Dissolvenza",
-                        "brano ${player.currentMediaItemIndex} pos ${player.currentPosition} di ${player.duration} volume %.3f".format(v))
+                val primaDelGiro = player.volume
+                if (kotlin.math.abs(primaDelGiro - v) > 0.0005f) player.volume = v
+                if (registro.attivo) {
+                    val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+                    registro.giro(player.currentPosition, dur, v,
+                        if (dur > 0) Dissolvenza.uscita(dur - player.currentPosition, Dissolvenza.durata(audio.dissolvenzaSecondi, dur)) else 1f,
+                        primaDelGiro, player.isPlaying)
                 }
                 // In pausa il processore non lavora: il livello scende piano a zero (gli sfondi si calmano).
                 if (!player.isPlaying) it.fonoteca.player.audio.LivelloAudio.valore *= 0.8f
@@ -237,6 +250,28 @@ class ServizioFonoteca : MediaLibraryService() {
         if (dur > 0) f *= Dissolvenza.uscita(dur - pos, Dissolvenza.durata(audio.dissolvenzaSecondi, dur))
         f *= Dissolvenza.entrata(pos, entrataMs)
         return f
+    }
+
+    /**
+     * Il lettore come lo comandano app, notifica, cuffie e Android Auto (compito 60): prima di ogni comando che cambia
+     * brano arma l'entrata breve nel processore audio, così il brano nuovo parte dal silenzio fin dal primo campione,
+     * prima ancora che il servizio sappia del cambio. Spostarsi dentro lo stesso brano non la arma (come prima, niente
+     * calo tornando all'inizio).
+     */
+    private inner class LettoreDellaSessione(p: ExoPlayer) : androidx.media3.common.ForwardingPlayer(p) {
+        private fun arma(cambiaBrano: Boolean) { if (cambiaBrano) processore.entrata.arma() }
+        override fun seekToNext() { arma(hasNextMediaItem()); super.seekToNext() }
+        override fun seekToNextMediaItem() { arma(hasNextMediaItem()); super.seekToNextMediaItem() }
+        override fun seekToPrevious() { arma(hasPreviousMediaItem() && currentPosition <= maxSeekToPreviousPosition); super.seekToPrevious() }
+        override fun seekToPreviousMediaItem() { arma(hasPreviousMediaItem()); super.seekToPreviousMediaItem() }
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) { arma(mediaItemIndex != currentMediaItemIndex); super.seekTo(mediaItemIndex, positionMs) }
+        override fun seekToDefaultPosition(mediaItemIndex: Int) { arma(mediaItemIndex != currentMediaItemIndex); super.seekToDefaultPosition(mediaItemIndex) }
+        override fun setMediaItems(voci: MutableList<MediaItem>) { arma(true); super.setMediaItems(voci) }
+        override fun setMediaItems(voci: MutableList<MediaItem>, azzera: Boolean) { arma(true); super.setMediaItems(voci, azzera) }
+        override fun setMediaItems(voci: MutableList<MediaItem>, indice: Int, posizioneMs: Long) { arma(true); super.setMediaItems(voci, indice, posizioneMs) }
+        override fun setMediaItem(voce: MediaItem) { arma(true); super.setMediaItem(voce) }
+        override fun setMediaItem(voce: MediaItem, posizioneMs: Long) { arma(true); super.setMediaItem(voce, posizioneMs) }
+        override fun setMediaItem(voce: MediaItem, azzera: Boolean) { arma(true); super.setMediaItem(voce, azzera) }
     }
 
     /** Il motore audio con il processore di Fonoteca (equalizzatore, volume uniforme, dissolvenze). */

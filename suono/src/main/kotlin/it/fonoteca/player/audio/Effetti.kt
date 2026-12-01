@@ -158,6 +158,63 @@ object Dissolvenza {
      */
     fun durata(secondi: Int, durataMs: Long): Long =
         if (secondi <= 0 || durataMs <= 0) 0L else minOf(secondi * 1000L, durataMs / 3)
+
+    /**
+     * Entrata del brano che arriva da solo: come la sua uscita, ma anche se la durata non è ancora nota ([durataMs] 0)
+     * parte dal silenzio, lunga quanto scelto (compito 60: con la durata sconosciuta non deve arrivare al massimo).
+     */
+    fun entrataAutomatica(secondi: Int, durataMs: Long): Long =
+        if (secondi <= 0) 0L else if (durataMs <= 0) secondi * 1000L else durata(secondi, durataMs)
+
+    /**
+     * Entrata dopo uno spostamento dentro lo stesso brano, da [daMs]: finita l'entrata non si rifà (tornando
+     * all'inizio non si sente un calo), durante l'entrata continua (il brano riaperto dopo un errore non riparte al
+     * volume pieno: compito 60).
+     */
+    fun entrataDopoSpostamento(daMs: Long, entrataMs: Long): Long = if (daMs >= entrataMs) 0L else entrataMs
+}
+
+/**
+ * L'entrata breve dopo un cambio di brano a mano o un brano riaperto (compito 60), fatta sui campioni nel processore
+ * audio del telefono invece che sul volume del lettore. Il volume del lettore lo regola un giro sul thread principale,
+ * che col tema "a ogni brano" è arrivato a tardare 0,8 s (misura del 01/12): il brano nuovo restava muto e poi saliva
+ * di colpo al massimo. Qui l'entrata parte con il primo campione dopo la ripartenza del suono, qualunque cosa faccia
+ * l'interfaccia. Chi comanda il salto la [arma] prima; il processore la fa partire alla ripartenza ([ripartiSeArmata]),
+ * così uno spostamento dentro il brano o un passaggio da solo non cambiano.
+ */
+class EntrataDopoUnSalto(private val durataMs: Long = Dissolvenza.ENTRATA_A_MANO_MS) {
+    @Volatile private var armata = false
+    private var frequenza = 44_100
+    private var canali = 2
+    /** Fotogrammi passati dalla ripartenza; all'inizio l'entrata è già finita. */
+    private var fatti = Long.MAX_VALUE
+
+    /** Quando è partita l'ultima entrata (System.nanoTime), 0 se mai: per il registro delle prove. */
+    @Volatile var partitaNs = 0L
+        private set
+
+    fun configura(frequenza: Int, canali: Int) { this.frequenza = frequenza; this.canali = canali }
+
+    /** Il prossimo salto riparte dal silenzio. */
+    fun arma() { armata = true }
+
+    /** Il suono riparte da capo (flush del processore): se armata, l'entrata comincia qui. */
+    fun ripartiSeArmata() {
+        if (!armata) return
+        armata = false; fatti = 0; partitaNs = System.nanoTime()
+    }
+
+    /** Applica l'entrata ai primi [n] campioni interleaved di [campioni], con la curva della [Dissolvenza]. */
+    fun applica(campioni: FloatArray, n: Int) {
+        val totale = durataMs * frequenza / 1000
+        if (fatti >= totale || totale <= 0) return
+        var i = 0
+        while (i < n && fatti < totale) {
+            val g = Dissolvenza.curva(1f - fatti.toFloat() / totale)
+            for (c in 0 until canali) if (i + c < n) campioni[i + c] *= g
+            i += canali; fatti++
+        }
+    }
 }
 
 /** Volume uniforme: dal volume percepito di YouTube (es. -18 dB) al guadagno da applicare, verso -14 dB, con limiti. */

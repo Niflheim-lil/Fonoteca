@@ -1,6 +1,7 @@
 package it.fonoteca.player
 
 import it.fonoteca.player.audio.Dissolvenza
+import it.fonoteca.player.audio.EntrataDopoUnSalto
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.abs
@@ -64,6 +65,50 @@ class DissolvenzaTest {
         assertEquals(6000L, Dissolvenza.durata(6, 200_000))
         assertEquals(10_000L, Dissolvenza.durata(10, 30_000))
         assertEquals(5_000L, Dissolvenza.durata(10, 15_000))
+    }
+
+    @Test fun dopoUnPassaggioDaSoloEntraSempreDalSilenzio() {
+        // Compito 60: al cambio la durata del brano nuovo può non essere ancora nota; l'entrata dura comunque quanto scelto.
+        assertEquals(6000L, Dissolvenza.entrataAutomatica(6, 0))
+        assertEquals(6000L, Dissolvenza.entrataAutomatica(6, 200_000))
+        assertEquals(5000L, Dissolvenza.entrataAutomatica(10, 15_000))
+        assertEquals(0f, Dissolvenza.entrata(0, Dissolvenza.entrataAutomatica(6, 0)), 0f)
+        // "Senza pause": nessuna entrata, come prima.
+        assertEquals(0L, Dissolvenza.entrataAutomatica(0, 0))
+        assertEquals(0L, Dissolvenza.entrataAutomatica(0, 200_000))
+    }
+
+    @Test fun spostarsiNelBranoNonRiportaAlVolumePieno() {
+        // Durante l'entrata (il brano riaperto da capo dopo un errore) l'entrata continua...
+        assertEquals(6000L, Dissolvenza.entrataDopoSpostamento(120, 6000))
+        assertTrue(Dissolvenza.entrata(120, Dissolvenza.entrataDopoSpostamento(120, 6000)) < 0.01f)
+        // ...finita l'entrata, tornando all'inizio il volume resta pieno.
+        assertEquals(0L, Dissolvenza.entrataDopoSpostamento(90_000, 6000))
+        assertEquals(1f, Dissolvenza.entrata(0, Dissolvenza.entrataDopoSpostamento(90_000, 6000)), 0f)
+    }
+
+    @Test fun entrataDopoUnSaltoSuiCampioni() {
+        val fs = 1000 // un fotogramma al millisecondo, due canali
+        val e = EntrataDopoUnSalto(350).apply { configura(fs, 2) }
+        val blocco = { FloatArray(200) { 1f } }
+        // Non armata: il suono non si tocca (spostamenti nel brano, passaggi da soli).
+        e.ripartiSeArmata()
+        val intatto = blocco(); e.applica(intatto, intatto.size)
+        assertTrue(intatto.all { it == 1f })
+        // Armata e ripartita: parte dal silenzio, sale senza mai scendere né saltare, uguale sui due canali, anche a
+        // cavallo fra un blocco e l'altro; dopo 350 ms il suono è pieno.
+        e.arma(); e.ripartiSeArmata()
+        val uscita = (0 until 4).flatMap { blocco().also { b -> e.applica(b, b.size) }.toList() }
+        assertEquals(0f, uscita[0], 0f); assertEquals(0f, uscita[1], 0f)
+        val sinistra = uscita.filterIndexed { i, _ -> i % 2 == 0 }
+        assertEquals(sinistra, uscita.filterIndexed { i, _ -> i % 2 == 1 })
+        sinistra.zipWithNext().forEach { (a, b) -> assertTrue("scende: $a → $b", b >= a - 1e-6f); assertTrue("salto: $a → $b", b - a < 0.05f) }
+        assertEquals(Dissolvenza.entrata(175, 350), sinistra[175], 1e-3f)
+        assertTrue(sinistra.drop(350).all { it == 1f })
+        // Usata una volta, la ripartenza dopo non la rifà.
+        e.ripartiSeArmata()
+        val dopo = blocco(); e.applica(dopo, dopo.size)
+        assertTrue(dopo.all { it == 1f })
     }
 
     @Test fun laCurvaNonHaSalti() {
