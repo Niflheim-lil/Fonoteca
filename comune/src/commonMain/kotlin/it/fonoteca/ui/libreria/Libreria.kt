@@ -1,6 +1,7 @@
 package it.fonoteca.ui.libreria
 
 import it.fonoteca.Marchio
+import it.fonoteca.conNumero
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -97,7 +98,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 item {
                     val account by app.account.stato.collectAsState()
                     Column(Modifier.padding(top = 4.dp)) {
-                        if (app.scaricamenti != null) Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · $inAttesa brani in arrivo" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
+                        if (app.scaricamenti != null) Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · ${conNumero(inAttesa, "brano in arrivo", "brani in arrivo")}" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
                         Scorciatoia(Icone.cuore, "Album preferiti", "${albumPreferiti.size}") { sezione = SezioneLibreria.ALBUM_PREFERITI }
                         Scorciatoia(Icone.playlist, "Playlist", "${playlist.size}") { sezione = SezioneLibreria.PLAYLIST }
                         when {
@@ -139,7 +140,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
                 StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero ${Marchio.SIGLA} si ascolta anche senza rete.")
-            else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> "${albumScaricati.first { it.first.id == a.id }.second} brani offline" }) {
+            else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> conNumero(albumScaricati.first { it.first.id == a.id }.second, "brano offline", "brani offline") }) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
@@ -171,7 +172,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                                 Text(p.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text((if (p.seguita) "SEGUITA" else "MIA"), style = tema.stileEtichetta(9.sp, tema.colori.testoTenue), modifier = Modifier.padding(end = 6.dp))
-                                    Text(listOfNotNull("${p.brani} brani", p.autore, origine(p.origine)).joinToString(" · "),
+                                    Text(listOfNotNull(conNumero(p.brani, "brano", "brani"), p.autore, origine(p.origine)).joinToString(" · "),
                                         style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
                                 }
                             }
@@ -347,7 +348,7 @@ fun PaginaPlaylistLocale(id: Long) {
                 Column(Modifier.weight(1f)) {
                     Text(if (p.seguita) "PLAYLIST SEGUITA" else "LA TUA PLAYLIST", style = tema.stileEtichetta(10.sp, tema.colori.accento))
                     Text(p.nome, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${brani.size} brani", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+                    Text(conNumero(brani.size, "brano", "brani"), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 }
                 if (brani.isNotEmpty()) TastoPlay(false, 52.dp) { r?.suona(brani, 0) }
             }
@@ -397,7 +398,7 @@ fun PaginaAlbumScaricato(titolo: String, artista: String?) {
                 Column(Modifier.weight(1f)) {
                     Text("ALBUM SCARICATO", style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
                     Text(titolo, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(artista, "${brani.size} brani offline").joinToString(" · "), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+                    Text(listOfNotNull(artista, conNumero(brani.size, "brano offline", "brani offline")).joinToString(" · "), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 }
                 if (brani.isNotEmpty()) TastoPlay(false, 52.dp) { r?.suona(brani, 0) }
             }

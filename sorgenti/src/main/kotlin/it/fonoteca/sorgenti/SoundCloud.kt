@@ -35,7 +35,7 @@ class SoundCloud {
         val suoi = artista?.let { a -> runCatching { candidati(ProfiloSoundCloud.get("$API/users/${a.id}/toptracks?limit=$DELL_ARTISTA")) }.getOrNull() }
         if (trovati.isFailure && suoi.isNullOrEmpty())
             throw SorgenteException("Ricerca su SoundCloud non riuscita", trovati.exceptionOrNull())
-        RilevanzaSoundCloud.ordina(trovati.getOrDefault(emptyList()) + suoi.orEmpty(), testo).take(quanti)
+        RilevanzaSoundCloud.senzaDoppioni(RilevanzaSoundCloud.ordina(trovati.getOrDefault(emptyList()) + suoi.orEmpty(), testo)).take(quanti)
     }
 
     /**
@@ -72,7 +72,20 @@ class SoundCloud {
                 (o.str("artwork_url") ?: utente?.str("avatar_url"))?.let(ProfiloSoundCloud::grande),
             )
             // "SNIP": dei brani a pagamento SoundCloud fa sentire solo 30 secondi.
-            return Candidato(brano, autore, utente?.let(::utente), anteprima = o.str("policy") == "SNIP")
+            return Candidato(brano, autore, utente?.let(::utente), anteprima = o.str("policy") == "SNIP", bloccato = bloccato(o))
+        }
+
+        /**
+         * Un brano che non si ascolta con NewPipe. Il 01/12 "GIORNO DA CANI" e gli altri brani ufficiali di Lazza davano
+         * "Could not get any stream": hanno solo flussi cifrati ("cbc-encrypted-hls", "ctr-encrypted-hls"), che si
+         * aprono solo con il lettore di SoundCloud. Così anche i brani vietati nel paese ("BLOCK"), quelli che l'API
+         * dice non riproducibili e quelli senza flussi. Se l'API non manda i campi, il brano vale.
+         */
+        private fun bloccato(o: JsonObject): Boolean {
+            val flussi = ((o["media"] as? JsonObject)?.get("transcodings") as? JsonArray)
+                ?.map { ((it as? JsonObject)?.get("format") as? JsonObject)?.str("protocol") }
+            return o.str("policy") == "BLOCK" || (o["streamable"] as? JsonPrimitive)?.booleanOrNull == false ||
+                (flussi != null && flussi.none { it == null || "encrypted" !in it })
         }
 
         fun utenti(risposta: JsonElement): List<Utente> =

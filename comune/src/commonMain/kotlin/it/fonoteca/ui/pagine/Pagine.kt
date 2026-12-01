@@ -1,5 +1,6 @@
 package it.fonoteca.ui.pagine
 
+import it.fonoteca.conNumero
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -123,7 +124,7 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
     val r = LocalRiproduzione.current
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", "${brani.size} brani", alPlay = { r?.suona(brani, 0) }) }
+        item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
         item {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
@@ -178,7 +179,8 @@ fun AvanzamentoScaricamento(brani: List<Brano>) {
     val mancanti = totale - fatti
     val mb = voci.sumOf { it.byte } / 1_000_000.0
     val testo = when {
-        mancanti == 0 -> if (totale == chiavi.size) "Tutto scaricato: $totale brani, %.0f MB".format(mb) else "Scaricati $totale brani su ${chiavi.size}, %.0f MB".format(mb)
+        mancanti == 0 -> if (totale == chiavi.size) "Tutto scaricato: ${conNumero(totale, "brano", "brani")}, %.0f MB".format(mb)
+            else "${if (totale == 1) "Scaricato" else "Scaricati"} ${conNumero(totale, "brano", "brani")} su ${chiavi.size}, %.0f MB".format(mb)
         lavoro == it.fonoteca.archivio.StatoLavoro.IN_CORSO -> "Scarico… $fatti di $totale"
         lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA && soloWifi -> "$fatti di $totale scaricati · in attesa del Wi-Fi"
         lavoro == it.fonoteca.archivio.StatoLavoro.IN_ATTESA -> "$fatti di $totale scaricati · in attesa della rete o del prossimo tentativo"
@@ -210,7 +212,7 @@ fun PulsanteScarica(brani: List<Brano>, testo: String = "Scarica tutto") {
     Pulsante(testo, icona = Icone.scarica) {
         if (brani.isNotEmpty()) {
             scaricamenti.archivia(brani)
-            avvisi.avvisa("Scarico ${brani.size} brani in sottofondo")
+            avvisi.avvisa("Scarico ${conNumero(brani.size, "brano", "brani")} in sottofondo")
         }
     }
 }

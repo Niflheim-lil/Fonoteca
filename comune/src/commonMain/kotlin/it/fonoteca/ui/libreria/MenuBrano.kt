@@ -1,6 +1,7 @@
 package it.fonoteca.ui.libreria
 
 import it.fonoteca.Marchio
+import it.fonoteca.conNumero
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -160,7 +161,7 @@ private fun SceltaPlaylist(brani: List<Brano>, chiudi: () -> Unit) {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(p.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1)
-                            Text("${p.brani} brani", style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue))
+                            Text(conNumero(p.brani, "brano", "brani"), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue))
                         }
                     }
                 }

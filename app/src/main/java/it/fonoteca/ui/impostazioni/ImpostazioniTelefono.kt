@@ -1,5 +1,6 @@
 package it.fonoteca.ui.impostazioni
 
+import it.fonoteca.conNumero
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -43,7 +44,7 @@ fun SezioneScaricamenti() {
         ambito.launch { app.preferenze.salvaSoloWifi(it) }
     }
     Nota(if (scaricati == 0) "Nessun brano scaricato. Apri un album e tocca «Scarica l'album»: si ascolta anche senza rete."
-        else "$scaricati brani scaricati, %.0f MB sul telefono.".format(byte / 1_000_000.0))
+        else "${conNumero(scaricati, "brano scaricato", "brani scaricati")}, %.0f MB sul telefono.".format(byte / 1_000_000.0))
     if (inAttesa > 0) Row(verticalAlignment = Alignment.CenterVertically) {
         Text("$inAttesa ancora da scaricare.", style = LocalTema.current.stileTesto(13.sp, FontWeight.Normal, LocalTema.current.colori.testoTenue), modifier = Modifier.weight(1f))
         AzioneTesto("Riprova i mancanti") { Archivio.avviaLavoro(ctx, sostituisci = true) }
@@ -81,8 +82,9 @@ fun SezioneLibreria() {
                 when (val e = Copia.ripristina(app.db, t)) {
                     is EsitoRipristino.Fatto -> {
                         if (e.daRiscaricare > 0) Archivio.avviaLavoro(ctx)
-                        "Libreria ripristinata: ${e.brani} brani, ${e.playlist} playlist, ${e.preferiti} preferiti." +
-                            if (e.daRiscaricare > 0) " I ${e.daRiscaricare} brani scaricati si riscaricano in sottofondo (circa ${e.mbDaRiscaricare} MB), con i loro numeri ${Marchio.SIGLA}." else ""
+                        "Libreria ripristinata: ${conNumero(e.brani, "brano", "brani")}, ${e.playlist} playlist, ${e.preferiti} preferiti." +
+                            if (e.daRiscaricare == 1) " Il brano scaricato si riscarica in sottofondo (circa ${e.mbDaRiscaricare} MB), con il suo numero ${Marchio.SIGLA}."
+                            else if (e.daRiscaricare > 0) " I ${e.daRiscaricare} brani scaricati si riscaricano in sottofondo (circa ${e.mbDaRiscaricare} MB), con i loro numeri ${Marchio.SIGLA}." else ""
                     }
                     EsitoRipristino.LibreriaNonVuota -> "Su questo telefono c'è già una libreria: il ripristino serve per un telefono nuovo, o dopo aver reinstallato l'app."
                     is EsitoRipristino.FileNonValido -> e.motivo

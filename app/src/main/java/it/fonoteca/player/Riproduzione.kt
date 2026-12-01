@@ -232,7 +232,9 @@ class Riproduzione(
                         // Intanto la radio a fine coda può averne aggiunti altri (ServizioFonoteca): si tengono solo questi.
                         togliRadioDopoIlCorrente(c2)
                         val gia = (0 until c2.mediaItemCount).map { c2.getMediaItemAt(it).mediaId }.toSet()
-                        c2.addMediaItems(nuovi.map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }.filter { it.mediaId !in gia })
+                        val voci = nuovi.map { Riproducibile.voce(it, Riproducibile.Origine.RADIO) }.filter { it.mediaId !in gia }
+                        // La riga dell'attesa sparisce quando la coda li mostra (aggiornaCoda); se erano già tutti in coda, subito.
+                        if (voci.isEmpty()) guida.ferma() else c2.addMediaItems(voci)
                     }
                 }
             }

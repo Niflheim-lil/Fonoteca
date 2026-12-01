@@ -162,8 +162,54 @@ class RicercaSoundCloudTest {
         assertTrue(l[1].anteprima)
         assertTrue(l[1].brano.copertina!!.contains("avatars-finto-t500x500"))
 
+        assertFalse(l[0].bloccato)
+
         val utenti = SoundCloud.utenti(Json.parseToJsonElement("""{"collection":[{"id":5,"username":"Nome","followers_count":10,"track_count":0,"verified":false},{"username":"senza id"}]}"""))
         assertEquals(listOf(Utente(5, "Nome", 10, 0, false)), utenti)
         assertTrue(SoundCloud.candidati(Json.parseToJsonElement("{}")).isEmpty())
+    }
+
+    /**
+     * I brani che non si ascoltano (01/12 "GIORNO DA CANI": "Could not get any stream", solo flussi cifrati) non escono
+     * nei risultati, ma il loro autore vale ancora per riconoscere l'artista cercato. Risposta inventata.
+     */
+    @Test fun braniNonAscoltabiliScartati() {
+        fun flussi(vararg protocolli: String) =
+            protocolli.joinToString(",", "\"media\":{\"transcodings\":[", "]}") { "{\"url\":\"https://finto/$it\",\"format\":{\"protocol\":\"$it\"}}" }
+        val testo = """{"collection":[
+            {"title":"GIORNO FINTO","permalink_url":"https://soundcloud.com/autore-finto/cifrato","duration":180000,"policy":"MONETIZE",
+             "streamable":true,${flussi("cbc-encrypted-hls", "ctr-encrypted-hls")},"user":{"id":7,"username":"Autore Finto"}},
+            {"title":"Vietato","permalink_url":"https://soundcloud.com/autore-finto/vietato","duration":180000,"policy":"BLOCK",
+             "streamable":true,${flussi()},"user":{"id":7,"username":"Autore Finto"}},
+            {"title":"Non in streaming","permalink_url":"https://soundcloud.com/autore-finto/no","duration":180000,"policy":"ALLOW",
+             "streamable":false,"user":{"id":7,"username":"Autore Finto"}},
+            {"title":"Senza flussi","permalink_url":"https://soundcloud.com/autore-finto/vuoto","duration":180000,"policy":"MONETIZE",
+             ${flussi()},"user":{"id":7,"username":"Autore Finto"}},
+            {"title":"Si ascolta","permalink_url":"https://soundcloud.com/autore-finto/si","duration":180000,"policy":"MONETIZE",
+             "streamable":true,${flussi("ctr-encrypted-hls", "hls")},"user":{"id":7,"username":"Autore Finto"}},
+            {"title":"Senza campi","permalink_url":"https://soundcloud.com/autore-finto/campi","duration":180000,"user":{"id":7,"username":"Autore Finto"}}
+        ]}"""
+        val l = SoundCloud.candidati(Json.parseToJsonElement(testo))
+        assertEquals(listOf(true, true, true, true, false, false), l.map { it.bloccato })
+        assertEquals(listOf("Si ascolta", "Senza campi"), RilevanzaSoundCloud.ordina(l, "autore finto").map { it.titolo })
+        assertEquals(7L, RilevanzaSoundCloud.artistaCercato(l.take(1).mapNotNull { it.profilo }, "autore finto")?.id)
+    }
+
+    /** Lo stesso brano caricato da due fan resta una volta; il remix e un brano diverso dello stesso titolo restano. */
+    @Test fun doppioniDiProfiliDiversi() {
+        val l = listOf(
+            c("Fan Uno", "Geolier - Amsterdam").brano,
+            c("Fan Due", "Geolier - AMSTERDAM (Official Audio)").brano,
+            c("Geolier", "Amsterdam").brano,
+            c("Fan Tre", "Geolier - Amsterdam (Tizio Remix)").brano,
+            c("Altro Artista", "Amsterdam").brano,
+            c("Fan Uno", "♪♪").brano,
+            c("Fan Uno", "♪").brano,
+        )
+        assertEquals(
+            listOf("Fan Uno | Geolier - Amsterdam", "Fan Tre | Geolier - Amsterdam (Tizio Remix)", "Altro Artista | Amsterdam",
+                "Fan Uno | ♪♪", "Fan Uno | ♪"),
+            titoli(RilevanzaSoundCloud.senzaDoppioni(l)),
+        )
     }
 }

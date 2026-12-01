@@ -45,17 +45,22 @@ class GuidaRadio {
 
     /**
      * Sono arrivati [quanti] brani per il turno [t]: true se vanno aggiunti (il turno è ancora quello buono). Se non ne
-     * è arrivato nessuno la Coda lo dice; altrimenti la riga sparisce e restano i brani.
+     * è arrivato nessuno la Coda lo dice; altrimenti la riga resta finché i brani non sono davvero nella coda
+     * ([radioArrivata]): toglierla prima lasciava un fotogramma senza né riga né brani.
      */
     fun arrivati(t: Int, quanti: Int): Boolean {
         if (t != turno) return false
-        _stato.value = if (quanti == 0) _stato.value?.copy(inCorso = false) else null
+        if (quanti == 0) _stato.value = _stato.value?.copy(inCorso = false) else inArrivo = t
         return quanti > 0
     }
+    private var inArrivo = -1
 
-    /** La radio a fine coda ha aggiunto brani: il "nessun brano trovato" di prima non vale più. */
+    /**
+     * Nella coda ci sono brani della radio dopo quello in ascolto: se sono quelli attesi la riga sparisce nello stesso
+     * aggiornamento, e così il "nessun brano trovato" di prima. Una ricerca ancora in corso invece resta.
+     */
     fun radioArrivata() {
-        if (_stato.value?.inCorso == false) _stato.value = null
+        if (_stato.value?.inCorso == false || inArrivo == turno) { _stato.value = null; inArrivo = -1 }
     }
 }
 

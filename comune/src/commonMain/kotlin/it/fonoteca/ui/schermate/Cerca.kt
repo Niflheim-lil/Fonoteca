@@ -397,7 +397,8 @@ private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
         Column(Modifier.padding(vertical = 4.dp)) {
             s.spotifyNome?.let { Text(it, style = tema.stileTitolo(22.sp)) }
             Text(
-                if (l.tipo == "track") "Trovato su YouTube Music:" else "Trovati su YouTube Music ${s.braniLink.size} dei primi ${minOf(25, s.spotifyTotale)} brani (su ${s.spotifyTotale}).",
+                if (l.tipo == "track") "Trovato su YouTube Music:" else "${if (s.braniLink.size == 1) "Trovato" else "Trovati"} su YouTube Music ${s.braniLink.size} " +
+                    (if (s.spotifyTotale == 1) "brano su 1." else "dei primi ${minOf(25, s.spotifyTotale)} brani (su ${s.spotifyTotale})."),
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
             )
             // Senza importatore (il PC) il tasto non compare; sul telefono c'è sempre.

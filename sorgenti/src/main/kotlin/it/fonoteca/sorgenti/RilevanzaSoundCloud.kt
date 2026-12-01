@@ -15,7 +15,9 @@ object RilevanzaSoundCloud {
      * Un brano trovato, con il nome del profilo che l'ha caricato: l'artista dichiarato dai profili è spesso sbagliato
      * (i remix di "Salmo Wave" dichiarano "SALMO").
      */
-    data class Candidato(val brano: Brano, val autore: String, val profilo: Utente? = null, val anteprima: Boolean = false)
+    data class Candidato(
+        val brano: Brano, val autore: String, val profilo: Utente? = null, val anteprima: Boolean = false, val bloccato: Boolean = false,
+    )
 
     /** Un profilo di SoundCloud, dalla ricerca fra gli utenti o dall'autore di un brano. */
     data class Utente(val id: Long, val nome: String, val seguaci: Int = 0, val brani: Int = 1, val verificato: Boolean = false)
@@ -82,14 +84,30 @@ object RilevanzaSoundCloud {
     }
 
     /**
-     * I candidati senza doppioni e senza le anteprime da 30 secondi dei brani a pagamento, dal più pertinente.
-     * A parità di punteggio resta l'ordine in cui arrivano (prima la ricerca di SoundCloud, poi i brani dell'artista).
+     * I candidati senza doppioni, senza le anteprime da 30 secondi dei brani a pagamento e senza i brani che non si
+     * ascoltano (vietati in Italia), dal più pertinente. Il profilo dei brani scartati serve comunque a
+     * [artistaCercato]. A parità di punteggio resta l'ordine in cui arrivano (prima la ricerca di SoundCloud, poi i
+     * brani dell'artista).
      */
     fun ordina(candidati: List<Candidato>, ricerca: String): List<Brano> = candidati
-        .filter { !it.anteprima && it.brano.durataSecondi !in 29..31 }
+        .filter { !it.anteprima && !it.bloccato && it.brano.durataSecondi !in 29..31 }
         .distinctBy { it.brano.id }
         .withIndex().sortedWith(compareByDescending<IndexedValue<Candidato>> { punteggio(it.value, ricerca) }.thenBy { it.index })
         .map { it.value.brano }
+
+    /**
+     * Lo stesso brano caricato da più profili ("Geolier - Amsterdam" da due fan) si mostra una volta sola: resta il
+     * primo, cioè il più pertinente se la lista è già ordinata. Vale titolo base più artista, letto come in
+     * "Artista - Titolo" se il titolo è scritto così, altrimenti il profilo; un remix o una versione rallentata
+     * tengono le loro parentesi e restano a parte. Un titolo fatto solo di simboli non si confronta.
+     */
+    fun senzaDoppioni(brani: List<Brano>): List<Brano> = brani.distinctBy { b ->
+        val pezzi = b.titolo.split(TRATTINO, limit = 2)
+        val titolo = pezzi.last()
+        val base = if (versioneNonCercata(titolo, "")) normalizza(titolo) else Rilevanza.titoloBase(titolo)
+        if (base.isEmpty()) b.id to ""
+        else base to nomeProfilo(if (pezzi.size == 2) pezzi[0] else b.artisti.firstOrNull().orEmpty())
+    }
 
     /**
      * L'artista di cui si cercano i brani: un profilo con brani il cui nome è la ricerca, o il suo inizio ("lazza

@@ -37,6 +37,9 @@ class RicercaRadioTest {
         assertEquals(ModoRadio.ARTISTA, g.stato.value?.modo)
         assertTrue(g.stato.value!!.inCorso)
         assertTrue(g.arrivati(artista, 25))
+        // L'attesa resta finché i brani non sono nella coda, così non c'è un attimo senza niente.
+        assertTrue(g.stato.value!!.inCorso)
+        g.radioArrivata()
         assertNull(g.stato.value)
     }
 

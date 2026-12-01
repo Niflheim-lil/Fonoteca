@@ -1,6 +1,7 @@
 package it.fonoteca.ui.importa
 
 import it.fonoteca.Marchio
+import it.fonoteca.conNumero
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -201,7 +202,7 @@ private fun StatoLavoro(l: WorkInfo?) {
         WorkInfo.State.SUCCEEDED -> buildString {
             val nome = p.getString(ImportaSpotify.NOME)
             if (fase == "ricontrollato") append(testoRicontrollo(totale, p.getInt(ImportaSpotify.CERTI, 0), p.getInt(ImportaSpotify.SU_YTM, 0), p.getInt(ImportaSpotify.SU_SC, 0)))
-            else if (nome != null) append("Playlist \"$nome\" importata: ${p.getInt(ImportaSpotify.CERTI, 0)} brani trovati")
+            else if (nome != null) append("Playlist \"$nome\" importata: ${conNumero(p.getInt(ImportaSpotify.CERTI, 0), "brano trovato", "brani trovati")}")
             else {
                 append("Fatto. ${p.getInt("preferiti", 0)} preferiti, ${p.getInt(ImportaSpotify.PLAYLIST, 0)} playlist, ${p.getInt(ImportaSpotify.ALBUM, 0)} album")
                 p.getInt(ImportaSpotify.ASCOLTI, 0).takeIf { it > 0 }?.let { append(", $it ascolti nella cronologia") }

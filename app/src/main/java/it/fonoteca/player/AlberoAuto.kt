@@ -1,6 +1,7 @@
 package it.fonoteca.player
 
 import it.fonoteca.Marchio
+import it.fonoteca.conNumero
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -123,11 +124,11 @@ class AlberoAuto(
         }
         PREFERITI -> braniDi("preferiti").map { voceAuto("preferiti", it) }
         PLAYLIST -> app.db.playlistViste().tutte().first().map { p ->
-            cartella(idCartella("pl:${p.id}"), p.nome, p.copertina, "${p.brani} brani")
+            cartella(idCartella("pl:${p.id}"), p.nome, p.copertina, conNumero(p.brani, "brano", "brani"))
         }
         ALBUM -> {
             val scaricati = albumScaricati().map { (a, n) ->
-                cartella(idCartella("albloc:${a.titolo}\n${a.artista.orEmpty()}"), a.titolo, a.copertina, listOfNotNull(a.artista, "$n brani scaricati").joinToString(" · "))
+                cartella(idCartella("albloc:${a.titolo}\n${a.artista.orEmpty()}"), a.titolo, a.copertina, listOfNotNull(a.artista, conNumero(n, "brano scaricato", "brani scaricati")).joinToString(" · "))
             }
             val preferiti = app.db.preferiti().albumPreferiti().first().map { a ->
                 cartella(idCartella("albyt:${a.id}"), a.titolo, a.copertina, a.artista)

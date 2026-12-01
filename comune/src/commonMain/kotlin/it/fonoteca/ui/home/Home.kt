@@ -148,6 +148,7 @@ private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean,
             )
             Text(
                 if (brani.isEmpty()) "Intanto puoi usare la Libreria. I brani che scarichi si ascoltano anche senza rete."
+                else if (brani.size == 1) "Intanto puoi ascoltare il brano che hai scaricato."
                 else "Intanto puoi ascoltare i ${brani.size} brani che hai scaricato.",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 4.dp),
             )

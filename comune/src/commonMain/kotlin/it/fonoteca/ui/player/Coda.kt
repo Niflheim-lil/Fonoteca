@@ -1,5 +1,9 @@
 package it.fonoteca.ui.player
 
+import it.fonoteca.conNumero
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +22,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.dati.chiave
@@ -82,7 +87,15 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
         val visti = HashMap<String, Int>()
         coda.brani.map { b -> val k = b.chiave(); val n = visti.merge(k, 1, Int::plus)!!; VoceVista("$k#$n", b) }
     }
-    var lista by remember(voci) { mutableStateOf(voci) }
+    // Mentre la radio si rifà, i suoi brani dopo quello in ascolto non si mostrano: la ricerca parte prima che la coda
+    // del lettore arrivi senza quelli vecchi, e per un attimo si vedevano i brani tolti, due "Dalla radio" e la riga
+    // "Cerco…" insieme. Così la riga prende subito il loro posto, e i brani nuovi compaiono insieme alla sua uscita
+    // ([it.fonoteca.player.GuidaRadio]); quelli aggiunti nel frattempo dalla radio a fine coda si tolgono comunque.
+    val cercando = ricercaRadio?.inCorso == true
+    val mostrate = remember(coda, voci, cercando) {
+        if (!cercando) voci else voci.filterIndexed { i, _ -> i <= coda.indice || !coda.daRadio.getOrElse(i) { false } }
+    }
+    var lista by remember(mostrate) { mutableStateOf(mostrate) }
     var inizioTrascinamento by remember { mutableIntStateOf(-1) }
     val statoLista = rememberLazyListState()
     val riordino = rememberReorderableLazyListState(statoLista) { da, a ->
@@ -98,23 +111,29 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${lista.size} brani", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
+            Text(conNumero(lista.size, "brano", "brani"), style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
             AzioneTesto("Mescola", icona = Icone.casuale) { r?.mescolaIlResto() }
             AzioneTesto("Svuota", icona = Icone.chiudi) { r?.svuota() }
             azioniExtra(coda.brani)
         }
         SceltaRadio()
         // Dove mettere le intestazioni: sopra il brano in ascolto, sopra il primo dei prossimi scelti da te e sopra il
-        // primo della radio.
-        val primaDellaRadio = remember(coda, voci) {
-            voci.indices.firstOrNull { it > coda.indice && coda.daRadio.getOrElse(it) { false } }?.let { voci[it].uid }
+        // primo della radio fra quelli mostrati (con quelli nascosti la riga dell'attesa ha la sua intestazione).
+        val primaDellaRadio = remember(coda, voci, mostrate) {
+            val visibili = mostrate.mapTo(HashSet()) { it.uid }
+            voci.indices.firstOrNull { it > coda.indice && coda.daRadio.getOrElse(it) { false } && voci[it].uid in visibili }?.let { voci[it].uid }
         }
         val primoDeiProssimi = remember(coda, voci) {
             voci.indices.firstOrNull { it > coda.indice && !coda.daRadio.getOrElse(it) { false } }?.let { voci[it].uid }
         }
         LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
             itemsIndexed(lista, key = { _, v -> v.uid }) { i, v ->
-                ReorderableItem(riordino, key = v.uid) { trascinato ->
+                // Niente dissolvenza in uscita e, mentre la radio si rifà, niente scivolamento: al cambio di linguetta le
+                // voci tolte restavano visibili e le altre partivano dal posto vecchio, sovrapposte ai brani nuovi.
+                ReorderableItem(riordino, key = v.uid, animateItemModifier = Modifier.animateItem(
+                    fadeOutSpec = null,
+                    placementSpec = if (cercando) null else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold),
+                )) { trascinato ->
                     val inAscolto = voci.getOrNull(coda.indice)?.uid == v.uid
                     Column {
                     if (inizioTrascinamento < 0) when (v.uid) {

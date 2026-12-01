@@ -55,6 +55,17 @@ class SorgentiDalVivoTest {
         }
     }
 
+    /**
+     * Ritocchi della verifica (01/12): "GIORNO DA CANI" di Lazza usciva fra i risultati ma non si ascoltava ("Could not
+     * get any stream"): i brani ufficiali hanno solo flussi cifrati. Al massimo quattordici richieste: la ricerca e il
+     * flusso dei primi dieci, che devono partire tutti.
+     */
+    @Test fun braniSoundCloudSiAscoltano() {
+        val brani = SoundCloud().cercaBrani("lazza cenere", 10)
+        assertTrue(brani.isNotEmpty())
+        brani.forEach { b -> println("  ${b.artisti.firstOrNull()} | ${b.titolo}: ${Flussi.soundcloud(b.id).formato}") }
+    }
+
     @Test fun soundcloud() {
         val brani = SoundCloud().cercaBrani("lucio dalla")
         brani.take(3).forEach { println("  SC $it") }
