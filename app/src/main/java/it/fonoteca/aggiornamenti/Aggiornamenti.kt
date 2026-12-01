@@ -26,7 +26,10 @@ data class Rilascio(val versione: String, val note: String, val urlApk: String, 
 object Aggiornamenti {
     private const val OGNI_MS = 6 * 60 * 60 * 1000L
 
-    /** Confronto di versioni "0.1.10" > "0.1.9"; i suffissi (-prova) si ignorano. */
+    /**
+     * Confronto di versioni "0.1.10" > "0.1.9". A numeri uguali la versione senza suffisso è più nuova di quella con
+     * il suffisso (-anteprima1, -prova): chi ha provato un'anteprima riceve l'avviso quando esce la versione vera.
+     */
     fun piuNuova(a: String, b: String): Boolean {
         fun numeri(v: String) = v.removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         val x = numeri(a); val y = numeri(b)
@@ -34,7 +37,7 @@ object Aggiornamenti {
             val d = (x.getOrElse(i) { 0 }) - (y.getOrElse(i) { 0 })
             if (d != 0) return d > 0
         }
-        return false
+        return '-' !in a && '-' in b
     }
 
     /** Lettura della risposta di GitHub ("releases/latest"): tag, testo delle novità, primo allegato .apk. */
