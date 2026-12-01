@@ -145,7 +145,8 @@ private fun BarraSchede(attiva: Scheda, scegli: (Scheda) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(s.icona, null, Modifier.size(21.dp), tint = colore)
-                    Spacer(Modifier.height(if (tema.id == IdTema.CROMO) 9.dp else 4.dp))
+                    // Stessa distanza nei tre temi (P5b): le etichette non saltano cambiando tema.
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         if (tema.id == IdTema.CROMO) s.nome else s.nome.uppercase(), maxLines = 1, overflow = TextOverflow.Clip,
                         style = tema.stileEtichetta(10.sp, colore),

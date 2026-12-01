@@ -188,7 +188,10 @@ private fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, tema.colori.fondo.copy(alpha = 0.85f)))))
             Text(rc.titolo, style = tema.stileTitolo(17.sp), maxLines = 2, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
         }
-        Text(rc.sottotitolo, style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 2, modifier = Modifier.padding(top = 6.dp))
+        // Sempre due righe di spazio (P5b): con caratteri più larghi o più stretti la frase va a capo in punti diversi,
+        // e la sezione sotto saliva o scendeva cambiando tema.
+        Text(rc.sottotitolo, style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 2, minLines = 2,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

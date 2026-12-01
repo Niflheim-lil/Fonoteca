@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
@@ -53,21 +54,47 @@ data class Tema(
     /** Titolo di schermata con il numero di pagina del televideo (solo Segnale). */
     val paginaTelevideo: Boolean = false,
 ) {
+    // Ogni stile ha un'interlinea fissa che dipende solo dal corpo chiesto, uguale nei tre temi (patch 0.9, P5b,
+    // compito 61): prima l'altezza delle righe veniva dal carattere (Archivo 1,09 volte il corpo, Chakra Petch e Plex
+    // 1,3, VT323 ingrandito 1,3) e, con la rotazione a ogni brano, titoli, testi e liste si spostavano a ogni cambio
+    // di tema. Il carattere e la sua grandezza restano quelli del tema; le lettere stanno al centro della riga.
     fun stileTitolo(corpo: TextUnit = 30.sp) = TextStyle(
         fontFamily = caratteri.titolo, fontWeight = caratteri.pesoTitolo,
         fontSize = corpo * caratteri.scalaTitolo, color = colori.testo,
         letterSpacing = if (id == IdTema.SEGNALE) 2.sp else 0.sp,
+        lineHeight = corpo * INTERLINEA_TITOLI, lineHeightStyle = RIGA_CENTRATA,
     )
     fun stileTesto(corpo: TextUnit = 15.sp, peso: FontWeight = FontWeight.Medium, colore: Color = colori.testo) =
-        TextStyle(fontFamily = caratteri.testo, fontWeight = peso, fontSize = corpo, color = colore)
+        TextStyle(fontFamily = caratteri.testo, fontWeight = peso, fontSize = corpo, color = colore,
+            lineHeight = corpo * INTERLINEA, lineHeightStyle = RIGA_CENTRATA)
     fun stileNumeri(corpo: TextUnit = 13.sp, colore: Color = colori.testoTenue) =
-        TextStyle(fontFamily = caratteri.numeri, fontSize = corpo * (if (id == IdTema.SEGNALE) 1.35f else 1f), color = colore)
+        TextStyle(fontFamily = caratteri.numeri, fontSize = corpo * (if (id == IdTema.SEGNALE) 1.35f else 1f), color = colore,
+            lineHeight = corpo * INTERLINEA_NUMERI, lineHeightStyle = RIGA_CENTRATA)
     fun stileEtichetta(corpo: TextUnit = 11.sp, colore: Color = colori.testoTenue) = TextStyle(
         fontFamily = caratteri.etichetta, fontWeight = FontWeight.SemiBold,
         fontSize = corpo * (if (id == IdTema.SEGNALE) 1.45f else 1f), color = colore, letterSpacing = 1.2.sp,
+        lineHeight = corpo * INTERLINEA_ETICHETTE, lineHeightStyle = RIGA_CENTRATA,
     )
     fun pennelloMateriale(): Brush = Brush.linearGradient(materiale)
 }
+
+// Le interlinee valgono almeno quanto la riga più alta dei tre temi: Android non stringe una riga sotto l'altezza
+// del suo carattere (provato sulla misura: con 1,25 i titoli di Segnale e Frequenza restavano più alti di Cromo).
+
+/** Testi: quella di Chakra Petch (Cromo) e Plex (Segnale), che già erano così; Archivo (Frequenza) è più basso. */
+private const val INTERLINEA = 1.3f
+
+/** Titoli: VT323 ingrandito 1,3 volte (Segnale) e Chakra Petch (Frequenza) arrivano a 1,3 volte il corpo. */
+private const val INTERLINEA_TITOLI = 1.32f
+
+/** Numeri: VT323 ingrandito 1,35 volte (Segnale). */
+private const val INTERLINEA_NUMERI = 1.36f
+
+/** Etichette: VT323 ingrandito 1,45 volte (Segnale). */
+private const val INTERLINEA_ETICHETTE = 1.46f
+
+/** Lettere al centro della riga e niente tagli sopra e sotto: ogni riga è alta esattamente quanto l'interlinea. */
+private val RIGA_CENTRATA = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 object Temi {
     val cromo = Tema(
