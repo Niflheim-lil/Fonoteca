@@ -62,6 +62,20 @@ i brani trovati nella stessa posizione). Nella pagina Importa: "Ricontrolla i N 
 corregge la causa: entrata calcolata con durata ancora sconosciuta (volume pieno di colpo), vuoto per l'indirizzo del
 successivo non pronto o uscita troppo anticipata. Se serve, il volume passa nel processore audio.
 
+### P4b. Sovrapposizione vera e precarica a scelta (decisioni di Claudio del 01/12)
+Misure di P4 (commit 9370f1d): con la dissolvenza a 6 s il volume resta sotto -30 dB per circa 4,5 s attorno al
+passaggio (uscita e poi entrata, "niente sovrapposizioni"): è il vuoto che Claudio sente. Al salto con Successivo
+passano 0,7-1,7 s di caricamento.
+- **Sovrapposizione vera** (scelta di Claudio): il brano che finisce si abbassa MENTRE il nuovo si alza (due lettori
+  o una tecnica equivalente con Media3), per la durata scelta nelle Impostazioni; "Senza pause" resta il passaggio
+  secco di oggi. Notifica, cuffie, Android Auto, coda, cronologia e radio a fine coda devono vedere un solo brano in
+  ascolto. Il testo della nota nelle Impostazioni va aggiornato (oggi dice "Niente sovrapposizioni").
+- **Precarica del brano dopo**, nuova scelta nelle Impostazioni (Claudio: "si può decidere se permetterlo con il
+  wi-fi, con i dati o di non usarlo"): "Con il Wi-Fi" (predefinita), "Anche con i dati", "Mai". Quando permessa, il
+  brano dopo si carica per intero in anticipo, così il salto è quasi immediato e la sovrapposizione parte in tempo.
+- Nota: la curva della dissolvenza è nel modulo suono, comune con il PC (`MotoreTest` del modulo pc la fissa):
+  se cambia, aggiornare anche quella prova.
+
 ### P5. Cambio dei temi morbido (61, L, in due passi)
 P5a: passaggio in dissolvenza fra un tema e l'altro (colori e sfondi), senza scatti.
 P5b: impaginazione che non salta: righe delle liste, titoli e testi con le stesse altezze in tutti e tre i temi
