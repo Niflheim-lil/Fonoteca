@@ -34,6 +34,13 @@ Oggi si prende la prima pagina (10 brani) così com'è: "salmo" dà salmi religi
 - Nella Generale più di 3 brani di SoundCloud (5), la sezione intera fino a 30.
 - Prove: riordino su risultati fissati (senza rete) e una prova dal vivo con `-Pdalvivo`.
 
+### P1b. SoundCloud solo per quello che YouTube Music non ha (S)
+Claudio (01/12): "a noi interessa la ricerca su SoundCloud solo per i brani che si trovano solo lì o quasi".
+Nella scheda Cerca la sezione di SoundCloud (Generale e linguetta) mostra solo i brani che NON corrispondono a un
+brano di YouTube Music della stessa ricerca (titolo base e artista normalizzati, con `Rilevanza`); se restano zero,
+la sezione non c'è. Nome della sezione: "Solo su SoundCloud". Prove senza rete sul filtro. Si fa dopo P2 (un solo
+Gradle alla volta).
+
 ### P2. Ricontrollo dei brani di Spotify non trovati (L, in due passi)
 P2a (sorgenti): `Abbinatore` con ricerche di riserva: titolo senza "feat."/"con"/parentesi, artista principale da solo,
 titolo da solo; poi SoundCloud con lo stesso punteggio (durata entro pochi secondi, autore simile all'artista).
