@@ -1,0 +1,55 @@
+package it.fonoteca.pc.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.WindowState
+import it.fonoteca.pc.AzioniFinestra
+import it.fonoteca.pc.StatoFinestra
+import it.fonoteca.ui.Scheda
+import java.awt.Frame
+import javax.swing.SwingUtilities
+import kotlin.math.roundToInt
+
+/**
+ * Le azioni del socket sulla finestra vera. Il socket gira su un altro thread, Compose e AWT vogliono il thread
+ * dell'interfaccia: ogni azione passa da [suInterfaccia]. [stato] e [finestra] li assegna la Window appena esistono.
+ */
+class AzioniFinestraPc(private val nav: NavigazionePc) : AzioniFinestra {
+    var stato: WindowState? = null
+    @Volatile var finestra: Frame? = null
+    var visibile by mutableStateOf(true)
+    var uscitaRichiesta by mutableStateOf(false)
+        private set
+
+    override fun mostra() { suInterfaccia {
+        visibile = true
+        stato?.isMinimized = false
+        finestra?.let {
+            it.extendedState = it.extendedState and Frame.ICONIFIED.inv()
+            it.toFront()
+            it.requestFocus()
+        }
+    } }
+
+    override fun stato(): StatoFinestra = suInterfaccia {
+        val misura = stato?.size
+        StatoFinestra(
+            larghezza = misura?.width?.value?.roundToInt() ?: 0,
+            altezza = misura?.height?.value?.roundToInt() ?: 0,
+            scheda = nav.scheda.name,
+            pagine = nav.pila.map { it.toString() },
+        )
+    }
+
+    override fun esci() { suInterfaccia { uscitaRichiesta = true } }
+
+    override fun scegliScheda(scheda: Scheda) { suInterfaccia { nav.scegli(scheda) } }
+
+    private fun <T> suInterfaccia(azione: () -> T): T {
+        if (SwingUtilities.isEventDispatchThread()) return azione()
+        var risultato: Result<T>? = null
+        SwingUtilities.invokeAndWait { risultato = runCatching(azione) }
+        return risultato!!.getOrThrow()
+    }
+}

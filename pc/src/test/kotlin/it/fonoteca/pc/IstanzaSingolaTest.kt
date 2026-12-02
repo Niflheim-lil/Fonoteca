@@ -1,0 +1,164 @@
+package it.fonoteca.pc
+
+import it.fonoteca.ui.Scheda
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.ServerSocketChannel
+
+/** Le azioni finte: contano le chiamate, senza finestra. */
+private class AzioniFinte : AzioniFinestra {
+    @Volatile var mostrate = 0
+    @Volatile var uscite = 0
+    @Volatile var scheda = Scheda.HOME
+    override fun mostra() { mostrate++ }
+    override fun stato() = StatoFinestra(1280, 800, scheda.name, listOf("Impostazioni"))
+    override fun esci() { uscite++ }
+    override fun scegliScheda(scheda: Scheda) { this.scheda = scheda }
+}
+
+class IstanzaSingolaTest {
+    @get:Rule val cartelle = TemporaryFolder()
+
+    private fun cartella(nome: String = "prova") = cartelle.newFolder(nome)
+
+    @Test fun ilSecondoAvvioMandaMostraEdEsceConZero() {
+        val dati = cartella()
+        val azioni = AzioniFinte()
+        val principale = IstanzaSingola.prova(dati)
+        assertNotNull(principale)
+        principale!!.use {
+            it.ascolta(Comandi(azioni, dati, appData = null))
+            // Un secondo avvio nello stesso processo: il blocco risulta preso.
+            assertNull(IstanzaSingola.prova(dati))
+            assertEquals(0, IstanzaSingola.avvioSecondario(dati))
+            assertEquals(1, azioni.mostrate)
+        }
+        assertTrue(File(dati, "registro.txt").readText().contains("istanza secondaria: MOSTRA inviato"))
+    }
+
+    @Test fun senzaPrincipaleIlSecondoAvvioFallisce() {
+        val dati = cartella()
+        assertEquals(1, IstanzaSingola.avvioSecondario(dati, attesaMs = 300))
+        assertTrue(File(dati, "registro.txt").readText().contains("nessuna risposta"))
+    }
+
+    @Test fun ilBloccoSiRilasciaChiudendo() {
+        val dati = cartella()
+        IstanzaSingola.prova(dati)!!.close()
+        IstanzaSingola.prova(dati)!!.close()
+    }
+
+    @Test fun cartelleDiverseHannoBlocchiDiversi() {
+        val a = cartella("a"); val b = cartella("b")
+        IstanzaSingola.prova(a)!!.use { IstanzaSingola.prova(b)!!.close() }
+    }
+
+    @Test fun unSocketOrfanoSiCancellaEsiRiparte() {
+        val dati = cartella()
+        // Un file rimasto da un crash, senza nessuno in ascolto.
+        IstanzaSingola.fileSocket(dati).writeText("resto di un crash")
+        assertNull(IstanzaSingola.invia(dati, "MOSTRA", attesaMs = 300))
+        val azioni = AzioniFinte()
+        IstanzaSingola.prova(dati)!!.use {
+            it.ascolta(Comandi(azioni, dati, appData = null))
+            assertEquals("OK", IstanzaSingola.invia(dati, "MOSTRA"))
+        }
+        assertEquals(1, azioni.mostrate)
+    }
+
+    @Test fun unSocketVeroChiusoSenzaPulireSiCancellaEsiRiparte() {
+        val dati = cartella()
+        val file = IstanzaSingola.fileSocket(dati)
+        ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { it.bind(UnixDomainSocketAddress.of(file.toPath())) }
+        assertTrue(file.exists())
+        assertNull(IstanzaSingola.invia(dati, "MOSTRA", attesaMs = 300))
+        val azioni = AzioniFinte()
+        IstanzaSingola.prova(dati)!!.use {
+            it.ascolta(Comandi(azioni, dati, appData = null))
+            assertEquals("OK", IstanzaSingola.invia(dati, "MOSTRA"))
+        }
+    }
+
+    @Test fun ilSocketRispondeAiComandiDiProva() {
+        val dati = cartella()
+        val azioni = AzioniFinte()
+        IstanzaSingola.prova(dati)!!.use {
+            it.ascolta(Comandi(azioni, dati, appData = null))
+            assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
+            assertEquals(Scheda.CERCA, azioni.scheda)
+            val stato = IstanzaSingola.invia(dati, "STATO")
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[]}", stato)
+            assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
+            assertEquals(1, azioni.uscite)
+        }
+    }
+}
+
+class ComandiTest {
+    @get:Rule val cartelle = TemporaryFolder()
+
+    @Test fun mostraSempreConsentito() {
+        val azioni = AzioniFinte()
+        val vera = File(cartelle.newFolder("roaming"), "Brotify")
+        assertEquals("OK", Comandi(azioni, vera, appData = vera.parent).esegui("MOSTRA"))
+        assertEquals(1, azioni.mostrate)
+    }
+
+    @Test fun nellaCartellaVeraStatoEsciESchedaSonoRifiutati() {
+        val azioni = AzioniFinte()
+        val roaming = cartelle.newFolder("roaming")
+        val vera = File(roaming, "Brotify").apply { mkdirs() }
+        val comandi = Comandi(azioni, vera, appData = roaming.path)
+        for (c in listOf("STATO", "ESCI", "SCHEDA cerca")) assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
+        assertEquals(0, azioni.uscite)
+        assertEquals(Scheda.HOME, azioni.scheda)
+    }
+
+    @Test fun nellaCartellaDiProvaIComandiFunzionano() {
+        val azioni = AzioniFinte()
+        val roaming = cartelle.newFolder("roaming")
+        val prova = File(roaming, "Brotify-prova").apply { mkdirs() }
+        val comandi = Comandi(azioni, prova, appData = roaming.path)
+        assertTrue(comandi.esegui("stato").startsWith("{\"larghezza\":1280"))
+        assertEquals("OK", comandi.esegui("SCHEDA LIBRERIA"))
+        assertEquals(Scheda.LIBRERIA, azioni.scheda)
+        assertEquals("OK", comandi.esegui("ESCI"))
+        assertEquals(1, azioni.uscite)
+    }
+
+    @Test fun comandiSconosciutiESchedeSbagliate() {
+        val azioni = AzioniFinte()
+        val comandi = Comandi(azioni, cartelle.newFolder("p"), appData = null)
+        assertTrue(comandi.esegui("CANCELLA").startsWith("ERRORE"))
+        assertTrue(comandi.esegui("SCHEDA altrove").startsWith("ERRORE"))
+        assertTrue(comandi.esegui("").startsWith("ERRORE"))
+    }
+
+    @Test fun cartellaVeraAncheSeAppDataManca() {
+        val azioni = AzioniFinte()
+        val vera = File(cartelle.newFolder("x"), "Brotify")
+        assertTrue(Comandi(azioni, vera, appData = null).esegui("ESCI").startsWith("ERRORE"))
+    }
+
+    @Test fun statoJsonEscapaIlTesto() {
+        val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
+        assertEquals("{\"larghezza\":1,\"altezza\":2,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"]}", json)
+    }
+
+    @Test fun esciDopoSoloNumeriPositivi() {
+        assertEquals(20L, esciDopoSecondi("20"))
+        assertNull(esciDopoSecondi("0"))
+        assertNull(esciDopoSecondi("abc"))
+        assertNull(esciDopoSecondi(null))
+        assertFalse(esciDopoSecondi("-3") != null)
+    }
+}

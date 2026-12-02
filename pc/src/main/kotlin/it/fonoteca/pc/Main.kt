@@ -1,5 +1,7 @@
 package it.fonoteca.pc
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -9,20 +11,26 @@ import coil3.SingletonImageLoader
 import it.fonoteca.Marchio
 import it.fonoteca.Registro
 import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.pc.ui.AzioniFinestraPc
 import it.fonoteca.pc.ui.GuscioProvvisorio
 import it.fonoteca.pc.ui.NavigazionePc
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.sorgenti.Rete
 import java.io.File
+import java.util.Timer
+import kotlin.concurrent.schedule
 import kotlin.system.exitProcess
 
 /**
- * Brotify per Windows. Prima della finestra, come FonotecaApp.onCreate sul telefono: cartella dei dati
- * (-Dbrotify.dati, predefinita %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi e copertine.
- * All'uscita una riga con le richieste a YouTube di questa sessione.
+ * Brotify per Windows. Prima della finestra, come FonotecaApp.onCreate sul telefono: blocco di istanza singola (un
+ * secondo avvio porta avanti la finestra della prima ed esce), cartella dei dati (-Dbrotify.dati, predefinita
+ * %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi e copertine. -Dbrotify.esciDopo=<secondi>
+ * chiude da sola l'app (prova di fumo). All'uscita, comunque avvenga, una riga con le richieste a YouTube di questa
+ * sessione.
  */
 fun main() {
     val cartella = cartellaDati().apply { mkdirs() }
+    val istanza = IstanzaSingola.prova(cartella) ?: exitProcess(IstanzaSingola.avvioSecondario(cartella))
     RegistroSuFile.apri(File(cartella, "registro.txt"))
     Registro.i("Brotify", "${Marchio.NOME} $VERSIONE_PC, dati in ${cartella.absolutePath}")
     Rete.vigile.traccia = { Registro.d("Vigile", it) }
@@ -31,14 +39,32 @@ fun main() {
     SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
     val navigazione = NavigazionePc()
-
-    application(exitProcessOnExit = false) {
-        Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = rememberWindowState(size = DpSize(1280.dp, 800.dp))) {
-            RadicePc(servizi, avvisi) { GuscioProvvisorio(navigazione, avvisi) }
-        }
+    val azioni = AzioniFinestraPc(navigazione)
+    try {
+        istanza.ascolta(Comandi(azioni, cartella))
+        Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
+    } catch (e: Exception) {
+        Registro.w("Brotify", "istanza principale senza socket: un secondo avvio non potra' portare avanti la finestra", e)
+    }
+    esciDopoSecondi()?.let { secondi ->
+        Registro.i("Brotify", "uscita automatica fra $secondi s (brotify.esciDopo)")
+        Timer("Brotify-esciDopo", true).schedule(secondi * 1000) { azioni.esci() }
     }
 
-    Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
-    servizi.close()
+    try {
+        application(exitProcessOnExit = false) {
+            val stato = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+            SideEffect { azioni.stato = stato }
+            LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
+            Window(onCloseRequest = ::exitApplication, visible = azioni.visibile, title = Marchio.NOME, state = stato) {
+                SideEffect { azioni.finestra = window }
+                RadicePc(servizi, avvisi) { GuscioProvvisorio(navigazione, avvisi) }
+            }
+        }
+    } finally {
+        Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
+        servizi.close()
+        istanza.close()
+    }
     exitProcess(0)
 }

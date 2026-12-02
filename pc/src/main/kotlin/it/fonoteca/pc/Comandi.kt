@@ -1,0 +1,94 @@
+package it.fonoteca.pc
+
+import it.fonoteca.ui.Scheda
+import java.io.File
+
+/** Ciò che la finestra sa fare su richiesta del socket; i metodi chiamati da fuori si spostano da soli sul thread dell'interfaccia. */
+interface AzioniFinestra {
+    /** Finestra visibile, non ridotta a icona, in primo piano. */
+    fun mostra()
+    fun stato(): StatoFinestra
+    /** Chiusura ordinata dell'applicazione (la stessa della X). */
+    fun esci()
+    fun scegliScheda(scheda: Scheda)
+}
+
+/** Lo stato della finestra per la prova di fumo: misura in dp, scheda attiva, pagine aperte, brano e coda (per ora vuoti). */
+data class StatoFinestra(
+    val larghezza: Int,
+    val altezza: Int,
+    val scheda: String,
+    val pagine: List<String>,
+    val brano: String? = null,
+    val coda: List<String> = emptyList(),
+) {
+    fun json(): String = buildString {
+        append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
+        append(",\"scheda\":").append(testoJson(scheda))
+        append(",\"pagine\":").append(pagine.joinToString(",", "[", "]") { testoJson(it) })
+        append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")
+        append(",\"coda\":").append(coda.joinToString(",", "[", "]") { testoJson(it) })
+        append('}')
+    }
+
+    private fun testoJson(s: String) = buildString {
+        append('"')
+        s.forEach {
+            when {
+                it == '"' -> append("\\\"")
+                it == '\\' -> append("\\\\")
+                it < ' ' -> append("\\u%04x".format(it.code))
+                else -> append(it)
+            }
+        }
+        append('"')
+    }
+}
+
+/**
+ * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI e SCHEDA
+ * (home|cerca|libreria) solo nelle cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno
+ * può spegnere o spostare la finestra di Claudio da fuori. Separati dal socket per poterli provare uno per uno.
+ */
+class Comandi(
+    private val azioni: AzioniFinestra,
+    dati: File,
+    appData: String? = System.getenv("APPDATA"),
+) {
+    private val consentitoDiProva = !eCartellaVera(dati, appData)
+
+    fun esegui(riga: String): String {
+        val parti = riga.trim().split(' ', limit = 2)
+        val nome = parti[0].uppercase()
+        val argomento = parti.getOrNull(1)?.trim().orEmpty()
+        if (nome == "MOSTRA") return tenta { azioni.mostra(); "OK" }
+        if (nome !in COMANDI_DI_PROVA) return "ERRORE comando sconosciuto"
+        if (!consentitoDiProva) return "ERRORE solo nelle cartelle di prova"
+        return when (nome) {
+            "STATO" -> tenta { azioni.stato().json() }
+            "ESCI" -> tenta { azioni.esci(); "OK" }
+            else -> {
+                val scheda = Scheda.entries.firstOrNull { it.name.equals(argomento, ignoreCase = true) }
+                    ?: return "ERRORE scheda sconosciuta"
+                tenta { azioni.scegliScheda(scheda); "OK" }
+            }
+        }
+    }
+
+    private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
+
+    private companion object {
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA")
+
+        /** Vera = %APPDATA%\Brotify, oppure qualunque cartella che si chiami Brotify (come per la cache delle copertine). */
+        fun eCartellaVera(dati: File, appData: String?): Boolean {
+            if (dati.name.equals("Brotify", ignoreCase = true)) return true
+            val vera = appData?.takeIf { it.isNotBlank() }?.let { File(it, "Brotify") } ?: return false
+            return dati.canonicalFile.path.equals(vera.canonicalFile.path, ignoreCase = true)
+        }
+    }
+}
+
+/** brotify.esciDopo=<secondi>: la chiusura automatica per la prova di fumo; null se manca o non è un numero positivo. */
+fun esciDopoSecondi(proprieta: String? = System.getProperty("brotify.esciDopo")): Long? =
+    proprieta?.trim()?.toLongOrNull()?.takeIf { it > 0 }
