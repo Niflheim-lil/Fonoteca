@@ -1,0 +1,44 @@
+package it.fonoteca.pc
+
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import coil3.SingletonImageLoader
+import it.fonoteca.Marchio
+import it.fonoteca.Registro
+import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.pc.ui.GuscioProvvisorio
+import it.fonoteca.pc.ui.NavigazionePc
+import it.fonoteca.pc.ui.RadicePc
+import it.fonoteca.sorgenti.Rete
+import java.io.File
+import kotlin.system.exitProcess
+
+/**
+ * Brotify per Windows. Prima della finestra, come FonotecaApp.onCreate sul telefono: cartella dei dati
+ * (-Dbrotify.dati, predefinita %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi e copertine.
+ * All'uscita una riga con le richieste a YouTube di questa sessione.
+ */
+fun main() {
+    val cartella = cartellaDati().apply { mkdirs() }
+    RegistroSuFile.apri(File(cartella, "registro.txt"))
+    Registro.i("Brotify", "${Marchio.NOME} $VERSIONE_PC, dati in ${cartella.absolutePath}")
+    Rete.vigile.traccia = { Registro.d("Vigile", it) }
+    Rete.inizializza()
+    val servizi = ServiziPc(cartella).also { it.avvia() }
+    SingletonImageLoader.setSafe { caricatoreCopertine(it) }
+    val avvisi = AvvisiFinestra()
+    val navigazione = NavigazionePc()
+
+    application(exitProcessOnExit = false) {
+        Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = rememberWindowState(size = DpSize(1280.dp, 800.dp))) {
+            RadicePc(servizi, avvisi) { GuscioProvvisorio(navigazione, avvisi) }
+        }
+    }
+
+    Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
+    servizi.close()
+    exitProcess(0)
+}

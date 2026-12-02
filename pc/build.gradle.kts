@@ -1,12 +1,31 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // Le funzioni @Composable della finestra: Compose per desktop arriva già da :comune (ui-desktop con Skiko).
+    alias(libs.plugins.kotlin.compose)
     application
 }
 
-// Brotify per il PC (Windows). Fase 0: il motore del suono (FFmpeg separato + effetti comuni + Java Sound) e il
-// programma di prova `ProvaSuono`. Gira solo sul PC: Java 21 come il JDK che verrà incluso nell'installatore.
+// Brotify per il PC (Windows): la finestra con le schermate del modulo comune (fase 2) e il motore del suono (FFmpeg
+// separato + effetti comuni + Java Sound) con il programma di prova `ProvaSuono`. Gira solo sul PC: Java 21 come il
+// JDK che verrà incluso nell'installatore.
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) } }
+
+// Lo strumento delle foto della finestra (`gradlew :pc:scatti`): servizi finti, nessuna rete, fuori da :pc:test.
+// Le prove di :pc:test usano gli stessi servizi finti.
+val scatti: SourceSet = sourceSets.create("scatti") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+    // Database di prova e Home salvata del modulo comune: gli stessi file delle prove JVM del comune.
+    resources.srcDir(project(":comune").layout.projectDirectory.dir("src/jvmTest/resources"))
+    resources.include("fonoteca.db", "fonoteca.db-wal", "fonoteca.db-shm", "home.json")
+}
+configurations[scatti.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[scatti.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+sourceSets.test {
+    compileClasspath += scatti.output
+    runtimeClasspath += scatti.output
+}
 
 dependencies {
     implementation(project(":sorgenti"))
@@ -14,9 +33,25 @@ dependencies {
     implementation(project(":comune"))
     implementation(libs.newpipe.extractor) // solo per lo strumento di misura MisuraAperture
     implementation(libs.kotlinx.coroutines.core)
+    // Rete.vigile (le richieste della sessione nel registro) è un Interceptor di OkHttp: la stessa okhttp di sorgenti.
+    implementation(libs.okhttp)
+    // Dispatchers.Main = il thread di Swing della finestra (arriva anche da :comune, qui si dichiara perché la si usa).
+    implementation(libs.kotlinx.coroutines.swing)
+    // Le copertine: l'ImageLoader del PC con la cache su disco (la stessa Coil 3.6.3 del comune e dell'app).
+    implementation(libs.coil.compose)
     // Solo i file di Windows (ffmpeg.exe e le sue DLL), senza la parte Java di JavaCPP: si estraggono al primo avvio.
     runtimeOnly(variantOf(libs.ffmpeg.bytedeco) { classifier("windows-x86_64") }) { isTransitive = false }
+    // Ciclo di vita e ViewModel forniti a mano alla scena senza schermo (la finestra li ha già da sé).
+    add(scatti.implementationConfigurationName, libs.lifecycle.runtime.compose)
+    add(scatti.implementationConfigurationName, libs.lifecycle.viewmodel.compose)
+    add(scatti.implementationConfigurationName, libs.navigationevent.compose)
+    // La Home salvata rinfrescata dai servizi finti (lo stesso kotlinx-serialization del comune).
+    add(scatti.implementationConfigurationName, libs.kotlinx.serialization.json)
+    testImplementation(libs.lifecycle.runtime.compose)
+    testImplementation(libs.lifecycle.viewmodel.compose)
+    testImplementation(libs.navigationevent.compose)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // I gusci org.jetbrains.compose.runtime per desktop sono jar vuoti; con la 1.13.0 stabile hanno lo stesso nome dei jar
@@ -26,7 +61,39 @@ configurations.runtimeClasspath {
     exclude(group = "org.jetbrains.compose.runtime", module = "runtime-saveable-desktop")
 }
 
-application { mainClass.set(providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.suono.ProvaSuonoKt")) }
+// La finestra di Brotify; gli strumenti si scelgono con -PprincipaleBrotify (per esempio
+// -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt per la prova del suono).
+application { mainClass.set(providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.MainKt")) }
+
+// `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST`: le proprietà brotify.* e skiko.* della
+// riga di comando arrivano al programma.
+tasks.named<JavaExec>("run") {
+    systemProperties(providers.systemPropertiesPrefixedBy("brotify.").get())
+    systemProperties(providers.systemPropertiesPrefixedBy("skiko.").get())
+}
+
+// La scena senza schermo usa PaginaAlbumVista del comune, che è internal: lo strumento la vede come le prove del comune.
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileScattiKotlin") {
+    friendPaths.from(project(":comune").layout.buildDirectory.dir("classes/kotlin/jvm/main"))
+    friendPaths.from(project(":comune").layout.buildDirectory.file("libs/comune-jvm.jar"))
+}
+
+/**
+ * Foto della finestra senza schermo: `gradlew :pc:scatti -Pfoto=<cartella>` (predefinita pc/build/scatti). Facoltativi
+ * -Ptemi=Cromo,Frequenza,SEGNALE, -Pmisure=1280x800,..., -Pdensita=1,1.25 e -Pschermate=home,cerca,... per farne meno.
+ */
+tasks.register<JavaExec>("scatti") {
+    group = "verification"
+    description = "Fotografa le schermate della finestra con servizi finti, senza schermo e senza rete."
+    classpath = scatti.runtimeClasspath
+    mainClass.set("it.fonoteca.pc.scatti.ScattiKt")
+    jvmArgs("-Djava.awt.headless=true", "-Xmx2g")
+    val foto = providers.gradleProperty("foto").orElse(layout.buildDirectory.dir("scatti").map { it.asFile.absolutePath })
+    val filtri = listOf("temi", "misure", "densita", "schermate").associateWith { providers.gradleProperty(it) }
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(foto.get()) + filtri.mapNotNull { (nome, valore) -> valore.orNull?.let { "$nome=$it" } }
+    })
+}
 
 tasks.test {
     testLogging { events("passed", "failed", "skipped"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }

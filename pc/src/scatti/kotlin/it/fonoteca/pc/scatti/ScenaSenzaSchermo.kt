@@ -1,0 +1,140 @@
+package it.fonoteca.pc.scatti
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import java.io.File
+import kotlin.math.roundToInt
+
+/**
+ * Quello che la finestra dà da sé e la scena senza schermo no: ciclo di vita (attivo), ViewModel (vivono quanto la
+ * scena, come nella finestra) e il gesto indietro, con un ingresso diretto al posto del tasto Esc della finestra.
+ */
+class ProprietariFinti : LifecycleOwner, ViewModelStoreOwner, NavigationEventDispatcherOwner {
+    private val registro = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    override val lifecycle: Lifecycle get() = registro
+    override val viewModelStore = ViewModelStore()
+    val indietro = DirectNavigationEventInput()
+    override val navigationEventDispatcher = NavigationEventDispatcher().apply { addInput(indietro) }
+
+    fun chiudi() {
+        registro.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
+        navigationEventDispatcher.dispose()
+    }
+}
+
+/**
+ * Una finestra di [larghezzaDp] x [altezzaDp] dp alla [densita] data, resa in memoria con ImageComposeScene. Tutto gira
+ * sul thread di Swing, come nella finestra vera: composizione, effetti, ViewModel e Coil stanno sullo stesso filo.
+ */
+class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, contenuto: @Composable () -> Unit) : AutoCloseable {
+    val proprietari = ProprietariFinti()
+    private var tempoNs = 0L
+    private val scena: ImageComposeScene = suSwing {
+        ImageComposeScene((larghezzaDp * densita).roundToInt(), (altezzaDp * densita).roundToInt(), Density(densita), Dispatchers.Main) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides proprietari,
+                LocalViewModelStoreOwner provides proprietari,
+                LocalNavigationEventDispatcherOwner provides proprietari,
+                content = contenuto,
+            )
+        }
+    }
+
+    /**
+     * Rende fotogrammi finché la scena non chiede più di ridisegnare per [quieteMs] di tempo vero (il lavoro in
+     * sottofondo, database e copertine, ha il tempo di arrivare); il tempo delle animazioni avanza di [passoMs] a
+     * fotogramma, fino a [tettoMs] di tempo virtuale.
+     */
+    fun assesta(tettoMs: Long = 4_000, passoMs: Long = 50, quieteMs: Long = 300): Image {
+        var immagine = rendi()
+        val fine = tempoNs + tettoMs * 1_000_000
+        var quieto = 0L
+        while (tempoNs < fine && quieto < quieteMs) {
+            Thread.sleep(PAUSA_MS)
+            val daRifare = suSwing { Snapshot.sendApplyNotifications(); scena.hasInvalidations() }
+            if (daRifare) {
+                quieto = 0
+                tempoNs += passoMs * 1_000_000
+                immagine = rendi()
+            } else quieto += PAUSA_MS
+        }
+        return immagine
+    }
+
+    private fun rendi(): Image = suSwing { scena.render(tempoNs) }
+
+    /**
+     * Un tasto premuto e lasciato. Esc che nessuno prende diventa "indietro", come nella finestra. Il costruttore degli
+     * eventi da tastiera è un'API interna di Compose: va bene per uno strumento di prova legato alla stessa versione.
+     */
+    @OptIn(InternalComposeUiApi::class)
+    fun premi(tasto: Key): Boolean = suSwing {
+        val preso = scena.sendKeyEvent(KeyEvent(tasto, KeyEventType.KeyDown))
+        scena.sendKeyEvent(KeyEvent(tasto, KeyEventType.KeyUp))
+        if (!preso && tasto == Key.Escape) proprietari.indietro.backCompleted()
+        preso
+    }
+
+    /** Clic sinistro al centro del primo nodo che mostra [testo] o che ha [testo] come descrizione (i tasti a icona). */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun clicSu(testo: String) = suSwing {
+        val nodo = nodi().first { testo in testiDi(it) || testo in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        val centro = nodo.boundsInRoot.center
+        scena.sendPointerEvent(PointerEventType.Move, centro)
+        scena.sendPointerEvent(PointerEventType.Press, centro)
+        scena.sendPointerEvent(PointerEventType.Release, centro)
+    }
+
+    /** I testi che si vedono (anche quelli dei campi di testo), per le prove. */
+    fun testi(): List<String> = suSwing { nodi().flatMap(::testiDi) }
+
+    private fun nodi(): List<SemanticsNode> = scena.semanticsOwners.flatMap { tutti(it.unmergedRootSemanticsNode) }
+
+    private fun tutti(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::tutti)
+
+    private fun testiDi(n: SemanticsNode): List<String> =
+        n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+            listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text)
+
+    override fun close() = suSwing { scena.close(); proprietari.chiudi() }
+
+    companion object { private const val PAUSA_MS = 25L }
+}
+
+/** Salva l'immagine in PNG, creando le cartelle. */
+fun Image.salvaPng(file: File) {
+    file.parentFile.mkdirs()
+    file.writeBytes(requireNotNull(encodeToData(EncodedImageFormat.PNG)) { "PNG non riuscito" }.bytes)
+}
+
+/** Esegue [blocco] sul thread di Swing e ne aspetta il risultato. */
+fun <T> suSwing(blocco: () -> T): T = runBlocking(Dispatchers.Main) { blocco() }

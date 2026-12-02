@@ -1,0 +1,111 @@
+package it.fonoteca.pc
+
+import it.fonoteca.home.OsservatoreRete
+import it.fonoteca.pc.scatti.ReteBloccata
+import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.ui.tema.IdTema
+import it.fonoteca.ui.tema.ImpostazioniAspetto
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class ServiziPcTest {
+    @get:Rule val cartelle = TemporaryFolder()
+
+    companion object {
+        /** MotoreHome crea il suo YouTubeMusic: la rete si blocca prima, qualunque sia l'ordine delle prove. */
+        @BeforeClass @JvmStatic fun bloccaRete() = ReteBloccata.installa()
+    }
+
+    @Test fun cartellaPredefinitaBrotifyProvaMaiQuellaVera() {
+        assertEquals(File("C:\\Utenti\\x\\AppData\\Roaming", "Brotify-prova"), cartellaDati(null, "C:\\Utenti\\x\\AppData\\Roaming"))
+        assertEquals(File("C:\\Utenti\\x\\AppData\\Roaming", "Brotify-prova"), cartellaDati("  ", "C:\\Utenti\\x\\AppData\\Roaming"))
+        assertEquals(File("D:\\dati brotify"), cartellaDati("D:\\dati brotify", "C:\\Utenti\\x\\AppData\\Roaming"))
+        assertEquals("Brotify-prova", cartellaDati(null, null).name)
+    }
+
+    @Test fun databaseEPreferenzeApertiUnaVoltaNellaCartellaDeiDati() = runBlocking {
+        val cartella = cartelle.newFolder("dati")
+        ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
+            assertSame(s.db, s.db)
+            assertSame(s.preferenze, s.preferenze)
+            assertSame(s.temi, s.temi)
+            assertSame(s.libreria, s.libreria)
+            assertSame(s.home, s.home)
+            assertEquals(cartella, s.cartellaDati)
+            assertNull(s.scaricamenti)
+            assertNull(s.importatoreSpotify)
+            assertFalse(s.account.stato.value.collegato)
+            assertEquals(VERSIONE_PC, s.versione)
+
+            // Il DataStore scrive e rilegge lo stesso file; un secondo DataStore sullo stesso file si romperebbe qui.
+            s.preferenze.salvaAspetto(ImpostazioniAspetto(temaFisso = IdTema.SEGNALE, riduciAnimazioni = true))
+            assertEquals(IdTema.SEGNALE, s.preferenze.aspetto.first().temaFisso)
+            assertTrue(File(cartella, "impostazioni.preferences_pb").isFile)
+
+            assertEquals(0, s.db.ascolti().quanti())
+            assertTrue(File(cartella, "fonoteca.db").isFile)
+
+            // Il tema dell'apertura: senza, la finestra resterebbe sul fondo scuro.
+            s.avvia()
+            s.temi.pronto.first { it }
+            assertEquals(IdTema.SEGNALE, s.temi.tema.value)
+        }
+    }
+
+    @Test fun soundCloudSenzaTastoCollega() {
+        // Con uno stato "in corso" il pannello delle Impostazioni non mostra Collega e mostra la spiegazione.
+        val stato = SoundCloudInArrivo.stato.value
+        assertFalse(stato.collegato)
+        assertEquals(SoundCloudInArrivo.SPIEGAZIONE, stato.inCorso)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun reteCheTornaSoloAlPassaggioDaGiuASu() = runTest {
+        var attiva = true
+        var chiamate = 0
+        val osservatore = OsservatoreRetePc(backgroundScope, intervalloMs = 1_000) { attiva }
+        val avviso = osservatore.allaRiconnessione { chiamate++ }
+        runCurrent()
+        advanceTimeBy(3_500)
+        assertEquals(0, chiamate)
+        attiva = false
+        advanceTimeBy(2_000)
+        assertEquals(0, chiamate)
+        attiva = true
+        advanceTimeBy(1_000)
+        assertEquals(1, chiamate)
+        advanceTimeBy(5_000)
+        assertEquals(1, chiamate)
+        avviso.close()
+        attiva = false; advanceTimeBy(2_000); attiva = true; advanceTimeBy(2_000)
+        assertEquals(1, chiamate)
+    }
+
+    @Test fun avvisiDellaFinestra() {
+        val avvisi = AvvisiFinestra()
+        avvisi.avvisa("Aggiunto in coda")
+        val primo = avvisi.attuale!!
+        avvisi.avvisa("Aggiunto in coda")
+        val secondo = avvisi.attuale!!
+        assertTrue(primo != secondo)
+        // Il tempo del primo che scade non toglie il secondo.
+        avvisi.chiudi(primo)
+        assertSame(secondo, avvisi.attuale)
+        avvisi.chiudi(secondo)
+        assertNull(avvisi.attuale)
+    }
+}

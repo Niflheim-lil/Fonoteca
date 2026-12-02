@@ -1,0 +1,67 @@
+package it.fonoteca.pc.scatti
+
+import coil3.SingletonImageLoader
+import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.pc.ui.RadicePc
+import it.fonoteca.sorgenti.Rete
+import it.fonoteca.ui.tema.IdTema
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.nio.file.Files
+import kotlin.system.exitProcess
+
+/** Le misure della finestra (dp) del piano: dalla striscia al monitor grande. */
+private val MISURE = listOf(400 to 300, 560 to 800, 760 to 700, 1000 to 750, 1280 to 800, 1920 to 1080)
+
+/** Lo zoom di Windows al 100, 125 e 150 %. */
+private val DENSITA = listOf(1f, 1.25f, 1.5f)
+
+/**
+ * Foto della finestra senza schermo (`gradlew :pc:scatti -Pfoto=<cartella>`): per ogni tema, misura, densità e
+ * schermata un PNG in `<cartella>\<Tema>\<L>x<A>@<densità> <schermata>.png`, con servizi su dati di prova, copertine
+ * fisse, "Riduci animazioni" acceso e nessuna rete. Argomenti dopo la cartella: temi=, misure=, densita=, schermate=
+ * (valori separati da virgole) per farne solo una parte.
+ */
+@OptIn(coil3.annotation.DelicateCoilApi::class)
+fun main(args: Array<String>) {
+    ReteBloccata.installa()
+    val uscita = File(requireNotNull(args.firstOrNull()) { "Manca la cartella delle foto" })
+    val filtri = args.drop(1).associate { a -> a.substringBefore('=') to a.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() } }
+    val temi = IdTema.entries.filter { t -> filtri["temi"]?.any { it.equals(t.nome, true) || it.equals(t.name, true) } ?: true }
+    val misure = MISURE.filter { (l, a) -> filtri["misure"]?.contains("${l}x$a") ?: true }
+    val densita = DENSITA.filter { d -> filtri["densita"]?.any { it.toFloat() == d } ?: true }
+    val schermate = SchermataScatto.entries.filter { s -> filtri["schermate"]?.any { it.equals(s.nome, true) || it.equals(s.name, true) } ?: true }
+    require(temi.isNotEmpty() && misure.isNotEmpty() && densita.isNotEmpty() && schermate.isNotEmpty()) { "I filtri non lasciano nessuna foto: $filtri" }
+
+    SingletonImageLoader.setUnsafe(copertineFinte())
+    val cartella = Files.createTempDirectory("brotify-scatti").toFile()
+    val servizi = serviziDiProva(cartella)
+    val avvisi = AvvisiFinestra()
+    val inizio = System.nanoTime()
+    var fatte = 0
+    try {
+        for (tema in temi) {
+            runBlocking { servizi.preparaTema(tema) }
+            for ((l, a) in misure) for (d in densita) for (s in schermate) {
+                val file = File(uscita, "${tema.nome}/${l}x$a@${testoDensita(d)} ${s.nome}.png")
+                val contenuto = s.contenuto(avvisi)
+                ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, contenuto) }.use { scena ->
+                    s.prepara(scena)
+                    scena.assesta().salvaPng(file)
+                }
+                fatte++
+            }
+            println("${tema.nome}: fatto (${fatte} foto, ${(System.nanoTime() - inizio) / 1_000_000_000} s)")
+        }
+    } finally {
+        servizi.close()
+        cartella.deleteRecursively()
+    }
+    // Il blocco della rete annota ogni tentativo: le foto non devono averne fatti.
+    val tentativi = ReteBloccata.tentativi.toList()
+    println("Foto in ${uscita.absolutePath}: $fatte. Richieste tentate: ${tentativi.size}, passate dal Vigile: ${Rete.vigile.passate}.")
+    tentativi.distinct().forEach { println("  tentata: $it") }
+    exitProcess(if (tentativi.isEmpty()) 0 else 1)
+}
+
+private fun testoDensita(d: Float) = if (d == d.toInt().toFloat()) d.toInt().toString() else d.toString()

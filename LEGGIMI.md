@@ -180,6 +180,13 @@ o per email.
   - modulo `pc`: motore del suono per Windows (FFmpeg separato, versione fissa in `libs.versions.toml`, estratto al
     primo avvio in `%LOCALAPPDATA%\Brotify\ffmpeg`; uscita Java Sound). `gradlew :pc:test` prove senza rete (toni
     finti: passaggi, dissolvenza, pausa, salto, nessun FFmpeg rimasto aperto);
-  - `gradlew :pc:run` prova completa con YouTube e SoundCloud veri, casse mute, registrazione e analisi in
-    `pc/build/prova-suono/` (rapporto.txt, uscita.wav); per ascoltare `gradlew :pc:run --args="--ad-alta-voce"`;
+  - `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST` apre la finestra (fase 2, ancora
+    senza suono) con i dati in `<cartella>`; senza `-Dbrotify.dati` i dati vanno in `%APPDATA%\Brotify-prova`, mai in
+    `%APPDATA%\Brotify`. Il registro è `registro.txt` nella cartella dei dati, le copertine in
+    `%LOCALAPPDATA%\Brotify\copertine`;
+  - `gradlew :pc:scatti -Pfoto=<cartella>` fotografa la finestra senza schermo e senza rete (dati di prova del comune,
+    tre temi, sei misure, densità 1, 1,25 e 1,5); `-Ptemi=`, `-Pmisure=`, `-Pdensita=`, `-Pschermate=` ne fanno meno;
+  - `gradlew :pc:run -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt` prova completa del suono con YouTube e
+    SoundCloud veri, casse mute, registrazione e analisi in `pc/build/prova-suono/` (rapporto.txt, uscita.wav); per
+    ascoltare aggiungere `--args="--ad-alta-voce"`;
   - `gradlew :pc:run -PprincipaleBrotify=it.fonoteca.pc.suono.MisuraApertureKt` misura apertura e salti di FFmpeg.
