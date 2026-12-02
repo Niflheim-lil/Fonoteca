@@ -7,15 +7,14 @@ kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 junit = "4.13.2"
 composeBom = "2026.11.01"
-# Compose Multiplatform del modulo comune: la rc serve solo a compilare il codice comune, sul telefono restano le
-# librerie stabili del BOM (le varianti Android di Compose Multiplatform sono gusci che portano le androidx; per
-# graphics-shapes c'è il vincolo in app/build.gradle.kts). Si passa alla 1.13.0 appena esce, comunque prima di
-# distribuire il programma per Windows.
-composeMultiplatform = "1.13.0-rc01"
-composeMultiplatformMaterial3 = "1.13.0-rc01"
+# Compose Multiplatform del modulo comune: sul telefono serve solo a compilare il codice comune, restano le librerie
+# stabili del BOM (le varianti Android di Compose Multiplatform sono gusci che portano le androidx; per
+# graphics-shapes c'è il vincolo in app/build.gradle.kts). Sul PC porta la finestra e Skiko.
+composeMultiplatform = "1.13.0"
+composeMultiplatformMaterial3 = "1.13.0"
 activityCompose = "1.13.0"
 # Il gesto indietro sul PC (Esc), solo nel bersaglio jvm del comune: la stessa versione che Compose Multiplatform
-# 1.13.0-rc01 porta già con sé. Sul telefono resta il BackHandler di activity-compose.
+# 1.13.0 porta già con sé. Sul telefono resta il BackHandler di activity-compose.
 navigationEvent = "1.1.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"

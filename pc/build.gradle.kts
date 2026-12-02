@@ -19,6 +19,13 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+// I gusci org.jetbrains.compose.runtime per desktop sono jar vuoti; con la 1.13.0 stabile hanno lo stesso nome dei jar
+// androidx che portano il codice (runtime-desktop-1.13.0.jar) e due file uguali in lib/ fanno fallire installDist.
+configurations.runtimeClasspath {
+    exclude(group = "org.jetbrains.compose.runtime", module = "runtime-desktop")
+    exclude(group = "org.jetbrains.compose.runtime", module = "runtime-saveable-desktop")
+}
+
 application { mainClass.set(providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.suono.ProvaSuonoKt")) }
 
 tasks.test {
