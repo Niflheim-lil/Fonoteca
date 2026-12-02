@@ -33,6 +33,17 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+# Metodi che StringBuilder e StringBuffer ereditano da AbstractStringBuilder, classe nascosta di Android: ci sono da
+# API 1, ma le basi api-versions.xml fino ad android-37.0 non li elencano (la 37.2 sì). Senza questa voce il controllo
+# su GitHub, con una base più vecchia di quella sul PC, fermava il rilascio 0.9.0 per un falso allarme.
+EREDITATI_DA_ASB = {
+    "capacity()I", "charAt(I)C", "codePointAt(I)I", "codePointBefore(I)I", "codePointCount(II)I",
+    "ensureCapacity(I)V", "getChars(II[CI)V", "indexOf(Ljava/lang/String;)I", "indexOf(Ljava/lang/String;I)I",
+    "lastIndexOf(Ljava/lang/String;)I", "lastIndexOf(Ljava/lang/String;I)I", "length()I", "offsetByCodePoints(II)I",
+    "setCharAt(IC)V", "setLength(I)V", "subSequence(II)Ljava/lang/CharSequence;", "substring(I)Ljava/lang/String;",
+    "substring(II)Ljava/lang/String;", "trimToSize()V",
+}
+
 # Riferimenti più nuovi di minSdk ma sicuri: le librerie li usano solo sui telefoni che li hanno.
 SICURE = {
     "java.lang.Thread.threadId",                            # kotlinx.coroutines / OkHttp, solo da Android 16
@@ -137,6 +148,8 @@ def main():
         tab = campi if campo else metodi
         if firma in tab:
             return max(cs, tab[firma])
+        if not campo and classe in ("java/lang/StringBuilder", "java/lang/StringBuffer") and firma in EREDITATI_DA_ASB:
+            return cs
         if firma.startswith("<init>"):
             return None          # i costruttori non si ereditano
         migliore = None
