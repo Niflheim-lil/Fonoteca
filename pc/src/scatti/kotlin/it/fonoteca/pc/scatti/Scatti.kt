@@ -47,7 +47,7 @@ fun main(args: Array<String>) {
                 val contenuto = s.contenuto(avvisi)
                 ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, contenuto) }.use { scena ->
                     s.prepara(scena)
-                    scena.assesta().salvaPng(file)
+                    scena.fotogrammaAssestato().use { it.salvaPng(file) }
                 }
                 fatte++
             }

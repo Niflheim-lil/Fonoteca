@@ -37,6 +37,13 @@ class ServiziPcTest {
         assertEquals("Brotify-prova", cartellaDati(null, null).name)
     }
 
+    @Test fun copertineDellaProvaSeparateDaQuelleVere() {
+        val cache = File("C:\\Utenti\\x\\AppData\\Local\\Brotify")
+        assertEquals(File(cache, "copertine"), cartellaCopertine(File("C:\\Utenti\\x\\AppData\\Roaming\\Brotify"), cache))
+        assertEquals(File(cache, "copertine-prova"), cartellaCopertine(File("C:\\Utenti\\x\\AppData\\Roaming\\Brotify-prova"), cache))
+        assertEquals(File(cache, "copertine-prova"), cartellaCopertine(File("C:\\Utenti\\x\\AppData\\Roaming\\Brotify-prova\\W1c-1"), cache))
+    }
+
     @Test fun databaseEPreferenzeApertiUnaVoltaNellaCartellaDeiDati() = runBlocking {
         val cartella = cartelle.newFolder("dati")
         ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
@@ -67,9 +74,9 @@ class ServiziPcTest {
     }
 
     @Test fun soundCloudSenzaTastoCollega() {
-        // Con uno stato "in corso" il pannello delle Impostazioni non mostra Collega e mostra la spiegazione.
+        // "Collegato" e "in corso": Impostazioni e Libreria mostrano la spiegazione, senza campo né Collega.
         val stato = SoundCloudInArrivo.stato.value
-        assertFalse(stato.collegato)
+        assertTrue(stato.collegato)
         assertEquals(SoundCloudInArrivo.SPIEGAZIONE, stato.inCorso)
     }
 

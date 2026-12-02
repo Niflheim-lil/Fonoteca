@@ -183,9 +183,12 @@ o per email.
   - `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST` apre la finestra (fase 2, ancora
     senza suono) con i dati in `<cartella>`; senza `-Dbrotify.dati` i dati vanno in `%APPDATA%\Brotify-prova`, mai in
     `%APPDATA%\Brotify`. Il registro è `registro.txt` nella cartella dei dati, le copertine in
-    `%LOCALAPPDATA%\Brotify\copertine`;
+    `%LOCALAPPDATA%\Brotify\copertine` (con i dati di prova in `copertine-prova`). `gradlew :pc:installDist` prepara
+    `pc/build/install/pc` con `bin\pc.bat` (stesse proprietà in `PC_OPTS`): lo script passa solo `pc.jar`, che elenca
+    gli altri jar nel manifest, perché cmd non legge righe oltre 8191 caratteri;
   - `gradlew :pc:scatti -Pfoto=<cartella>` fotografa la finestra senza schermo e senza rete (dati di prova del comune,
-    tre temi, sei misure, densità 1, 1,25 e 1,5); `-Ptemi=`, `-Pmisure=`, `-Pdensita=`, `-Pschermate=` ne fanno meno;
+    tre temi, sei misure, densità 1, 1,25 e 1,5; Home, Cerca, Libreria, album, artista, playlist, Impostazioni);
+    `-Ptemi=`, `-Pmisure=`, `-Pdensita=`, `-Pschermate=` ne fanno meno;
   - `gradlew :pc:run -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt` prova completa del suono con YouTube e
     SoundCloud veri, casse mute, registrazione e analisi in `pc/build/prova-suono/` (rapporto.txt, uscita.wav); per
     ascoltare aggiungere `--args="--ad-alta-voce"`;

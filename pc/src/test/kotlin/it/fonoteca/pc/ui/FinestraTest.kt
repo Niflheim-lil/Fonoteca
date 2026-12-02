@@ -97,8 +97,7 @@ class FinestraTest {
         }
     }
 
-    @Test fun escChiudeIlMenuPoiLaPaginaPoiTornaAllaHome() {
-        val nav = NavigazionePc(Scheda.LIBRERIA)
+    @Test fun escChiudeIlMenuPoiLaFinestraPoiLaPagina() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
         ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto) }.use { s ->
             s.assesta()
@@ -115,22 +114,49 @@ class FinestraTest {
             assertFalse("Radio da questo brano" in s.testi())
             assertTrue("Ultima trasmissione" in s.testi())
 
+            // La finestra "Aggiungi a playlist" (un Dialog, non un menu): Esc chiude lei sola, la pagina resta.
+            s.clicSu("Altre azioni su Statico")
+            s.assesta()
+            s.clicSu("Aggiungi a playlist")
+            s.assesta()
+            assertTrue("Nuova playlist" in s.testi())
+            s.premi(Key.Escape)
+            s.assesta()
+            assertFalse("Nuova playlist" in s.testi())
+            assertTrue("Ultima trasmissione" in s.testi())
+
             // Esc di nuovo: la pagina si chiude e resta la scheda.
             s.premi(Key.Escape)
             s.assesta()
             assertFalse("Ultima trasmissione" in s.testi())
             assertTrue("Ascoltati di recente" in s.testi())
         }
-        // Dalla Libreria senza pagine, Esc torna alla Home come sul telefono.
+    }
+
+    @Test fun escSenzaPagineNonCambiaScheda() {
+        val nav = NavigazionePc(Scheda.CERCA)
         scena(nav).use { s ->
+            statoDi(cercaViewModel(s.proprietari)).value = StatoCerca(testo = "onde corte")
             s.assesta()
+            // Esc dal campo della ricerca: la ricerca resta sotto gli occhi.
+            s.clicSu("onde corte")
             s.premi(Key.Escape)
             s.assesta()
-            assertEquals(Scheda.HOME, nav.scheda)
-            // Sulla Home Esc non ha più niente da fare.
-            s.premi(Key.Escape)
+            assertEquals(Scheda.CERCA, nav.scheda)
+            assertTrue("onde corte" in s.testi())
+        }
+    }
+
+    @Test fun pagineDiArtistaEPlaylistSenzaRete() {
+        val artista = SchermataScatto.ARTISTA.contenuto(avvisi)
+        ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi, artista) }.use { s ->
             s.assesta()
-            assertEquals(Scheda.HOME, nav.scheda)
+            assertTrue(s.testi().containsAll(listOf("I Segnali Lontani", "Brani più ascoltati", "Singoli ed EP", "Ai fan potrebbe anche piacere", "Biografia")))
+        }
+        val playlist = SchermataScatto.PLAYLIST.contenuto(avvisi)
+        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, playlist) }.use { s ->
+            s.assesta()
+            assertTrue("Prova riordinata" in s.testi())
         }
     }
 
@@ -149,16 +175,25 @@ class FinestraTest {
         }
     }
 
-    @Test fun impostazioniSenzaCollegaDiSoundCloud() {
+    @Test fun soundCloudSenzaCollegaNeImpostazioniNeLibreria() {
         val nav = NavigazionePc(Scheda.HOME).apply { apriImpostazioni() }
         ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi) { GuscioProvvisorio(nav, avvisi) } }.use { s ->
             s.assesta()
             val testi = s.testi()
             assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
             assertFalse("Collega" in testi)
+            assertFalse(testi.any { it.startsWith("Scrivi il nome del tuo profilo") })
+            assertFalse("nome o link del profilo" in testi)
             assertEquals(Destinazione.Impostazioni, nav.pila.last())
             suSwing { nav.apriImpostazioni() }
             assertEquals(1, nav.pila.size)
+        }
+        scena(NavigazionePc(Scheda.LIBRERIA)).use { s ->
+            s.assesta()
+            val testi = s.testi()
+            assertTrue("SoundCloud" in testi)
+            assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
+            assertFalse("Collega" in testi)
         }
     }
 }

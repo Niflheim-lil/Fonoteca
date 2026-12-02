@@ -21,6 +21,7 @@ import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Elemento
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.sorgenti.PaginaAlbum
+import it.fonoteca.sorgenti.PaginaArtista
 import it.fonoteca.sorgenti.PlaylistTrovata
 import it.fonoteca.sorgenti.Rilevanza
 import it.fonoteca.sorgenti.RisultatiRicerca
@@ -28,6 +29,7 @@ import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.pagine.PaginaAlbumVista
+import it.fonoteca.ui.pagine.PaginaArtistaVista
 import it.fonoteca.ui.pagine.PaginaDestinazione
 import it.fonoteca.ui.schermate.CercaViewModel
 import it.fonoteca.ui.schermate.StatoCerca
@@ -36,11 +38,13 @@ import it.fonoteca.ui.tema.TastoIcona
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Le schermate fotografate: ognuna prepara la sua navigazione e, se serve, i dati finti prima della prima
- * composizione. [nome] finisce nel nome del file.
+ * Le schermate fotografate: ognuna prepara la sua navigazione e, se serve, i dati finti dopo la prima composizione
+ * (la scena compone già quando nasce); la scena li mostra dal fotogramma successivo. [nome] finisce nel nome del file.
+ * Album e artista sono pagine di YouTube Music con dati finti; la playlist è una playlist locale del database di prova.
  */
 enum class SchermataScatto(val nome: String) {
-    HOME("home"), CERCA("cerca"), CERCA_RISULTATI("cerca risultati"), LIBRERIA("libreria"), ALBUM("album"), IMPOSTAZIONI("impostazioni");
+    HOME("home"), CERCA("cerca"), CERCA_RISULTATI("cerca risultati"), LIBRERIA("libreria"), ALBUM("album"),
+    ARTISTA("artista"), PLAYLIST("playlist"), IMPOSTAZIONI("impostazioni");
 
     /** Il contenuto della radice per questa schermata: il guscio della finestra con la sua navigazione. */
     fun contenuto(avvisi: AvvisiFinestra): @Composable () -> Unit {
@@ -49,12 +53,17 @@ enum class SchermataScatto(val nome: String) {
             CERCA, CERCA_RISULTATI -> NavigazionePc(Scheda.CERCA)
             LIBRERIA -> NavigazionePc(Scheda.LIBRERIA)
             ALBUM -> NavigazionePc(Scheda.HOME).apply { navigazione.apri(ALBUM_FINTO) }
+            ARTISTA -> NavigazionePc(Scheda.HOME).apply { navigazione.apri(ARTISTA_FINTO) }
+            PLAYLIST -> NavigazionePc(Scheda.LIBRERIA).apply { navigazione.apri(PLAYLIST_DI_PROVA) }
             IMPOSTAZIONI -> NavigazionePc(Scheda.HOME).apply { apriImpostazioni() }
         }
-        return { GuscioProvvisorio(nav, avvisi, pagina = { d -> if (d == ALBUM_FINTO) PaginaAlbumFinta() else PaginaDestinazione(d) }) }
+        return { GuscioProvvisorio(nav, avvisi, pagina = { d -> PaginaSenzaRete(d) }) }
     }
 
-    /** Prima della composizione: per i risultati della ricerca, il ViewModel di Cerca con una ricerca già fatta. */
+    /**
+     * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la
+     * prima composizione ha già creato vuoto).
+     */
     fun prepara(scena: ScenaSenzaSchermo) {
         if (this == CERCA_RISULTATI) statoDi(cercaViewModel(scena.proprietari)).value = RICERCA_FINTA
     }
@@ -84,29 +93,55 @@ private val ALBUM = Album("MPREbfinto1", "Onde corte", "I Segnali Lontani", "202
 private val BRANI_ALBUM = listOf("Accensione", "Onde corte", "Frequenza notturna", "Cromo e ruggine", "Statico", "Ultima trasmissione", "Rumore bianco", "Ritorno")
     .mapIndexed { i, t -> branoFinto(i + 1, t, "I Segnali Lontani", "Onde corte") }
 
-val ALBUM_FINTO = Destinazione.DiAlbum(ALBUM.id, ALBUM)
+private val ARTISTA = Artista("UCfinto1", "I Segnali Lontani", "finto://copertina/artista", "1,2 Mln ascoltatori")
+private val EP = Album("MPREbfinto2", "Lontano dal centro", "I Segnali Lontani", "2021", "finto://copertina/album2", "EP", "UCfinto1")
 
-/** La pagina di un album come PaginaDestinazione la mostra dopo averla caricata, con dati finti e senza rete. */
+val ALBUM_FINTO = Destinazione.DiAlbum(ALBUM.id, ALBUM)
+val ARTISTA_FINTO = Destinazione.DiArtista(ARTISTA.id, ARTISTA.nome)
+
+/** "Prova riordinata", la playlist propria del database di prova del comune (quattro brani). */
+val PLAYLIST_DI_PROVA = Destinazione.DiPlaylistLocale(1)
+
+/**
+ * Le pagine come PaginaDestinazione le mostra dopo averle caricate: album e artista con dati finti al posto di
+ * YouTube Music, le altre (playlist locali, Impostazioni) quelle vere, che non vanno in rete.
+ */
 @Composable
-private fun PaginaAlbumFinta() {
+private fun PaginaSenzaRete(d: Destinazione) {
+    when (d) {
+        ALBUM_FINTO -> PaginaFinta { PaginaAlbumVista(PaginaAlbum(ALBUM, BRANI_ALBUM, "8 brani · 31 min")) }
+        ARTISTA_FINTO -> PaginaFinta {
+            PaginaArtistaVista(PaginaArtista(
+                ARTISTA, "Quattro amici e una radio a onde corte trovata in soffitta: dal 2016 suonano quello che sentono di notte fra una stazione e l'altra.",
+                braniTop = BRANI_ALBUM.take(5), album = listOf(ALBUM), singoli = listOf(EP),
+                simili = listOf(Artista("UCfinto2", "Ruggine", "finto://copertina/simile1"), Artista("UCfinto3", "Le Antenne", "finto://copertina/simile2")),
+                playlist = emptyList(),
+            ))
+        }
+        else -> PaginaDestinazione(d)
+    }
+}
+
+/** La riga con "indietro" che PaginaDestinazione mette sopra le pagine caricate. */
+@Composable
+private fun PaginaFinta(vista: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             TastoIcona(Icone.indietro, "Indietro", alTocco = LocalNavigazione.current.indietro)
         }
-        PaginaAlbumVista(PaginaAlbum(ALBUM, BRANI_ALBUM, "8 brani · 31 min"))
+        vista()
     }
 }
 
 /** Una ricerca già fatta: un artista in cima, i suoi brani, album e una playlist. */
 val RICERCA_FINTA: StatoCerca = run {
     val testo = "segnali lontani"
-    val artista = Artista("UCfinto1", "I Segnali Lontani", "finto://copertina/artista", "1,2 Mln ascoltatori")
-    val album = listOf(ALBUM, Album("MPREbfinto2", "Lontano dal centro", "I Segnali Lontani", "2021", "finto://copertina/album2", "EP", "UCfinto1"))
+    val album = listOf(ALBUM, EP)
     val playlist = PlaylistTrovata("VLfinto1", "Segnali per la notte", "Brotify", "finto://copertina/playlist", "12 brani")
     val r = RisultatiRicerca(
-        brani = BRANI_ALBUM.take(5), album = album, artisti = listOf(artista), playlist = listOf(playlist),
-        principaleYtm = Elemento.DiArtista(artista), correlatiPrincipale = BRANI_ALBUM.take(4),
-        misti = listOf(Elemento.DiArtista(artista)) + BRANI_ALBUM.take(5).map { Elemento.DiBrano(it) } + album.map { Elemento.DiAlbum(it) } + Elemento.DiPlaylist(playlist),
+        brani = BRANI_ALBUM.take(5), album = album, artisti = listOf(ARTISTA), playlist = listOf(playlist),
+        principaleYtm = Elemento.DiArtista(ARTISTA), correlatiPrincipale = BRANI_ALBUM.take(4),
+        misti = listOf(Elemento.DiArtista(ARTISTA)) + BRANI_ALBUM.take(5).map { Elemento.DiBrano(it) } + album.map { Elemento.DiAlbum(it) } + Elemento.DiPlaylist(playlist),
     )
     StatoCerca(testo = testo, risultati = r, generale = Rilevanza.generale(r, testo))
 }

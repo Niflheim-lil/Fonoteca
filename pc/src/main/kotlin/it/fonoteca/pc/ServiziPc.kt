@@ -71,12 +71,15 @@ object AccountNonCollegato : ServizioAccount {
 
 /**
  * SoundCloud provvisorio, finché la logica non passa nel comune (W12b). ServiziApp.soundCloud non è nullable e
- * renderlo nullable cambierebbe la firma anche per il telefono: si usa invece lo stato "in corso", con cui il pannello
- * delle Impostazioni nasconde già il tasto Collega e mostra la riga di spiegazione. Il telefono non cambia.
+ * renderlo nullable cambierebbe la firma anche per il telefono. Si usa invece uno stato "collegato" (link vuoto) e
+ * "in corso" con la spiegazione: le schermate comuni lo mostrano già come un lavoro in corso, cioè la spiegazione al
+ * posto del profilo, senza campo, senza Collega né Aggiorna e Scollega, sia nelle Impostazioni sia nella Libreria
+ * (dove la riga apre le playlist seguite). Il telefono non cambia. La spiegazione è corta perché nella Libreria sta
+ * sulla stessa riga del nome, che altrimenti si schiaccia nelle finestre strette.
  */
 object SoundCloudInArrivo : ServizioSoundCloud {
-    const val SPIEGAZIONE = "Il collegamento a SoundCloud arriva sul PC con una prossima versione."
-    override val stato: StateFlow<StatoSoundCloud> = MutableStateFlow(StatoSoundCloud(inCorso = SPIEGAZIONE)).asStateFlow()
+    const val SPIEGAZIONE = "In arrivo sul PC"
+    override val stato: StateFlow<StatoSoundCloud> = MutableStateFlow(StatoSoundCloud(link = "", inCorso = SPIEGAZIONE)).asStateFlow()
     override fun collega(testo: String) {}
     override fun aggiorna() {}
     override fun scollega() {}

@@ -14,3 +14,11 @@ fun cartellaDati(proprieta: String? = System.getProperty("brotify.dati"), appDat
 /** Le cose che si possono rifare (copertine), in %LOCALAPPDATA%\Brotify accanto a FFmpeg: non vanno nella copia dei dati. */
 fun cartellaCache(localAppData: String? = System.getenv("LOCALAPPDATA")): File =
     File(localAppData?.takeIf { it.isNotBlank() } ?: System.getProperty("java.io.tmpdir"), "Brotify")
+
+/**
+ * La cache delle copertine per la cartella [dati]: "copertine" per quella vera (%APPDATA%\Brotify), "copertine-prova"
+ * per tutte le altre. Un'anteprima con i dati veri e una prova possono girare insieme, e due processi non devono
+ * scrivere la stessa cache su disco di Coil (il suo journal non regge due scrittori).
+ */
+fun cartellaCopertine(dati: File, cache: File = cartellaCache()): File =
+    File(cache, if (dati.name.equals("Brotify", ignoreCase = true)) "copertine" else "copertine-prova")

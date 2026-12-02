@@ -72,9 +72,15 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
     /**
      * Rende fotogrammi finché la scena non chiede più di ridisegnare per [quieteMs] di tempo vero (il lavoro in
      * sottofondo, database e copertine, ha il tempo di arrivare); il tempo delle animazioni avanza di [passoMs] a
-     * fotogramma, fino a [tettoMs] di tempo virtuale.
+     * fotogramma, fino a [tettoMs] di tempo virtuale. Per le prove, che guardano i testi e non l'immagine.
      */
-    fun assesta(tettoMs: Long = 4_000, passoMs: Long = 50, quieteMs: Long = 300): Image {
+    fun assesta(tettoMs: Long = 4_000, passoMs: Long = 50, quieteMs: Long = 300) = fotogrammaAssestato(tettoMs, passoMs, quieteMs).close()
+
+    /**
+     * Come [assesta], e restituisce l'ultimo fotogramma. Ogni fotogramma vive nella memoria nativa di Skia, che il
+     * garbage collector libera di rado: quelli scartati si chiudono subito, l'ultimo lo chiude chi lo riceve.
+     */
+    fun fotogrammaAssestato(tettoMs: Long = 4_000, passoMs: Long = 50, quieteMs: Long = 300): Image {
         var immagine = rendi()
         val fine = tempoNs + tettoMs * 1_000_000
         var quieto = 0L
@@ -84,7 +90,9 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
             if (daRifare) {
                 quieto = 0
                 tempoNs += passoMs * 1_000_000
-                immagine = rendi()
+                val nuova = rendi()
+                immagine.close()
+                immagine = nuova
             } else quieto += PAUSA_MS
         }
         return immagine
@@ -133,7 +141,7 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
 /** Salva l'immagine in PNG, creando le cartelle. */
 fun Image.salvaPng(file: File) {
     file.parentFile.mkdirs()
-    file.writeBytes(requireNotNull(encodeToData(EncodedImageFormat.PNG)) { "PNG non riuscito" }.bytes)
+    requireNotNull(encodeToData(EncodedImageFormat.PNG)) { "PNG non riuscito" }.use { file.writeBytes(it.bytes) }
 }
 
 /** Esegue [blocco] sul thread di Swing e ne aspetta il risultato. */

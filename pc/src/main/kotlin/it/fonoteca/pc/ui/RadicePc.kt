@@ -136,20 +136,19 @@ class NavigazionePc(schedaIniziale: Scheda = Scheda.HOME) {
     val apriImpostazioni: () -> Unit = { if (pila.lastOrNull() != Destinazione.Impostazioni) navigazione.apri(Destinazione.Impostazioni) }
 
     fun togliUltima() { if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) }
-
-    fun tornaAllaHome() { scheda = Scheda.HOME }
 }
 
 /**
  * Il contenuto provvisorio della finestra: tre schede in alto, sotto la scheda o la pagina in cima alla pila, con lo
- * sfondo del tema e il velo del telefono. Esc (il gesto indietro della finestra) chiude la pagina in cima, poi torna
- * alla Home; i menu e le finestre delle schermate comuni lo prendono prima, perché stanno sopra. [pagina] disegna la
- * pagina in cima alla pila: lo strumento delle foto ci mette una pagina d'album senza rete.
+ * sfondo del tema e il velo del telefono. Esc (il gesto indietro della finestra) chiude solo la pagina in cima; i menu
+ * e le finestre delle schermate comuni lo prendono prima, perché stanno sopra. Senza pagine aperte Esc non cambia
+ * scheda: sul PC si preme anche per lasciare un campo di testo, e non deve portare via dalla ricerca (layout e W2:
+ * menu e viste sovrapposte, poi la pila, poi lo schermo intero). [pagina] disegna la pagina in cima alla pila: lo
+ * strumento delle foto ci mette pagine senza rete.
  */
 @Composable
 fun GuscioProvvisorio(nav: NavigazionePc, avvisi: AvvisiFinestra, pagina: @Composable (Destinazione) -> Unit = { PaginaDestinazione(it) }) {
     val tema = LocalTema.current
-    GestoIndietro(nav.pila.isEmpty() && nav.scheda != Scheda.HOME) { nav.tornaAllaHome() }
     GestoIndietro(nav.pila.isNotEmpty()) { nav.togliUltima() }
     CompositionLocalProvider(LocalNavigazione provides nav.navigazione) {
         OspiteAzioniBrano {

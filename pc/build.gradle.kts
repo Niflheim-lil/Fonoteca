@@ -22,10 +22,12 @@ val scatti: SourceSet = sourceSets.create("scatti") {
 }
 configurations[scatti.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[scatti.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+// Le prove compilano sopra lo strumento delle foto: le sue dipendenze sono anche le loro, dichiarate in un posto solo.
 sourceSets.test {
     compileClasspath += scatti.output
     runtimeClasspath += scatti.output
 }
+configurations.testImplementation.get().extendsFrom(configurations[scatti.implementationConfigurationName])
 
 dependencies {
     implementation(project(":sorgenti"))
@@ -47,9 +49,6 @@ dependencies {
     add(scatti.implementationConfigurationName, libs.navigationevent.compose)
     // La Home salvata rinfrescata dai servizi finti (lo stesso kotlinx-serialization del comune).
     add(scatti.implementationConfigurationName, libs.kotlinx.serialization.json)
-    testImplementation(libs.lifecycle.runtime.compose)
-    testImplementation(libs.lifecycle.viewmodel.compose)
-    testImplementation(libs.navigationevent.compose)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
@@ -64,6 +63,16 @@ configurations.runtimeClasspath {
 // La finestra di Brotify; gli strumenti si scelgono con -PprincipaleBrotify (per esempio
 // -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt per la prova del suono).
 application { mainClass.set(providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.MainKt")) }
+
+// cmd di Windows non legge righe oltre 8191 caratteri: con 79 jar e una cartella lunga il CLASSPATH di pc.bat le
+// supera e il programma non parte. Lo script porta solo pc.jar, che elenca gli altri jar di lib nel suo manifest, nello
+// stesso ordine di prima.
+val percorsoClassi = configurations.runtimeClasspath.map { c -> c.joinToString(" ") { it.name } }
+tasks.jar {
+    inputs.property("percorsoClassi", percorsoClassi)
+    doFirst { manifest.attributes("Class-Path" to percorsoClassi.get()) }
+}
+tasks.startScripts { classpath = files(tasks.jar) }
 
 // `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST`: le proprietà brotify.* e skiko.* della
 // riga di comando arrivano al programma.

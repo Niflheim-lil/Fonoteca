@@ -28,7 +28,7 @@ fun main() {
     Rete.vigile.traccia = { Registro.d("Vigile", it) }
     Rete.inizializza()
     val servizi = ServiziPc(cartella).also { it.avvia() }
-    SingletonImageLoader.setSafe { caricatoreCopertine(it) }
+    SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
     val navigazione = NavigazionePc()
 
