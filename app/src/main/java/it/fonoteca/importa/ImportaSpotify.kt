@@ -220,6 +220,8 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
             PlaylistEntita(nome = c.nome, origine = "spotify", creataIl = adesso, modificataIl = adesso, seguita = true,
                 autore = c.autore, idEsterno = idEsterno, copertina = c.copertina),
         )
+        // Reincollando il link anche l'immagine si aggiorna, dalla stessa pagina embed (nessuna richiesta in più).
+        c.copertina?.let { app.db.playlist().immagineOriginale(pid, it) }
         app.db.playlist().impostaBrani(pid, chiavi, adesso)
         if (errori > 0 && runAttemptCount < 5) return Result.retry()
         return Result.success(workDataOf(FASE to "fatto", NOME to c.nome, PLAYLIST to 1, CERTI to chiavi.size, NESSUNO to c.brani.size - chiavi.size))
@@ -285,6 +287,8 @@ class LavoroImportaSpotify(ctx: Context, parametri: WorkerParameters) : Coroutin
             }
             val mappa = abbinati(c.brani.map { it.chiave })
             val chiavi = c.brani.mapNotNull { mappa[it.chiave] }.distinct()
+            // Con la pagina riletta arriva anche l'immagine originale: così la prendono anche le playlist importate prima.
+            c.copertina?.let { app.db.playlist().immagineOriginale(p.id, it) }
             if (chiavi.isNotEmpty()) app.db.playlist().impostaBrani(p.id, chiavi, System.currentTimeMillis())
         }
     }

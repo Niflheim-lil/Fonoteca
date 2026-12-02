@@ -47,6 +47,8 @@ class ProfiloSoundCloudTest {
         val l = json("playlist")["collection"]!!.let { it as kotlinx.serialization.json.JsonArray }.map { it.jsonObject }
         val pl = ProfiloSoundCloud.leggiPlaylist(l.first())!!
         assertEquals("CREATOR RADIO", pl.titolo); assertEquals(23, pl.quanti); assertFalse(pl.album)
+        // Compito 62: l'immagine della playlist è il suo artwork_url, nella misura grande.
+        assertEquals("https://i1.sndcdn.com/artworks-199mTI1h8tVD6sBg-lgAX1w-t500x500.jpg", pl.copertina)
         // Nelle playlist SoundCloud manda completi solo i primi brani: gli altri hanno solo il numero e si chiedono a parte.
         val tracce = l.first()["tracks"]!!.let { it as kotlinx.serialization.json.JsonArray }.map { it.jsonObject }
         val completi = tracce.mapNotNull(ProfiloSoundCloud::leggiBrano)

@@ -141,6 +141,12 @@ interface PlaylistDao {
     @Query("SELECT copertina FROM playlist WHERE id = :id") suspend fun copertina(id: Long): String?
     /** L'immagine scelta a mano (indirizzo file:) o, con null, di nuovo la copertina del primo brano. */
     @Query("UPDATE playlist SET copertina = :copertina, modificataIl = :adesso WHERE id = :id") suspend fun cambiaCopertina(id: Long, copertina: String?, adesso: Long)
+    /**
+     * L'immagine originale di una playlist importata (Spotify, SoundCloud), a ogni importazione o aggiornamento: mai
+     * sopra un'immagine scelta a mano, e senza toccare modificataIl (la playlist non salta in cima alla Libreria).
+     */
+    @Query("UPDATE playlist SET copertina = :url WHERE id = :id AND (copertina IS NULL OR copertina NOT LIKE 'file:%')")
+    suspend fun immagineOriginale(id: Long, url: String)
     @Query("SELECT * FROM voci_playlist WHERE playlistId = :id ORDER BY posizione") suspend fun voci(id: Long): List<VocePlaylist>
     @Query("DELETE FROM voci_playlist WHERE playlistId = :id") suspend fun svuota(id: Long)
     @Insert suspend fun inserisciVoci(voci: List<VocePlaylist>)

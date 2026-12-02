@@ -52,6 +52,26 @@ class SpotifyTest {
         assertTrue(c.brani.all { it.uri!!.startsWith("spotify:track:") && (it.durataMs ?: 0) > 0 })
     }
 
+    /** Compito 62: l'immagine originale più grande (640) da visualIdentity, che hanno playlist, album e brani. */
+    @Test fun embedImmagineOriginaleLaPiuGrande() {
+        assertEquals("https://image-cdn-fa.spotifycdn.com/image/ab67706f00000003ffe80c69d2e795ea01e63447",
+            Embed.leggiPagina(risorsa("/spotify/embed_playlist.html"))!!.copertina)
+        assertEquals("https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273db216ca805faf5fe35df4ee6",
+            Embed.leggiPagina(risorsa("/spotify/embed_album.html"))!!.copertina)
+        assertEquals("https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273baf89eb11ec7c657805d2da0",
+            Embed.leggiPagina(risorsa("/spotify/embed_brano.html"))!!.copertina)
+    }
+
+    /** Pagina inventata senza visualIdentity: resta coverArt (senza misure, la prima); senza nessuna delle due, null. */
+    @Test fun embedImmagineDiRiservaONessuna() {
+        fun pagina(entita: String) = """<html><script id="__NEXT_DATA__" type="application/json">""" +
+            """{"props":{"pageProps":{"state":{"data":{"entity":$entita}}}}}</script></html>"""
+        val conCoverArt = pagina("""{"type":"playlist","name":"Prova","trackList":[],"coverArt":{"sources":[""" +
+            """{"height":null,"width":null,"url":"https://esempio.invalid/a.jpg"},{"height":null,"width":null,"url":"https://esempio.invalid/b.jpg"}]}}""")
+        assertEquals("https://esempio.invalid/a.jpg", Embed.leggiPagina(conCoverArt)!!.copertina)
+        assertNull(Embed.leggiPagina(pagina("""{"type":"playlist","name":"Prova","trackList":[]}"""))!!.copertina)
+    }
+
     // ------------------------------------------------------------ Zip "Dati dell'account"
 
     private fun zip(vararg file: Pair<String, String>): ByteArray {
