@@ -165,7 +165,7 @@ private fun SezioneAudio() {
                     .selectable(scelto, role = Role.RadioButton) { cambia(s.copy(dissolvenzaSecondi = sec)) }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
-    Nota("Con i secondi, il brano che finisce si abbassa piano mentre il successivo parte e si alza: per quei secondi si sentono insieme. «Senza pause» passa da un brano all'altro senza silenzi.")
+    Nota("Con i secondi, il brano che finisce si abbassa piano mentre il successivo parte e si alza: per quei secondi si sentono insieme. \"Senza pause\" passa da un brano all'altro senza silenzi.")
     Text("Brano dopo pronto in anticipo", style = tema.stileTesto(16.sp, FontWeight.SemiBold), modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
     it.fonoteca.dati.Precarica.entries.forEach { p -> RigaScelta(p.nome, p.spiegazione, s.precarica == p) { cambia(s.copy(precarica = p)) } }
 }
