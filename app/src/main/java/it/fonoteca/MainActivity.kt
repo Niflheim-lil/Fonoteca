@@ -62,8 +62,10 @@ class MainActivity : ComponentActivity() {
                     LocalPartiPiattaforma provides parti,
                 ) {
                     Guscio()
-                    // Avvisi all'apertura: aggiornamento disponibile, guida per i telefoni che fermano la musica.
+                    // Avvisi all'apertura: aggiornamento disponibile, novità della versione appena installata, guida per
+                    // i telefoni che fermano la musica.
                     it.fonoteca.ui.AvvisoAggiornamento()
+                    it.fonoteca.ui.AvvisoNovita()
                     it.fonoteca.ui.GuidaBatteria()
                 }
             }

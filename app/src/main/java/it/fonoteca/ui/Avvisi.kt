@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.aggiornamenti.Aggiornamenti
 import it.fonoteca.aggiornamenti.Diagnostica
+import it.fonoteca.aggiornamenti.Novita
 import it.fonoteca.aggiornamenti.Rilascio
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
@@ -67,6 +68,28 @@ fun AvvisoAggiornamento() {
                     }
                 }
             } else Text("Scarico… ${((avanzamento ?: 0f) * 100).toInt()}%", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+/** Al primo avvio dopo un aggiornamento, una volta sola: che cosa c'è di nuovo (P7a). */
+@Composable
+fun AvvisoNovita() {
+    val tema = LocalTema.current
+    val ctx = LocalContext.current
+    var aperta by remember { mutableStateOf(Novita.daMostrare(ctx)) }
+    if (!aperta) return
+    val chiudi = { Novita.segnaViste(ctx); aperta = false }
+    Finestra(chiudi) {
+        Text("Novità di ${Marchio.NOME} ${Novita.VERSIONE}", style = tema.stileTitolo(20.sp))
+        Novita.ELENCO.forEach { riga ->
+            Row(Modifier.padding(top = 10.dp)) {
+                Text("•", style = tema.stileTesto(14.sp, FontWeight.SemiBold, tema.colori.accento), modifier = Modifier.width(16.dp))
+                Text(riga, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+            Bottone("Bello, grazie", principale = true, alTocco = chiudi)
         }
     }
 }

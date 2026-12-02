@@ -1,0 +1,11 @@
+Brotify 0.9.0
+
+- Ricerca su SoundCloud più precisa, e solo per i brani che YouTube Music non ha.
+- Spotify: c'è il tasto "Ricontrolla i non trovati", e le importazioni cercano anche su SoundCloud.
+- La Coda si aggiorna subito quando cambi la radio o tocchi Mescola.
+- Dissolvenza senza vuoti: per i secondi che scegli i due brani si sentono insieme, e quello nuovo non attacca mai a volume pieno.
+- Il brano dopo si può caricare in anticipo, così Successivo parte subito. Scegli tu se con il Wi-Fi, anche con i dati o mai.
+- Il cambio di tema è più morbido e le scritte non saltano più.
+- Immagini delle playlist: puoi sceglierle dalla galleria, e le playlist importate portano la loro immagine originale.
+- Telefoni con Android da 8 a 12: l'app non si chiude più al primo brano e il player si apre.
+- Cuffie che mettevano in pausa appena partiva un brano: ora la musica continua.
