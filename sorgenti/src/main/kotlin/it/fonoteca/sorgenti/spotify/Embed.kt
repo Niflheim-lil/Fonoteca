@@ -34,7 +34,10 @@ object Embed {
         }.getOrNull() ?: return null
         val tipo = e.s("type") ?: return null
         val nome = e.s("name") ?: e.s("title") ?: return null
-        val copertina = e["coverArt"]?.jsonObject?.get("sources")?.jsonArray?.firstOrNull()?.jsonObject?.s("url")
+        // L'immagine originale (compito 62): visualIdentity ha tutte le misure (fino a 640), coverArt solo quella
+        // da 300 e solo nelle playlist; gli album e i brani hanno solo visualIdentity.
+        val copertina = piuGrande(e["visualIdentity"]?.jsonObject?.get("image") as? JsonArray, "maxWidth")
+            ?: piuGrande(e["coverArt"]?.jsonObject?.get("sources") as? JsonArray, "width")
         return when (tipo) {
             "track" -> Contenuto(tipo, nome, null, copertina, listOf(
                 BranoSpotify(nome, e["artists"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject.s("name") }, null,
@@ -55,6 +58,11 @@ object Embed {
     /** Nella lista dei brani gli artisti sono una riga sola: "Justice, Tame Impala, SZA" (con spazi non separabili). */
     internal fun separaArtisti(s: String?): List<String> =
         s.orEmpty().replace(' ', ' ').split(", ").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** L'indirizzo dell'immagine più larga di un elenco (senza misure, la prima). */
+    private fun piuGrande(immagini: JsonArray?, larghezza: String): String? =
+        immagini.orEmpty().mapNotNull { it as? JsonObject }.filter { it.s("url") != null }
+            .maxByOrNull { (it[larghezza] as? JsonPrimitive)?.intOrNull ?: 0 }?.s("url")
 
     private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 }

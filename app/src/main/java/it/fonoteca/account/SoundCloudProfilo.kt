@@ -98,6 +98,8 @@ object SoundCloudProfilo {
         val id = app.db.playlist().perIdEsterno(idEsterno)
             ?: app.db.playlist().crea(PlaylistEntita(nome = nome, origine = "soundcloud", creataIl = adesso, modificataIl = adesso,
                 seguita = true, autore = _stato.value.nome, idEsterno = idEsterno, copertina = copertina))
+        // A ogni aggiornamento anche l'immagine (artwork_url, già nell'elenco delle playlist: nessuna richiesta in più).
+        copertina?.let { app.db.playlist().immagineOriginale(id, it) }
         app.db.playlist().impostaBrani(id, brani.map { it.chiave() }, adesso)
     }
 }

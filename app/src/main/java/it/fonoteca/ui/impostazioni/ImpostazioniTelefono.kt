@@ -66,7 +66,7 @@ fun SezioneLibreria() {
         inCorso = true
         ambito.launch {
             messaggio = runCatching {
-                val testo = Copia.esporta(app.db, BuildConfig.VERSION_NAME)
+                val testo = Copia.esporta(app.db, BuildConfig.VERSION_NAME, app.cartellaDati)
                 withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(testo.toByteArray()) } }
                 "Copia salvata (%.1f MB). Tienila su Drive o mandatela su WhatsApp: serve per ritrovare tutto su un telefono nuovo.".format(testo.length / 1_000_000.0)
             }.getOrElse { "Copia non salvata: ${it.message ?: "errore"}." }
@@ -79,7 +79,7 @@ fun SezioneLibreria() {
         ambito.launch {
             val testo = runCatching { withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } } }
             messaggio = testo.fold({ t ->
-                when (val e = Copia.ripristina(app.db, t)) {
+                when (val e = Copia.ripristina(app.db, t, app.cartellaDati)) {
                     is EsitoRipristino.Fatto -> {
                         if (e.daRiscaricare > 0) Archivio.avviaLavoro(ctx)
                         "Libreria ripristinata: ${conNumero(e.brani, "brano", "brani")}, ${e.playlist} playlist, ${e.preferiti} preferiti." +

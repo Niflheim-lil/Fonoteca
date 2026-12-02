@@ -19,6 +19,7 @@ import it.fonoteca.ui.impostazioni.SezioneAggiornamenti
 import it.fonoteca.ui.impostazioni.SezioneLibreria
 import it.fonoteca.ui.impostazioni.SezioneScaricamenti
 import it.fonoteca.ui.impostazioni.SezioneSchermoSpento
+import it.fonoteca.ui.libreria.SceltaImmagineGalleria
 import it.fonoteca.ui.tema.RadiceTema
 
 class MainActivity : ComponentActivity() {
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
             sezioneLibreria = { SezioneLibreria() },
             sezioneAggiornamenti = { SezioneAggiornamenti() },
             sezioneSchermoSpento = { SezioneSchermoSpento() },
+            sceltaImmagine = { alRisultato -> SceltaImmagineGalleria(alRisultato) },
         )
         // Se in Android le animazioni sono spente (accessibilità), anche Fonoteca le riduce.
         val sistemaSenzaAnimazioni = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

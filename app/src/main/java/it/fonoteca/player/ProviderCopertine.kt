@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import it.fonoteca.dati.ImmaginiPlaylist
 import it.fonoteca.sorgenti.Rete
 import okhttp3.Request
 import java.io.File
@@ -27,7 +28,9 @@ class ProviderCopertine : ContentProvider() {
 
         /** L'indirizzo content:// da dare al cruscotto per la copertina [url] (null se non c'è copertina). */
         fun uri(ctx: Context, url: String?): Uri? {
-            if (url.isNullOrBlank() || !url.startsWith("https://")) return null
+            if (url.isNullOrBlank()) return null
+            // Le immagini delle playlist scelte a mano (file: nella memoria dell'app) si servono dal loro file.
+            if (!url.startsWith("https://") && ImmaginiPlaylist.file(url, ctx.filesDir) == null) return null
             val id = impronta(url)
             indirizzi[id] = url
             return Uri.Builder().scheme("content").authority("${ctx.packageName}.copertine").appendPath("$id.jpg").build()
@@ -42,6 +45,7 @@ class ProviderCopertine : ContentProvider() {
         if (mode != "r") throw SecurityException("Copertine in sola lettura")
         val ctx = context ?: throw FileNotFoundException()
         val id = uri.lastPathSegment?.removeSuffix(".jpg")?.takeIf { IMPRONTA.matches(it) } ?: throw FileNotFoundException("$uri")
+        ImmaginiPlaylist.file(indirizzi[id], ctx.filesDir)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
         val cartella = File(ctx.cacheDir, "copertine").apply { mkdirs() }
         val file = File(cartella, "$id.jpg")
         if (file.length() == 0L) {

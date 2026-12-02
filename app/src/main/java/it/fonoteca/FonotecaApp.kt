@@ -27,7 +27,7 @@ class FonotecaApp : Application(), ServiziApp {
     override val db by lazy { FonotecaDb.di(this) }
     override val preferenze by lazy { Preferenze(this) }
     override val temi by lazy { MotoreTemi(preferenze, ambito) }
-    override val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito) { it.fonoteca.account.Account.stato.value.collegato } }
+    override val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito, filesDir) { it.fonoteca.account.Account.stato.value.collegato } }
     override val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
     override val scaricamenti by lazy { ScaricamentiAndroid(this) }
     override val account by lazy { ServizioAccountAndroid(this) }

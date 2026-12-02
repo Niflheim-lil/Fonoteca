@@ -119,12 +119,13 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
     }
 }
 
+/** Una playlist di YouTube Music: in testa la sua miniatura, se arriva da un elenco che la conosce (compito 62). */
 @Composable
-internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>) {
+internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina: String?) {
     val r = LocalRiproduzione.current
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { Intestazione(brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
+        item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
         item {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }

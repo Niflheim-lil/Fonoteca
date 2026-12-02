@@ -599,6 +599,6 @@ private fun suonaTrovato(scelto: Brano, soundcloud: List<Brano> = emptyList()) {
 fun destinazione(e: Elemento): it.fonoteca.ui.pagine.Destinazione = when (e) {
     is Elemento.DiAlbum -> it.fonoteca.ui.pagine.Destinazione.DiAlbum(e.album.id, e.album)
     is Elemento.DiArtista -> it.fonoteca.ui.pagine.Destinazione.DiArtista(e.artista.id, e.artista.nome)
-    is Elemento.DiPlaylist -> it.fonoteca.ui.pagine.Destinazione.DiPlaylist(e.playlist.id, e.playlist.titolo)
+    is Elemento.DiPlaylist -> it.fonoteca.ui.pagine.Destinazione.DiPlaylist(e.playlist.id, e.playlist.titolo, e.playlist.copertina)
     is Elemento.DiBrano -> it.fonoteca.ui.pagine.Destinazione.DiAlbum(e.brano.albumId ?: "", null)
 }

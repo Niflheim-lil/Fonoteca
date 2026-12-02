@@ -18,6 +18,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CopiaTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    /** Le immagini delle playlist delle prove: fuori dai dati veri dell'app, nella cache. */
+    private val cartella = java.io.File(ctx.cacheDir, "prova-copia").apply { deleteRecursively(); mkdirs() }
     private lateinit var vecchio: FonotecaDb
     private lateinit var nuovo: FonotecaDb
 
@@ -52,8 +54,8 @@ class CopiaTest {
 
     @Test fun suUnTelefonoNuovoTornaTutto() = runTest {
         riempiVecchio()
-        val file = Copia.esporta(vecchio, "0.7.0")
-        val esito = Copia.ripristina(nuovo, file)
+        val file = Copia.esporta(vecchio, "0.7.0", cartella)
+        val esito = Copia.ripristina(nuovo, file, cartella)
         assertTrue("$esito", esito is EsitoRipristino.Fatto)
         esito as EsitoRipristino.Fatto
         assertEquals(30, esito.brani); assertEquals(2, esito.playlist); assertEquals(2, esito.preferiti)
@@ -79,33 +81,33 @@ class CopiaTest {
 
     @Test fun ascoltiFattiPrimaDelRipristinoNonLoImpediscono() = runTest {
         riempiVecchio()
-        val file = Copia.esporta(vecchio, "0.7.0")
+        val file = Copia.esporta(vecchio, "0.7.0", cartella)
         // Sul telefono nuovo si è già sentito un brano (anche uno che c'è nella copia): il ripristino si fa lo stesso.
         nuovo.brani().salva(brano(3))
         nuovo.ascolti().registra(Ascolto(chiaveBrano = "yt:id3", inizio = 99, secondi = 30, saltato = false))
-        assertTrue(Copia.ripristina(nuovo, file) is EsitoRipristino.Fatto)
+        assertTrue(Copia.ripristina(nuovo, file, cartella) is EsitoRipristino.Fatto)
         assertEquals(41, nuovo.copia().ascolti().size)
     }
 
     @Test fun suUnaLibreriaNonVuotaSiRifiuta() = runTest {
         riempiVecchio()
-        val file = Copia.esporta(vecchio, "0.7.0")
+        val file = Copia.esporta(vecchio, "0.7.0", cartella)
         nuovo.brani().salva(brano(1))
         nuovo.copia().mettiPreferitiBrani(listOf(PreferitoBrano("yt:id1", 1)))
-        assertEquals(EsitoRipristino.LibreriaNonVuota, Copia.ripristina(nuovo, file))
+        assertEquals(EsitoRipristino.LibreriaNonVuota, Copia.ripristina(nuovo, file, cartella))
         assertEquals(1, nuovo.copia().brani().size)
     }
 
     @Test fun unFileRovinatoNonToccaNiente() = runTest {
         riempiVecchio()
-        val file = Copia.esporta(vecchio, "0.7.0")
+        val file = Copia.esporta(vecchio, "0.7.0", cartella)
         for (rovinato in listOf(file.take(file.length / 2), "ciao", """{"formato":"altro","versione":1}""", file.replace("\"versione\":1", "\"versione\":99"))) {
-            assertTrue(Copia.ripristina(nuovo, rovinato) is EsitoRipristino.FileNonValido)
+            assertTrue(Copia.ripristina(nuovo, rovinato, cartella) is EsitoRipristino.FileNonValido)
         }
         // Dati incoerenti (una playlist che punta a un brano che non c'è): la transazione si annulla tutta.
         val incoerente = file.replace("\"chiaveBrano\":\"yt:id7\",", "\"chiaveBrano\":\"yt:inesistente\",")
         assertNotEquals(file, incoerente)
-        assertTrue(Copia.ripristina(nuovo, incoerente) is EsitoRipristino.FileNonValido)
+        assertTrue(Copia.ripristina(nuovo, incoerente, cartella) is EsitoRipristino.FileNonValido)
         val b = nuovo.copia()
         assertEquals(0, b.brani().size + b.catalogo().size + b.playlist().size + b.preferitiBrani().size + b.ascolti().size)
     }

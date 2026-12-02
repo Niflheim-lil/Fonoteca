@@ -63,6 +63,22 @@ class DatabasePcTest {
         assertEquals(3, db.copia().brani().size)
     }
 
+    /** Compito 62: l'immagine originale di un'importazione si aggiorna, ma non copre mai quella scelta a mano. */
+    @Test fun lImmagineOriginaleNonCopreQuellaSceltaAMano() = runTest {
+        val db = apri()
+        val importata = db.playlist().crea(PlaylistEntita(nome = "Da link", origine = "spotify", creataIl = 0, modificataIl = 5, seguita = true))
+        val mia = db.playlist().crea(PlaylistEntita(nome = "Mia", origine = "spotify", creataIl = 0, modificataIl = 5,
+            copertina = "file:/dati/immagini-playlist/playlist-2-1.jpg"))
+        db.playlist().immagineOriginale(importata, "https://esempio.invalid/vecchia.jpg")
+        db.playlist().immagineOriginale(importata, "https://esempio.invalid/nuova.jpg")
+        db.playlist().immagineOriginale(mia, "https://esempio.invalid/nuova.jpg")
+        val p = db.copia().playlist().associateBy { it.id }
+        assertEquals("https://esempio.invalid/nuova.jpg", p.getValue(importata).copertina)
+        assertEquals("file:/dati/immagini-playlist/playlist-2-1.jpg", p.getValue(mia).copertina)
+        // Nessuna playlist salta in cima alla Libreria solo per l'immagine.
+        assertEquals(listOf(5L, 5L), p.values.map { it.modificataIl })
+    }
+
     @Test fun codaSalvataERipresaDopoLaRiapertura() = runTest {
         val primo = apri()
         primo.brani().salvaTutti((1..3).map(::branoDiProva))
