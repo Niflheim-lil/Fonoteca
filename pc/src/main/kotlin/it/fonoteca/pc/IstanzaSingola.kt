@@ -64,9 +64,14 @@ class IstanzaSingola private constructor(
         }
     }
 
-    override fun close() {
+    /** Primo passo della chiusura: chi arriva ora non riceve un OK per finta da una finestra già in smontaggio. */
+    fun smettiDiAscoltare() {
         runCatching { server?.close() }
         runCatching { Files.deleteIfExists(fileSocket(cartella).toPath()) }
+    }
+
+    override fun close() {
+        smettiDiAscoltare()
         runCatching { blocco.release() }
         runCatching { canale.close() }
     }

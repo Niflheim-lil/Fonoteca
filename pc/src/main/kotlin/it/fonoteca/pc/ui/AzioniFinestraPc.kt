@@ -18,15 +18,15 @@ import kotlin.math.roundToInt
 class AzioniFinestraPc(private val nav: NavigazionePc) : AzioniFinestra {
     var stato: WindowState? = null
     @Volatile var finestra: Frame? = null
-    var visibile by mutableStateOf(true)
     var uscitaRichiesta by mutableStateOf(false)
         private set
 
     override fun mostra() { suInterfaccia {
-        visibile = true
         stato?.isMinimized = false
         finestra?.let {
             it.extendedState = it.extendedState and Frame.ICONIFIED.inv()
+            // Il processo principale non è in primo piano: Windows lascia solo lampeggiare la barra, salvo questo ripiego.
+            if (!it.isAlwaysOnTop) { it.isAlwaysOnTop = true; it.isAlwaysOnTop = false }
             it.toFront()
             it.requestFocus()
         }

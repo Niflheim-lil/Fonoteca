@@ -1,5 +1,6 @@
 package it.fonoteca.pc
 
+import it.fonoteca.Registro
 import it.fonoteca.ui.Scheda
 import java.io.File
 
@@ -61,7 +62,7 @@ class Comandi(
         val parti = riga.trim().split(' ', limit = 2)
         val nome = parti[0].uppercase()
         val argomento = parti.getOrNull(1)?.trim().orEmpty()
-        if (nome == "MOSTRA") return tenta { azioni.mostra(); "OK" }
+        if (nome == "MOSTRA") return tenta { Registro.i("Brotify", "MOSTRA ricevuto"); azioni.mostra(); "OK" }
         if (nome !in COMANDI_DI_PROVA) return "ERRORE comando sconosciuto"
         if (!consentitoDiProva) return "ERRORE solo nelle cartelle di prova"
         return when (nome) {

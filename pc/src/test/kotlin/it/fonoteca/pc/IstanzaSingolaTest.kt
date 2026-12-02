@@ -45,6 +45,28 @@ class IstanzaSingolaTest {
         assertTrue(File(dati, "registro.txt").readText().contains("istanza secondaria: MOSTRA inviato"))
     }
 
+    /** Con il blocco preso l'avvio secondario non scrive "istanza principale": la prova di fumo non passa per finta. */
+    @Test fun ilSecondoAvvioNonScriveIstanzaPrincipale() {
+        val dati = cartella()
+        IstanzaSingola.prova(dati)!!.use {
+            IstanzaSingola.avvioSecondario(dati, attesaMs = 300)
+            val registro = File(dati, "registro.txt").readText()
+            assertTrue(registro.contains("istanza secondaria"))
+            assertFalse(registro.contains("istanza principale"))
+        }
+    }
+
+    @Test fun dopoSmettiDiAscoltareNessunOkEIlBloccoResta() {
+        val dati = cartella()
+        val azioni = AzioniFinte()
+        IstanzaSingola.prova(dati)!!.use {
+            it.ascolta(Comandi(azioni, dati, appData = null))
+            it.smettiDiAscoltare()
+            assertNull(IstanzaSingola.invia(dati, "MOSTRA", attesaMs = 300))
+            assertNull(IstanzaSingola.prova(dati))
+        }
+    }
+
     @Test fun senzaPrincipaleIlSecondoAvvioFallisce() {
         val dati = cartella()
         assertEquals(1, IstanzaSingola.avvioSecondario(dati, attesaMs = 300))
@@ -159,6 +181,6 @@ class ComandiTest {
         assertNull(esciDopoSecondi("0"))
         assertNull(esciDopoSecondi("abc"))
         assertNull(esciDopoSecondi(null))
-        assertFalse(esciDopoSecondi("-3") != null)
+        assertNull(esciDopoSecondi("-3"))
     }
 }

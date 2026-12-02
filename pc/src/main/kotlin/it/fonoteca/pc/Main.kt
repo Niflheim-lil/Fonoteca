@@ -56,12 +56,13 @@ fun main() {
             val stato = rememberWindowState(size = DpSize(1280.dp, 800.dp))
             SideEffect { azioni.stato = stato }
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
-            Window(onCloseRequest = ::exitApplication, visible = azioni.visibile, title = Marchio.NOME, state = stato) {
+            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato) {
                 SideEffect { azioni.finestra = window }
                 RadicePc(servizi, avvisi) { GuscioProvvisorio(navigazione, avvisi) }
             }
         }
     } finally {
+        istanza.smettiDiAscoltare()
         Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
         servizi.close()
         istanza.close()
