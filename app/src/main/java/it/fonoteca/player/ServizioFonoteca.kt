@@ -6,8 +6,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -45,7 +43,7 @@ class ServizioFonoteca : MediaLibraryService() {
     /** Brani già riprovati una volta dopo un errore (si svuota a ogni nuova coda). */
     private val riprovati = mutableSetOf<String>()
     @Volatile private var audio = it.fonoteca.dati.ImpostazioniAudio()
-    private lateinit var fabbricaDati: ResolvingDataSource.Factory
+    private lateinit var fabbricaDati: androidx.media3.datasource.DataSource.Factory
     private val attributi = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
 
     /** Un lettore con il suo processore (equalizzatore, volume uniforme, compressione, entrata dopo un salto). */
@@ -109,12 +107,8 @@ class ServizioFonoteca : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         Rete.inizializza()
-        // Ogni indirizzo fonoteca:// viene risolto nell'URL vero al momento di caricarlo.
-        // DefaultDataSource: rete (OkHttp) per lo streaming, file locali per i brani archiviati.
-        fabbricaDati = ResolvingDataSource.Factory(
-            androidx.media3.datasource.DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Rete.client).setUserAgent(Rete.USER_AGENT_BROWSER)),
-            Risolutore,
-        )
+        // Una fabbrica e una cache dei dati per i due lettori: il brano dopo non si scarica due volte (P4c).
+        fabbricaDati = DatiFlussi.fabbrica(this, registro.attivo)
         attivo = Canale(); altro = Canale()
         attivo.exo.setAudioAttributes(attributi, true)
         altro.processore.misuraIlLivello = false

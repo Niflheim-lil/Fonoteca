@@ -77,7 +77,8 @@ object Riproducibile {
 object Risolutore : ResolvingDataSource.Resolver {
     /** Se un brano è archiviato, il suo file locale: suona senza rete (impostato da FonotecaApp). */
     @Volatile var fileArchiviato: ((String) -> String?)? = null
-    private data class Risolto(val url: String, val scade: Long, val loudnessDb: Double?)
+    /** [chiaveCache]: la chiave dei suoi byte nella cache dei flussi ([DatiFlussi]); null = il suo URL. */
+    private data class Risolto(val url: String, val scade: Long, val loudnessDb: Double?, val chiaveCache: String? = null)
     private val cache = ConcurrentHashMap<String, Risolto>()
     private const val DURATA_MS = 4 * 60 * 60 * 1000L
 
@@ -87,25 +88,27 @@ object Risolutore : ResolvingDataSource.Resolver {
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         val uri = dataSpec.uri
         if (uri.scheme != Riproducibile.SCHEMA) return dataSpec
-        val url = indirizzo(uri)
-        return dataSpec.withUri(url.toUri())
+        val r = risolto(uri)
+        return dataSpec.buildUpon().setUri(r.url.toUri()).setKey(r.chiaveCache).build()
     }
 
     /** Chiamato anche in anticipo per il brano successivo, così il passaggio è senza pause. */
-    fun indirizzo(uri: Uri): String {
+    fun indirizzo(uri: Uri): String = risolto(uri).url
+
+    private fun risolto(uri: Uri): Risolto {
         val chiave = "${uri.host}:${uri.lastPathSegment}"
-        fileArchiviato?.invoke(chiave)?.let { return Uri.fromFile(java.io.File(it)).toString() }
-        cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it.url }
+        fileArchiviato?.invoke(chiave)?.let { return Risolto(Uri.fromFile(java.io.File(it)).toString(), 0, null) }
+        cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it }
         // Lo stesso brano chiesto due volte insieme (indirizzo del successivo e precarica, P4b): una richiesta sola.
         synchronized(lucchetti.getOrPut(chiave) { Any() }) {
-            cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it.url }
+            cache[chiave]?.takeIf { it.scade > System.currentTimeMillis() }?.let { return it }
             return risolvi(uri, chiave)
         }
     }
     /** Un lucchetto per brano (pochi byte ciascuno, solo per i brani aperti in questa sessione). */
     private val lucchetti = ConcurrentHashMap<String, Any>()
 
-    private fun risolvi(uri: Uri, chiave: String): String {
+    private fun risolvi(uri: Uri, chiave: String): Risolto {
         val flusso = try {
             when (uri.host) {
                 "yt" -> Flussi.youtube(uri.lastPathSegment ?: throw IOException("Brano senza id"))
@@ -117,8 +120,22 @@ object Risolutore : ResolvingDataSource.Resolver {
             throw IOException("Brano non disponibile", e)
         }
         Log.d("Risolutore", "$chiave → client ${Regex("[?&]c=([A-Z_]+)").find(flusso.url)?.groupValues?.get(1)} ${flusso.formato}")
-        cache[chiave] = Risolto(flusso.url, System.currentTimeMillis() + DURATA_MS, flusso.loudnessDb)
-        return flusso.url
+        return Risolto(flusso.url, System.currentTimeMillis() + DURATA_MS, flusso.loudnessDb, chiaveCache(chiave, flusso.url, flusso.progressivo))
+            .also { cache[chiave] = it }
+    }
+
+    /**
+     * La chiave dei byte di un brano di YouTube nella cache dei flussi: brano, formato (itag) e lunghezza del file (clen),
+     * che restano uguali quando l'URL cambia (scade, o dopo un errore si chiede un indirizzo nuovo). Con un formato o un
+     * file diverso la chiave cambia, così nella cache non si mescolano mai i byte di due file. Null (la chiave è l'URL)
+     * per SoundCloud, che trasmette in HLS a pezzi con indirizzi propri, e se l'URL non dice formato e lunghezza.
+     */
+    internal fun chiaveCache(chiave: String, url: String, progressivo: Boolean): String? {
+        if (!chiave.startsWith("yt:") || !progressivo) return null
+        fun parametro(nome: String) = Regex("[?&]$nome=([0-9]+)(&|$)").find(url)?.groupValues?.get(1)
+        val itag = parametro("itag") ?: return null
+        val clen = parametro("clen") ?: return null
+        return "$chiave:$itag:$clen"
     }
 
     fun dimentica(uri: Uri) { cache.remove("${uri.host}:${uri.lastPathSegment}") }
