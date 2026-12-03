@@ -3,6 +3,8 @@ package it.fonoteca.pc.suono
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.FlussoAudio
 import it.fonoteca.sorgenti.Fonte
+import it.fonoteca.sorgenti.SorgenteException
+import it.fonoteca.sorgenti.Vigile
 import it.fonoteca.sorgenti.YouTubeInPausa
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -78,10 +80,37 @@ class RisolutorePcTest {
         assertEquals(1, urls.toSet().size)
     }
 
-    @Test fun branidiversiNonSiBloccanoTraLoro() {
-        val f = Finta(); val r = risolutore(f)
-        r.risolvi(yt("a")); r.risolvi(yt("b"))
+    @Test fun braniDiversiNonSiBloccanoTraLoro() {
+        val f = Finta(ritardoMs = 500); val r = risolutore(f)
+        val via = CyclicBarrier(2); val fine = CountDownLatch(2)
+        val inizio = System.nanoTime()
+        listOf("a", "b").forEach { id -> thread { via.await(); r.risolvi(yt(id)); fine.countDown() } }
+        assertTrue(fine.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        val ms = (System.nanoTime() - inizio) / 1_000_000
         assertEquals(2, f.richieste.get())
+        assertTrue("in serie: $ms ms", ms < 900)
+    }
+
+    @Test fun durataZeroVieneScartata() {
+        val r = risolutore(Finta())
+        assertEquals(null, r.risolvi(Brano(Fonte.YOUTUBE_MUSIC, "z", "T", listOf("A"), null, 0, null)).durataMs)
+    }
+
+    @Test fun lapausaArrivataDuranteLaRisoluzioneEsceComeYouTubeInPausa() {
+        val inPausa = YouTubeInPausa(ora + 60_000)
+        val f = object : SorgenteFlussi {
+            override fun youtube(videoId: String): FlussoAudio = throw SorgenteException("Non riesco ad aprire il brano", SorgenteException("annidata", inPausa))
+            override fun soundcloud(urlBrano: String) = throw IOException("giù")
+        }
+        try { risolutore(f).risolvi(yt()); fail() } catch (e: YouTubeInPausa) { assertEquals(inPausa, e) }
+    }
+
+    @Test fun unRifiutoSenzaPausaResta429ReconoscibileDalVigile() {
+        val f = object : SorgenteFlussi {
+            override fun youtube(videoId: String): FlussoAudio = throw SorgenteException("YouTube ha risposto 429")
+            override fun soundcloud(urlBrano: String) = throw IOException("giù")
+        }
+        try { risolutore(f).risolvi(yt()); fail() } catch (e: IOException) { assertTrue(Vigile.eRifiuto(e)) }
     }
 
     @Test fun vigileInPausaDaErroreSenzaRichieste() {

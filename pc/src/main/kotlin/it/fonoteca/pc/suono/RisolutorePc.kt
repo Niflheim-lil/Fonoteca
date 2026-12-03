@@ -5,6 +5,7 @@ import it.fonoteca.sorgenti.Flussi
 import it.fonoteca.sorgenti.FlussoAudio
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.sorgenti.Rete
+import it.fonoteca.sorgenti.Vigile
 import it.fonoteca.sorgenti.YouTubeInPausa
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -26,7 +27,8 @@ object FlussiVeri : SorgenteFlussi {
  * (una risoluzione costa 6-7 richieste): cache di 4 ore per chiave (l'indirizzo ne vale circa 6), un lucchetto per
  * brano (due richieste insieme dello stesso brano ne fanno una sola) e [dimentica] dopo un indirizzo scaduto.
  * Risolve solo quando glielo chiede chi comanda (il brano in ascolto e al massimo il successivo): nessun ciclo e
- * nessuna risoluzione anticipata di code intere. Con il Vigile in pausa un brano di YouTube fallisce subito, senza richieste.
+ * nessuna risoluzione anticipata di code intere. Con il Vigile in pausa un brano di YouTube fallisce subito, senza richieste; una pausa arrivata durante la
+ * risoluzione esce come [YouTubeInPausa].
  *
  * [pausaVigile] dà la pausa del Vigile se è in corso, [orologio] i millisecondi (iniettabili per le prove).
  */
@@ -62,12 +64,14 @@ class RisolutorePc(
     private fun richiedi(brano: Brano, chiave: String): Sorgente {
         val flusso = try {
             if (brano.fonte == Fonte.SOUNDCLOUD) sorgente.soundcloud(brano.id) else sorgente.youtube(brano.id)
-        } catch (e: YouTubeInPausa) {
-            throw e
         } catch (e: Exception) {
+            // Flussi avvolge ogni errore in una SorgenteException: la pausa del Vigile arrivata a metà risoluzione
+            // sta nella catena delle cause e si rilancia com'è, così chi comanda si ferma invece di contare un brano rotto.
+            if (Vigile.eRifiuto(e)) generateSequence<Throwable>(e) { it.cause }.filterIsInstance<YouTubeInPausa>().firstOrNull()?.let { throw it }
             throw IOException("Brano non disponibile", e)
         }
-        val s = Sorgente(flusso.url, brano.durataSecondi?.times(1000L), flusso.loudnessDb)
+        // Durata 0 = sconosciuta (come sul telefono): vale allora quella letta da FFmpeg.
+        val s = Sorgente(flusso.url, brano.durataSecondi?.takeIf { it > 0 }?.times(1000L), flusso.loudnessDb)
         cache[chiave] = Risolto(s, orologio() + DURATA_MS)
         return s
     }
