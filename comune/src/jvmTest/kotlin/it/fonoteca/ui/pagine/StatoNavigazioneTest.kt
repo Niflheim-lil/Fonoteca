@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Test
 
 /**
@@ -131,5 +132,17 @@ class StatoNavigazioneTest {
         assertEquals(Scheda.CERCA, nav.scheda)
         assertEquals(PassoIndietro.ALLA_HOME, nav.indietro())
         assertEquals(Scheda.HOME, nav.scheda)
+    }
+
+    /** Come sul telefono di oggi: scheda e pagina del player sopravvivono alla ricreazione, la pila riparte vuota. */
+    @Test fun ilSalvataggioTieneSchedaEPaginaMaNonLaPila() {
+        val nav = StatoNavigazione(Scheda.LIBRERIA)
+        nav.navigazione.apri(album)
+        nav.pagina = Pagina.TESTO
+        val salvato = with(StatoNavigazione.SALVATAGGIO) { SaverScope { true }.save(nav) }!!
+        val ripristinato = StatoNavigazione.SALVATAGGIO.restore(salvato)!!
+        assertEquals(Scheda.LIBRERIA, ripristinato.scheda)
+        assertEquals(Pagina.TESTO, ripristinato.pagina)
+        assertTrue(ripristinato.pila.isEmpty())
     }
 }

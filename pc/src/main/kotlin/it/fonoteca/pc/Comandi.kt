@@ -12,12 +12,17 @@ interface AzioniFinestra {
     /** Chiusura ordinata dell'applicazione (la stessa della X). */
     fun esci()
     fun scegliScheda(scheda: Scheda)
-    /** Porta la finestra a [larghezza] x [altezza] dp (non più ingrandita), per provare i layout dal socket. */
+    /**
+     * Porta la finestra a [larghezza] x [altezza] dp (non più ingrandita), per provare i layout dal socket. È la misura
+     * esterna, con bordi e barra del titolo: il layout si sceglie sul contenuto, più piccolo (circa 16 dp in larghezza e
+     * 39 in altezza su Windows), quindi vicino a una soglia la finestra e il layout riportato da STATO possono differire.
+     */
     fun misura(larghezza: Int, altezza: Int)
 }
 
 /**
- * Lo stato della finestra per la prova di fumo: misura della finestra in dp, layout attivo (striscia, colonna, icone,
+ * Lo stato della finestra per la prova di fumo: misura esterna della finestra in dp (non quella del contenuto, su cui
+ * si decide il layout), layout attivo (striscia, colonna, icone,
  * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), scheda
  * attiva, pagine aperte, brano e coda (per ora vuoti).
  */

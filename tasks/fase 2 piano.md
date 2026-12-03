@@ -100,7 +100,12 @@ unitarie: secondo avvio che manda MOSTRA ed esce; blocco preso che fa fallire la
 - Layout: striscia (< 320 di altezza), una colonna con la navigazione in alto (< 640), icone a sinistra (640-1159),
   barra laterale da 240 dp con le scritte e le playlist (>= 1160), schermo largo (>= 1560); isteresi di 24 dp. Pannello
   a destra con linguette Coda, Testo, In ascolto (vuote senza lettore); quando due pannelli diventano uno resta
-  l'ultimo usato; un trascinamento in corso rimanda il cambio di layout. Barra del lettore in basso (vuota).
+  l'ultimo usato. Barra del lettore in basso: occupa sempre la sua altezza (64/80/88 dp, fuori dalla striscia), con una riga
+  sobria senza brano. Il contenuto resta sempre composto, anche sotto il pannello a tutta pagina e nella striscia (a misura
+  zero): così un aggiornamento della Home non si annulla. Esc chiude prima il pannello a tutta pagina, poi la pila.
+  Il rinvio del cambio di layout durante un trascinamento (o riordino) passa alla fetta che introduce il trascinamento
+  nella Coda (W6): oggi non esiste nessun trascinamento. STATO riporta la misura esterna della finestra; il layout si decide
+  sul contenuto, più piccolo di circa 16 x 39 dp.
 - Esc: menu e viste sovrapposte, poi la pila, poi lo schermo intero. Schede composte (SaveableStateHolder).
 - Verifica: foto a tutte le misure; STATO dal socket dopo un ridimensionamento con la ricerca aperta (non si perde nulla).
 

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import it.fonoteca.ui.Pagina
 import it.fonoteca.ui.Scheda
@@ -26,8 +28,9 @@ enum class PassoIndietro {
  * la [pagina] del player sopra le schede e la [pila] delle pagine aperte. La usa il PC dalla W2; il telefono la adotta
  * solo nella W14, se le prove di questo stato restano identiche sul suo codice.
  *
- * La pila resta in memoria e non si salva: [Destinazione] porta album e liste di brani che non entrano in un Bundle
- * (sul telefono l'app si chiuderebbe alla rotazione). Le registrazioni dei gesti indietro restano nel guscio di ogni
+ * La scheda e la [pagina] si salvano con [SALVATAGGIO] (il telefono le tiene in rememberSaveable: la W14 deve creare la
+ * classe con rememberSaveable(saver = ...), non con remember). La pila resta in memoria e riparte vuota: [Destinazione]
+ * porta album e liste di brani che non entrano in un Bundle (sul telefono l'app si chiuderebbe alla rotazione). Le registrazioni dei gesti indietro restano nel guscio di ogni
  * piattaforma: qui ci sono le condizioni e le azioni.
  */
 @Stable
@@ -86,7 +89,13 @@ class StatoNavigazione(schedaIniziale: Scheda = Scheda.HOME) {
         else -> PassoIndietro.NIENTE
     }
 
-    private companion object {
-        val SOTTO_PAGINE_DEL_PLAYER = setOf(Pagina.CODA, Pagina.TESTO, Pagina.AUDIO, Pagina.TIMER)
+    companion object {
+        /** Salva scheda e pagina per nome; la pila no. */
+        val SALVATAGGIO: Saver<StatoNavigazione, Any> = listSaver(
+            save = { listOf(it.scheda.name, it.pagina.name) },
+            restore = { StatoNavigazione(Scheda.valueOf(it[0])).apply { pagina = Pagina.valueOf(it[1]) } },
+        )
+
+        private val SOTTO_PAGINE_DEL_PLAYER = setOf(Pagina.CODA, Pagina.TESTO, Pagina.AUDIO, Pagina.TIMER)
     }
 }

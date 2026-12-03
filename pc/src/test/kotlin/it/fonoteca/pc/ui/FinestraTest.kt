@@ -264,12 +264,13 @@ class FinestraTest {
             s.assesta()
             assertTrue("Nuova" in s.testi())
 
-            // Colonna, schermo largo, striscia e ritorno: il contenuto si sposta o esce e rientra, la sezione resta.
+            // Colonna, schermo largo, striscia (contenuto a misura zero) e ritorno: la sezione resta.
             for ((l, a, layout) in listOf(Triple(560, 800, LayoutFinestra.COLONNA), Triple(1600, 900, LayoutFinestra.LARGO),
                 Triple(400, 300, LayoutFinestra.STRISCIA), Triple(1000, 750, LayoutFinestra.ICONE))) {
                 s.ridimensiona(misura, l, a)
                 assertEquals(layout, guscio.disposizione?.layout)
-                assertEquals("$l x $a", layout != LayoutFinestra.STRISCIA, "Nuova" in s.testi())
+                assertTrue("$l x $a", "Nuova" in s.testi())
+                assertEquals("$l x $a", layout == LayoutFinestra.STRISCIA, "Allarga la finestra per scegliere la musica." in s.testi())
             }
 
             // La ricerca ridimensionando con la Cerca aperta.
@@ -292,12 +293,14 @@ class FinestraTest {
         val guscio = SchermataScatto.ALBUM.guscio().apply { pannello.scegli(Linguetta.CODA) }
         scenaAlbum(guscio, 560, 800).use { s ->
             s.assesta()
+            // La pagina resta composta sotto il pannello (non si ricrea): si vede che il pannello la copre dallo stato.
             assertTrue("Coda vuota" in s.testi())
-            assertFalse("Accensione" in s.testi())
+            assertTrue(guscio.pannello.aPaginaIntera(guscio.disposizione!!))
 
             s.premi(Key.Escape)
             s.assesta()
             assertFalse("Coda vuota" in s.testi())
+            assertNull(guscio.pannello.visibile(guscio.disposizione!!))
             assertTrue("Accensione" in s.testi())
 
             s.premi(Key.Escape)

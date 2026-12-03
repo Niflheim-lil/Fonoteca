@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -160,8 +161,9 @@ private data class ChiavePagina(val indice: Int, val destinazione: Destinazione)
  * Il guscio della finestra secondo il layout del 26/11: la misura (in dp, segue lo zoom di Windows) sceglie striscia,
  * colonna, icone, barra laterale o schermo largo, con l'isteresi di [disposizione]. Il contenuto (scheda o pagina in
  * cima alla pila) è uno solo e si sposta da un layout all'altro senza ricrearsi (movableContentOf); scheda, pagine e
- * pannello tengono il loro stato salvabile (testi, filtri, scorrimento) in un SaveableStateHolder anche quando escono
- * dalla vista. Esc: menu e finestre delle schermate comuni (stanno sopra), poi il pannello a tutta pagina, poi la
+ * pannello tengono il loro stato salvabile (testi, filtri, scorrimento) in un SaveableStateHolder. Il contenuto resta
+ * sempre composto, anche sotto il pannello a tutta pagina e (a misura zero) nella striscia: uscirne annullerebbe
+ * l'aggiornamento della Home in corso. Esc: menu e finestre delle schermate comuni (stanno sopra), poi il pannello a tutta pagina, poi la
  * pagina in cima alla pila, poi niente: senza pagine aperte non cambia scheda (sul PC Esc si preme anche per lasciare
  * un campo di testo). [pagina] disegna la pagina in cima alla pila: lo strumento delle foto ci mette pagine senza rete.
  */
@@ -179,14 +181,17 @@ fun GuscioPc(stato: StatoGuscioPc, avvisi: AvvisiFinestra, pagina: @Composable (
     BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         val d = stato.misura(maxWidth.value, maxHeight.value)
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
-        GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
         CompositionLocalProvider(LocalNavigazione provides nav.navigazione) {
             OspiteAzioniBrano {
                 Box(Modifier.fillMaxSize()) {
                     SfondoTema(tema, Modifier.matchParentSize())
                     Box(Modifier.matchParentSize().background(tema.colori.fondo.copy(alpha = 0.85f)))
-                    if (d.striscia) Striscia(brano != null, d) { pannello.scegli(it) }
+                    if (d.striscia) {
+                        // Il contenuto resta composto anche qui (a misura zero): toglierlo annullerebbe l'aggiornamento della Home in corso.
+                        Box(Modifier.size(0.dp).clipToBounds()) { corpo() }
+                        Striscia(brano != null, d) { pannello.scegli(it) }
+                    }
                     else Column(Modifier.fillMaxSize()) {
                         val visibile = pannello.visibile(d)
                         if (d.layout == LayoutFinestra.COLONNA) SchedeInAlto(nav.scheda, visibile, stato::scegliScheda, apriLinguetta)
@@ -199,19 +204,22 @@ fun GuscioPc(stato: StatoGuscioPc, avvisi: AvvisiFinestra, pagina: @Composable (
                                 }
                                 LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> Unit
                             }
-                            if (visibile != null && !d.pannelloAccanto) {
-                                PannelloLinguette(pannello, custode, Modifier.weight(1f).fillMaxHeight())
-                            } else {
-                                Box(Modifier.weight(1f).fillMaxHeight().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
                                     Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) { corpo() }
                                 }
-                                if (visibile != null) {
-                                    Divisore(verticale = true)
-                                    PannelloLinguette(pannello, custode, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
+                                // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
+                                GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
+                                if (visibile != null && !d.pannelloAccanto) {
+                                    PannelloLinguette(pannello, custode, Modifier.fillMaxSize().background(tema.colori.fondo))
                                 }
                             }
+                            if (visibile != null && d.pannelloAccanto) {
+                                Divisore(verticale = true)
+                                PannelloLinguette(pannello, custode, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
+                            }
                         }
-                        if (brano != null) BarraLettore(d.altezzaBarraLettore) { pannello.scegli(it) }
+                        BarraLettore(brano != null, d.altezzaBarraLettore) { pannello.scegli(it) }
                     }
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))
                 }
@@ -425,14 +433,19 @@ private fun PannelloLinguette(pannello: StatoPannello, custode: SaveableStateHol
 }
 
 /**
- * La barra del lettore in basso. C'è solo con un brano caricato, come il mini player del telefono: senza lettore (fino
- * alla W6) niente spazio occupato e niente comandi spenti. Per ora porta il mini player comune; quella del layout
- * (comandi, avanzamento, volume) arriva con la W6c.
+ * La barra del lettore in basso: occupa sempre la sua altezza (come vuole il layout), così l'arrivo del primo brano non
+ * sposta il contenuto. Senza brano è una riga sobria; con un brano porta il mini player comune. Quella del layout
+ * (comandi, avanzamento, volume) arriva con la W6b.
  */
 @Composable
-private fun BarraLettore(altezza: Dp, apri: (Linguetta) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(altezza), contentAlignment = Alignment.Center) {
-        MiniPlayerVuoto(apriCoda = { apri(Linguetta.CODA) }, apriPlayer = { apri(Linguetta.IN_ASCOLTO) })
+private fun BarraLettore(conBrano: Boolean, altezza: Dp, apri: (Linguetta) -> Unit) {
+    val tema = LocalTema.current
+    Column(Modifier.fillMaxWidth().height(altezza)) {
+        Divisore(verticale = false)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (conBrano) MiniPlayerVuoto(apriCoda = { apri(Linguetta.CODA) }, apriPlayer = { apri(Linguetta.IN_ASCOLTO) })
+            else Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+        }
     }
 }
 
@@ -441,7 +454,7 @@ private fun BarraLettore(altezza: Dp, apri: (Linguetta) -> Unit) {
 private fun Striscia(conBrano: Boolean, d: Disposizione, apri: (Linguetta) -> Unit) {
     val tema = LocalTema.current
     Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        if (conBrano) BarraLettore(d.altezzaBarraLettore, apri)
+        if (conBrano) BarraLettore(true, d.altezzaBarraLettore, apri)
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Niente in ascolto", style = tema.stileTesto(15.sp, FontWeight.SemiBold), textAlign = TextAlign.Center)
             Text("Allarga la finestra per scegliere la musica.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), textAlign = TextAlign.Center)

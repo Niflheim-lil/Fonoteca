@@ -175,4 +175,49 @@ class StatoPannelloTest {
         assertEquals(COLONNA, g.misura(627f, 800f).layout)
         assertEquals(COLONNA, g.disposizione?.layout)
     }
+
+    private val a1280 = disposizione(1280f, 800f)
+    private val a700 = disposizione(700f, 800f)
+
+    @Test fun ilPannelloSiApreDaSoloDa1160() {
+        val p = StatoPannello()
+        assertEquals(Linguetta.CODA, p.visibile(a1280))
+        assertNull(p.visibile(a700))
+        assertNull(p.visibile(disposizione(1000f, 800f)))
+        assertNull(p.visibile(disposizione(1280f, 300f)))
+    }
+
+    /** Due parti che diventano una: resta in vista l'ultima usata, e tornando larghi il pannello c'è ancora. */
+    @Test fun restaLUltimoUsatoPassandoDaDuePartiAUna() {
+        val p = StatoPannello()
+        p.scegli(Linguetta.TESTO)
+        assertEquals(Linguetta.TESTO, p.visibile(a700))
+        assertTrue(p.aPaginaIntera(a700))
+        p.usato(Parte.CONTENUTO)
+        assertNull(p.visibile(a700))
+        assertFalse(p.aPaginaIntera(a700))
+        // Una scelta fatta a mano vale a tutte le misure: da larghi il pannello resta aperto accanto al contenuto.
+        assertEquals(Linguetta.TESTO, p.visibile(a1280))
+        assertFalse(p.aPaginaIntera(a1280))
+    }
+
+    @Test fun sceltaAManoBattePredefinitoDiFascia() {
+        val chiuso = StatoPannello().apply { chiudi() }
+        assertNull(chiuso.visibile(a1280))
+        assertEquals(Parte.CONTENUTO, chiuso.ultimoUsato)
+        val aperto = StatoPannello().apply { usato(Parte.PANNELLO) }
+        assertEquals(Linguetta.CODA, aperto.visibile(a700))
+        assertEquals(Linguetta.CODA, aperto.visibile(disposizione(1000f, 800f)))
+    }
+
+    @Test fun apriOChiudiAlternaLeLinguette() {
+        val p = StatoPannello()
+        p.apriOChiudi(Linguetta.TESTO, a700)
+        assertEquals(Linguetta.TESTO, p.visibile(a700))
+        p.apriOChiudi(Linguetta.CODA, a700)
+        assertEquals(Linguetta.CODA, p.visibile(a700))
+        p.apriOChiudi(Linguetta.CODA, a700)
+        assertNull(p.visibile(a700))
+        assertNull(p.visibile(a1280))
+    }
 }
