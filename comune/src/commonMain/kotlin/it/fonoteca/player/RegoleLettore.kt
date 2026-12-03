@@ -18,13 +18,20 @@ enum class PassaggioBrano {
     /** Finito da solo, anche sovrapposto al successivo: l'unico ascolto "completato". */
     DA_SOLO,
 
-    /** Successivo, precedente, tocco su un altro brano della coda, salto al brano già pronto. */
+    /**
+     * Successivo, precedente, tocco su un altro brano della coda, salto al brano già pronto, e il passaggio al
+     * successivo dopo un errore ripetuto (S 205: seekToNextMediaItem, cioè SEEK). Chi usa il Motore del PC deve chiudere
+     * come A_MANO un cambio arrivato dopo un errore, non come DA_SOLO.
+     */
     A_MANO,
 
     /** Un giro di "ripeti uno": per il telefono non è completato. */
     RIPETI_UNO,
 
-    /** Una coda nuova (Suona da una lista). */
+    /**
+     * La voce in ascolto cambia perché cambia la coda (PLAYLIST_CHANGED di Media3, S 172): Suona da una lista, ripristino
+     * all'avvio, brano in ascolto tolto dalla coda, prima voce aggiunta a una coda vuota.
+     */
     CODA_NUOVA,
 
     /** Il lettore si chiude (servizio fermato, app chiusa). */
@@ -45,7 +52,7 @@ object RegolaAscolto {
     /** Lasciato prima di questi secondi (e prima di metà brano): saltato. */
     const val SALTATO_SOTTO_SECONDI = 30
 
-    /** Ogni quanto il telefono annota la posizione: il massimo può restare indietro fino a 2 s rispetto alla fine. */
+    /** Ogni quanto il telefono annota la posizione (la W6a campiona la cronologia con questo): il massimo può restare indietro fino a 2 s. */
     const val CAMPIONE_MS = 2000L
 
     /** Al cambio di brano si apre un ascolto nuovo; [adesso] è l'ora del sistema in millisecondi. */
@@ -208,8 +215,10 @@ object RadioAFineCoda {
 
     /**
      * Il seme da passare a [CostruttoreRadio], o null se la radio non va chiesta. [semiUsati]: gli id dei semi già
-     * usati con questa coda (si svuota a ogni coda nuova; chi chiede ci aggiunge il seme). Lo stesso seme non si chiede
-     * due volte, salvo a coda finita ([ripartiAllaFine], altrimenti la musica si ferma). Il modo della radio non
+     * usati con questa coda (si svuota a ogni coda nuova nel senso di [PassaggioBrano.CODA_NUOVA], S 172; chi chiede ci aggiunge il seme). Lo stesso seme non si chiede
+     * due volte, salvo a coda finita ([ripartiAllaFine], altrimenti la musica si ferma). Dopo un errore ripetuto senza
+     * brano dopo ([AzioneErrore.RESTA]) il telefono non arriva a ENDED: non è una coda finita e la radio non va chiesta
+     * con [ripartiAllaFine]. Il modo della radio non
      * conta qui: anche "Spenta" passa da [CostruttoreRadio], che risponde vuoto senza rete.
      */
     fun semeDaChiedere(brani: List<Brano>, indice: Int, ripeti: Ripeti, semiUsati: Set<String>, ripartiAllaFine: Boolean): Brano? {
@@ -263,6 +272,14 @@ object OrdineCasuale {
         return Passo(altri[caso.nextInt(altri.size)], giroNuovo = true)
     }
 
+    /** Il tasto Successivo è attivo col casuale: come [successivo] != null, ma senza consumare il [Random]. */
+    fun haSuccessivo(chiavi: List<String>, indice: Int, giro: List<String>, ripeti: Ripeti): Boolean {
+        if (indice !in chiavi.indices) return false
+        if (ripeti == Ripeti.TUTTO) return true
+        val suonati = giro.toSet()
+        return chiavi.indices.any { it != indice && chiavi[it] !in suonati }
+    }
+
     /** Il brano finito da solo col casuale: "ripeti uno" lo ripete. */
     fun allaFine(chiavi: List<String>, indice: Int, giro: List<String>, ripeti: Ripeti, caso: Random): Passo? =
         if (ripeti == Ripeti.UNO && indice in chiavi.indices) Passo(indice) else successivo(chiavi, indice, giro, ripeti, caso)
@@ -292,20 +309,21 @@ enum class AzioneErrore {
     /** Terzo brano di fila che non si apre (o YouTube che rifiuta): pausa, senza scorrere la coda. */
     FERMATI,
 
-    /** Errore ripetuto senza un brano dopo: il lettore resta fermo sull'errore. */
+    /** Errore ripetuto senza un brano dopo: il lettore resta fermo sull'errore (IDLE, mai ENDED: niente radio a fine coda). */
     RESTA,
 }
 
 /**
- * Il conto degli errori: [riprovati] le chiavi già riprovate una volta (si svuota solo a ogni coda nuova, non quando
- * qualcosa suona), [saltatiDiFila] i brani lasciati per errore senza che niente suonasse nel mezzo.
+ * Il conto degli errori: [riprovati] le chiavi già riprovate una volta (si svuota a ogni coda nuova nel senso di
+ * [PassaggioBrano.CODA_NUOVA], S 172, non quando qualcosa suona), [saltatiDiFila] i brani lasciati per errore senza che niente suonasse nel mezzo.
  */
 data class ContoErrori(val riprovati: Set<String> = emptySet(), val saltatiDiFila: Int = 0)
 
 /**
  * Gli errori del telefono: con 2000 preferiti rotti scorrere la coda sarebbero 2000 richieste, e YouTube blocca la
  * rete di casa. Sul PC il Motore (modulo pc) decide già da sé passaggio e fermata dei brani che non si aprono: questa
- * è la tabella del telefono a cui il suo comportamento deve restare fedele.
+ * è la tabella del telefono. Differenza da chiudere nella W6a: sul Motore, con [AzioneErrore.RESTA], un allaFine
+ * arrivato subito dopo l'errore non deve far partire la radio.
  */
 object RegolaErrori {
     const val BRANI_DI_FILA = 3

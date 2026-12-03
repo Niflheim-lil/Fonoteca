@@ -76,6 +76,8 @@ class RegoleLettoreTest {
             assertEquals(true, chiuso(10_000, p)?.saltato)
         }
         assertTrue(RegolaAscolto.completato(PassaggioBrano.DA_SOLO))
+        // S 205: il passaggio al successivo dopo un errore ripetuto è seekToNextMediaItem (SEEK): A_MANO, non DA_SOLO.
+        assertEquals(true, chiuso(10_000, PassaggioBrano.A_MANO)?.saltato)
         // Un giro di "ripeti uno" arrivato alla fine (oltre metà) non è completato ma neanche saltato.
         assertEquals(false, chiuso(150_000, PassaggioBrano.RIPETI_UNO)?.saltato)
     }
@@ -335,6 +337,15 @@ class RegoleLettoreTest {
         assertNull(OrdineCasuale.successivo(emptyList(), -1, emptyList(), Ripeti.TUTTO, Random(1)))
     }
 
+    @Test fun casualeHaSuccessivoSenzaConsumareIlCaso() {
+        val chiavi = listOf("yt:a", "yt:b", "yt:c")
+        val giri = listOf(listOf("yt:a"), listOf("yt:a", "yt:b"), chiavi, listOf("yt:c", "yt:a", "yt:b"))
+        for (r in Ripeti.entries) for (i in -1..3) for (g in giri) {
+            assertEquals(OrdineCasuale.successivo(chiavi, i, g, r, Random(1)) != null, OrdineCasuale.haSuccessivo(chiavi, i, g, r))
+        }
+        assertFalse(OrdineCasuale.haSuccessivo(emptyList(), -1, emptyList(), Ripeti.TUTTO))
+    }
+
     @Test fun casualePrecedenteEIlBranoSuonatoPrima() {
         val chiavi = listOf("yt:a", "yt:b", "yt:c", "yt:d")
         // Suonati c, a, d (in ascolto d, indice 3): prima c'era a.
@@ -366,7 +377,7 @@ class RegoleLettoreTest {
     }
 
     @Test fun quandoQualcosaSuonaIlContoDiFilaRiparte() {
-        // S 154: braniSaltatiDiFila = 0 quando il lettore suona; i riprovati invece restano fino alla coda nuova (S 172).
+        // S 154: braniSaltatiDiFila = 0 quando il lettore suona; i riprovati invece restano fino a una coda nuova (S 172: ogni PLAYLIST_CHANGED, anche brano in ascolto tolto).
         var conto = RegolaErrori.errore(ContoErrori(), "yt:a", true).conto
         conto = RegolaErrori.errore(conto, "yt:a", true).conto
         assertEquals(1, conto.saltatiDiFila)
@@ -383,6 +394,8 @@ class RegoleLettoreTest {
         val c1 = RegolaErrori.errore(ContoErrori(riprovati = setOf("yt:z")), "yt:z", haSuccessivo = false)
         assertEquals(AzioneErrore.RESTA, c1.azione)
         assertEquals(1, c1.conto.saltatiDiFila)
+        // S 164-166: il lettore resta in IDLE, non arriva a ENDED: non è una coda finita, la radio con ripartiAllaFine
+        // non va chiesta (il Motore del PC, che chiama allaFine, deve tenerne conto nella W6a).
         // Ma se è il terzo di fila ci si ferma comunque.
         val c3 = RegolaErrori.errore(ContoErrori(riprovati = setOf("yt:z"), saltatiDiFila = 2), "yt:z", haSuccessivo = false)
         assertEquals(AzioneErrore.FERMATI, c3.azione)
