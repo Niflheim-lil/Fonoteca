@@ -126,6 +126,16 @@ class LettorePc(
     private var modoScelto: ModoRadio? = null
     private var durataMs: Long? = null
     private var ascolto: AscoltoAperto? = null
+    /**
+     * Il brano in ascolto ha suonato in questa sessione (W7d, decisione di Claudio del 03/12: conta solo l'ascolto
+     * vero). Prima, coda ripristinata o brano aperto in pausa, il campione non annota niente e chiudere non scrive.
+     */
+    private var haSuonato = false
+    /**
+     * Da dove contano i secondi suonati: 0, o il punto salvato del brano ripristinato (che non è stato ascoltato
+     * adesso); scende se mentre suona si torna più indietro.
+     */
+    private var ascoltoDaMs = 0L
     private var avvisaCambio = false
 
     private val indice: Int get() = corrente?.let { c -> voci.indexOfFirst { it === c } } ?: -1
@@ -156,11 +166,15 @@ class LettorePc(
 
     init {
         motore.ascoltatore = eventi
-        // Come il telefono: ogni 2 s, anche in pausa, si annota fin dove è arrivato l'ascolto (cronologia).
+        // Come il telefono: ogni 2 s, anche in pausa, si annota fin dove è arrivato l'ascolto (cronologia); sul PC solo
+        // dopo che il brano ha suonato in questa sessione.
         ambito.launch {
             while (isActive) {
                 delay(RegolaAscolto.CAMPIONE_MS)
-                ascolto = RegolaAscolto.campiona(ascolto, corrente?.chiave, posizioneMs)
+                if (haSuonato) {
+                    ascolto = RegolaAscolto.campiona(ascolto, corrente?.chiave, posizioneMs)
+                    ascoltoDaMs = minOf(ascoltoDaMs, posizioneMs)
+                }
             }
         }
     }
@@ -182,7 +196,8 @@ class LettorePc(
 
     /**
      * La coda salvata (W7a), ferma sul brano [indice] al punto [posizioneMs]: non chiama il Motore e non chiede
-     * indirizzi. Come sul telefono vale già come coda pronta: toccare quel brano fa solo play da quel punto.
+     * indirizzi. Come sul telefono vale già come coda pronta: toccare quel brano fa solo play da quel punto. Il punto
+     * salvato non conta come ascoltato (W7d): in cronologia vanno solo i secondi suonati da lì in poi.
      */
     fun ripristina(brani: List<Brano>, indice: Int, posizioneMs: Long) {
         // Come ripristinaCoda del telefono: se intanto si è già messo qualcosa in coda non si tocca niente.
@@ -527,17 +542,26 @@ class LettorePc(
         chiudiAscolto(passaggio)
         corrente = v
         ascolto = RegolaAscolto.apri(v?.brano, orologio())
+        haSuonato = false
+        ascoltoDaMs = daMs
         posizioneMs = daMs
         durataMs = null
         avvisaCambio = true
     }
 
-    /** L'ascolto aperto è sempre quello del brano in ascolto: si chiude una volta sola, poi non c'è più. */
+    /**
+     * L'ascolto aperto è sempre quello del brano in ascolto: si chiude una volta sola, poi non c'è più. Le regole della
+     * W5b restano quelle comuni ("saltato" dalla posizione raggiunta, come il telefono), ma la soglia dei 5 s e i
+     * secondi scritti sono quelli suonati da [ascoltoDaMs]: un brano ripristinato a 2:00 e suonato 10 s vale 10 s.
+     */
     private fun chiudiAscolto(passaggio: PassaggioBrano) {
         val a = ascolto
         ascolto = null
         val brano = corrente?.brano ?: return
-        RegolaAscolto.chiudi(a, passaggio)?.let { ganci.ascolto(it, brano) }
+        if (a == null || !haSuonato) return
+        val suonati = ((a.massimoMs - ascoltoDaMs) / 1000).toInt()
+        if (suonati < RegolaAscolto.SOGLIA_SECONDI) return
+        RegolaAscolto.chiudi(a, passaggio)?.let { ganci.ascolto(it.copy(secondi = suonati), brano) }
     }
 
     /**
@@ -642,6 +666,8 @@ class LettorePc(
     }
 
     private fun pubblica() {
+        // Ogni comando o evento passa da qui: il primo istante in cui suona segna l'ascolto come vero.
+        if (inRiproduzione) haSuonato = true
         val v = corrente
         val i = indice
         val n = voci.size

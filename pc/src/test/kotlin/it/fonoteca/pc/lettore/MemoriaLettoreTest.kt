@@ -287,11 +287,11 @@ class MemoriaLettoreTest {
     }
 
     /**
-     * Stranezza del telefono, fissata e non corretta (da decidere con Claudio): dopo il ripristino il campione dei 2 s
-     * prende come punto più avanti quello salvato, quindi cambiando brano senza aver suonato, o chiudendo il programma,
-     * finisce in cronologia un ascolto con quei secondi. Prima del primo campione (2 s) invece niente.
+     * Decisione di Claudio del 03/12 ("sì, conta l'ascolto solo se il brano ha suonato davvero", W7d): dopo il
+     * ripristino il punto salvato non conta come ascoltato. Cambiare brano senza aver premuto play non scrive niente
+     * (prima della W7d finiva in cronologia un ascolto di B con i 42 s del punto salvato).
      */
-    @Test fun stranezzaDopoIlRipristinoIlPuntoSalvatoContaComeAscoltato() {
+    @Test fun dopoIlRipristinoCambiareBranoSenzaSuonareNonScriveAscolti() {
         val primo = Avvio()
         primo.lettore.suona(listOf(A, B, C), 1); primo.motore.confermaApertura(); tempo.runCurrent()
         primo.motore.posizione(42_000); tempo.runCurrent()
@@ -303,32 +303,73 @@ class MemoriaLettoreTest {
         secondo.lettore.successivo(); tempo.runCurrent()
         assertTrue("senza play nessuna richiesta", secondo.motore.comandi.isEmpty())
         secondo.scritte()
-        val nuovo = ascolti().drop(dopoIlPrimo).single()
-        assertEquals("yt:b", nuovo.chiaveBrano)
-        assertEquals(42, nuovo.secondi)
-        assertFalse(nuovo.saltato)
-        // C, appena diventato il brano in ascolto, ha il suo campione a 0: chiudendo non si scrive niente.
+        assertEquals("B non ha suonato: niente", dopoIlPrimo, ascolti().size)
         avanti(2_000)
         secondo.chiudi()
-        assertEquals(dopoIlPrimo + 1, ascolti().size)
+        assertEquals(dopoIlPrimo, ascolti().size)
     }
 
-    /** La stessa stranezza alla chiusura: ogni apertura e chiusura senza play aggiunge un ascolto del brano ripristinato. */
-    @Test fun stranezzaAprireEChiudereSenzaSuonareScriveUnAscoltoOgniVolta() {
+    /**
+     * Decisione di Claudio del 03/12 (W7d): aprire e chiudere Brotify senza premere play non scrive ascolti, per quante
+     * volte lo si faccia (prima ogni volta un ascolto del brano ripristinato, e le statistiche della Home si gonfiavano).
+     */
+    @Test fun aprireEChiudereSenzaSuonareNonScriveAscolti() {
         val primo = Avvio()
         primo.lettore.suona(listOf(A, B), 1); primo.motore.confermaApertura(); tempo.runCurrent()
         primo.motore.posizione(42_000); tempo.runCurrent()
         primo.chiudi()
         assertTrue("al primo giro nessun campione: niente", ascolti().isEmpty())
-        repeat(2) { volta ->
+        repeat(2) {
             val p = Avvio()
             assertEquals(B, p.lettore.stato.value.brano)
+            assertEquals(42_000L, p.lettore.stato.value.posizioneMs)
             avanti(2_000)
             p.chiudi()
             assertTrue(p.motore.comandi.isEmpty())
-            assertEquals(volta + 1, ascolti().size)
-            assertEquals("yt:b" to 42, ascolti().last().let { it.chiaveBrano to it.secondi })
+            assertTrue(ascolti().isEmpty())
         }
+    }
+
+    /**
+     * W7d: brano ripristinato a 2:00, play, suona 10 s, poi Successivo. Si scrivono i 10 s suonati, non 2:10; la soglia
+     * dei 5 s vale sui secondi suonati; "saltato" segue la posizione raggiunta come sul telefono (2:10 di un brano di
+     * 3:20: oltre i 30 s, non saltato).
+     */
+    @Test fun ilBranoRipristinatoContaSoloISecondiSuonatiInQuestaSessione() {
+        val primo = Avvio()
+        primo.lettore.suona(listOf(A, B, C), 1); primo.motore.confermaApertura(); tempo.runCurrent()
+        primo.motore.posizione(120_000); tempo.runCurrent()
+        primo.chiudi()
+        assertTrue(ascolti().isEmpty())
+
+        val secondo = Avvio()
+        avanti(2_000)
+        secondo.lettore.playPausa(); tempo.runCurrent()
+        assertEquals(listOf("apri b da 120000"), secondo.motore.comandi)
+        secondo.motore.confermaApertura(); tempo.runCurrent()
+        secondo.motore.posizione(130_000); tempo.runCurrent(); avanti(2_000)
+        secondo.lettore.successivo(); secondo.motore.confermaApertura(); tempo.runCurrent()
+        secondo.scritte()
+        val b = ascolti().single()
+        assertEquals("yt:b", b.chiaveBrano)
+        assertEquals("i secondi suonati, non la posizione", 10, b.secondi)
+        assertFalse("posizione raggiunta 2:10: non saltato", b.saltato)
+        secondo.chiudi()
+    }
+
+    /** W7d: ripristinato a 2:00 e suonato 4 s, sotto la soglia dei 5 s: niente, anche se la posizione è 2:04. */
+    @Test fun ilBranoRipristinatoSuonatoMenoDiCinqueSecondiNonConta() {
+        val primo = Avvio()
+        primo.lettore.suona(listOf(A, B), 0); primo.motore.confermaApertura(); tempo.runCurrent()
+        primo.motore.posizione(120_000); tempo.runCurrent()
+        primo.chiudi()
+
+        val secondo = Avvio()
+        secondo.lettore.playPausa(); secondo.motore.confermaApertura(); tempo.runCurrent()
+        secondo.motore.posizione(124_000); tempo.runCurrent(); avanti(2_000)
+        secondo.lettore.successivo(); secondo.motore.confermaApertura(); tempo.runCurrent()
+        secondo.chiudi()
+        assertTrue(ascolti().isEmpty())
     }
 
     @Test fun primaDelPrimoCampioneUnRipristinoNonScriveNiente() {
