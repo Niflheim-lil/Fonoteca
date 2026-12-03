@@ -22,13 +22,22 @@ interface AzioniFinestra {
     fun salvaCopia(file: File): EsitoCopia
     /** Come "Ripristina" delle Impostazioni, dal [file] dato invece che con la finestra di scelta. */
     fun ripristinaCopia(file: File): EsitoCopia
+    /**
+     * Suona [cosa]: una chiave ("yt:<id>", "sc:<indirizzo>", dal database se c'è) o il percorso di un file del PC; vuoto
+     * riprende il brano in pausa. Risponde "OK" o "ERRORE <motivo>".
+     */
+    fun suona(cosa: String): String
+    /** Mette in pausa (se suona). */
+    fun pausa()
 }
 
 /**
  * Lo stato della finestra per la prova di fumo: misura esterna della finestra in dp (non quella del contenuto, su cui
  * si decide il layout), layout attivo (striscia, colonna, icone,
  * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), scheda
- * attiva, pagine aperte, brano e coda (per ora vuoti), brani conosciuti e playlist della libreria (null se non letti).
+ * attiva, pagine aperte, titolo del brano in ascolto e titoli della coda, brani conosciuti e playlist della libreria
+ * (null se non letti). Del lettore (null senza suono): posizione in ms, in pausa, in caricamento e livello medio
+ * dell'uscita nell'ultimo secondo in dBFS (-120 senza suono), per ascoltare senza casse.
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -40,6 +49,10 @@ data class StatoFinestra(
     val brano: String? = null,
     val coda: List<String> = emptyList(),
     val libreria: NumeriLibreria? = null,
+    val posizioneMs: Long? = null,
+    val inPausa: Boolean? = null,
+    val inCaricamento: Boolean? = null,
+    val livelloDb: Double? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -50,6 +63,10 @@ data class StatoFinestra(
         append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")
         append(",\"coda\":").append(coda.joinToString(",", "[", "]") { testoJson(it) })
         append(",\"libreria\":").append(libreria?.let { "{\"brani\":${it.brani},\"playlist\":${it.playlist}}" } ?: "null")
+        append(",\"posizioneMs\":").append(posizioneMs ?: "null")
+        append(",\"inPausa\":").append(inPausa ?: "null")
+        append(",\"inCaricamento\":").append(inCaricamento ?: "null")
+        append(",\"livelloDb\":").append(livelloDb?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "null")
         append('}')
     }
 
@@ -70,9 +87,11 @@ data class StatoFinestra(
 /**
  * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI, SCHEDA
  * (home|cerca|libreria), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
- * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>") solo nelle cartelle di prova, cioè diverse da
- * %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o ridimensionare la finestra di Claudio, né
- * toccarne la libreria, da fuori. Separati dal socket per poterli provare uno per uno.
+ * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende) e
+ * PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
+ * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
+ * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
+ * provare uno per uno.
  */
 class Comandi(
     private val azioni: AzioniFinestra,
@@ -99,6 +118,8 @@ class Comandi(
                 }
                 tenta { azioni.misura(numeri[0], numeri[1]); "OK" }
             }
+            "SUONA" -> tenta { azioni.suona(argomento.removeSurrounding("\"").trim()) }
+            "PAUSA" -> tenta { azioni.pausa(); "OK" }
             "SALVA", "RIPRISTINA" -> {
                 // Il percorso è il resto della riga, spazi compresi; le virgolette intorno si tolgono.
                 val percorso = argomento.removeSurrounding("\"").trim()
@@ -119,17 +140,10 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA", "SALVA", "RIPRISTINA")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000
-
-        /** Vera = %APPDATA%\Brotify, oppure qualunque cartella che si chiami Brotify (come per la cache delle copertine). */
-        fun eCartellaVera(dati: File, appData: String?): Boolean {
-            if (dati.name.equals("Brotify", ignoreCase = true)) return true
-            val vera = appData?.takeIf { it.isNotBlank() }?.let { File(it, "Brotify") } ?: return false
-            return dati.canonicalFile.path.equals(vera.canonicalFile.path, ignoreCase = true)
-        }
     }
 }
 

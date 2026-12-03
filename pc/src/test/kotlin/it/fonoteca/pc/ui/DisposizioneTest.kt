@@ -220,4 +220,15 @@ class StatoPannelloTest {
         assertNull(p.visibile(a700))
         assertNull(p.visibile(a1280))
     }
+
+    /** Coda o Testo aperti dalla barra del lettore restano aperti dalla barra laterale alle icone e ritorno. */
+    @Test fun apertoDallaBarraDelLettoreRestaCambiandoMisura() {
+        val p = StatoPannello()
+        p.apriOChiudi(Linguetta.TESTO, a1280)
+        assertEquals(Linguetta.TESTO, p.visibile(a1280))
+        assertEquals("1000 dp: accanto al contenuto", Linguetta.TESTO, p.visibile(iconeConPannello))
+        assertEquals("700 dp: a pagina intera", Linguetta.TESTO, p.visibile(a700))
+        assertTrue(p.aPaginaIntera(a700))
+        assertEquals(Linguetta.TESTO, p.visibile(a1280))
+    }
 }

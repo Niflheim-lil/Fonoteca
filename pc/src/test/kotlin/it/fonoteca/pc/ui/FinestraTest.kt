@@ -15,6 +15,7 @@ import it.fonoteca.pc.TestiCopiaPc
 import it.fonoteca.pc.scatti.RICERCA_FINTA
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.scatti.ScenaSenzaSchermo
+import it.fonoteca.pc.scatti.SuonoDiScena
 import it.fonoteca.pc.scatti.SchermataScatto
 import it.fonoteca.pc.scatti.cercaViewModel
 import it.fonoteca.pc.scatti.copertineFinte
@@ -392,6 +393,64 @@ class FinestraTest {
             s.assesta()
             assertEquals(Scheda.LIBRERIA, guscio.nav.scheda)
             assertTrue(guscio.nav.pila.isEmpty())
+        }
+    }
+
+    // ---------------------------------------------------------------- Il lettore (W6b)
+
+    private fun scenaConSuono(guscio: StatoGuscioPc, suono: SuonoDiScena, larghezza: Int, altezza: Int) =
+        ScenaSenzaSchermo(larghezza, altezza, 1f) { RadicePc(servizi, avvisi, suono = suono.finestra) { GuscioPc(guscio, avvisi) } }
+
+    @Test fun laBarraDelLettoreSenzaBranoNonChiedeNiente() {
+        SuonoDiScena(servizi.cartellaDati, conBrano = false).use { suono ->
+            scenaConSuono(StatoGuscioPc(Scheda.HOME), suono, 1000, 750).use { s ->
+                s.assesta()
+                assertTrue("Scegli qualcosa da ascoltare" in s.testi())
+            }
+            assertEquals("nessun comando al Motore senza play", emptyList<String>(), suono.motore.comandi)
+        }
+    }
+
+    @Test fun laBarraDelLettoreConUnBrano() {
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(StatoGuscioPc(Scheda.HOME), suono, 1000, 750).use { s ->
+                s.assesta()
+                val t = s.testi()
+                assertTrue(t.toString(), t.containsAll(listOf("Frequenza notturna", "I Segnali Lontani", "1:02", "3:21")))
+                assertFalse("Scegli qualcosa da ascoltare" in t)
+                // Il tasto Coda della barra apre la linguetta: a 1000 dp accanto al contenuto, con il resto dell'album.
+                s.clicSu("Coda")
+                s.assesta()
+                assertTrue(s.testi().toString(), s.testi().containsAll(listOf("Cromo e ruggine", "Statico")))
+                // Il volume: 70 % e la rotella a passi del 5 %.
+                assertEquals(70, suono.finestra.volume.percento)
+            }
+            assertEquals("apri finto3", suono.motore.comandi.first())
+        }
+    }
+
+    @Test fun ilTestoNelPannelloSegueIlBrano() {
+        val guscio = StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(guscio, suono, 1280, 800).use { s ->
+                s.assesta()
+                assertTrue(s.testi().containsAll(listOf(SuonoDiScena.RIGA_CANTATA, "Frequenza notturna, portami lontano")))
+            }
+        }
+    }
+
+    @Test fun laStrisciaMostraLaRigaCantataEApreLaCoda() {
+        val guscio = StatoGuscioPc(Scheda.HOME)
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(guscio, suono, 400, 300).use { s ->
+                s.assesta()
+                val t = s.testi()
+                assertTrue(t.toString(), t.containsAll(listOf("Frequenza notturna", SuonoDiScena.RIGA_CANTATA, "Coda", "Testo")))
+                s.clicSu("Coda")
+                s.assesta()
+                assertEquals(Linguetta.CODA, guscio.pannello.linguetta)
+                assertEquals(Parte.PANNELLO, guscio.pannello.ultimoUsato)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package it.fonoteca.pc
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -10,6 +11,12 @@ import androidx.compose.ui.window.rememberWindowState
 import coil3.SingletonImageLoader
 import it.fonoteca.Marchio
 import it.fonoteca.Registro
+import it.fonoteca.dati.brano
+import it.fonoteca.pc.lettore.BraniDiProva
+import it.fonoteca.pc.lettore.SuonoPc
+import it.fonoteca.pc.suono.LineaJavaSound
+import it.fonoteca.pc.suono.Motore
+import it.fonoteca.pc.suono.RisolutorePc
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.AzioniFinestraPc
 import it.fonoteca.pc.ui.CopiaFinestra
@@ -21,13 +28,15 @@ import java.io.File
 import java.util.Timer
 import kotlin.concurrent.schedule
 import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 /**
  * Brotify per Windows. Prima della finestra, come FonotecaApp.onCreate sul telefono: blocco di istanza singola (un
  * secondo avvio porta avanti la finestra della prima ed esce), cartella dei dati (-Dbrotify.dati, predefinita
- * %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi e copertine. -Dbrotify.esciDopo=<secondi>
- * chiude da sola l'app (prova di fumo). All'uscita, comunque avvenga, una riga con le richieste a YouTube di questa
- * sessione.
+ * %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi, copertine e suono. -Dbrotify.esciDopo=<secondi>
+ * chiude da sola l'app (prova di fumo). All'uscita, comunque avvenga, il suono si chiude e una riga dice le richieste a
+ * YouTube di questa sessione.
  */
 fun main() {
     val cartella = cartellaDati().apply { mkdirs() }
@@ -39,10 +48,11 @@ fun main() {
     val servizi = ServiziPc(cartella).also { it.avvia() }
     SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
+    val suono = suonoDellaFinestra(cartella, servizi, avvisi)
     // Una sola copia di sicurezza per la sezione delle Impostazioni e per il socket.
     val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
     val guscio = StatoGuscioPc()
-    val azioni = AzioniFinestraPc(guscio, copia)
+    val azioni = AzioniFinestraPc(guscio, copia, suono) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -59,16 +69,41 @@ fun main() {
             val stato = rememberWindowState(size = DpSize(1280.dp, 800.dp))
             SideEffect { azioni.stato = stato }
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
+            // La misura da rimettere quando dalla striscia si chiede la Coda o il Testo.
+            LaunchedEffect(stato) {
+                snapshotFlow { stato.size }.collect { if (it.height >= MISURA_GRANDE_MINIMA) azioni.misuraGrande = it }
+            }
             Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato) {
                 SideEffect { azioni.finestra = window }
-                RadicePc(servizi, avvisi, copia) { GuscioPc(guscio, avvisi) }
+                RadicePc(servizi, avvisi, copia, suono.finestra) { GuscioPc(guscio, avvisi, allarga = azioni::allarga) }
             }
         }
     } finally {
         istanza.smettiDiAscoltare()
+        // Prima il suono (FFmpeg, thread audio, linea), poi i servizi: dopo l'uscita non resta niente di vivo.
+        suono.close()
         Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
         servizi.close()
         istanza.close()
     }
     exitProcess(0)
+}
+
+/** Sotto questa altezza esterna la finestra è (o sta per diventare) la striscia: non è la misura "grande" da rimettere. */
+private val MISURA_GRANDE_MINIMA = 400.dp
+
+/**
+ * Il suono della finestra: il Motore vero con il RisolutorePc (nelle cartelle di prova anche i file del PC, per SUONA
+ * dal socket), le casse nella cartella vera e l'uscita finta nelle altre, eventi e stato sul thread di Swing, il volume
+ * salvato e i temi "a ogni brano". Nessuna richiesta finché non si preme play.
+ */
+private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: AvvisiFinestra): SuonoPc {
+    val diProva = !eCartellaVera(cartella)
+    val vere = SuonoPc.casseVere(cartella)
+    val linea = SuonoPc.linea(vere) { testo, e -> Registro.w("Suono", testo, e) }
+    Registro.i("Suono", "uscita: ${if (linea is LineaJavaSound) linea.descrizione else "finta (senza casse)"}")
+    val risolutore = RisolutorePc().let { if (diProva) BraniDiProva.conFileLocali(it) else it }
+    val motore = Motore(linea, risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Main, diario = { Registro.d("Motore", it) })
+    val volume = runBlocking { servizi.impostazioniPc.volume() }
+    return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi).also { it.collegaTemi(servizi.temi) }
 }

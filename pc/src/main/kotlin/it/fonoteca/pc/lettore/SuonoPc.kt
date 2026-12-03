@@ -1,0 +1,85 @@
+package it.fonoteca.pc.lettore
+
+import it.fonoteca.pc.eCartellaVera
+import it.fonoteca.pc.suono.Linea
+import it.fonoteca.pc.suono.LineaFinta
+import it.fonoteca.pc.suono.LineaJavaSound
+import it.fonoteca.pc.suono.MotivoFermata
+import it.fonoteca.pc.suono.Motore
+import it.fonoteca.pc.ui.SuonoFinestra
+import it.fonoteca.pc.ui.VolumePc
+import it.fonoteca.sorgenti.Rete
+import it.fonoteca.ui.Avvisatore
+import it.fonoteca.ui.tema.MotoreTemi
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+
+/**
+ * Il suono della finestra (L4 della mappa lettore-pc): un solo Motore e un solo LettorePc per processo, creati da Main
+ * prima della finestra e chiusi all'uscita. Stato, eventi e `alCambioBrano` stanno sul thread [principale] (sul PC
+ * Dispatchers.Main di Swing, nelle prove uno di prova); la posizione arriva dal Motore quattro volte al secondo. Qui si
+ * collegano anche il volume dell'app, il livello della musica per gli sfondi, i temi "a ogni brano" e l'avviso della
+ * fermata. Nessuna richiesta finché non si preme play: crearlo non apre niente.
+ */
+class SuonoPc(
+    val motore: Motore,
+    principale: CoroutineDispatcher,
+    volumeIniziale: Int = 100,
+    salvaVolume: (Int) -> Unit = {},
+    avvisi: Avvisatore? = null,
+    orologio: () -> Long = System::currentTimeMillis,
+) : AutoCloseable {
+    val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio))
+    val volume = VolumePc(volumeIniziale, applica = { motore.volume = it }, salva = salvaVolume)
+    val finestra = SuonoFinestra(lettore, volume) { motore.livelloMusica }
+
+    /** I temi "a ogni brano": come FonotecaApp sul telefono, con la stessa chiave ("FONTE:id"). */
+    fun collegaTemi(temi: MotoreTemi) {
+        lettore.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) }
+    }
+
+    /** Il lettore smette di seguire il Motore, il Motore chiude FFmpeg, i suoi thread e la linea audio. */
+    override fun close() {
+        lettore.close()
+        motore.close()
+    }
+
+    /** Quello che il lettore lascia fare alla finestra: per ora l'avviso della fermata (cronologia e radio: W7). */
+    private class GanciFinestra(private val avvisi: Avvisatore?, private val orologio: () -> Long) : GanciLettore {
+        override fun fermata(motivo: MotivoFermata) { avvisi?.avvisa(testoFermata(motivo, Rete.vigile.pausaFinoA, orologio())) }
+    }
+
+    companion object {
+        /**
+         * Il testo dell'avviso quando il Motore si ferma da solo. Il telefono si ferma in silenzio: per la pausa di
+         * YouTube si riprende la frase delle sue Informazioni, con l'ora fino a cui vale ([pausaFinoA], se è ancora
+         * avanti rispetto ad [adesso]).
+         */
+        fun testoFermata(motivo: MotivoFermata, pausaFinoA: Long, adesso: Long): String = when (motivo) {
+            MotivoFermata.TRE_BRANI_ROTTI -> "Tre brani di fila non si aprono: mi fermo qui. Premi play per riprovare."
+            MotivoFermata.YOUTUBE_IN_PAUSA ->
+                if (pausaFinoA > adesso) "YouTube ha chiesto una pausa a questa rete: riprova dopo le %tR.".format(java.util.Date(pausaFinoA))
+                else "YouTube ha chiesto una pausa a questa rete: riprova fra qualche minuto."
+        }
+
+        /**
+         * Le casse vere per la cartella [dati]? Sì in quella vera, no nelle cartelle di prova, dove si lavora anche di
+         * notte; [casse] (-Dbrotify.casse=si|no) sceglie a mano.
+         */
+        fun casseVere(dati: File, casse: String? = System.getProperty("brotify.casse"), appData: String? = System.getenv("APPDATA")): Boolean =
+            when (casse?.trim()?.lowercase()) {
+                "si", "sì" -> true
+                "no" -> false
+                else -> eCartellaVera(dati, appData)
+            }
+
+        /**
+         * L'uscita del suono: le casse se [vere], altrimenti l'uscita finta (silenziosa, con l'orologio di una vera). Se
+         * le casse non si aprono (nessun dispositivo audio) si usa l'uscita finta e lo si scrive con [avviso].
+         */
+        fun linea(vere: Boolean, avviso: (String, Throwable) -> Unit = { _, _ -> }): Linea {
+            if (!vere) return LineaFinta()
+            return try { LineaJavaSound() } catch (e: Exception) { avviso("Nessuna uscita audio: suono sull'uscita finta", e); LineaFinta() }
+        }
+    }
+}

@@ -27,8 +27,15 @@ class MotoreFinto : MotoreAudio {
     override fun pausa() { comandi += "pausa" }
     override fun riprendi() { comandi += "riprendi" }
     override fun salta(ms: Long) { comandi += "salta $ms" }
-    override fun prossimo() { comandi += "prossimo" }
+    /** Come il Motore vero: si passa al successivo impostato (confermaApertura manda il suo cambio), se c'è. */
+    override fun prossimo() {
+        comandi += "prossimo"
+        successivo?.let { ultimoAperto = it; successivo = null }
+    }
     override fun ferma() { comandi += "ferma" }
+    /** Le code nuove annunciate (non finiscono fra i comandi: non chiedono niente e non muovono niente). */
+    var codeNuove = 0; private set
+    override fun codaNuova() { codeNuove++ }
 
     private val a get() = ascoltatore!!
 
@@ -56,7 +63,9 @@ class GanciFinti : GanciLettore {
     val modi = mutableListOf<ModoRadio>()
     val radio = mutableListOf<Richiesta>()
     val rifatte = mutableListOf<Richiesta>()
+    val fermate = mutableListOf<MotivoFermata>()
 
+    override fun fermata(motivo: MotivoFermata) { fermate += motivo }
     override fun salvaModoRadio(m: ModoRadio) { modi += m }
     override fun ascolto(a: Ascolto) { ascolti += a }
     override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) { radio += Richiesta(seme, presenti, modo, risposta) }

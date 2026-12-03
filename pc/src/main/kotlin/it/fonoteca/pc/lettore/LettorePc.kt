@@ -96,6 +96,8 @@ class LettorePc(
     private var nelMotore = false
     /** L'ultimo brano aperto nel Motore di cui non è ancora arrivato il cambio: gli eventi di prima non valgono più. */
     private var atteso: Brano? = null
+    /** [atteso] è arrivato col tasto Successivo (prossimo() del Motore): vale anche il suo cambio automatico. */
+    private var attesoColProssimo = false
     /** Come playWhenReady di Media3: resta vero a coda finita (un salto la fa ripartire). */
     private var vuoleSuonare = false
     /** Coda finita (ENDED del telefono): il brano resta, play lo fa ripartire da capo. */
@@ -131,7 +133,7 @@ class LettorePc(
         override fun allaFine() = sulPrincipale { fineDalMotore() }
         override fun alErrore(brano: Brano, rifiuto: Boolean) = sulPrincipale { if (valido()) dopoErrore = true }
         override fun allaFermata(brano: Brano, motivo: MotivoFermata) = sulPrincipale {
-            if (valido()) { vuoleSuonare = false; fermoPerErrore = true; dopoErrore = false; pubblica() }
+            if (valido()) { vuoleSuonare = false; fermoPerErrore = true; dopoErrore = false; pubblica(); ganci.fermata(motivo) }
         }
         override fun allaPosizione(posizioneMs: Long, durataMs: Long?) = sulPrincipale {
             if (valido() && raggiuntoIlSalto(posizioneMs)) {
@@ -194,6 +196,7 @@ class LettorePc(
             SceltaSuona.GiaInAscolto -> if (!inRiproduzione) playPausa()
             is SceltaSuona.CodaNuova -> {
                 guida.ferma(); semiUsati.clear()
+                motore.codaNuova()
                 voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
                 pronta = true
                 giro = listOf(voci[s.indice].chiave)
@@ -230,6 +233,9 @@ class LettorePc(
             voci[passo.indice].also { giro = if (passo.giroNuovo) listOf(it.chiave) else giro + it.chiave }
         } else voci[OrdineCoda.successivo(indice, voci.size, ripeti) ?: return]
         if (dest === corrente) { daCapo(PassaggioBrano.RIPETI_UNO); return }
+        // Mentre suona, il brano già detto al Motore come successivo (forse già preparato) passa con prossimo():
+        // niente seconda apertura, niente seconda richiesta del suo indirizzo.
+        if (inRiproduzione && dest === piano) { passaColProssimo(dest); return }
         passaA(dest, PassaggioBrano.A_MANO, suona = vuoleSuonare && !fermoPerErrore)
     }
 
@@ -399,8 +405,9 @@ class LettorePc(
         if (!nelMotore) return
         val a = atteso
         when {
-            // La conferma della nostra apertura (o un cambio di prima, superato da un'apertura in volo).
-            a != null -> if (motivo == MotivoCambio.COMANDO && a.chiave() == b.chiave()) atteso = null
+            // La conferma della nostra apertura (o un cambio di prima, superato da un'apertura in volo). Dopo prossimo()
+            // conferma anche il passaggio da solo allo stesso brano, arrivato prima che il Motore leggesse il comando.
+            a != null -> if ((motivo == MotivoCambio.COMANDO || attesoColProssimo) && a.chiave() == b.chiave()) atteso = null
             motivo == MotivoCambio.AUTO -> passatoDaSolo(b)
         }
         // Il Motore ha svuotato il posto del successivo: si risponde sempre.
@@ -526,15 +533,31 @@ class LettorePc(
 
     private fun apriNelMotore(v: Voce, daMs: Long, suona: Boolean) {
         nelMotore = true
-        atteso = v.brano; saltoAtteso = null
+        atteso = v.brano; attesoColProssimo = false; saltoAtteso = null
         piano = null
         inCaricamento = suona
         motore.apri(v.brano, daMs, suona)
     }
 
+    /**
+     * Il tasto Successivo verso [v], il successivo che il Motore conosce già: lo si fa passare lì con prossimo(), come
+     * un'apertura (si aspetta il suo cambio di brano). Se nel frattempo il Motore ci è passato da solo, il suo cambio
+     * automatico vale come conferma e prossimo() non trova un successivo: non succede altro.
+     */
+    private fun passaColProssimo(v: Voce) {
+        finita = false; fermoPerErrore = false; dopoErrore = false
+        cambiaCorrente(v, PassaggioBrano.A_MANO)
+        atteso = v.brano; attesoColProssimo = true; saltoAtteso = null
+        piano = null
+        inCaricamento = true
+        motore.prossimo()
+        radioSeServe()
+        pubblica()
+    }
+
     private fun lasciaIlMotore() {
         if (nelMotore) motore.ferma()
-        nelMotore = false; atteso = null; saltoAtteso = null; piano = null; inCaricamento = false
+        nelMotore = false; atteso = null; attesoColProssimo = false; saltoAtteso = null; piano = null; inCaricamento = false
     }
 
     /** La voce con [chiave] dopo quella in ascolto (girando dall'inizio), o null. */
@@ -549,7 +572,9 @@ class LettorePc(
      */
     private fun aggiornaSuccessivo(rifai: Boolean = false) {
         val v = corrente
-        if (!nelMotore || v == null) { piano = null; return }
+        // Con prossimo() in volo il Motore passa al successivo che ha: cambiarglielo adesso lo manderebbe altrove. Si
+        // risponde alla conferma, come sempre dopo un cambio.
+        if (!nelMotore || v == null || (atteso != null && attesoColProssimo)) { piano = null; return }
         val i = indice
         val p = piano
         val ancoraBuono = !rifai && casuale && ripeti != Ripeti.UNO && p != null && p !== v && voci.any { it === p } &&
@@ -605,5 +630,9 @@ class LettorePc(
     }
 }
 
-/** Quanto una posizione può stare oltre il punto di un salto per valere come "il Motore ci è arrivato". */
-private const val TOLLERANZA_SALTO_MS = 2000L
+/**
+ * Quanto una posizione può stare oltre il punto di un salto per valere come "il Motore ci è arrivato". Il Motore vero
+ * manda come prima posizione dopo un salto proprio quel punto (MotoreDuePostiTest la vuole entro 500 ms): con un
+ * margine stretto un salto indietro di poco non prende per buona una posizione vecchia.
+ */
+private const val TOLLERANZA_SALTO_MS = 1000L

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.ServiziApp
 import it.fonoteca.pc.CopiaPc
+import it.fonoteca.player.Lettore
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.LocalAvvisi
@@ -45,22 +46,31 @@ fun partiPc(copia: CopiaFinestra) = PartiPiattaforma(
 private val SENZA_LIVELLO: () -> Float = { 0f }
 
 /**
- * La radice della finestra, come setContent in MainActivity: temi, servizi, avvisi e parti della piattaforma. Niente
- * lettore finché non c'è LettorePc: con LocalRiproduzione null le schermate comuni reggono (comandi spenti, niente mini
- * player). La usa anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra. [copia] la
- * passa Main, che la dà anche al socket; le prove e le foto che non la toccano usano quella predefinita.
+ * Quello che la finestra prende dal suono: il lettore delle schermate comuni, il volume dell'app e il livello della
+ * musica (0..1) per gli sfondi. Nella finestra viene da SuonoPc; nelle foto da un lettore senza suono.
+ */
+class SuonoFinestra(val lettore: Lettore, val volume: VolumePc, val livello: () -> Float)
+
+/**
+ * La radice della finestra, come setContent in MainActivity: temi, servizi, avvisi e parti della piattaforma, il
+ * lettore (LocalRiproduzione) e il volume dell'app dal [suono]. Senza suono (le prove e le foto che non lo usano)
+ * LocalRiproduzione è null e le schermate comuni reggono lo stesso (comandi spenti, barra del lettore vuota). La usa
+ * anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra. [copia] la passa Main, che la
+ * dà anche al socket; le prove e le foto che non la toccano usano quella predefinita.
  */
 @Composable
 fun RadicePc(
     servizi: ServiziApp,
     avvisi: Avvisatore,
     copia: CopiaFinestra = remember(servizi, avvisi) { CopiaFinestra(CopiaPc(servizi), avvisi) },
+    suono: SuonoFinestra? = null,
     contenuto: @Composable () -> Unit,
 ) {
     val parti = remember(copia) { partiPc(copia) }
-    RadiceTema(servizi.temi, animazioniDiSistemaSpente = false, livello = SENZA_LIVELLO) {
+    RadiceTema(servizi.temi, animazioniDiSistemaSpente = false, livello = suono?.livello ?: SENZA_LIVELLO) {
         CompositionLocalProvider(
-            LocalRiproduzione provides null,
+            LocalRiproduzione provides suono?.lettore,
+            LocalVolumePc provides suono?.volume,
             LocalServizi provides servizi,
             LocalAvvisi provides avvisi,
             LocalPartiPiattaforma provides parti,

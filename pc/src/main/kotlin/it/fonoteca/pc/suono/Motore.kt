@@ -14,6 +14,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.exp
+import kotlin.math.log10
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -51,9 +53,10 @@ class Misure {
  * un secondo FFmpeg, così il passaggio è senza pause. Ogni FFmpeg aperto è registrato: fermando si chiudono tutti,
  * anche quelli nati mentre si fermava (revisione con ChatGPT del 26/11).
  *
- * Errori (come il telefono, mappa lettore-pc 2.15): un brano che si interrompe si riprova una volta da dov'era con un
- * indirizzo nuovo ([RisolutoreAudio.dimentica] prima); un brano che non si apre fa passare al successivo, ma al terzo
- * di fila il Motore si ferma in pausa; se YouTube chiede una pausa si ferma subito, senza altre richieste.
+ * Errori (come il telefono, mappa lettore-pc 2.15): ogni brano si riprova una volta con un indirizzo nuovo
+ * ([RisolutoreAudio.dimentica] prima), da dov'era se si interrompe e dall'inizio se non si apre; al secondo errore si
+ * passa al successivo, ma al terzo brano di fila il Motore si ferma in pausa; se YouTube chiede una pausa si ferma
+ * subito, senza altre richieste. I brani già riprovati si dimenticano a ogni coda nuova ([codaNuova]).
  */
 class Motore(
     private val linea: Linea,
@@ -80,6 +83,10 @@ class Motore(
         /** Come il telefono: al terzo brano di fila che non si apre ci si ferma. */
         const val BRANI_ROTTI_DI_FILA = 3
         private const val POSIZIONE_OGNI_NS = 250_000_000L
+        /** Il livello dell'uscita è la media dell'ultimo secondo circa (costante di tempo di 1 s, un blocco ogni 10 ms). */
+        private val PASSO_LIVELLO = 1.0 - exp(-0.01)
+        /** Il livello dell'uscita quando non esce niente (pausa, fermo): un numero, non -infinito, per il JSON di STATO. */
+        const val SILENZIO_DB = -120.0
     }
 
     val effetti = CatenaEffetti().apply { configura(F, C) }
@@ -111,6 +118,27 @@ class Motore(
     } ?: 0L
     @Volatile var inCaricamento = false; private set
 
+    @Volatile private var ultimoSuonoNs = 0L
+    @Volatile private var energiaUscita = 0.0
+
+    /**
+     * Il livello della musica da 0 a 1 per gli sfondi che si muovono (RadiceTema): quello degli effetti mentre suona;
+     * quando la musica si ferma scende piano, come sul telefono (che lo moltiplica per 0,8 ogni 33 ms).
+     */
+    val livelloMusica: Float get() {
+        val fermoMs = (System.nanoTime() - ultimoSuonoNs) / 1_000_000
+        val l = effetti.livello
+        return if (fermoMs <= 100) l else l * 0.8f.pow((fermoMs - 100) / 33f)
+    }
+
+    /**
+     * Il livello medio di quello che esce (dopo effetti e volume, prima del muto), in dBFS sull'ultimo secondo circa:
+     * per le prove senza casse (STATO del socket). [SILENZIO_DB] se da più di 300 ms non esce niente.
+     */
+    val livelloUscitaDb: Double get() =
+        if (System.nanoTime() - ultimoSuonoNs > 300_000_000L) SILENZIO_DB
+        else (10 * log10(energiaUscita.coerceAtLeast(1e-12))).coerceAtLeast(SILENZIO_DB)
+
     private sealed interface Comando {
         data class Apri(val brano: Brano, val daMs: Long, val suona: Boolean) : Comando
         data class ImpostaSuccessivo(val brano: Brano?) : Comando
@@ -119,6 +147,7 @@ class Motore(
         data class Salta(val ms: Long, val chiestoNs: Long = System.nanoTime()) : Comando
         data object Prossimo : Comando
         data object Ferma : Comando
+        data object CodaNuova : Comando
     }
 
     private inner class Traccia(val brano: Brano, val sorgente: Sorgente, var dec: Decodificatore) {
@@ -208,6 +237,8 @@ class Motore(
     /** Un passaggio che aspetta che chi comanda dica il successivo. */
     private var decisione: (() -> Unit)? = null
     private var erroriDiFila = 0
+    /** I brani già riprovati con un indirizzo nuovo in questa coda (`riprovati` del telefono): un secondo errore conta. */
+    private val riprovati = mutableSetOf<String>()
     private var salto: Comando.Salta? = null
     private var decSalto: Decodificatore? = null
     /** Prossimo, apertura o stop: aspettano che la rampa arrivi a zero. */
@@ -246,6 +277,7 @@ class Motore(
     override fun prossimo() = comandi.put(Comando.Prossimo)
     /** Ferma tutto e dimentica i due posti. */
     override fun ferma() = comandi.put(Comando.Ferma)
+    override fun codaNuova() = comandi.put(Comando.CodaNuova)
 
     // ---- Thread audio ----
     private fun ciclo() {
@@ -347,6 +379,10 @@ class Motore(
             g *= rampa * volumeAttuale
             campioni[C * k] *= g; campioni[C * k + 1] *= g
         }
+        var energia = 0.0
+        for (i in 0 until n) energia += campioni[i] * campioni[i]
+        misuraUscita(energia / n)
+        ultimoSuonoNs = System.nanoTime()
         // La linea può aver contato del silenzio suo mentre era vuota: la posizione parte da dove si è davvero.
         if (t.fotogrammi == 0L) t.primoNellaLinea = maxOf(t.primoNellaLinea, linea.suonati())
         if (t.fotogrammi == 0L && t.chiestoNs > 0) {
@@ -414,9 +450,13 @@ class Motore(
         // La linea non resta mai a secco (niente suoni vecchi ripetuti), ma la posizione del brano non avanza.
         linea.scrivi(silenzio, BLOCCO); scrittiTotali += BLOCCO
         registratore?.scrivi(silenzio, BLOCCO)
+        misuraUscita(0.0)
         t.silenzi += BLOCCO; pubblica()
         if (silenzioDalPassaggio >= 0) silenzioDalPassaggio += BLOCCO
     }
+
+    /** Un blocco di 10 ms con questa energia media per campione entra nella media del livello dell'uscita. */
+    private fun misuraUscita(energia: Double) { energiaUscita += (energia - energiaUscita) * PASSO_LIVELLO }
 
     private fun completaPausa() {
         if (lineaFerma) return
@@ -435,6 +475,7 @@ class Motore(
                 // Se qualcosa suona, prima la rampa a zero; altrimenti subito.
                 if (corrente != null && rampa > 0f && !lineaFerma) cambioInAttesa = c else eseguiCambio(c)
             is Comando.ImpostaSuccessivo -> impostaSuccessivoOra(c.brano)
+            Comando.CodaNuova -> riprovati.clear()
             Comando.Pausa -> { inPausa = true; pubblica() }
             Comando.Riprendi -> riprendiOra()
             is Comando.Salta -> saltaOra(c)
@@ -534,13 +575,16 @@ class Motore(
         avvisa { alCambio(b, motivo) }
     }
 
-    /** Prepara il brano in ascolto da [daMs] (indirizzo e FFmpeg) senza bloccare il thread audio. */
-    private fun apriPosto(daMs: Long, automatica: Boolean) {
+    /**
+     * Prepara il brano in ascolto da [daMs] (indirizzo e FFmpeg) senza bloccare il thread audio; con [dimenticaPrima]
+     * con un indirizzo nuovo.
+     */
+    private fun apriPosto(daMs: Long, automatica: Boolean, dimenticaPrima: Boolean = false) {
         val b = posto ?: return
         fermoMs = daMs.coerceAtLeast(0); finito = false
         aperturaAutomatica = automatica
         if (aperturaChiestaNs == 0L) aperturaChiestaNs = System.nanoTime()
-        inApertura = Preparazione(b, fermoMs, dimenticaPrima = false)
+        inApertura = Preparazione(b, fermoMs, dimenticaPrima)
         pubblica()
     }
 
@@ -594,6 +638,8 @@ class Motore(
         diario("⚠ il successivo non si è aperto (${dec?.errore ?: p.errore ?: "indirizzo non trovato"}): lo riapro")
         misure.errori += "Successivo: ${dec?.errore ?: p.errore}"
         p.annulla()
+        // È già il suo secondo tentativo: se fallisce anche questo, al passaggio conta come brano rotto.
+        riprovati += chiave(p.brano)
         inArrivoRifatto = true
         inArrivo = Preparazione(p.brano, 0, dimenticaPrima = true)
     }
@@ -606,6 +652,7 @@ class Motore(
         if (!presto) { passa(MotivoCambio.AUTO); return }
         if (t.tentativi >= 1) { erroreBrano(t.brano, IOException(t.dec.errore ?: "fine anticipata"), pos); return }
         t.tentativi++
+        riprovati += chiave(t.brano)
         diario("⚠ \"${t.brano.titolo}\" interrotto a ${pos / 1000} s (${t.dec.errore ?: "fine anticipata"}): riprovo da lì")
         misure.errori += "Interrotto a ${pos / 1000} s: ${t.dec.errore}"
         chiudi(t.dec)
@@ -616,12 +663,21 @@ class Motore(
     }
 
     /**
-     * [b] non si apre (o si è rotto due volte): YouTube che rifiuta ferma subito; al terzo brano di fila ci si ferma
-     * in pausa su [b]; altrimenti si passa al successivo.
+     * [b] (il brano in ascolto) non si apre o si è rotto: YouTube che rifiuta ferma subito; la prima volta in questa
+     * coda lo si riapre da [daMs] con un indirizzo nuovo, come il telefono, senza avvisare chi comanda (per lui è sempre
+     * lo stesso brano che si apre); poi al terzo brano di fila ci si ferma in pausa su [b], altrimenti si passa al
+     * successivo.
      */
     private fun erroreBrano(b: Brano, e: Throwable?, daMs: Long) {
         lasciaCorrente()
         val rifiuto = e != null && Vigile.eRifiuto(e)
+        if (!rifiuto && riprovati.add(chiave(b))) {
+            diario("⚠ \"${b.titolo}\" non si apre (${e ?: "errore"}): riprovo con un indirizzo nuovo")
+            misure.errori += "Riprovo ${b.titolo}: $e"
+            aperturaChiestaNs = System.nanoTime()
+            apriPosto(daMs, aperturaAutomatica, dimenticaPrima = true)
+            return
+        }
         erroriDiFila++
         diario("⚠ \"${b.titolo}\" non si apre (${e ?: "errore"}), ${erroriDiFila}° di fila")
         avvisa { alErrore(b, rifiuto) }
@@ -661,7 +717,7 @@ class Motore(
             pronto == null -> { aperturaChiestaNs = System.nanoTime(); apriPosto(0, automatica) }
             !pronto.finita -> { aperturaChiestaNs = System.nanoTime(); aperturaAutomatica = automatica; inApertura = pronto; pubblica() }
             else -> {
-                val t = pronto.traccia ?: run { erroreBrano(b, pronto.errore, 0); return }
+                val t = pronto.traccia ?: run { aperturaAutomatica = automatica; erroreBrano(b, pronto.errore, 0); return }
                 avvia(t, automatica)
                 if (automatica) silenzioDalPassaggio = 0
             }

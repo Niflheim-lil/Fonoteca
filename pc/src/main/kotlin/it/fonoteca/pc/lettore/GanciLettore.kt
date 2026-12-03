@@ -1,6 +1,7 @@
 package it.fonoteca.pc.lettore
 
 import it.fonoteca.dati.Ascolto
+import it.fonoteca.pc.suono.MotivoFermata
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.ModoRadio
 import kotlinx.coroutines.flow.Flow
@@ -8,7 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 
 /**
  * Quello che il lettore del PC lascia fare ad altri: la scelta della radio salvata e la ricerca dei suoi brani (W7b,
- * CostruttoreRadio), la cronologia degli ascolti (W7a). Nelle prove un finto che annota. Le risposte possono arrivare
+ * CostruttoreRadio), la cronologia degli ascolti (W7a), l'avviso della fermata. Nelle prove un finto che annota. Le risposte possono arrivare
  * da qualunque thread: il lettore le riporta sul suo.
  */
 interface GanciLettore {
@@ -29,4 +30,10 @@ interface GanciLettore {
 
     /** La radio rifatta nel modo [modo] dopo un cambio di linguetta nella Coda; [risposta] come sopra. */
     fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) {}
+
+    /**
+     * Solo sul PC: il Motore si è fermato da solo (terzo brano rotto di fila, YouTube in pausa). Il telefono si ferma in
+     * silenzio; la finestra lo dice con un avviso. Arriva sul thread del lettore.
+     */
+    fun fermata(motivo: MotivoFermata) {}
 }

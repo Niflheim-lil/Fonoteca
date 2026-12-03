@@ -6,6 +6,7 @@ import it.fonoteca.pc.suono.MotivoCambio.COMANDO
 import it.fonoteca.sorgenti.YouTubeInPausa
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.log10
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -120,17 +121,82 @@ class MotoreDuePostiTest {
         assertEquals(listOf("x3" to MotivoFermata.TRE_BRANI_ROTTI), chi.fermate.toList())
         assertEquals(listOf("x1" to false, "x2" to false, "x3" to false), chi.errori.toList())
         assertEquals(listOf("x1" to COMANDO, "x2" to AUTO, "x3" to AUTO), chi.cambi.toList())
-        assertEquals("x2 riprovato una volta, i brani dopo mai chiesti", listOf("x1", "x2", "x2", "x3"), banco.risolutore.chiesti.toList())
-        assertEquals("prima di riprovare x2 l'indirizzo si dimentica", listOf("x2"), banco.risolutore.dimenticati.toList())
+        assertEquals("ogni brano riprovato una volta, i brani dopo mai chiesti", listOf("x1", "x1", "x2", "x2", "x3", "x3"), banco.risolutore.chiesti.toList())
+        assertEquals("prima di riprovare l'indirizzo si dimentica", listOf("x1", "x2", "x3"), banco.risolutore.dimenticati.toList())
         assertEquals("x3", m.branoCorrente?.id)
         assertFalse("fermo in pausa", m.suona)
         assertEquals(0, chi.fini.get())
-        // Play riprova da dove si era fermato: x3 è ancora rotto, si passa a d ed e.
+        // Play riprova da dove si era fermato: x3 è ancora rotto (già riprovato in questa coda), si passa a d ed e.
         m.riprendi()
         chi.aspettaFine()
-        assertEquals(listOf("x1", "x2", "x2", "x3", "x3", "d", "e"), banco.risolutore.chiesti.toList())
+        assertEquals(listOf("x1", "x1", "x2", "x2", "x3", "x3", "x3", "d", "e"), banco.risolutore.chiesti.toList())
         assertEquals("e", m.branoCorrente?.id)
         chiudiERegistrazione(m, chi)
+    }
+
+    @Test fun alPrimoErroreDiAperturaSiRiprovaUnaVoltaConUnIndirizzoNuovo() {
+        val file = banco.tono("a", 440, 1)
+        val guasti = AtomicInteger(1)
+        banco.risolutore.sorgenti["a"] = { if (guasti.getAndDecrement() > 0) throw IOException("indirizzo scaduto") else Sorgente(file.path, 1000L, null) }
+        val chi = ChiComanda(listOf(brano("a", 1)))
+        val m = banco.motore(registro, chi)
+        chi.suona(0)
+        chi.aspettaFine()
+        assertEquals(listOf("a" to COMANDO), chi.cambi.toList())
+        assertTrue("riprovato senza errori: ${chi.errori}", chi.errori.isEmpty())
+        assertEquals(listOf("a", "a"), banco.risolutore.chiesti.toList())
+        assertEquals("prima di riprovare l'indirizzo si dimentica", listOf("a"), banco.risolutore.dimenticati.toList())
+        // Nella stessa coda il secondo tentativo è già stato usato: un altro guasto è un errore.
+        guasti.set(1)
+        chi.suona(0)
+        chi.aspetta("errore") { chi.errori.isNotEmpty() }
+        assertEquals(listOf("a" to false), chi.errori.toList())
+        assertEquals(listOf("a", "a", "a"), banco.risolutore.chiesti.toList())
+        // Una coda nuova ridà a ogni brano il suo secondo tentativo (l'errore senza brano dopo ha già chiuso la coda).
+        Thread.sleep(300)
+        val fini = chi.fini.get()
+        guasti.set(1)
+        m.codaNuova()
+        chi.suona(0)
+        chi.aspettaFine(fini + 1)
+        assertEquals(listOf("a" to false), chi.errori.toList())
+        assertEquals(listOf("a", "a", "a", "a", "a"), banco.risolutore.chiesti.toList())
+        assertEquals(listOf("a", "a"), banco.risolutore.dimenticati.toList())
+        chiudiERegistrazione(m, chi)
+    }
+
+    @Test fun dopoUnSaltoLaPrimaPosizioneEQuellaNuova() {
+        val chi = ChiComanda(listOf(tono("a", 440, 8)))
+        val m = banco.motore(registro, chi)
+        chi.suona(0)
+        chi.aspetta("suona da un secondo") { m.posizioneMs > 1000 }
+        val prima = chi.posizioni.size
+        m.salta(5000)
+        chi.aspetta("arrivato al salto") { chi.posizioni.drop(prima).any { it >= 5500 } }
+        val dopo = chi.posizioni.drop(prima)
+        val primaNuova = dopo.first { it >= 5000 }
+        assertTrue("le posizioni vecchie restano prima del punto: $dopo", dopo.takeWhile { it != primaNuova }.all { it < 3000 })
+        // LettorePc accetta dopo un salto solo le posizioni fino a TOLLERANZA_SALTO_MS oltre il punto: il Motore vero
+        // ne resta ben dentro.
+        assertTrue("prima posizione dopo il salto: $primaNuova", primaNuova - 5000 < TOLLERANZA_PROVATA_MS)
+        chi.aspettaFine()
+        chiudiERegistrazione(m, chi)
+    }
+
+    @Test fun ilLivelloDellUscitaSegueIlSuono() {
+        val chi = ChiComanda(listOf(tono("a", 440, 6)))
+        val m = banco.motore(registro, chi)
+        assertEquals("prima del play: silenzio", Motore.SILENZIO_DB, m.livelloUscitaDb, 0.0)
+        chi.suona(0)
+        chi.aspetta("suona da due secondi") { m.posizioneMs > 2000 }
+        val suona = m.livelloUscitaDb
+        // Un tono di ampiezza 0,5 ha un livello medio di -9 dBFS: la media mobile ci arriva in qualche secondo.
+        assertTrue("mentre suona: $suona dB", suona > -20 && suona < -8)
+        assertTrue("gli sfondi sentono la musica", m.livelloMusica >= 0f)
+        m.pausa()
+        chi.aspetta("silenzio dopo la pausa") { m.livelloUscitaDb == Motore.SILENZIO_DB }
+        chi.aspetta("gli sfondi si calmano") { m.livelloMusica < 0.01f }
+        m.close(); registro.close()
     }
 
     @Test fun laPausaDiYouTubeFermaSubito() {
@@ -255,3 +321,6 @@ class MotoreDuePostiTest {
         assertTrue("dopo un secondo il volume è pieno", banco.db(x, giunto + f + f / 10, giunto + f + f / 2) > pieno - 0.5)
     }
 }
+
+/** Il margine misurato con il Motore vero per la prima posizione dopo un salto, sotto la tolleranza di LettorePc. */
+private const val TOLLERANZA_PROVATA_MS = 500L

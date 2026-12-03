@@ -51,14 +51,21 @@ import java.time.LocalDate
 enum class SchermataScatto(val nome: String) {
     HOME("home"), CERCA("cerca"), CERCA_RISULTATI("cerca risultati"), LIBRERIA("libreria"), ALBUM("album"),
     ARTISTA("artista"), PLAYLIST("playlist"), IMPOSTAZIONI("impostazioni"),
-    /** La Cerca con il pannello aperto sulla Coda: accanto da 880 dp, a tutta pagina sotto. */
+    /** La Cerca con il pannello aperto sulla Coda dell'album finto: accanto da 880 dp, a tutta pagina sotto. */
     CODA("coda"),
     /** Le Impostazioni scorse fino alla copia di sicurezza, dopo un "Salva una copia" (il messaggio sotto i tasti). */
-    IMPOSTAZIONI_COPIA("impostazioni copia");
+    IMPOSTAZIONI_COPIA("impostazioni copia"),
+    /** La Home con un brano in ascolto: la barra del lettore piena e, nella striscia, la riga cantata. */
+    LETTORE("lettore"),
+    /** La Cerca con il pannello aperto sul Testo del brano in ascolto. */
+    TESTO("testo");
+
+    /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
+    val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
-        HOME -> StatoGuscioPc(Scheda.HOME)
+        HOME, LETTORE -> StatoGuscioPc(Scheda.HOME)
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
         LIBRERIA -> StatoGuscioPc(Scheda.LIBRERIA)
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
@@ -66,6 +73,7 @@ enum class SchermataScatto(val nome: String) {
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
+        TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
     }
 
     /** Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato. */
@@ -112,7 +120,7 @@ private fun branoFinto(n: Int, titolo: String, artista: String, album: String) =
 )
 
 private val ALBUM = Album("MPREbfinto1", "Onde corte", "I Segnali Lontani", "2024", "finto://copertina/album", "Album", "UCfinto1")
-private val BRANI_ALBUM = listOf("Accensione", "Onde corte", "Frequenza notturna", "Cromo e ruggine", "Statico", "Ultima trasmissione", "Rumore bianco", "Ritorno")
+val BRANI_ALBUM = listOf("Accensione", "Onde corte", "Frequenza notturna", "Cromo e ruggine", "Statico", "Ultima trasmissione", "Rumore bianco", "Ritorno")
     .mapIndexed { i, t -> branoFinto(i + 1, t, "I Segnali Lontani", "Onde corte") }
 
 private val ARTISTA = Artista("UCfinto1", "I Segnali Lontani", "finto://copertina/artista", "1,2 Mln ascoltatori")

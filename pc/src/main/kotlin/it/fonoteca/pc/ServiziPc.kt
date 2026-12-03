@@ -1,5 +1,6 @@
 package it.fonoteca.pc
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import it.fonoteca.ServiziApp
 import it.fonoteca.account.ServizioAccount
 import it.fonoteca.account.ServizioSoundCloud
@@ -10,7 +11,6 @@ import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.apriDatabasePc
-import it.fonoteca.dati.preferenzePc
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.importa.ImportatoreSpotify
@@ -42,7 +42,11 @@ class ServiziPc(
     override val cartellaDati: File = cartella
     private val database = lazy { apriDatabasePc(File(cartella, "fonoteca.db")) }
     override val db: FonotecaDb by database
-    override val preferenze: Preferenze by lazy { preferenzePc(File(cartella, "impostazioni.preferences_pb")) }
+    /** Il solo DataStore del processo: le Preferenze comuni e le impostazioni del solo PC ci stanno insieme. */
+    private val datastore by lazy { PreferenceDataStoreFactory.create(produceFile = { File(cartella, "impostazioni.preferences_pb") }) }
+    override val preferenze: Preferenze by lazy { Preferenze(datastore) }
+    private val impostazioni = lazy { ImpostazioniPc(datastore, ambito) }
+    val impostazioniPc: ImpostazioniPc by impostazioni
     override val temi by lazy { MotoreTemi(preferenze, ambito) }
     override val account: ServizioAccount = AccountNonCollegato
     // Il parametro dell'account c'è già: quando l'account arriverà sul PC i mi piace partiranno da soli.
@@ -56,6 +60,7 @@ class ServiziPc(
     fun avvia() { ambito.launch { temi.avvia() } }
 
     override fun close() {
+        if (impostazioni.isInitialized()) impostazioni.value.scriviOra()
         ambito.cancel()
         (rete as? AutoCloseable)?.close()
         if (database.isInitialized()) database.value.close()

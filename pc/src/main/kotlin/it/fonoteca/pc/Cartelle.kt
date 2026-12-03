@@ -11,6 +11,17 @@ fun cartellaDati(proprieta: String? = System.getProperty("brotify.dati"), appDat
     proprieta?.takeIf { it.isNotBlank() }?.let(::File)
         ?: File(appData?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"), "Brotify-prova")
 
+/**
+ * La cartella dei dati veri di Claudio: %APPDATA%\Brotify, oppure qualunque cartella che si chiami Brotify (come per la
+ * cache delle copertine). Tutte le altre sono cartelle di prova: lì il socket accetta i comandi di prova e il suono
+ * va all'uscita finta.
+ */
+fun eCartellaVera(dati: File, appData: String? = System.getenv("APPDATA")): Boolean {
+    if (dati.name.equals("Brotify", ignoreCase = true)) return true
+    val vera = appData?.takeIf { it.isNotBlank() }?.let { File(it, "Brotify") } ?: return false
+    return dati.canonicalFile.path.equals(vera.canonicalFile.path, ignoreCase = true)
+}
+
 /** Le cose che si possono rifare (copertine), in %LOCALAPPDATA%\Brotify accanto a FFmpeg: non vanno nella copia dei dati. */
 fun cartellaCache(localAppData: String? = System.getenv("LOCALAPPDATA")): File =
     File(localAppData?.takeIf { it.isNotBlank() } ?: System.getProperty("java.io.tmpdir"), "Brotify")

@@ -24,8 +24,8 @@ private val DENSITA = listOf(1f, 1.25f, 1.5f)
 /**
  * Foto della finestra senza schermo (`gradlew :pc:scatti -Pfoto=<cartella>`): per ogni tema, misura, densità e
  * schermata un PNG in `<cartella>\<Tema>\<L>x<A>@<densità> <schermata>.png`, con servizi su dati di prova, copertine
- * fisse, "Riduci animazioni" acceso e nessuna rete. Argomenti dopo la cartella: temi=, misure=, densita=, schermate=
- * (valori separati da virgole) per farne solo una parte.
+ * fisse, "Riduci animazioni" acceso e nessuna rete; il lettore è quello vero sopra un Motore che non suona.
+ * Argomenti dopo la cartella: temi=, misure=, densita=, schermate= (valori separati da virgole) per farne solo una parte.
  */
 @OptIn(coil3.annotation.DelicateCoilApi::class)
 fun main(args: Array<String>) {
@@ -52,9 +52,11 @@ fun main(args: Array<String>) {
             for ((l, a) in misure) for (d in densita) for (s in schermate) {
                 val file = File(uscita, "${tema.nome}/${l}x$a@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi)
-                ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, copia, contenuto) }.use { scena ->
-                    s.prepara(scena, copia, cartella)
-                    scena.fotogrammaAssestato().use { it.salvaPng(file) }
+                SuonoDiScena(cartella, s.conBrano).use { suono ->
+                    ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, copia, suono.finestra, contenuto) }.use { scena ->
+                        s.prepara(scena, copia, cartella)
+                        scena.fotogrammaAssestato().use { it.salvaPng(file) }
+                    }
                 }
                 // L'avviso della copia non deve finire nella foto dopo.
                 suSwing { avvisi.attuale?.let(avvisi::chiudi) }

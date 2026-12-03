@@ -10,6 +10,9 @@ import androidx.compose.ui.window.WindowState
 import it.fonoteca.pc.AzioniFinestra
 import it.fonoteca.pc.EsitoCopia
 import it.fonoteca.pc.StatoFinestra
+import it.fonoteca.pc.lettore.BraniDiProva
+import it.fonoteca.pc.lettore.SuonoPc
+import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.Scheda
 import kotlinx.coroutines.runBlocking
 import java.awt.Frame
@@ -21,13 +24,24 @@ import kotlin.math.roundToInt
  * Le azioni del socket sulla finestra vera. Il socket gira su un altro thread, Compose e AWT vogliono il thread
  * dell'interfaccia: ogni azione passa da [suInterfaccia]. [stato] e [finestra] li assegna la Window appena esistono.
  * La copia di sicurezza passa dalla stessa [copia] della sezione delle Impostazioni: il thread del socket aspetta
- * l'esito, mentre la finestra mostra "Un momento…" e poi l'avviso.
+ * l'esito, mentre la finestra mostra "Un momento…" e poi l'avviso. SUONA e PAUSA comandano il lettore di [suono] come
+ * i tasti della finestra; le chiavi si cercano nel database con [trovaBrano].
  */
-class AzioniFinestraPc(private val guscio: StatoGuscioPc, private val copia: CopiaFinestra) : AzioniFinestra {
+class AzioniFinestraPc(
+    private val guscio: StatoGuscioPc,
+    private val copia: CopiaFinestra,
+    private val suono: SuonoPc? = null,
+    private val trovaBrano: suspend (String) -> Brano? = { null },
+) : AzioniFinestra {
     var stato: WindowState? = null
     @Volatile var finestra: Frame? = null
     var uscitaRichiesta by mutableStateOf(false)
         private set
+    /** L'ultima misura della finestra fuori dalla striscia (la aggiorna Main): Coda e Testo della striscia la rimettono. */
+    var misuraGrande = DpSize(1280.dp, 800.dp)
+
+    /** Dalla striscia alla finestra grande, con la misura di prima. */
+    fun allarga() { suInterfaccia { stato?.let { it.placement = WindowPlacement.Floating; it.size = misuraGrande } } }
 
     override fun mostra() { suInterfaccia {
         stato?.isMinimized = false
@@ -49,6 +63,7 @@ class AzioniFinestraPc(private val guscio: StatoGuscioPc, private val copia: Cop
     private fun statoFinestra(): StatoFinestra {
         val misura = stato?.size
         val disposizione = guscio.disposizione
+        val lettore = suono?.lettore?.stato?.value
         return StatoFinestra(
             larghezza = misura?.width?.value?.roundToInt() ?: 0,
             altezza = misura?.height?.value?.roundToInt() ?: 0,
@@ -56,8 +71,27 @@ class AzioniFinestraPc(private val guscio: StatoGuscioPc, private val copia: Cop
             pagine = guscio.nav.pila.map { it.toString() },
             layout = disposizione?.layout?.nome,
             pannello = disposizione?.let { guscio.pannello.visibile(it)?.chiave },
+            brano = lettore?.brano?.titolo,
+            coda = suono?.lettore?.coda?.value?.brani?.map { it.titolo }.orEmpty(),
+            posizioneMs = lettore?.posizioneMs,
+            inPausa = lettore?.let { !it.inRiproduzione },
+            inCaricamento = lettore?.inCaricamento,
+            livelloDb = suono?.motore?.livelloUscitaDb,
         )
     }
+
+    override fun suona(cosa: String): String {
+        val s = suono ?: return "ERRORE nessun lettore"
+        if (cosa.isEmpty()) {
+            suInterfaccia { if (!s.lettore.stato.value.inRiproduzione) s.lettore.playPausa() }
+            return "OK"
+        }
+        val b = fuoriDallInterfaccia { BraniDiProva.brano(cosa, trovaBrano) } ?: return "ERRORE né una chiave (yt:, sc:) né un file: $cosa"
+        suInterfaccia { s.lettore.suona(listOf(b)) }
+        return "OK"
+    }
+
+    override fun pausa() { suInterfaccia { suono?.lettore?.let { if (it.stato.value.inRiproduzione) it.playPausa() } } }
 
     override fun esci() { suInterfaccia { uscitaRichiesta = true } }
 

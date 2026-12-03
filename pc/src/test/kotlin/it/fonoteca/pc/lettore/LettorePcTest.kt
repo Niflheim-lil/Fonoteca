@@ -132,7 +132,10 @@ class LettorePcTest {
     @Test fun successivoVaAlBranoDopoESenzaRipetiSiFermaAllUltimo() {
         suonaEConferma(listOf(A, B, C)); pulisci()
         l.successivo()
-        assertEquals(listOf("apri b da 0"), motore.comandi)
+        assertEquals("il successivo che il Motore conosce già passa con prossimo()", listOf("prossimo"), motore.comandi)
+        assertEquals(B, l.stato.value.brano)
+        motore.confermaApertura(); eventi()
+        assertEquals("successivo c", ultimo())
         l.vaiAlBrano(2); motore.confermaApertura(); eventi(); pulisci()
         assertFalse(l.stato.value.haSuccessivo)
         l.successivo()
@@ -140,7 +143,64 @@ class LettorePcTest {
         l.cambiaRipeti(); pulisci()
         assertTrue(l.stato.value.haSuccessivo)
         l.successivo()
-        assertEquals("con ripeti tutto dall'ultimo al primo", listOf("apri a da 0"), motore.comandi)
+        assertEquals("con ripeti tutto dall'ultimo al primo", listOf("prossimo"), motore.comandi)
+        motore.confermaApertura(); eventi()
+        assertEquals(0, l.coda.value.indice)
+    }
+
+    @Test fun successivoConRipetiUnoApreIlBranoDopoNonQuelloDelMotore() {
+        suonaEConferma(listOf(A, B, C))
+        l.cambiaRipeti(); l.cambiaRipeti(); pulisci()
+        assertEquals(Ripeti.UNO, l.stato.value.ripeti)
+        assertEquals("con ripeti uno il Motore ha lo stesso brano come successivo", A, motore.successivo)
+        l.successivo()
+        assertEquals(listOf("apri b da 0"), motore.comandi)
+    }
+
+    @Test fun ilSuccessivoConProssimoAspettaLaConfermaENonCambiaIlSuccessivoNelFrattempo() {
+        suonaEConferma(listOf(A, B, C)); pulisci()
+        l.successivo()
+        // Arriva ancora la posizione di a: non vale, il Motore sta passando a b.
+        motore.posizione(150_000); eventi()
+        assertEquals(0L, l.stato.value.posizioneMs)
+        // Un cambio di coda mentre prossimo() è in volo non tocca il successivo del Motore (andrebbe lì e non a b).
+        l.aggiungiInCoda(X)
+        assertEquals(listOf("prossimo"), motore.comandi)
+        motore.confermaApertura(); eventi()
+        assertEquals("alla conferma il brano dopo b, che adesso è x", listOf("prossimo", "successivo x"), motore.comandi)
+        motore.posizione(1_000); eventi()
+        assertEquals(1_000L, l.stato.value.posizioneMs)
+        assertEquals(listOf<String?>("a", "b"), cambi)
+    }
+
+    @Test fun ilPassaggioDaSoloArrivatoPrimaDiProssimoValeComeConferma() {
+        suonaEConferma(listOf(A, B, C)); pulisci()
+        // Il Motore passa da solo a b; il suo evento arriva dopo il tasto Successivo.
+        motore.finisceDaSolo()
+        l.successivo()
+        assertEquals(listOf("prossimo"), motore.comandi)
+        eventi()
+        assertEquals(1, l.coda.value.indice)
+        assertEquals("risposta alla conferma", "successivo c", ultimo())
+        assertEquals(listOf<String?>("a", "b"), cambi)
+        motore.posizione(2_000); eventi()
+        assertEquals("gli eventi tornano a valere", 2_000L, l.stato.value.posizioneMs)
+    }
+
+    @Test fun unaCodaNuovaLoDiceAlMotore() {
+        assertEquals(0, motore.codeNuove)
+        suonaEConferma(listOf(A, B))
+        assertEquals(1, motore.codeNuove)
+        l.vaiAlBrano(1); l.successivo(); l.aggiungiInCoda(C)
+        assertEquals("solo le code nuove", 1, motore.codeNuove)
+        l.suona(listOf(C, D))
+        assertEquals(2, motore.codeNuove)
+    }
+
+    @Test fun laFermataArrivaAiGanci() {
+        suonaEConferma(listOf(A, B))
+        motore.fermata(MotivoFermata.TRE_BRANI_ROTTI); eventi()
+        assertEquals(listOf(MotivoFermata.TRE_BRANI_ROTTI), ganci.fermate)
     }
 
     @Test fun successivoInPausaCambiaBranoSenzaFarloSuonare() {
@@ -331,7 +391,8 @@ class LettorePcTest {
         assertTrue(l.stato.value.casuale)
         val previsto = motore.successivo!!
         l.successivo()
-        assertEquals("apri ${previsto.id} da 0", ultimo())
+        assertEquals("prossimo", ultimo())
+        assertEquals(previsto, l.stato.value.brano)
         motore.confermaApertura(); eventi()
         l.precedente()
         assertEquals("precedente col casuale: il brano suonato prima", "apri a da 0", ultimo())
@@ -558,6 +619,16 @@ class LettorePcTest {
         assertEquals(30_250L, l.stato.value.posizioneMs)
         motore.posizione(31_000); eventi()
         assertEquals("l'attesa è finita", 31_000L, l.stato.value.posizioneMs)
+    }
+
+    @Test fun unSaltoIndietroDiPocoNonPrendeLaPosizioneVecchia() {
+        suonaEConferma(listOf(A, B, C), 1)
+        motore.posizione(31_500); eventi()
+        l.vaiA(30_000)
+        motore.posizione(31_750); eventi()
+        assertEquals("1,75 s oltre il punto: è ancora quella di prima del salto", 30_000L, l.stato.value.posizioneMs)
+        motore.posizione(30_000); eventi()
+        assertEquals(30_000L, l.stato.value.posizioneMs)
     }
 
     @Test fun lAperturaDiUnBranoAzzeraLAttesaDelSalto() {

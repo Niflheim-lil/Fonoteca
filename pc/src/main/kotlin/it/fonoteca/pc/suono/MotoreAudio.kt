@@ -29,4 +29,10 @@ interface MotoreAudio {
 
     /** Ferma tutto e dimentica i due posti. */
     fun ferma()
+
+    /**
+     * Comincia una coda nuova: i brani già riprovati una volta dopo un errore tornano a valere un altro tentativo
+     * (come `riprovati` del telefono, svuotato a ogni coda nuova). Non chiede niente alla rete.
+     */
+    fun codaNuova() {}
 }
