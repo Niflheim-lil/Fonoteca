@@ -8,8 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.SoundCloudInArrivo
+import it.fonoteca.pc.TestiCopiaPc
 import it.fonoteca.pc.scatti.RICERCA_FINTA
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.scatti.ScenaSenzaSchermo
@@ -37,6 +39,7 @@ import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /**
  * La finestra senza schermo: la stessa radice e lo stesso guscio di Main, con i servizi sui dati di prova e la rete
@@ -108,7 +111,7 @@ class FinestraTest {
 
     @Test fun escChiudeIlMenuPoiLaFinestraPoiLaPagina() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto) }.use { s ->
+        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
             s.assesta()
             assertTrue("Ultima trasmissione" in s.testi())
 
@@ -159,12 +162,12 @@ class FinestraTest {
 
     @Test fun pagineDiArtistaEPlaylistSenzaRete() {
         val artista = SchermataScatto.ARTISTA.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi, artista) }.use { s ->
+        ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi, contenuto = artista) }.use { s ->
             s.assesta()
             assertTrue(s.testi().containsAll(listOf("I Segnali Lontani", "Brani più ascoltati", "Singoli ed EP", "Ai fan potrebbe anche piacere", "Biografia")))
         }
         val playlist = SchermataScatto.PLAYLIST.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, playlist) }.use { s ->
+        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = playlist) }.use { s ->
             s.assesta()
             assertTrue("Prova riordinata" in s.testi())
         }
@@ -172,7 +175,7 @@ class FinestraTest {
 
     @Test fun ilMenuAvvisaDentroLaFinestra() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto) }.use { s ->
+        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
             s.assesta()
             s.clicSu("Altre azioni su Statico")
             s.assesta()
@@ -183,6 +186,35 @@ class FinestraTest {
             s.assesta()
             assertFalse("Aggiunto in coda" in s.testi())
         }
+    }
+
+    @Test fun leImpostazioniHannoLaCopiaDiSicurezzaDelPc() {
+        val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        val file = File(cartelle.newFolder("copie"), "brotify-copia.json")
+        ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi, copia) { GuscioPc(guscio, avvisi) } }.use { s ->
+            s.assesta()
+            val testi = s.testi()
+            // Nello stesso punto della sezione del telefono: la Libreria, prima dell'Account.
+            val i = testi.indexOf("Copia di sicurezza")
+            assertTrue("$testi", i > 0)
+            assertEquals("Libreria", testi[i - 1])
+            assertEquals(listOf(TestiCopiaPc.NOTA, "Salva una copia", "Ripristina"), testi.subList(i + 1, i + 4))
+            assertTrue(testi.indexOf("Account") > i)
+            // Spotify sul PC arriva nella fase 3.
+            assertFalse("Importa da Spotify" in testi)
+
+            // Lo stesso lavoro del tasto (senza la finestra di Windows): il messaggio nella sezione e l'avviso.
+            val esito = runBlocking { copia.salva(file) }
+            assertTrue(esito.riuscita)
+            assertTrue(file.isFile)
+            s.assesta()
+            assertEquals(2, s.testi().count { it == esito.testo })
+            assertEquals(esito.testo, avvisi.attuale?.testo)
+            assertFalse(copia.inCorso)
+        }
+        // Lasciando la pagina il messaggio sparisce, come sul telefono.
+        assertNull(copia.messaggio)
     }
 
     @Test fun soundCloudSenzaCollegaNeImpostazioniNeLibreria() {
@@ -286,7 +318,7 @@ class FinestraTest {
 
     /** La pagina dell'album finto (senza rete) aperta nel [guscio]. */
     private fun scenaAlbum(guscio: StatoGuscioPc, larghezza: Int, altezza: Int) =
-        ScenaSenzaSchermo(larghezza, altezza, 1f) { RadicePc(servizi, avvisi, SchermataScatto.ALBUM.contenuto(avvisi, guscio)) }
+        ScenaSenzaSchermo(larghezza, altezza, 1f) { RadicePc(servizi, avvisi, contenuto = SchermataScatto.ALBUM.contenuto(avvisi, guscio)) }
 
     /** Sotto 880 dp il pannello copre la pagina: Esc chiude prima lui, poi la pagina, poi niente (la scheda resta). */
     @Test fun escChiudeIlPannelloAPaginaInteraPoiLaPaginaPoiNiente() {

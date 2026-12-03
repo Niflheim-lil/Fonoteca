@@ -57,6 +57,7 @@ class ProprietariFinti : LifecycleOwner, ViewModelStoreOwner, NavigationEventDis
  */
 class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, contenuto: @Composable () -> Unit) : AutoCloseable {
     val proprietari = ProprietariFinti()
+    private val altezzaPx = (altezzaDp * densita).roundToInt()
     private var tempoNs = 0L
     private val scena: ImageComposeScene = suSwing {
         ImageComposeScene((larghezzaDp * densita).roundToInt(), (altezzaDp * densita).roundToInt(), Density(densita), Dispatchers.Main) {
@@ -120,6 +121,28 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
         scena.sendPointerEvent(PointerEventType.Move, centro)
         scena.sendPointerEvent(PointerEventType.Press, centro)
         scena.sendPointerEvent(PointerEventType.Release, centro)
+    }
+
+    /**
+     * Scorre con la rotella del mouse (quattro scatti alla volta), sopra il primo nodo che mostra [testo], finché quel
+     * nodo non sta nel terzo alto della scena. Si ferma anche quando la rotella non lo sposta più (fine della pagina, o
+     * contenuto a misura zero come nella striscia) o dopo [volte] giri.
+     */
+    fun scorriFinoA(testo: String, volte: Int = 40) {
+        assesta()
+        var prima = Float.NaN
+        repeat(volte) {
+            // La posizione senza ritagli: un nodo fuori dalla parte visibile ha bordi visibili vuoti.
+            val (x, alto) = suSwing { nodi().first { testo in testiDi(it) }.let { it.positionInRoot.x + it.size.width / 2f to it.positionInRoot.y } }
+            if (alto < altezzaPx / 3f || alto == prima) return
+            prima = alto
+            val punto = Offset(x, altezzaPx / 2f)
+            suSwing {
+                scena.sendPointerEvent(PointerEventType.Move, punto)
+                scena.sendPointerEvent(PointerEventType.Scroll, punto, scrollDelta = Offset(0f, 4f))
+            }
+            assesta()
+        }
     }
 
     /** I testi che si vedono (anche quelli dei campi di testo), per le prove. */

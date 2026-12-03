@@ -1,7 +1,9 @@
 package it.fonoteca.pc.scatti
 
 import coil3.SingletonImageLoader
+import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.IdTema
@@ -40,6 +42,8 @@ fun main(args: Array<String>) {
     val cartella = Files.createTempDirectory("brotify-scatti").toFile()
     val servizi = serviziDiProva(cartella)
     val avvisi = AvvisiFinestra()
+    // La copia di sicurezza senza la finestra di scelta: le foto salvano in un file nella cartella temporanea.
+    val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
     val inizio = System.nanoTime()
     var fatte = 0
     try {
@@ -48,10 +52,12 @@ fun main(args: Array<String>) {
             for ((l, a) in misure) for (d in densita) for (s in schermate) {
                 val file = File(uscita, "${tema.nome}/${l}x$a@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi)
-                ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, contenuto) }.use { scena ->
-                    s.prepara(scena)
+                ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, copia, contenuto) }.use { scena ->
+                    s.prepara(scena, copia, cartella)
                     scena.fotogrammaAssestato().use { it.salvaPng(file) }
                 }
+                // L'avviso della copia non deve finire nella foto dopo.
+                suSwing { avvisi.attuale?.let(avvisi::chiudi) }
                 fatte++
             }
             println("${tema.nome}: fatto (${fatte} foto, ${(System.nanoTime() - inizio) / 1_000_000_000} s)")

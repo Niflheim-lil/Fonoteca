@@ -18,13 +18,17 @@ interface AzioniFinestra {
      * 39 in altezza su Windows), quindi vicino a una soglia la finestra e il layout riportato da STATO possono differire.
      */
     fun misura(larghezza: Int, altezza: Int)
+    /** Come "Salva una copia" delle Impostazioni, nel [file] dato invece che con la finestra di scelta. */
+    fun salvaCopia(file: File): EsitoCopia
+    /** Come "Ripristina" delle Impostazioni, dal [file] dato invece che con la finestra di scelta. */
+    fun ripristinaCopia(file: File): EsitoCopia
 }
 
 /**
  * Lo stato della finestra per la prova di fumo: misura esterna della finestra in dp (non quella del contenuto, su cui
  * si decide il layout), layout attivo (striscia, colonna, icone,
  * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), scheda
- * attiva, pagine aperte, brano e coda (per ora vuoti).
+ * attiva, pagine aperte, brano e coda (per ora vuoti), brani conosciuti e playlist della libreria (null se non letti).
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -35,6 +39,7 @@ data class StatoFinestra(
     val pannello: String? = null,
     val brano: String? = null,
     val coda: List<String> = emptyList(),
+    val libreria: NumeriLibreria? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -44,6 +49,7 @@ data class StatoFinestra(
         append(",\"pagine\":").append(pagine.joinToString(",", "[", "]") { testoJson(it) })
         append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")
         append(",\"coda\":").append(coda.joinToString(",", "[", "]") { testoJson(it) })
+        append(",\"libreria\":").append(libreria?.let { "{\"brani\":${it.brani},\"playlist\":${it.playlist}}" } ?: "null")
         append('}')
     }
 
@@ -63,9 +69,10 @@ data class StatoFinestra(
 
 /**
  * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI, SCHEDA
- * (home|cerca|libreria) e MISURA <larghezza> <altezza> (dp) solo nelle cartelle di prova, cioè diverse da
- * %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o ridimensionare la finestra di Claudio da
- * fuori. Separati dal socket per poterli provare uno per uno.
+ * (home|cerca|libreria), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
+ * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>") solo nelle cartelle di prova, cioè diverse da
+ * %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o ridimensionare la finestra di Claudio, né
+ * toccarne la libreria, da fuori. Separati dal socket per poterli provare uno per uno.
  */
 class Comandi(
     private val azioni: AzioniFinestra,
@@ -92,6 +99,15 @@ class Comandi(
                 }
                 tenta { azioni.misura(numeri[0], numeri[1]); "OK" }
             }
+            "SALVA", "RIPRISTINA" -> {
+                // Il percorso è il resto della riga, spazi compresi; le virgolette intorno si tolgono.
+                val percorso = argomento.removeSurrounding("\"").trim()
+                if (percorso.isEmpty()) return "ERRORE uso: $nome <percorso del file>"
+                tenta {
+                    val esito = if (nome == "SALVA") azioni.salvaCopia(File(percorso)) else azioni.ripristinaCopia(File(percorso))
+                    (if (esito.riuscita) "OK " else "ERRORE ") + esito.testo.replace('\n', ' ')
+                }
+            }
             else -> {
                 val scheda = Scheda.entries.firstOrNull { it.name.equals(argomento, ignoreCase = true) }
                     ?: return "ERRORE scheda sconosciuta"
@@ -103,7 +119,7 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA", "SALVA", "RIPRISTINA")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

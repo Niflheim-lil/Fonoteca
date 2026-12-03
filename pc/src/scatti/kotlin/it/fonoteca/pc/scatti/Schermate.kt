@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import it.fonoteca.dati.Copia
 import it.fonoteca.pc.ui.AvvisiFinestra
+import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.Linguetta
 import it.fonoteca.pc.ui.StatoGuscioPc
@@ -37,6 +39,9 @@ import it.fonoteca.ui.schermate.StatoCerca
 import it.fonoteca.ui.tema.Icone
 import it.fonoteca.ui.tema.TastoIcona
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.time.LocalDate
 
 /**
  * Le schermate fotografate: ognuna prepara la sua navigazione e, se serve, i dati finti dopo la prima composizione
@@ -47,7 +52,9 @@ enum class SchermataScatto(val nome: String) {
     HOME("home"), CERCA("cerca"), CERCA_RISULTATI("cerca risultati"), LIBRERIA("libreria"), ALBUM("album"),
     ARTISTA("artista"), PLAYLIST("playlist"), IMPOSTAZIONI("impostazioni"),
     /** La Cerca con il pannello aperto sulla Coda: accanto da 880 dp, a tutta pagina sotto. */
-    CODA("coda");
+    CODA("coda"),
+    /** Le Impostazioni scorse fino alla copia di sicurezza, dopo un "Salva una copia" (il messaggio sotto i tasti). */
+    IMPOSTAZIONI_COPIA("impostazioni copia");
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
@@ -57,7 +64,7 @@ enum class SchermataScatto(val nome: String) {
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
-        IMPOSTAZIONI -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        IMPOSTAZIONI, IMPOSTAZIONI_COPIA -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
     }
 
@@ -67,10 +74,18 @@ enum class SchermataScatto(val nome: String) {
 
     /**
      * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la
-     * prima composizione ha già creato vuoto).
+     * prima composizione ha già creato vuoto); per la copia, un salvataggio vero di [copia] nella [cartella] (in
+     * un file dal nome fisso, così la foto non cambia con la data) e la pagina scorsa fino alla sezione.
      */
-    fun prepara(scena: ScenaSenzaSchermo) {
-        if (this == CERCA_RISULTATI) statoDi(cercaViewModel(scena.proprietari)).value = RICERCA_FINTA
+    fun prepara(scena: ScenaSenzaSchermo, copia: CopiaFinestra, cartella: File) {
+        when (this) {
+            CERCA_RISULTATI -> statoDi(cercaViewModel(scena.proprietari)).value = RICERCA_FINTA
+            IMPOSTAZIONI_COPIA -> {
+                runBlocking { copia.salva(File(cartella, Copia.nomeFile(LocalDate.of(2026, 12, 3)))) }
+                scena.scorriFinoA("Copia di sicurezza")
+            }
+            else -> {}
+        }
     }
 }
 

@@ -20,11 +20,17 @@ private class AzioniFinte : AzioniFinestra {
     @Volatile var uscite = 0
     @Volatile var scheda = Scheda.HOME
     @Volatile var misura = 1280 to 800
+    val copie = mutableListOf<Pair<String, File>>()
+    /** L'esito che danno SALVA e RIPRISTINA. */
+    var esitoCopia = EsitoCopia(true, "Libreria ripristinata: 1939 brani, 19 playlist, 0 preferiti.")
     override fun mostra() { mostrate++ }
-    override fun stato() = StatoFinestra(misura.first, misura.second, scheda.name, listOf("Impostazioni"), layout = "barra", pannello = "coda")
+    override fun stato() = StatoFinestra(misura.first, misura.second, scheda.name, listOf("Impostazioni"), layout = "barra", pannello = "coda",
+        libreria = NumeriLibreria(1939, 19))
     override fun esci() { uscite++ }
     override fun scegliScheda(scheda: Scheda) { this.scheda = scheda }
     override fun misura(larghezza: Int, altezza: Int) { misura = larghezza to altezza }
+    override fun salvaCopia(file: File): EsitoCopia { copie += "salva" to file; return esitoCopia }
+    override fun ripristinaCopia(file: File): EsitoCopia { copie += "ripristina" to file; return esitoCopia }
 }
 
 class IstanzaSingolaTest {
@@ -120,7 +126,7 @@ class IstanzaSingolaTest {
             assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
-            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[]}", stato)
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19}}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
@@ -144,8 +150,11 @@ class ComandiTest {
         val roaming = cartelle.newFolder("roaming")
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
-        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "MISURA 600 400")) assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
+        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json")) {
+            assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
+        }
         assertEquals(0, azioni.uscite)
+        assertEquals("la libreria vera non si tocca da fuori", emptyList<Any>(), azioni.copie)
         assertEquals(Scheda.HOME, azioni.scheda)
         assertEquals(1280 to 800, azioni.misura)
     }
@@ -181,6 +190,22 @@ class ComandiTest {
         assertEquals(1600 to 900, azioni.misura)
     }
 
+    @Test fun salvaERipristinaConIlPercorsoIntero() {
+        val azioni = AzioniFinte()
+        val comandi = Comandi(azioni, cartelle.newFolder("p"), appData = null)
+        assertEquals("OK Libreria ripristinata: 1939 brani, 19 playlist, 0 preferiti.", comandi.esegui("RIPRISTINA C:\\Musica personale\\copia F12.json"))
+        assertTrue(comandi.esegui("salva \"D:\\una cartella\\brotify-copia.json\"").startsWith("OK "))
+        assertEquals(
+            listOf("ripristina" to File("C:\\Musica personale\\copia F12.json"), "salva" to File("D:\\una cartella\\brotify-copia.json")),
+            azioni.copie,
+        )
+        // Un esito non riuscito risponde ERRORE, su una riga sola.
+        azioni.esitoCopia = EsitoCopia(false, "Su questo PC c'è già una libreria:\nil ripristino serve al primo avvio.")
+        assertEquals("ERRORE Su questo PC c'è già una libreria: il ripristino serve al primo avvio.", comandi.esegui("RIPRISTINA x.json"))
+        for (c in listOf("SALVA", "RIPRISTINA   ", "RIPRISTINA \"\"")) assertTrue(c, comandi.esegui(c).startsWith("ERRORE uso"))
+        assertEquals(3, azioni.copie.size)
+    }
+
     @Test fun cartellaVeraAncheSeAppDataManca() {
         val azioni = AzioniFinte()
         val vera = File(cartelle.newFolder("x"), "Brotify")
@@ -189,7 +214,7 @@ class ComandiTest {
 
     @Test fun statoJsonEscapaIlTesto() {
         val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
-        assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"]}", json)
+        assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null}", json)
         val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto").json()
         assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\","))
     }

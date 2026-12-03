@@ -12,6 +12,7 @@ import it.fonoteca.Marchio
 import it.fonoteca.Registro
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.AzioniFinestraPc
+import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.pc.ui.StatoGuscioPc
@@ -38,8 +39,10 @@ fun main() {
     val servizi = ServiziPc(cartella).also { it.avvia() }
     SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
+    // Una sola copia di sicurezza per la sezione delle Impostazioni e per il socket.
+    val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
     val guscio = StatoGuscioPc()
-    val azioni = AzioniFinestraPc(guscio)
+    val azioni = AzioniFinestraPc(guscio, copia)
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -58,7 +61,7 @@ fun main() {
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
             Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato) {
                 SideEffect { azioni.finestra = window }
-                RadicePc(servizi, avvisi) { GuscioPc(guscio, avvisi) }
+                RadicePc(servizi, avvisi, copia) { GuscioPc(guscio, avvisi) }
             }
         }
     } finally {

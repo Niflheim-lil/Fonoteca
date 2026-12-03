@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.ServiziApp
+import it.fonoteca.pc.CopiaPc
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.LocalAvvisi
@@ -29,31 +31,39 @@ import it.fonoteca.ui.tema.RadiceTema
 import kotlinx.coroutines.delay
 
 /**
- * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC per ora nessuna (Importa da Spotify, accesso a
- * YouTube Music, scaricamenti, copia di sicurezza, aggiornamenti, schermo spento, galleria). Una sola istanza: un valore
- * nuovo a ogni ricomposizione farebbe ricomporre tutto l'albero.
+ * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC per ora solo la copia di sicurezza, nella sezione
+ * Libreria delle Impostazioni (niente Importa da Spotify, accesso a YouTube Music, scaricamenti, aggiornamenti, schermo
+ * spento, galleria). Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe ricomporre tutto
+ * l'albero.
  */
-val PARTI_PC = PartiPiattaforma(
-    importaSpotify = null, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = null,
+fun partiPc(copia: CopiaFinestra) = PartiPiattaforma(
+    importaSpotify = null, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
     sezioneAggiornamenti = null, sezioneSchermoSpento = null, sceltaImmagine = null,
 )
 
-/** Senza lettore la musica non muove gli sfondi; una funzione sola per lo stesso motivo di [PARTI_PC]. */
+/** Senza lettore la musica non muove gli sfondi; una funzione sola per lo stesso motivo di [partiPc]. */
 private val SENZA_LIVELLO: () -> Float = { 0f }
 
 /**
  * La radice della finestra, come setContent in MainActivity: temi, servizi, avvisi e parti della piattaforma. Niente
  * lettore finché non c'è LettorePc: con LocalRiproduzione null le schermate comuni reggono (comandi spenti, niente mini
- * player). La usa anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra.
+ * player). La usa anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra. [copia] la
+ * passa Main, che la dà anche al socket; le prove e le foto che non la toccano usano quella predefinita.
  */
 @Composable
-fun RadicePc(servizi: ServiziApp, avvisi: Avvisatore, contenuto: @Composable () -> Unit) {
+fun RadicePc(
+    servizi: ServiziApp,
+    avvisi: Avvisatore,
+    copia: CopiaFinestra = remember(servizi, avvisi) { CopiaFinestra(CopiaPc(servizi), avvisi) },
+    contenuto: @Composable () -> Unit,
+) {
+    val parti = remember(copia) { partiPc(copia) }
     RadiceTema(servizi.temi, animazioniDiSistemaSpente = false, livello = SENZA_LIVELLO) {
         CompositionLocalProvider(
             LocalRiproduzione provides null,
             LocalServizi provides servizi,
             LocalAvvisi provides avvisi,
-            LocalPartiPiattaforma provides PARTI_PC,
+            LocalPartiPiattaforma provides parti,
             content = contenuto,
         )
     }
