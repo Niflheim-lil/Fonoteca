@@ -1,6 +1,7 @@
 package it.fonoteca.pc.suono
 
 import it.fonoteca.pc.suono.BancoMotore.Companion.brano
+import it.fonoteca.sorgenti.Brano
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,7 +30,7 @@ class MotoreTest {
     @After fun chiudi() { if (::banco.isInitialized) banco.close() }
 
     /** I brani [file] (id → tono) diventano suonabili con la durata nota. */
-    private fun coda(vararg file: Pair<String, Pair<File, Int>>): List<it.fonoteca.sorgenti.Brano> =
+    private fun coda(vararg file: Pair<String, Pair<File, Int>>): List<Brano> =
         file.map { (id, t) -> banco.suonabile(id, t.first, t.second * 1000L); brano(id, t.second) }
 
     @Test fun passaggioSenzaPauseConLaDissolvenzaSpenta() {

@@ -152,6 +152,44 @@ class MotoreDuePostiTest {
         chiudiERegistrazione(m, chi)
     }
 
+    @Test fun unSuccessivoDatoDuranteIlRinnovoFallitoNonSaltaIlBranoDopo() {
+        val a = banco.tono("a", 440, 4)
+        val troncato = File(cartella.root, "a-troncato.wav")
+        troncato.writeBytes(a.readBytes().copyOf(44 + f * 4))  // intestazione da 4 s, ma ne arriva 1: FFmpeg finisce presto
+        var richieste = 0
+        banco.risolutore.sorgenti["a"] = {
+            if (++richieste == 1) Sorgente(troncato.path, 8000L, null) else { Thread.sleep(700); throw IOException("rete giù") }
+        }
+        val b = tono("b", 550, 2); val c = tono("c", 660, 2)
+        val chi = ChiComanda(listOf(brano("a", 8), b, c))
+        val m = banco.motore(registro, chi)
+        chi.suona(0)
+        chi.aspetta("rinnovo di a in corso") { banco.risolutore.chiesti.count { it == "a" } >= 2 }
+        m.prossimo()
+        chi.aspettaFine()
+        Thread.sleep(300)
+        assertEquals("b parte per comando e non viene saltata", listOf("a" to COMANDO, "b" to COMANDO, "c" to AUTO), chi.cambi.toList())
+        assertTrue("il comando vince sull'errore: ${chi.errori}", chi.errori.isEmpty())
+        chiudiERegistrazione(m, chi)
+    }
+
+    @Test fun apriSenzaSuonareNonChiedeNienteAllaReteFinoAlPlay() {
+        val a = tono("a", 440, 4)
+        val chi = ChiComanda()
+        val m = banco.motore(registro, chi)
+        m.apri(a, daMs = 1500, suona = false)
+        Thread.sleep(500)
+        assertTrue("nessuna richiesta: ${banco.risolutore.chiesti}", banco.risolutore.chiesti.isEmpty())
+        assertFalse(m.suona)
+        assertEquals(1500L, m.posizioneMs)
+        m.riprendi()
+        chi.aspetta("parte") { m.suona }
+        Thread.sleep(500)
+        assertEquals(listOf("a"), banco.risolutore.chiesti.toList())
+        assertTrue("riparte da 1500 ms: ${m.posizioneMs}", m.posizioneMs >= 1500)
+        chiudiERegistrazione(m, chi)
+    }
+
     @Test fun volumeAMetaEMenoSeiDecibelSenzaScatti() {
         assertEquals(-6.02, VolumeApp.db(50).toDouble(), 0.01)
         assertEquals(0f, VolumeApp.ampiezza(0))

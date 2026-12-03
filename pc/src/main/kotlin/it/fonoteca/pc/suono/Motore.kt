@@ -232,14 +232,17 @@ class Motore(
     private val filo = thread(name = "brotify-audio", isDaemon = true) { ciclo() }
 
     // ---- Comandi (da qualunque thread) ----
-    /** Mette [brano] in ascolto da [daMs]; con [suona] falso resta fermo lì senza chiedere niente alla rete. */
+    /**
+     * Mette [brano] in ascolto da [daMs]; con [suona] falso resta fermo lì senza chiedere niente alla rete. Il posto del
+     * successivo si svuota: chi comanda lo imposta rispondendo ad `alCambio`, non subito dopo questa chiamata.
+     */
     fun apri(brano: Brano, daMs: Long = 0, suona: Boolean = true) = comandi.put(Comando.Apri(brano, daMs, suona))
     /** Il brano che verrà dopo quello in ascolto (null: nessuno, la coda finisce lì). */
     fun impostaSuccessivo(brano: Brano?) = comandi.put(Comando.ImpostaSuccessivo(brano))
     fun pausa() = comandi.put(Comando.Pausa)
     fun riprendi() = comandi.put(Comando.Riprendi)
     fun salta(ms: Long) = comandi.put(Comando.Salta(ms))
-    /** Passa subito al successivo (se chi comanda ne ha impostato uno). */
+    /** Passa subito al successivo (se chi comanda ne ha impostato uno); quello nuovo si imposta rispondendo ad `alCambio`. */
     fun prossimo() = comandi.put(Comando.Prossimo)
     /** Ferma tutto e dimentica i due posti. */
     fun ferma() = comandi.put(Comando.Ferma)
@@ -272,7 +275,13 @@ class Motore(
         rinnovo?.let { p ->
             if (!p.finita) { aspetta(); return }
             rinnovo = null
-            val nuova = p.traccia ?: run { erroreBrano(t.brano, p.errore, salto?.ms ?: t.posizioneDecodificataMs()); return }
+            val nuova = p.traccia ?: run {
+                // Il comando dato nel frattempo ha la precedenza sull'errore: lo si esegue, non lo si lascia al brano dopo.
+                val c = cambioInAttesa
+                if (c != null && (c != Comando.Prossimo || successivo != null)) { cambioInAttesa = null; eseguiCambio(c) }
+                else erroreBrano(t.brano, p.errore, salto?.ms ?: t.posizioneDecodificataMs())
+                return
+            }
             t.url = nuova.sorgente.url; decSalto = nuova.dec
         }
         controllaInArrivo()
@@ -304,8 +313,10 @@ class Motore(
 
         val n = t.dec.leggi(campioni, 0, campioni.size)
         if (n == 0) {
+            // Niente suono da sfumare: se si stava andando a zero, si è già a zero. Un comando in attesa vince sulla
+            // fine da sola: al passo dopo si esegue lui, e il brano dopo non lo eredita.
+            if (cambioInAttesa != null) { rampa = 0f; return }
             if (t.dec.esaurito) { fineBrano(t); return }
-            // Niente suono da sfumare: se si stava andando a zero, si è già a zero.
             if (rampaVerso == 0f) { rampa = 0f; return }
             if (System.nanoTime() - t.ultimoSuonoNs > BLOCCATO_NS) {
                 diario("⚠ FFmpeg non manda suono da 20 s: lo chiudo e riapro"); t.dec.abbandona("bloccato senza suono"); return
