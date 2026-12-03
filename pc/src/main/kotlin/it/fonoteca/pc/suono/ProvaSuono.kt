@@ -9,6 +9,8 @@ import it.fonoteca.sorgenti.SoundCloud
 import it.fonoteca.sorgenti.YouTubeMusic
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Prova del motore del suono per il PC (fase 0, compito 55). Cerca "Ho paura di uscire", il brano dopo dalla radio e
@@ -35,7 +37,7 @@ fun main(args: Array<String>) {
     diario("Coda: " + coda.joinToString(" | ") { "${it.titolo} (${it.fonte}, ${it.durataSecondi} s)" })
 
     val formati = mutableMapOf<String, String>()
-    fun risolvi(br: Brano): Sorgente = when (br.fonte) {
+    fun trovaIndirizzo(br: Brano): Sorgente = when (br.fonte) {
         Fonte.YOUTUBE_MUSIC -> Flussi.youtube(br.id).let { f ->
             formati[br.titolo] = f.formato + " client " + (Regex("[?&]c=([A-Z_]+)").find(f.url)?.groupValues?.get(1) ?: "?")
             val dur = Regex("[?&]dur=([0-9.]+)").find(f.url)?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1000).toLong() }
@@ -50,7 +52,17 @@ fun main(args: Array<String>) {
     val wav = RegistratoreWav(File(cartella, "uscita.wav"))
     val linea: Linea = runCatching { LineaJavaSound() }.onSuccess { diario("Uscita: ${it.descrizione}") }
         .getOrElse { diario("Nessuna uscita audio ($it): uso l'orologio finto"); LineaFinta() }
-    val m = Motore(linea, ::risolvi, Rete.USER_AGENT_BROWSER, wav, ::diario)
+    val risolutore = object : RisolutoreAudio {
+        override fun risolvi(brano: Brano) = trovaIndirizzo(brano)
+        override fun dimentica(brano: Brano) {} // nessuna cache qui: ogni risoluzione è già nuova
+    }
+    val m = Motore(linea, risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Default.limitedParallelism(1), wav, ::diario)
+    // Chi comanda, il più semplice: il successivo è il brano dopo nella lista.
+    val finita = AtomicBoolean(false)
+    m.ascoltatore = object : AscoltatoreMotore {
+        override fun alCambio(brano: Brano, motivo: MotivoCambio) = m.impostaSuccessivo(coda.getOrNull(coda.indexOf(brano) + 1))
+        override fun allaFine() = finita.set(true)
+    }
     m.muto = !adAltaVoce
     m.dissolvenzaSecondi = 5
     m.effetti.eqAttivo = true; m.effetti.guadagni = Preset.ROCK.guadagni
@@ -58,14 +70,15 @@ fun main(args: Array<String>) {
 
     fun aspettaBrano(br: Brano?, massimoMs: Long) {
         val fine = System.currentTimeMillis() + massimoMs
-        while (m.branoCorrente != br && System.currentTimeMillis() < fine) attendi(50)
-        if (m.branoCorrente != br) diario("⚠ non è arrivato ${br?.titolo ?: "il silenzio"} entro ${massimoMs / 1000} s")
+        fun arrivato() = if (br == null) finita.get() else m.branoCorrente == br
+        while (!arrivato() && System.currentTimeMillis() < fine) attendi(50)
+        if (!arrivato()) diario("⚠ non è arrivato ${br?.titolo ?: "il silenzio"} entro ${massimoMs / 1000} s")
     }
     fun posizione() = diario("   posizione ${m.posizioneMs / 1000.0} s di ${m.durataMs?.div(1000.0)} s")
 
     // 1. "Ho paura di uscire" da 30 s prima della fine, poi passaggio con dissolvenza al brano della radio.
     val durA = (a.durataSecondi ?: 200) * 1000L
-    m.suona(coda, 0, daMs = durA - 30_000)
+    m.apri(a, daMs = durA - 30_000); m.impostaSuccessivo(b)
     aspettaBrano(a, 20_000); attendi(3000); posizione()
     aspettaBrano(b, 60_000); attendi(2000); posizione()
     // 2. Pausa e ripresa, salti avanti e indietro.
@@ -79,7 +92,7 @@ fun main(args: Array<String>) {
     if (c != null) {
         aspettaBrano(c, 60_000); attendi(10_000); posizione()
         m.salta(40_000); attendi(6000); posizione()
-        m.prossimo()
+        m.salta((m.durataMs ?: 0L) - 3000) // verso la fine: la coda finisce
     }
     aspettaBrano(null, 60_000)
 
