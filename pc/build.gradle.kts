@@ -105,5 +105,7 @@ tasks.register<JavaExec>("scatti") {
 }
 
 tasks.test {
+    // La prova contro YouTube vero si lancia solo a richiesta: -Pdalvivo
+    if (!project.hasProperty("dalvivo")) exclude("**/*DalVivo*")
     testLogging { events("passed", "failed", "skipped"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
