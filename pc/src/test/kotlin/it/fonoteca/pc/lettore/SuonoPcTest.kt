@@ -5,7 +5,9 @@ import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.apriDatabasePc
 import it.fonoteca.dati.chiave
 import it.fonoteca.pc.suono.BancoMotore
+import it.fonoteca.pc.suono.Decodificatore
 import it.fonoteca.pc.suono.LineaFinta
+import it.fonoteca.pc.suono.RegistratoreWav
 import it.fonoteca.pc.suono.MotivoFermata
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.suono.RisolutoreAudio
@@ -20,7 +22,9 @@ import java.io.File
 import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -112,6 +116,53 @@ class SuonoPcTest {
         aspetta("la ricerca finisce") { sulPrincipale { s.lettore.ricercaRadio.value?.inCorso != true } }
         aspetta("la linguetta resta quella scelta") { runBlocking { s.lettore.modoRadio.first() } == ModoRadio.ARTISTA }
         s.close()
+    }
+
+    private fun conRadio(sorgente: SorgenteRadioFinta, registro: RegistratoreWav? = null) =
+        SuonoPc(Motore({ LineaFinta() }, banco.risolutore, "Brotify-prova", principale, registro), principale,
+            radio = RadioPc(sorgente, MutableStateFlow(ModoRadio.GENERE), {}, vigileInPausa = { false }))
+            .also { it.motore.volumeUniforme = false }
+
+    /** W7b a toni: coda di due brani, la radio arriva mentre suona il penultimo, con una sola ricerca e senza doppioni. */
+    @Test fun conDueBraniLaRadioArrivaSulPenultimoUnaVoltaSolaELaMusicaContinua() {
+        val a = tono("a", 2); val b = tono("b", 2, 550); val r1 = tono("r1", 3, 660); val r2 = tono("r2", 3, 770)
+        val sorgente = SorgenteRadioFinta(listOf(a, r1, r2))
+        val s = conRadio(sorgente)
+        var codaAlCambio = -1
+        sulPrincipale { s.lettore.alCambioBrano += { br -> if (br?.id == "b") codaAlCambio = s.lettore.coda.value.brani.size } }
+        sulPrincipale { s.lettore.suona(listOf(a, b), 0) }
+        aspetta("r1 suona") { sulPrincipale { s.lettore.stato.value.let { it.brano?.id == "r1" && it.posizioneMs > 300 } } }
+        assertEquals("all'inizio di b la radio c'è già", 4, sulPrincipale { codaAlCambio })
+        assertEquals("la prima ricerca è da b, una volta sola", "b", sorgente.semi().first())
+        assertEquals(1, sorgente.semi().count { it == "b" })
+        assertEquals("il brano già in coda non torna", listOf("a", "b", "r1", "r2"), sulPrincipale { s.lettore.coda.value.brani.map { it.id } })
+        s.close()
+    }
+
+    /** W7b a toni: la radio risponde a coda finita; la musica riparte dal primo brano nuovo, che entra lungo. */
+    @Test fun aCodaFinitaLaRadioRiparteDalPrimoNuovoConLEntrataLunga() {
+        val a = tono("a", 2); val b = tono("b", 2, 550); val r1 = tono("r1", 4, 660)
+        val sorgente = SorgenteRadioFinta(listOf(r1)).apply { cancello = CompletableDeferred() }
+        val wav = cartella.newFile("uscita.wav")
+        val registro = RegistratoreWav(wav)
+        val s = conRadio(sorgente, registro)
+        s.motore.dissolvenzaSecondi = 1
+        sulPrincipale { s.lettore.suona(listOf(a, b), 0) }
+        aspetta("coda finita") { sulPrincipale { s.lettore.stato.value.let { it.brano?.id == "b" && !it.inRiproduzione } } }
+        Thread.sleep(300)
+        assertEquals("una sola ricerca, ancora in volo", listOf("b"), sorgente.semi())
+        sorgente.cancello!!.complete(Unit)
+        aspetta("r1 suona") { sulPrincipale { s.lettore.stato.value.let { it.brano?.id == "r1" && it.posizioneMs > 2_500 } } }
+        assertEquals(listOf("a", "b", "r1"), sulPrincipale { s.lettore.coda.value.brani.map { it.id } })
+        s.close(); registro.close()
+        val f = Decodificatore.FREQUENZA
+        val x = banco.leggiWav(wav)
+        val giunto = s.motore.misure.eventi.first { it.first == "inizio di \"r1\"" }.second.toInt()
+        val pieno = banco.db(x, giunto + 14 * f / 10, giunto + 19 * f / 10)
+        assertTrue("r1 suona: $pieno", pieno > -20)
+        // A 1 dB dal pieno la curva arriva al 91 % dell'entrata: circa 910 ms con la dissolvenza di 1 s (a mano 320).
+        val salita = banco.salitaMs(x, giunto, pieno)
+        assertTrue("entrata lunga come la dissolvenza: $salita ms", salita in 750..1100)
     }
 
     @Test fun iTemiAOgniBranoCambianoAlSecondoBrano() {

@@ -17,7 +17,6 @@ import it.fonoteca.ui.tema.MotoreTemi
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -25,7 +24,7 @@ import kotlinx.coroutines.runBlocking
  * prima della finestra e chiusi all'uscita. Stato, eventi e `alCambioBrano` stanno sul thread [principale] (sul PC
  * Dispatchers.Main di Swing, nelle prove uno di prova); la posizione arriva dal Motore quattro volte al secondo. Qui si
  * collegano anche il volume dell'app, il livello della musica per gli sfondi, i temi "a ogni brano" e l'avviso della
- * fermata. Nessuna richiesta finché non si preme play: crearlo non apre niente.
+ * fermata, la radio. Nessuna richiesta finché non si preme play: crearlo non apre niente.
  */
 class SuonoPc(
     val motore: Motore,
@@ -36,8 +35,10 @@ class SuonoPc(
     orologio: () -> Long = System::currentTimeMillis,
     /** Coda salvata e cronologia (W7a); senza, il lettore non ricorda niente (le prove del solo suono). */
     private val memoria: MemoriaLettore? = null,
+    /** La radio (W7b); quella predefinita non cerca niente (le prove del solo suono). */
+    private val radio: RadioPc = RadioPc.senzaRete(),
 ) : AutoCloseable {
-    val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio, memoria), orologio = orologio)
+    val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio, memoria, radio), orologio = orologio)
     val volume = VolumePc(volumeIniziale, applica = { motore.volume = it }, salva = salvaVolume)
     val finestra = SuonoFinestra(lettore, volume) { motore.livelloMusica }
 
@@ -62,23 +63,26 @@ class SuonoPc(
             lettore.close()
         }
         motore.close()
+        radio.close()
         memoria?.close()
     }
 
-    /** Quello che il lettore lascia fare alla finestra: la cronologia e l'avviso della fermata (radio: W7b). */
-    private class GanciFinestra(
+    /**
+     * Quello che il lettore lascia fare alla finestra: la radio, la cronologia e l'avviso della fermata. Non privata:
+     * le prove della radio la montano sopra il Motore finto.
+     */
+    internal class GanciFinestra(
         private val avvisi: Avvisatore?,
         private val orologio: () -> Long,
         private val memoria: MemoriaLettore?,
+        private val radio: RadioPc,
     ) : GanciLettore {
-        /** La linguetta scelta resta accesa anche senza il salvataggio vero (W7b). */
-        private val modo = MutableStateFlow(ModoRadio.GENERE)
-        override val modoRadio: Flow<ModoRadio> = modo
-        override fun salvaModoRadio(m: ModoRadio) { modo.value = m }
-
-        /** Senza la ricerca dei brani (W7b) la risposta è subito vuota: la Coda dice "nessun brano" invece di restare su "Cerco…". */
-        override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
-        override fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
+        override val modoRadio: Flow<ModoRadio> = radio.modoRadio
+        override fun salvaModoRadio(m: ModoRadio) = radio.salvaModo(m)
+        override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) =
+            radio.aFineCoda(seme, presenti, modo, risposta)
+        override fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) =
+            radio.rifai(seme, presenti, modo, risposta)
         override fun ascolto(a: Ascolto, brano: Brano) { memoria?.registra(a, brano) }
         override fun fermata(motivo: MotivoFermata) { avvisi?.avvisa(testoFermata(motivo, Rete.vigile.pausaFinoA, orologio())) }
     }

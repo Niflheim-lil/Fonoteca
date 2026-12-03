@@ -81,6 +81,19 @@ class BancoMotore(private val cartella: TemporaryFolder) : AutoCloseable {
         return 20 * log10(sqrt(s / (a - da)).coerceAtLeast(1e-7))
     }
 
+    /**
+     * Quanti ms ci mette l'entrata: dal primo suono dopo il fotogramma [da] (un brano aperto a mano può partire dopo un
+     * attimo di silenzio, il tempo di aprire FFmpeg) a 1 dB dal livello [pieno], a blocchi di 10 ms.
+     */
+    fun salitaMs(x: FloatArray, da: Int, pieno: Double): Long {
+        val passo = f / 100
+        var i = da
+        while (i + passo < x.size && db(x, i, i + passo) < -70) i += passo
+        val inizio = i
+        while (i + passo < x.size && db(x, i, i + passo) < pieno - 1) i += passo
+        return (i - inizio) * 1000L / f
+    }
+
     /** Frequenza dominante fra [da] e [a], dai passaggi per lo zero. */
     fun frequenza(x: FloatArray, da: Int, a: Int): Double {
         var passaggi = 0

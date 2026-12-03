@@ -9,11 +9,11 @@ import kotlinx.coroutines.flow.flowOf
 
 /**
  * Quello che il lettore del PC lascia fare ad altri: la scelta della radio salvata e la ricerca dei suoi brani (W7b,
- * CostruttoreRadio), la cronologia degli ascolti (W7a), l'avviso della fermata. Nelle prove un finto che annota. Le risposte possono arrivare
+ * [RadioPc]), la cronologia degli ascolti (W7a), l'avviso della fermata. Nelle prove un finto che annota. Le risposte possono arrivare
  * da qualunque thread: il lettore le riporta sul suo.
  */
 interface GanciLettore {
-    /** La scelta della radio salvata; finché non c'è il salvataggio vero, quella di partenza. */
+    /** La scelta della radio salvata; senza salvataggio, quella di partenza. */
     val modoRadio: Flow<ModoRadio> get() = flowOf(ModoRadio.GENERE)
 
     fun salvaModoRadio(m: ModoRadio) {}
@@ -31,7 +31,10 @@ interface GanciLettore {
      */
     fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) {}
 
-    /** La radio rifatta nel modo [modo] dopo un cambio di linguetta nella Coda; [risposta] come sopra. */
+    /**
+     * La radio rifatta nel modo [modo] dopo un cambio di linguetta nella Coda; [risposta] come sopra, salvo per una
+     * ricerca superata da un cambio nuovo, che si può annullare senza risposta (il suo turno è già chiuso).
+     */
     fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) {}
 
     /**

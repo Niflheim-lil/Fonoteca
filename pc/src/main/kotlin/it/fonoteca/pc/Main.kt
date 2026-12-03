@@ -17,6 +17,7 @@ import it.fonoteca.Registro
 import it.fonoteca.dati.brano
 import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.MemoriaLettore
+import it.fonoteca.pc.lettore.RadioPc
 import it.fonoteca.pc.lettore.SuonoPc
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.suono.RisolutoreAudio
@@ -104,8 +105,8 @@ private val MISURA_GRANDE_MINIMA = 400.dp
 /**
  * Il suono della finestra: il Motore vero con il [risolutore], le casse nella cartella vera e l'uscita finta nelle altre
  * (aperte al primo play), eventi e stato sul thread di Swing, il volume salvato, i temi "a ogni brano", la coda salvata
- * e la cronologia sul database e sul DataStore del PC. La coda di prima torna ferma: nessuna richiesta finché non si
- * preme play.
+ * e la cronologia sul database e sul DataStore del PC, la radio con la scelta nelle Preferenze del PC. La coda di prima
+ * torna ferma: nessuna richiesta finché non si preme play.
  */
 private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: AvvisiFinestra, risolutore: RisolutoreAudio): SuonoPc {
     val vere = SuonoPc.casseVere(cartella)
@@ -113,6 +114,7 @@ private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: Avvis
     val motore = Motore(SuonoPc.uscita(vere), risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Main, diario = { Registro.d("Motore", it) })
     val volume = runBlocking { servizi.impostazioniPc.volume() }
     val memoria = MemoriaLettore({ servizi.db }, servizi.preferenze, Dispatchers.Main, diario = { Registro.d("Memoria", "salvato: $it") })
-    return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi, memoria = memoria)
+    val radio = RadioPc.delPc({ servizi.db }, servizi.preferenze)
+    return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi, memoria = memoria, radio = radio)
         .also { it.collegaTemi(servizi.temi) }
 }

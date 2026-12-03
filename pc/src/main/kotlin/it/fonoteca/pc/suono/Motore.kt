@@ -152,7 +152,7 @@ class Motore(
         else (10 * log10(energiaUscita.coerceAtLeast(1e-12))).coerceAtLeast(SILENZIO_DB)
 
     private sealed interface Comando {
-        data class Apri(val brano: Brano, val daMs: Long, val suona: Boolean) : Comando
+        data class Apri(val brano: Brano, val daMs: Long, val suona: Boolean, val entrataLunga: Boolean) : Comando
         data class ImpostaSuccessivo(val brano: Brano?) : Comando
         data object Pausa : Comando
         data object Riprendi : Comando
@@ -281,9 +281,11 @@ class Motore(
     // ---- Comandi (da qualunque thread) ----
     /**
      * Mette [brano] in ascolto da [daMs]; con [suona] falso resta fermo lì senza chiedere niente alla rete. Il posto del
-     * successivo si svuota: chi comanda lo imposta rispondendo ad `alCambio`, non subito dopo questa chiamata.
+     * successivo si svuota: chi comanda lo imposta rispondendo ad `alCambio`, non subito dopo questa chiamata. Con
+     * [entrataLunga] entra come dopo un passaggio da solo.
      */
-    override fun apri(brano: Brano, daMs: Long, suona: Boolean) = comandi.put(Comando.Apri(brano, daMs, suona))
+    override fun apri(brano: Brano, daMs: Long, suona: Boolean, entrataLunga: Boolean) =
+        comandi.put(Comando.Apri(brano, daMs, suona, entrataLunga))
     /** Il brano che verrà dopo quello in ascolto (null: nessuno, la coda finisce lì). */
     override fun impostaSuccessivo(brano: Brano?) = comandi.put(Comando.ImpostaSuccessivo(brano))
     override fun pausa() = comandi.put(Comando.Pausa)
@@ -633,7 +635,7 @@ class Motore(
                 erroriDiFila = 0
                 cambiaPosto(c.brano, MotivoCambio.COMANDO)
                 inPausa = !c.suona
-                if (c.suona) { aperturaChiestaNs = System.nanoTime(); apriPosto(c.daMs, automatica = false) } else fermo(c.daMs)
+                if (c.suona) { aperturaChiestaNs = System.nanoTime(); apriPosto(c.daMs, automatica = c.entrataLunga) } else fermo(c.daMs)
             }
             Comando.Ferma -> {
                 chiudiTutto(); buttaLinea()

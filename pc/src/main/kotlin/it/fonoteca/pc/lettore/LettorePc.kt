@@ -90,6 +90,13 @@ class LettorePc(
     private var pianoGiroNuovo = false
     /** Gli id dei semi della radio a fine coda già chiesti con questa coda. */
     private val semiUsati = mutableSetOf<String>()
+    /**
+     * I semi la cui ricerca non ha ancora risposto: a coda finita il telefono richiederebbe lo stesso seme, qui si
+     * aspetta la risposta in volo, che trova la coda finita e fa ripartire la musica (una ricerca per seme).
+     */
+    private val semiInVolo = mutableSetOf<String>()
+    /** Cresce a ogni coda nuova: la radio chiesta per una coda di prima, se risponde dopo, non si aggiunge a questa. */
+    private var sessione = 0
 
     // ---- Il suono
     /** Il Motore ha il brano in ascolto: dopo il primo play (prima, coda ripristinata o caricata, nessuna richiesta). */
@@ -179,7 +186,7 @@ class LettorePc(
         // Come ripristinaCoda del telefono: se intanto si è già messo qualcosa in coda non si tocca niente.
         if (brani.isEmpty() || voci.isNotEmpty()) return
         lasciaIlMotore()
-        guida.ferma(); semiUsati.clear()
+        guida.ferma(); codaNuovaPerLaRadio()
         voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
         val v = voci[indice.coerceIn(0, voci.size - 1)]
         vuoleSuonare = false; finita = false; fermoPerErrore = false; dopoErrore = false; pronta = true
@@ -195,7 +202,7 @@ class LettorePc(
             SceltaSuona.Niente -> {}
             SceltaSuona.GiaInAscolto -> if (!inRiproduzione) playPausa()
             is SceltaSuona.CodaNuova -> {
-                guida.ferma(); semiUsati.clear()
+                guida.ferma(); codaNuovaPerLaRadio()
                 motore.codaNuova()
                 voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
                 pronta = true
@@ -334,6 +341,7 @@ class LettorePc(
         semiUsati.clear()
         when {
             voci.isEmpty() -> {
+                codaNuovaPerLaRadio()
                 lasciaIlMotore()
                 vuoleSuonare = false; finita = false; fermoPerErrore = false; dopoErrore = false; pronta = false
                 cambiaCorrente(null, PassaggioBrano.CODA_NUOVA)
@@ -451,26 +459,48 @@ class LettorePc(
 
     // ---------------------------------------------------------------- Radio
 
-    /** La radio a fine coda (ServizioFonoteca.radioSeServe): solo col brano nel Motore, mai prima del play. */
+    /**
+     * La radio a fine coda (ServizioFonoteca.radioSeServe): solo col brano nel Motore, mai prima del play, e una sola
+     * ricerca alla volta per seme ([semiInVolo]).
+     */
     private fun radioSeServe(ripartiAllaFine: Boolean = false) {
         if (!nelMotore) return
         val brani = voci.map { it.brano }
         val seme = RadioAFineCoda.semeDaChiedere(brani, indice, ripeti, semiUsati, ripartiAllaFine) ?: return
-        semiUsati += seme.id
-        ganci.radioAFineCoda(seme, brani, modoScelto) { nuovi -> sulPrincipale { radioArrivata(seme, nuovi, ripartiAllaFine) } }
+        if (seme.id in semiInVolo) return
+        semiUsati += seme.id; semiInVolo += seme.id
+        val s = sessione
+        ganci.radioAFineCoda(seme, brani, modoScelto) { nuovi -> sulPrincipale { radioArrivata(s, seme, nuovi, ripartiAllaFine) } }
     }
 
-    private fun radioArrivata(seme: Brano, nuovi: List<Brano>, ripartiAllaFine: Boolean) {
+    /**
+     * I brani della radio a fine coda chiesti nella sessione [s]. Come il telefono decide sulla coda di adesso; in più
+     * una risposta per una coda di prima si scarta e i brani che intanto sono già in coda non si aggiungono di nuovo.
+     */
+    private fun radioArrivata(s: Int, seme: Brano, nuovi: List<Brano>, ripartiAllaFine: Boolean) {
+        if (s != sessione) return
+        semiInVolo -= seme.id
         if (corrente == null) return
-        val radio = nuovi.map { Voce(it, OrigineVoce.RADIO) }
-        when (RadioAFineCoda.arrivo(nuovi.size, voci.size, indice, finita, ripartiAllaFine)) {
+        val radio = RadioAFineCoda.senzaDoppioni(nuovi, voci.map { it.brano }).map { Voce(it, OrigineVoce.RADIO) }
+        when (RadioAFineCoda.arrivo(radio.size, voci.size, indice, finita, ripartiAllaFine)) {
+            // Lista vuota: si riprova al prossimo cambio di brano, mai subito (niente giri di richieste).
             ArrivoRadio.RIPROVA_DOPO -> semiUsati -= seme.id
             ArrivoRadio.LASCIA -> {}
             // Il telefono riparte con un salto (seekTo): per la cronologia il brano finito non risulta completato.
-            ArrivoRadio.RIPARTI_DAL_SUCCESSIVO -> voci.getOrNull(indice + 1)?.let { passaA(it, PassaggioBrano.A_MANO, suona = true) }
+            ArrivoRadio.RIPARTI_DAL_SUCCESSIVO ->
+                voci.getOrNull(indice + 1)?.let { passaA(it, PassaggioBrano.A_MANO, suona = true, entrataLunga = true) }
             ArrivoRadio.AGGIUNGI -> { voci = voci + radio; aggiornaSuccessivo(); pubblica() }
-            ArrivoRadio.AGGIUNGI_E_RIPARTI -> { voci = voci + radio; passaA(radio[0], PassaggioBrano.A_MANO, suona = true) }
+            ArrivoRadio.AGGIUNGI_E_RIPARTI -> {
+                voci = voci + radio
+                passaA(radio[0], PassaggioBrano.A_MANO, suona = true, entrataLunga = true)
+            }
         }
+    }
+
+    /** Una coda nuova: i semi si possono chiedere di nuovo e le risposte per la coda di prima non valgono più. */
+    private fun codaNuovaPerLaRadio() {
+        semiUsati.clear(); semiInVolo.clear()
+        sessione++
     }
 
     /** I brani della radio rifatta dopo un cambio di modo (Riproduzione.cambiaModoRadio), se il turno è ancora quello. */
@@ -510,13 +540,13 @@ class LettorePc(
 
     /**
      * Si passa alla voce [v] dall'inizio. Col brano già nel Motore (o se deve suonare) lo si apre lì; altrimenti si
-     * cambia solo la coda, senza richieste.
+     * cambia solo la coda, senza richieste. [entrataLunga]: la musica riparte con la radio a coda finita.
      */
-    private fun passaA(v: Voce, passaggio: PassaggioBrano, suona: Boolean) {
+    private fun passaA(v: Voce, passaggio: PassaggioBrano, suona: Boolean, entrataLunga: Boolean = false) {
         finita = false; fermoPerErrore = false; dopoErrore = false
         vuoleSuonare = suona
         cambiaCorrente(v, passaggio)
-        if (nelMotore || suona) { apriNelMotore(v, 0, suona); radioSeServe() }
+        if (nelMotore || suona) { apriNelMotore(v, 0, suona, entrataLunga); radioSeServe() }
         pubblica()
     }
 
@@ -538,12 +568,12 @@ class LettorePc(
         finita = false
     }
 
-    private fun apriNelMotore(v: Voce, daMs: Long, suona: Boolean) {
+    private fun apriNelMotore(v: Voce, daMs: Long, suona: Boolean, entrataLunga: Boolean = false) {
         nelMotore = true
         atteso = v.brano; attesoColProssimo = false; saltoAtteso = null
         piano = null
         inCaricamento = suona
-        motore.apri(v.brano, daMs, suona)
+        motore.apri(v.brano, daMs, suona, entrataLunga)
     }
 
     /**
@@ -601,7 +631,7 @@ class LettorePc(
     private fun inserisci(pos: Int, nuove: List<Voce>) {
         voci = voci.take(pos) + nuove + voci.drop(pos)
         if (corrente == null) {
-            semiUsati.clear()
+            codaNuovaPerLaRadio()
             finita = false; fermoPerErrore = false; dopoErrore = false
             giro = listOf(voci[0].chiave)
             cambiaCorrente(voci[0], PassaggioBrano.CODA_NUOVA)

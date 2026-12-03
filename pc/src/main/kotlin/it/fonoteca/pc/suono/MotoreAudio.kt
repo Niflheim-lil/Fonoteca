@@ -12,9 +12,11 @@ interface MotoreAudio {
 
     /**
      * Mette [brano] in ascolto da [daMs] (evento `alCambio` con [MotivoCambio.COMANDO]); con [suona] falso resta fermo
-     * lì senza chiedere niente alla rete. Il posto del successivo si svuota.
+     * lì senza chiedere niente alla rete. Il posto del successivo si svuota. Con [entrataLunga] il brano entra come
+     * dopo un passaggio da solo (lunga quanto la dissolvenza) invece dell'attimo contro lo scatto: la musica che riparte
+     * con la radio a coda finita (entrataLungaAlProssimo del telefono).
      */
-    fun apri(brano: Brano, daMs: Long = 0, suona: Boolean = true)
+    fun apri(brano: Brano, daMs: Long = 0, suona: Boolean = true, entrataLunga: Boolean = false)
 
     /** Il brano che verrà dopo quello in ascolto (null: nessuno, la coda finisce lì). */
     fun impostaSuccessivo(brano: Brano?)

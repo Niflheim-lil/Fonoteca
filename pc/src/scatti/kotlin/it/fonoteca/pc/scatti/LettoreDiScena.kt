@@ -19,7 +19,7 @@ class MotoreDiScena : MotoreAudio {
     override var ascoltatore: AscoltatoreMotore? = null
     val comandi = mutableListOf<String>()
 
-    override fun apri(brano: Brano, daMs: Long, suona: Boolean) {
+    override fun apri(brano: Brano, daMs: Long, suona: Boolean, entrataLunga: Boolean) {
         comandi += "apri ${brano.id}"
         ascoltatore?.run {
             alCambio(brano, MotivoCambio.COMANDO)

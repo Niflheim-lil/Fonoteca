@@ -448,7 +448,7 @@ class LettorePcTest {
         assertEquals("a coda finita si chiede di nuovo", 2, ganci.radio.size)
         pulisci()
         rispondiRadio(listOf(R1, R2))
-        assertEquals("arrivati a coda finita: si riparte dal primo", listOf("apri r1 da 0"), motore.comandi)
+        assertEquals("arrivati a coda finita: si riparte dal primo, con l'entrata lunga", listOf("apri r1 da 0 lunga"), motore.comandi)
         assertEquals(listOf("a", "b", "c", "r1", "r2"), ids())
     }
 
@@ -585,8 +585,19 @@ class LettorePcTest {
 
     @Test fun laCodaFinitaSenzaErroriChiedeLaRadio() {
         suonaEConferma(listOf(A))
+        rispondiRadio(emptyList())
         motore.finisceDaSolo(); eventi()
         assertEquals("a coda finita anche col seme già usato", 2, ganci.radio.size)
+    }
+
+    @Test fun aCodaFinitaConLaRicercaDelloStessoSemeInVoloNonSeNeChiedeUnAltra() {
+        suonaEConferma(listOf(A))
+        motore.finisceDaSolo(); eventi()
+        assertEquals("una ricerca per seme", 1, ganci.radio.size)
+        pulisci()
+        rispondiRadio(listOf(R1, R2))
+        assertEquals("la risposta trova la coda finita e riparte", listOf("apri r1 da 0 lunga"), motore.comandi)
+        assertEquals(listOf("a", "r1", "r2"), ids())
     }
 
     @Test fun laFermataDelMotoreMetteInPausaEPlayRiprova() {

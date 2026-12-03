@@ -19,8 +19,8 @@ class MotoreFinto : MotoreAudio {
     private var ultimoAperto: Brano? = null
     var successivo: Brano? = null; private set
 
-    override fun apri(brano: Brano, daMs: Long, suona: Boolean) {
-        comandi += "apri ${brano.id} da $daMs" + if (suona) "" else " fermo"
+    override fun apri(brano: Brano, daMs: Long, suona: Boolean, entrataLunga: Boolean) {
+        comandi += "apri ${brano.id} da $daMs" + (if (suona) "" else " fermo") + (if (entrataLunga) " lunga" else "")
         ultimoAperto = brano; successivo = null
     }
     override fun impostaSuccessivo(brano: Brano?) { comandi += "successivo ${brano?.id ?: "nessuno"}"; successivo = brano }

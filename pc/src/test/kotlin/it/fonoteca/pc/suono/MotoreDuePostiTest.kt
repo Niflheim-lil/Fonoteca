@@ -338,6 +338,27 @@ class MotoreDuePostiTest {
         assertEquals("a metà entrata circa -22 dB", pieno - 22.5, banco.db(x, giunto + f / 2 - f / 40, giunto + f / 2 + f / 40), 3.0)
         assertTrue("dopo un secondo il volume è pieno", banco.db(x, giunto + f + f / 10, giunto + f + f / 2) > pieno - 0.5)
     }
+
+    /** W7b: la musica che riparte con la radio a coda finita entra lunga come dopo un passaggio da solo; un tocco no. */
+    @Test fun lAperturaConLEntrataLungaEntraComeUnPassaggioDaSolo() {
+        val a = tono("a", 440, 3); val b = tono("b", 660, 3)
+        val chi = ChiComanda()
+        val m = banco.motore(registro, chi)
+        m.dissolvenzaSecondi = 1
+        m.apri(a, entrataLunga = true)
+        chi.aspetta("a oltre 2 s") { m.branoCorrente?.id == "a" && m.posizioneMs > 2000 }
+        m.apri(b)
+        chi.aspettaFine()
+        assertEquals(listOf("a" to COMANDO, "b" to COMANDO), chi.cambi.toList())
+        val x = chiudiERegistrazione(m, chi)
+        val ga = fotogramma(m, "inizio di \"a\"")
+        val gb = fotogramma(m, "inizio di \"b\"")
+        // A 1 dB dal pieno la curva arriva al 91 % dell'entrata: circa 910 ms per a (1 s), 320 ms per b (350 ms).
+        val salitaA = banco.salitaMs(x, ga, banco.db(x, ga + 14 * f / 10, ga + 19 * f / 10))
+        val salitaB = banco.salitaMs(x, gb, banco.db(x, gb + 14 * f / 10, gb + 19 * f / 10))
+        assertTrue("a entra lunga come la dissolvenza (1 s): $salitaA ms", salitaA in 750..1100)
+        assertTrue("b, aperto a mano, entra subito: $salitaB ms", salitaB < 450)
+    }
 }
 
 /** Il margine misurato con il Motore vero per la prima posizione dopo un salto, sotto la tolleranza di LettorePc. */
