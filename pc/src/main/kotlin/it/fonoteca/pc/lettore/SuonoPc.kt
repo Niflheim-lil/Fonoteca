@@ -1,5 +1,6 @@
 package it.fonoteca.pc.lettore
 
+import it.fonoteca.dati.Ascolto
 import it.fonoteca.pc.eCartellaVera
 import it.fonoteca.pc.suono.Linea
 import it.fonoteca.pc.suono.LineaFinta
@@ -32,24 +33,39 @@ class SuonoPc(
     salvaVolume: (Int) -> Unit = {},
     avvisi: Avvisatore? = null,
     orologio: () -> Long = System::currentTimeMillis,
+    /** Coda salvata e cronologia (W7a); senza, il lettore non ricorda niente (le prove del solo suono). */
+    private val memoria: MemoriaLettore? = null,
 ) : AutoCloseable {
-    val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio))
+    val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio, memoria), orologio = orologio)
     val volume = VolumePc(volumeIniziale, applica = { motore.volume = it }, salva = salvaVolume)
     val finestra = SuonoFinestra(lettore, volume) { motore.livelloMusica }
+
+    // La coda di prima torna ferma, senza chiedere niente: il primo play la fa suonare dal punto salvato.
+    init { memoria?.avvia(lettore) }
 
     /** I temi "a ogni brano": come FonotecaApp sul telefono, con la stessa chiave ("FONTE:id"). */
     fun collegaTemi(temi: MotoreTemi) {
         lettore.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) }
     }
 
-    /** Il lettore smette di seguire il Motore, il Motore chiude FFmpeg, i suoi thread e la linea audio. */
+    /**
+     * Prima la coda e il punto di adesso, poi il lettore chiude l'ascolto in corso (come il servizio del telefono che si
+     * ferma) e smette di seguire il Motore, il Motore chiude FFmpeg, i suoi thread e la linea audio; infine si aspetta
+     * che coda e cronologia siano scritte, prima che chi chiama chiuda il database.
+     */
     override fun close() {
+        memoria?.salvaOra()
         lettore.close()
         motore.close()
+        memoria?.close()
     }
 
-    /** Quello che il lettore lascia fare alla finestra: per ora l'avviso della fermata (cronologia e radio: W7). */
-    private class GanciFinestra(private val avvisi: Avvisatore?, private val orologio: () -> Long) : GanciLettore {
+    /** Quello che il lettore lascia fare alla finestra: la cronologia e l'avviso della fermata (radio: W7b). */
+    private class GanciFinestra(
+        private val avvisi: Avvisatore?,
+        private val orologio: () -> Long,
+        private val memoria: MemoriaLettore?,
+    ) : GanciLettore {
         /** La linguetta scelta resta accesa anche senza il salvataggio vero (W7b). */
         private val modo = MutableStateFlow(ModoRadio.GENERE)
         override val modoRadio: Flow<ModoRadio> = modo
@@ -58,6 +74,7 @@ class SuonoPc(
         /** Senza la ricerca dei brani (W7b) la risposta è subito vuota: la Coda dice "nessun brano" invece di restare su "Cerco…". */
         override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
         override fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
+        override fun ascolto(a: Ascolto, brano: Brano) { memoria?.registra(a, brano) }
         override fun fermata(motivo: MotivoFermata) { avvisi?.avvisa(testoFermata(motivo, Rete.vigile.pausaFinoA, orologio())) }
     }
 

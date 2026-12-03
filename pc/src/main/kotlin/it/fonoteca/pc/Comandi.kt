@@ -26,7 +26,9 @@ interface AzioniFinestra {
     fun ripristinaCopia(file: File): EsitoCopia
     /**
      * Suona [cosa]: una chiave ("yt:<id>", "sc:<indirizzo>", dal database se c'è) o il percorso di un file del PC; vuoto
-     * riprende il brano in pausa. Risponde "OK" o "ERRORE <motivo>".
+     * riprende il brano in pausa. "<chiave> <file>" suona il brano della chiave servito dal file invece che dalla rete:
+     * un brano della libreria di prova entra così in coda salvata e cronologia senza richieste (i file da soli no, non
+     * sono brani della libreria). Risponde "OK" o "ERRORE <motivo>".
      */
     fun suona(cosa: String): String
     /** Mette in pausa (se suona). */
@@ -37,8 +39,8 @@ interface AzioniFinestra {
  * Lo stato della finestra per la prova di fumo: misura esterna della finestra in dp (non quella del contenuto, su cui
  * si decide il layout), layout attivo (striscia, colonna, icone,
  * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), vista In
- * ascolto aperta, scheda attiva, pagine aperte, titolo del brano in ascolto e titoli della coda, brani conosciuti e playlist della libreria
- * (null se non letti). Del lettore (null senza suono): posizione in ms, in pausa, in caricamento e livello medio
+ * ascolto aperta, scheda attiva, pagine aperte, titolo del brano in ascolto e titoli della coda, brani conosciuti,
+ * playlist e ascolti in cronologia della libreria (null se non letti). Del lettore (null senza suono): posizione in ms, in pausa, in caricamento e livello medio
  * dell'uscita nell'ultimo secondo in dBFS (-120 senza suono), per ascoltare senza casse.
  */
 data class StatoFinestra(
@@ -66,7 +68,7 @@ data class StatoFinestra(
         append(",\"pagine\":").append(pagine.joinToString(",", "[", "]") { testoJson(it) })
         append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")
         append(",\"coda\":").append(coda.joinToString(",", "[", "]") { testoJson(it) })
-        append(",\"libreria\":").append(libreria?.let { "{\"brani\":${it.brani},\"playlist\":${it.playlist}}" } ?: "null")
+        append(",\"libreria\":").append(libreria?.let { "{\"brani\":${it.brani},\"playlist\":${it.playlist},\"ascolti\":${it.ascolti}}" } ?: "null")
         append(",\"posizioneMs\":").append(posizioneMs ?: "null")
         append(",\"inPausa\":").append(inPausa ?: "null")
         append(",\"inCaricamento\":").append(inCaricamento ?: "null")
@@ -91,7 +93,8 @@ data class StatoFinestra(
 /**
  * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI, SCHEDA
  * (home|cerca|libreria), IN_ASCOLTO apri|chiudi (la vista In ascolto; nella striscia non si apre), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
- * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende) e
+ * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende;
+ * "SUONA <chiave> <file>": il brano della chiave servito dal file) e
  * PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
  * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli

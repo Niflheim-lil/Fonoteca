@@ -60,6 +60,8 @@ class GanciFinti : GanciLettore {
     class Richiesta(val seme: Brano, val presenti: List<Brano>, val modo: ModoRadio?, val risposta: (List<Brano>) -> Unit)
 
     val ascolti = mutableListOf<Ascolto>()
+    /** Il brano di ogni riga di [ascolti]. */
+    val braniAscoltati = mutableListOf<Brano>()
     val modi = mutableListOf<ModoRadio>()
     val radio = mutableListOf<Richiesta>()
     val rifatte = mutableListOf<Richiesta>()
@@ -67,7 +69,7 @@ class GanciFinti : GanciLettore {
 
     override fun fermata(motivo: MotivoFermata) { fermate += motivo }
     override fun salvaModoRadio(m: ModoRadio) { modi += m }
-    override fun ascolto(a: Ascolto) { ascolti += a }
+    override fun ascolto(a: Ascolto, brano: Brano) { ascolti += a; braniAscoltati += brano }
     override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) { radio += Richiesta(seme, presenti, modo, risposta) }
     override fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) { rifatte += Richiesta(seme, presenti, modo, risposta) }
 }

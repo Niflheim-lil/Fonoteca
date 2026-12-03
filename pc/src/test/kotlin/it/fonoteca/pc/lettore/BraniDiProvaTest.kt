@@ -6,8 +6,10 @@ import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -42,5 +44,21 @@ class BraniDiProvaTest {
         r.dimentica(salvato)
         assertEquals("il file non passa dal risolutore vero", listOf("abc"), altro.chiesti.toList())
         assertEquals(listOf("abc"), altro.dimenticati.toList())
+        assertTrue("un file non è un brano della libreria", BraniDiProva.daFile(f))
+        assertFalse(BraniDiProva.daFile(salvato))
+    }
+
+    @Test fun unBranoDellaLibreriaServitoDaUnFileNonChiedeNiente() {
+        val altro = RisolutoreFinto().apply { sorgenti["xyz"] = { Sorgente("https://esempio/xyz", 1000L, null) } }
+        val r = BraniDiProva.conFileLocali(altro)
+        val wav = cartella.newFile("tono.wav")
+        r.serviDaFile("yt:abc", wav)
+        assertEquals(wav.absolutePath, r.risolvi(salvato).url)
+        r.dimentica(salvato)
+        val altroBrano = Brano(Fonte.YOUTUBE_MUSIC, "xyz", "xyz", emptyList(), null, null, null)
+        assertEquals("gli altri brani passano dal risolutore", "https://esempio/xyz", r.risolvi(altroBrano).url)
+        assertEquals(listOf("xyz"), altro.chiesti.toList())
+        assertTrue("il brano servito non si dimentica nel risolutore vero", altro.dimenticati.isEmpty())
+        assertFalse("resta un brano della libreria", BraniDiProva.daFile(salvato))
     }
 }

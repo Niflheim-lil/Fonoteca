@@ -2,10 +2,16 @@ package it.fonoteca.pc.lettore
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import it.fonoteca.dati.Preferenze
+import it.fonoteca.dati.apriDatabasePc
+import it.fonoteca.dati.chiave
 import it.fonoteca.pc.suono.BancoMotore
 import it.fonoteca.pc.suono.LineaFinta
 import it.fonoteca.pc.suono.MotivoFermata
 import it.fonoteca.pc.suono.Motore
+import it.fonoteca.pc.suono.RisolutoreAudio
+import it.fonoteca.pc.suono.Sorgente
+import it.fonoteca.sorgenti.Brano
+import org.junit.Assert.assertFalse
 import it.fonoteca.ui.tema.ImpostazioniAspetto
 import it.fonoteca.ui.tema.ModoAspetto
 import it.fonoteca.ui.tema.MotoreTemi
@@ -150,6 +156,50 @@ class SuonoPcTest {
         s.close()
         aspetta("thread del suono chiusi", 5_000) { (filiDelSuono() - prima).isEmpty() }
         aspetta("FFmpeg chiuso", 5_000) { banco.ffmpegFigli() == 0L }
+    }
+
+    /**
+     * W7a dal vivo: un brano della libreria servito da un tono locale suona, alla chiusura coda, punto e ascolto sono
+     * scritti; riaperto sulla stessa cartella torna fermo al suo punto senza chiedere nessun indirizzo e senza FFmpeg.
+     */
+    @Test fun chiusoERiapertoTornaFermoSenzaRichiesteEConLAscoltoInCronologia() {
+        val db = apriDatabasePc(File(cartella.root, "fonoteca.db"))
+        try {
+            val prefs = Preferenze(PreferenceDataStoreFactory.create(scope = ambito, produceFile = { File(cartella.root, "memoria.preferences_pb") }))
+            val brano = BancoMotore.brano("dalla-libreria", 12)
+            val diProva = BraniDiProva.conFileLocali(banco.risolutore).apply { serviDaFile(brano.chiave(), banco.tono("tono", 440, 12)) }
+            val chiesti = Collections.synchronizedList(mutableListOf<String>())
+            val contato = object : RisolutoreAudio {
+                override fun risolvi(brano: Brano): Sorgente { chiesti += brano.id; return diProva.risolvi(brano) }
+                override fun dimentica(brano: Brano) = diProva.dimentica(brano)
+            }
+            fun avvio() = SuonoPc(Motore({ LineaFinta() }, contato, "Brotify-prova", principale), principale,
+                memoria = MemoriaLettore({ db }, prefs, principale))
+
+            val primo = avvio()
+            sulPrincipale { primo.lettore.suona(listOf(brano), 0) }
+            aspetta("oltre i 6 s") { sulPrincipale { primo.lettore.stato.value.posizioneMs } > 6_000 }
+            Thread.sleep(2_100) // almeno un campione della cronologia oltre i 6 s
+            val punto = sulPrincipale { primo.lettore.stato.value.posizioneMs }
+            primo.close()
+            assertEquals(listOf("dalla-libreria"), chiesti.toList())
+            val riga = runBlocking { db.copia().ascolti() }.single()
+            assertEquals(brano.chiave(), riga.chiaveBrano)
+            assertTrue("secondi ${riga.secondi}", riga.secondi in 6..9)
+
+            val ffmpegPrima = banco.ffmpegFigli()
+            val secondo = avvio()
+            aspetta("coda ripristinata") { sulPrincipale { secondo.lettore.stato.value.brano?.id } == "dalla-libreria" }
+            val s = sulPrincipale { secondo.lettore.stato.value }
+            assertFalse("in pausa", s.inRiproduzione)
+            assertTrue("il punto di prima (${s.posizioneMs} contro $punto)", s.posizioneMs in punto - 1_000..punto + 1_000)
+            Thread.sleep(500)
+            assertEquals("nessun indirizzo chiesto prima del play", 1, chiesti.size)
+            assertEquals("nessun FFmpeg prima del play", ffmpegPrima, banco.ffmpegFigli())
+            secondo.close()
+        } finally {
+            db.close()
+        }
     }
 
     private fun filiDelSuono(): Set<Thread> =

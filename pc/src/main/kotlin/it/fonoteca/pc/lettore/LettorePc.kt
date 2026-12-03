@@ -393,8 +393,7 @@ class LettorePc(
 
     /** Chiude l'ascolto in corso (il lettore si chiude, come onDestroy del telefono) e smette di seguire il Motore. */
     override fun close() {
-        RegolaAscolto.chiudi(ascolto, PassaggioBrano.USCITA)?.let(ganci::ascolto)
-        ascolto = null
+        chiudiAscolto(PassaggioBrano.USCITA)
         if (motore.ascoltatore === eventi) motore.ascoltatore = null
         ambito.cancel()
     }
@@ -493,12 +492,20 @@ class LettorePc(
 
     /** Il brano in ascolto diventa [v]: cronologia, posizione, avviso ad [alCambioBrano]. Il Motore non c'entra. */
     private fun cambiaCorrente(v: Voce?, passaggio: PassaggioBrano, daMs: Long = 0) {
-        RegolaAscolto.chiudi(ascolto, passaggio)?.let(ganci::ascolto)
+        chiudiAscolto(passaggio)
         corrente = v
         ascolto = RegolaAscolto.apri(v?.brano, orologio())
         posizioneMs = daMs
         durataMs = null
         avvisaCambio = true
+    }
+
+    /** L'ascolto aperto è sempre quello del brano in ascolto: si chiude una volta sola, poi non c'è più. */
+    private fun chiudiAscolto(passaggio: PassaggioBrano) {
+        val a = ascolto
+        ascolto = null
+        val brano = corrente?.brano ?: return
+        RegolaAscolto.chiudi(a, passaggio)?.let { ganci.ascolto(it, brano) }
     }
 
     /**

@@ -11,6 +11,7 @@ import it.fonoteca.pc.AzioniFinestra
 import it.fonoteca.pc.EsitoCopia
 import it.fonoteca.pc.StatoFinestra
 import it.fonoteca.pc.lettore.BraniDiProva
+import it.fonoteca.pc.lettore.RisolutoreDiProva
 import it.fonoteca.pc.lettore.SuonoPc
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.Scheda
@@ -31,6 +32,8 @@ class AzioniFinestraPc(
     private val guscio: StatoGuscioPc,
     private val copia: CopiaFinestra,
     private val suono: SuonoPc? = null,
+    /** Solo nelle cartelle di prova: serve un brano della libreria da un file (SUONA <chiave> <file>). */
+    private val risolutoreDiProva: RisolutoreDiProva? = null,
     private val trovaBrano: suspend (String) -> Brano? = { null },
 ) : AzioniFinestra {
     var stato: WindowState? = null
@@ -87,6 +90,14 @@ class AzioniFinestraPc(
             suInterfaccia { if (!s.lettore.stato.value.inRiproduzione) s.lettore.playPausa() }
             return "OK"
         }
+        val servito = CHIAVE_E_FILE.matchEntire(cosa)
+        if (servito != null) {
+            val r = risolutoreDiProva ?: return "ERRORE nessun risolutore di prova"
+            val (chiave, percorso) = servito.destructured
+            val file = File(percorso.removeSurrounding("\"")).takeIf { it.isFile } ?: return "ERRORE il file non c'è: $percorso"
+            r.serviDaFile(chiave, file)
+            return suona(chiave)
+        }
         val b = fuoriDallInterfaccia { BraniDiProva.brano(cosa, trovaBrano) } ?: return "ERRORE né una chiave (yt:, sc:) né un file: $cosa"
         suInterfaccia { s.lettore.suona(listOf(b)) }
         return "OK"
@@ -125,5 +136,10 @@ class AzioniFinestraPc(
         var risultato: Result<T>? = null
         SwingUtilities.invokeAndWait { risultato = runCatching(azione) }
         return risultato!!.getOrThrow()
+    }
+
+    private companion object {
+        /** SUONA <chiave> <file>: una chiave senza spazi, poi il percorso del file (spazi compresi). */
+        val CHIAVE_E_FILE = Regex("^((?:yt|sc):\\S+)\\s+(.+)$")
     }
 }

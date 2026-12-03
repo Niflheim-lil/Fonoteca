@@ -83,8 +83,7 @@ class CopiaSulPcTest {
         assertEquals(19, pc.db.playlistViste().tutte().first().size)
         assertEquals(0, pc.db.preferiti().brani().first().size)
         assertEquals(0, pc.db.preferiti().albumPreferiti().first().size)
-        assertEquals(NumeriLibreria(brani = 1939, playlist = 19), pc.copia.numeri())
-        assertEquals(72, pc.db.ascolti().quanti())
+        assertEquals(NumeriLibreria(brani = 1939, playlist = 19, ascolti = 72), pc.copia.numeri())
         // I brani archiviati tengono il loro numero ma nessun file: sul PC sono brani in streaming.
         val archiviati = pc.db.catalogo().archiviati().first()
         assertEquals((1..35).toList(), archiviati.map { it.fnt }.sorted())
@@ -170,7 +169,7 @@ class CopiaSulPcTest {
         }
         val esito = TestiCopiaPc.ripristino(pc.copia.ripristina(incoerente))
         assertEquals(EsitoCopia(false, "La copia non si può ripristinare (dati incoerenti): sul PC non è cambiato niente."), esito)
-        assertEquals(NumeriLibreria(0, 0), pc.copia.numeri())
+        assertEquals(NumeriLibreria(0, 0, 0), pc.copia.numeri())
         assertFalse(ImmaginiPlaylist.cartella(pc.dati).list().orEmpty().isNotEmpty())
         // Dopo i rifiuti la copia buona entra.
         assertTrue(pc.copia.ripristina(buona) is EsitoRipristino.Fatto)

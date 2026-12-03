@@ -60,11 +60,12 @@ class CopiaPc(private val db: () -> FonotecaDb, private val cartellaDati: File, 
 
     /**
      * Quanti brani conosciuti e quante playlist ha la libreria (per STATO del socket e per le prove). Legge le righe
-     * per contarle: il costo si accetta perché serve solo alle prove, e una COUNT toccherebbe il DAO del telefono.
+     * per contarle: il costo si accetta perché serve solo alle prove, e una COUNT toccherebbe il DAO del telefono. Gli
+     * ascolti in cronologia hanno già la loro COUNT nel DAO comune.
      */
     suspend fun numeri(): NumeriLibreria = withContext(Dispatchers.IO) {
         val d = db().copia()
-        NumeriLibreria(d.brani().size, d.playlist().size)
+        NumeriLibreria(d.brani().size, d.playlist().size, db().ascolti().quanti())
     }
 
     private companion object {
@@ -82,8 +83,8 @@ sealed interface EsitoSalvataggio {
     data class NonRiuscito(val motivo: String) : EsitoSalvataggio
 }
 
-/** Quanti brani conosciuti e quante playlist ci sono nella libreria. */
-data class NumeriLibreria(val brani: Int, val playlist: Int)
+/** Quanti brani conosciuti, quante playlist e quanti ascolti in cronologia ci sono nella libreria. */
+data class NumeriLibreria(val brani: Int, val playlist: Int, val ascolti: Int)
 
 /** Com'è andata un'operazione della copia, già nelle parole della finestra: lo mostrano la sezione, l'avviso e il socket. */
 data class EsitoCopia(val riuscita: Boolean, val testo: String)

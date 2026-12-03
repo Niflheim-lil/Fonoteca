@@ -18,8 +18,11 @@ interface GanciLettore {
 
     fun salvaModoRadio(m: ModoRadio) {}
 
-    /** Una riga per la cronologia, già decisa dalle regole del telefono ([it.fonoteca.player.RegolaAscolto]). */
-    fun ascolto(a: Ascolto) {}
+    /**
+     * Una riga per la cronologia, già decisa dalle regole del telefono ([it.fonoteca.player.RegolaAscolto]), con il
+     * [brano] ascoltato: come sul telefono va messo fra i brani conosciuti prima della riga (la cronologia lo vuole lì).
+     */
+    fun ascolto(a: Ascolto, brano: Brano) {}
 
     /**
      * La radio a fine coda: brani simili a [seme], nel modo [modo] appena scelto dal lettore (null: quello salvato,

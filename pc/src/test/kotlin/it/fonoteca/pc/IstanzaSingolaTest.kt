@@ -25,7 +25,7 @@ private class AzioniFinte : AzioniFinestra {
     var esitoCopia = EsitoCopia(true, "Libreria ripristinata: 1939 brani, 19 playlist, 0 preferiti.")
     override fun mostra() { mostrate++ }
     override fun stato() = StatoFinestra(misura.first, misura.second, scheda.name, listOf("Impostazioni"), layout = "barra", pannello = "coda",
-        libreria = NumeriLibreria(1939, 19))
+        libreria = NumeriLibreria(1939, 19, 72))
     override fun esci() { uscite++ }
     override fun scegliScheda(scheda: Scheda) { this.scheda = scheda }
     @Volatile var inAscolto = false
@@ -132,7 +132,7 @@ class IstanzaSingolaTest {
             assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
-            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", stato)
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19,\"ascolti\":72},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
