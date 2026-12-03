@@ -12,6 +12,8 @@ interface AzioniFinestra {
     /** Chiusura ordinata dell'applicazione (la stessa della X). */
     fun esci()
     fun scegliScheda(scheda: Scheda)
+    /** Apre o chiude la vista In ascolto (come il clic sulla barra o F11, che da sé non si preme dal socket). */
+    fun inAscolto(apri: Boolean)
     /**
      * Porta la finestra a [larghezza] x [altezza] dp (non più ingrandita), per provare i layout dal socket. È la misura
      * esterna, con bordi e barra del titolo: il layout si sceglie sul contenuto, più piccolo (circa 16 dp in larghezza e
@@ -88,7 +90,7 @@ data class StatoFinestra(
 
 /**
  * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI, SCHEDA
- * (home|cerca|libreria), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
+ * (home|cerca|libreria), IN_ASCOLTO apri|chiudi (la vista In ascolto; nella striscia non si apre), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
  * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende) e
  * PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
  * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
@@ -120,6 +122,10 @@ class Comandi(
                 }
                 tenta { azioni.misura(numeri[0], numeri[1]); "OK" }
             }
+            "IN_ASCOLTO" -> {
+                val apri = when (argomento.lowercase()) { "apri" -> true; "chiudi" -> false; else -> return "ERRORE uso: IN_ASCOLTO apri|chiudi" }
+                tenta { azioni.inAscolto(apri); "OK" }
+            }
             "SUONA" -> tenta { azioni.suona(argomento.removeSurrounding("\"").trim()) }
             "PAUSA" -> tenta { azioni.pausa(); "OK" }
             "SALVA", "RIPRISTINA" -> {
@@ -142,7 +148,7 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

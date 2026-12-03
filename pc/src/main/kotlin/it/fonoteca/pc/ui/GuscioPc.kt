@@ -168,14 +168,18 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
 
     fun formaInAscolto(larghezza: Float, altezza: Float): FormaInAscolto = formaInAscolto(larghezza, altezza, forma).also { forma = it }
 
-    fun apriInAscolto() { inAscolto = true }
+    /** Aprendo si riparte senza la forma di prima: l'isteresi vale solo mentre la vista è in vista. */
+    fun apriInAscolto() { forma = null; inAscolto = true }
 
-    fun chiudiInAscolto() { inAscolto = false }
+    fun chiudiInAscolto() { forma = null; inAscolto = false }
 
-    /** Un tasto premuto nella finestra, prima di chiunque altro: F11 apre o chiude In ascolto. True se è suo. */
+    /**
+     * Un tasto premuto nella finestra, prima di chiunque altro: F11 apre o chiude In ascolto. True se è suo. Nella
+     * striscia la vista non si disegna: il tasto non fa niente (aprirla è il clic sulla striscia, che allarga la finestra).
+     */
     fun premuto(tasto: Key): Boolean {
-        if (tasto != Key.F11) return false
-        inAscolto = !inAscolto
+        if (tasto != Key.F11 || disposizione?.striscia == true) return false
+        if (inAscolto) chiudiInAscolto() else apriInAscolto()
         return true
     }
 
@@ -235,7 +239,7 @@ fun GuscioPc(
                         // Il contenuto resta composto anche qui (a misura zero): toglierlo annullerebbe l'aggiornamento della Home in corso.
                         Box(Modifier.size(0.dp).clipToBounds()) { corpo() }
                         StrisciaLettore {
-                            if (it == Linguetta.IN_ASCOLTO) stato.apriInAscolto() else pannello.scegli(it)
+                            if (it == Linguetta.IN_ASCOLTO) stato.apriInAscolto() else { stato.chiudiInAscolto(); pannello.scegli(it) }
                             allarga()
                         }
                     }
@@ -509,7 +513,7 @@ private fun PlayerNelPannello(stato: StatoGuscioPc, avvisi: AvvisiFinestra) {
     val pannello = stato.pannello
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val largo = minOf(maxWidth, 420.dp)
-        val copertina = minOf(largo - 40.dp, maxHeight - MisureFinestra.PLAYER_SENZA_COPERTINA).coerceAtLeast(0.dp)
+        val copertina = minOf(largo - MisureFinestra.MARGINE_COPERTINA_COLONNA, maxHeight - MisureFinestra.PLAYER_SENZA_COPERTINA).coerceAtLeast(0.dp)
         PlayerScorrevole(copertina, Modifier.width(largo).fillMaxHeight()) {
             PlayerDelPc(stato, avvisi, chiudi = pannello::chiudi, copertina = copertina, indietroAttivo = false) {
                 TastoIcona(ICONA_ALLARGA, "Apri In ascolto a tutta finestra", colore = LocalTema.current.colori.testoTenue, dimensione = 20.dp,

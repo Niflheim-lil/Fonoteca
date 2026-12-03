@@ -28,6 +28,8 @@ private class AzioniFinte : AzioniFinestra {
         libreria = NumeriLibreria(1939, 19))
     override fun esci() { uscite++ }
     override fun scegliScheda(scheda: Scheda) { this.scheda = scheda }
+    @Volatile var inAscolto = false
+    override fun inAscolto(apri: Boolean) { inAscolto = apri }
     override fun misura(larghezza: Int, altezza: Int) { misura = larghezza to altezza }
     override fun salvaCopia(file: File): EsitoCopia { copie += "salva" to file; return esitoCopia }
     override fun ripristinaCopia(file: File): EsitoCopia { copie += "ripristina" to file; return esitoCopia }
@@ -154,7 +156,7 @@ class ComandiTest {
         val roaming = cartelle.newFolder("roaming")
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
-        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA")) {
+        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "IN_ASCOLTO apri", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA")) {
             assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
         }
         assertEquals(0, azioni.uscite)
@@ -185,6 +187,11 @@ class ComandiTest {
         assertTrue(comandi.esegui("stato").startsWith("{\"larghezza\":1280"))
         assertEquals("OK", comandi.esegui("SCHEDA LIBRERIA"))
         assertEquals(Scheda.LIBRERIA, azioni.scheda)
+        assertEquals("OK", comandi.esegui("IN_ASCOLTO apri"))
+        assertTrue(azioni.inAscolto)
+        assertEquals("OK", comandi.esegui("in_ascolto chiudi"))
+        assertFalse(azioni.inAscolto)
+        assertTrue(comandi.esegui("IN_ASCOLTO").startsWith("ERRORE uso"))
         assertEquals("OK", comandi.esegui("ESCI"))
         assertEquals(1, azioni.uscite)
     }

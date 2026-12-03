@@ -98,6 +98,11 @@ class AzioniFinestraPc(
 
     override fun scegliScheda(scheda: Scheda) { suInterfaccia { guscio.scegliScheda(scheda) } }
 
+    override fun inAscolto(apri: Boolean) { suInterfaccia {
+        // Nella striscia la vista non si disegna: aprirla di nascosto la farebbe comparire da sola allargando la finestra.
+        if (!apri) guscio.chiudiInAscolto() else if (guscio.disposizione?.striscia != true) guscio.apriInAscolto()
+    } }
+
     override fun misura(larghezza: Int, altezza: Int) { suInterfaccia {
         stato?.let {
             it.placement = WindowPlacement.Floating

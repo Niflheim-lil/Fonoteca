@@ -599,6 +599,8 @@ class Motore(
         decSalto?.let(::chiudi); decSalto = null
         diario("… pausa lunga: riapro \"${t.brano.titolo}\" da ${pos / 1000} s con un indirizzo nuovo")
         chiudi(t.dec)
+        // Anche il successivo già preparato ha un indirizzo e una connessione di prima della pausa: preparaProssimo lo rifà.
+        inArrivo?.annulla(); inArrivo = null
         rinnovo = Preparazione(t.brano, pos, dimenticaPrima = true)
         salto = Comando.Salta(pos); rampa = 0f
     }

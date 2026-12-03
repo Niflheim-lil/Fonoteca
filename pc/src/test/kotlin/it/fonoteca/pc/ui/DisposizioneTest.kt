@@ -1,5 +1,6 @@
 package it.fonoteca.pc.ui
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.dp
 import it.fonoteca.pc.ui.LayoutFinestra.BARRA
 import it.fonoteca.pc.ui.LayoutFinestra.COLONNA
@@ -7,6 +8,7 @@ import it.fonoteca.pc.ui.LayoutFinestra.ICONE
 import it.fonoteca.pc.ui.LayoutFinestra.LARGO
 import it.fonoteca.pc.ui.LayoutFinestra.STRISCIA
 import it.fonoteca.ui.Scheda
+import it.fonoteca.ui.pagine.Destinazione
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -245,8 +247,10 @@ class StatoPannelloTest {
         assertEquals(400.dp, stretta1000.larghezzaPlayer)
         val bassa = formaInAscolto(1000f, 460f)
         assertTrue(bassa.bassa && bassa.affiancata)
-        assertEquals("accanto: l'altezza meno i margini, al massimo 400", 396.dp, bassa.copertina)
-        assertEquals("il player prende il resto, al massimo 520", 500.dp, bassa.larghezzaPlayer)
+        assertEquals("accanto: al massimo come la più piccola della ridotta, così scendendo non cresce", 160.dp, bassa.copertina)
+        assertEquals("il player prende il resto, al massimo 520", 520.dp, bassa.larghezzaPlayer)
+        assertEquals("a 532 la ridotta è di 172", 172.dp, formaInAscolto(1000f, 532f).copertina)
+        assertEquals("sotto la soglia la copertina non è più grande", 160.dp, formaInAscolto(1000f, 507f, formaInAscolto(1000f, 532f)).copertina)
         val stretta = formaInAscolto(560f, 460f)
         assertTrue(stretta.bassa && !stretta.affiancata)
         assertEquals("stretta e bassa: senza copertina", 0.dp, stretta.copertina)
@@ -264,19 +268,38 @@ class StatoPannelloTest {
         assertFalse("il guscio ricorda la forma di prima", guscio.formaInAscolto(1000f, 510f).bassa)
     }
 
+    @Test fun laLarghezzaDellaVistaBassaHaLIsteresiAi640() {
+        val stretta = formaInAscolto(630f, 460f)
+        assertFalse(stretta.affiancata)
+        assertFalse("da stretta si resta stretta fino a 652", formaInAscolto(645f, 460f, stretta).affiancata)
+        assertTrue(formaInAscolto(652f, 460f, stretta).affiancata)
+        val larga = formaInAscolto(660f, 460f)
+        assertTrue(larga.affiancata)
+        assertTrue("da larga si resta larga fino a 628", formaInAscolto(635f, 460f, larga).affiancata)
+        assertFalse(formaInAscolto(627f, 460f, larga).affiancata)
+    }
+
     @Test fun f11ApreEChiudeLaVistaInAscoltoEUnaPaginaAncheLaChiude() {
         val g = StatoGuscioPc(Scheda.CERCA)
-        assertFalse(g.premuto(androidx.compose.ui.input.key.Key.Spacebar))
-        assertTrue(g.premuto(androidx.compose.ui.input.key.Key.F11))
+        assertFalse(g.premuto(Key.Spacebar))
+        assertTrue(g.premuto(Key.F11))
         assertTrue(g.inAscolto)
-        g.navigazione.apri(it.fonoteca.ui.pagine.Destinazione.Audio)
+        g.navigazione.apri(Destinazione.Audio)
         assertFalse("aprire una pagina chiude la vista", g.inAscolto)
-        assertEquals(it.fonoteca.ui.pagine.Destinazione.Audio, g.nav.destinazione)
-        g.premuto(androidx.compose.ui.input.key.Key.F11)
-        g.premuto(androidx.compose.ui.input.key.Key.F11)
+        assertEquals(Destinazione.Audio, g.nav.destinazione)
+        g.premuto(Key.F11)
+        g.premuto(Key.F11)
         assertFalse(g.inAscolto)
         g.apriInAscolto()
         g.scegliScheda(Scheda.HOME)
         assertFalse("scegliere una scheda la chiude", g.inAscolto)
+    }
+
+    @Test fun nellaStrisciaF11NonCambiaNiente() {
+        val g = StatoGuscioPc(Scheda.HOME)
+        g.misura(400f, 300f)
+        assertEquals(STRISCIA, g.disposizione!!.layout)
+        assertFalse("nella striscia il tasto non è suo", g.premuto(Key.F11))
+        assertFalse("e non lascia lo stato cambiato di nascosto", g.inAscolto)
     }
 }

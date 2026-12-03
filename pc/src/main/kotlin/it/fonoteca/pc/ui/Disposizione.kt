@@ -45,8 +45,10 @@ object MisureFinestra {
      */
     val PLAYER_SENZA_COPERTINA: Dp = 360.dp
     val COPERTINA_MASSIMA: Dp = 480.dp
-    /** La copertina accanto ai comandi, nella vista bassa. */
-    val COPERTINA_ACCANTO_MASSIMA: Dp = 400.dp
+    /** La copertina accanto ai comandi, nella vista bassa: come la più piccola della ridotta, così scendendo non cresce. */
+    val COPERTINA_ACCANTO_MASSIMA: Dp = 160.dp
+    /** Margine laterale intorno alla copertina del player in colonna (la larghezza del player è copertina più questo). */
+    val MARGINE_COPERTINA_COLONNA: Dp = 40.dp
     /** Margini della vista bassa: intorno e fra copertina e player. */
     val MARGINE_IN_ASCOLTO: Dp = 32.dp
     val SPAZIO_COPERTINA_PLAYER: Dp = 40.dp
@@ -99,17 +101,17 @@ data class FormaInAscolto(val bassa: Boolean, val affiancata: Boolean, val coper
 /**
  * La forma della vista In ascolto per [larghezza] x [altezza] dp (tutta la finestra), sapendo quella di [prima] per
  * l'isteresi a 520 dp. In colonna la copertina prende l'altezza che il player le lascia, fino a 480 dp, e non più della
- * larghezza; bassa e da 640 dp di larghezza va accanto ai comandi, più stretta, sotto 640 sparisce.
+ * larghezza; bassa e da 640 dp di larghezza (con l'isteresi) va accanto ai comandi, più stretta, sotto 640 sparisce.
  */
 fun formaInAscolto(larghezza: Float, altezza: Float, prima: FormaInAscolto? = null): FormaInAscolto {
     val m = MisureFinestra
     val bassa = !sopra(altezza, m.ALTEZZA_IN_ASCOLTO_BASSA, prima?.let { !it.bassa })
     val l = larghezza.dp
     if (!bassa) {
-        val copertina = minOf(altezza.dp - m.PLAYER_SENZA_COPERTINA, m.COPERTINA_MASSIMA, l - 40.dp).coerceAtLeast(0.dp)
-        return FormaInAscolto(false, false, copertina, minOf(maxOf(copertina + 40.dp, 440.dp), m.PLAYER_MASSIMO, l))
+        val copertina = minOf(altezza.dp - m.PLAYER_SENZA_COPERTINA, m.COPERTINA_MASSIMA, l - m.MARGINE_COPERTINA_COLONNA).coerceAtLeast(0.dp)
+        return FormaInAscolto(false, false, copertina, minOf(maxOf(copertina + m.MARGINE_COPERTINA_COLONNA, 440.dp), m.PLAYER_MASSIMO, l))
     }
-    if (larghezza < m.LARGHEZZA_ICONE) return FormaInAscolto(true, false, 0.dp, minOf(m.PLAYER_MASSIMO, l))
+    if (!sopra(larghezza, m.LARGHEZZA_ICONE, prima?.takeIf { it.bassa }?.affiancata)) return FormaInAscolto(true, false, 0.dp, minOf(m.PLAYER_MASSIMO, l))
     val libera = l - m.MARGINE_IN_ASCOLTO * 2 - m.SPAZIO_COPERTINA_PLAYER
     val copertina = minOf(altezza.dp - m.MARGINE_IN_ASCOLTO * 2, libera * 0.45f, m.COPERTINA_ACCANTO_MASSIMA).coerceAtLeast(0.dp)
     return FormaInAscolto(true, true, copertina, minOf(m.PLAYER_MASSIMO, libera - copertina))
