@@ -62,7 +62,7 @@ class Motore(
     eventi: CoroutineDispatcher,
     private val registratore: RegistratoreWav? = null,
     private val diario: (String) -> Unit = {},
-) : AutoCloseable {
+) : MotoreAudio, AutoCloseable {
     companion object {
         private const val F = Decodificatore.FREQUENZA
         private const val C = Decodificatore.CANALI
@@ -91,7 +91,7 @@ class Motore(
         set(v) { field = v.coerceIn(0, 100) }
     /** Muto verso le casse (il registratore riceve comunque il suono): per le prove senza disturbare. */
     @Volatile var muto = false
-    @Volatile var ascoltatore: AscoltatoreMotore? = null
+    @Volatile override var ascoltatore: AscoltatoreMotore? = null
     val misure = Misure()
 
     /** Quello che l'interfaccia legge: brano, durata e i dati per calcolare la posizione, pubblicati insieme. */
@@ -236,16 +236,16 @@ class Motore(
      * Mette [brano] in ascolto da [daMs]; con [suona] falso resta fermo lì senza chiedere niente alla rete. Il posto del
      * successivo si svuota: chi comanda lo imposta rispondendo ad `alCambio`, non subito dopo questa chiamata.
      */
-    fun apri(brano: Brano, daMs: Long = 0, suona: Boolean = true) = comandi.put(Comando.Apri(brano, daMs, suona))
+    override fun apri(brano: Brano, daMs: Long, suona: Boolean) = comandi.put(Comando.Apri(brano, daMs, suona))
     /** Il brano che verrà dopo quello in ascolto (null: nessuno, la coda finisce lì). */
-    fun impostaSuccessivo(brano: Brano?) = comandi.put(Comando.ImpostaSuccessivo(brano))
-    fun pausa() = comandi.put(Comando.Pausa)
-    fun riprendi() = comandi.put(Comando.Riprendi)
-    fun salta(ms: Long) = comandi.put(Comando.Salta(ms))
+    override fun impostaSuccessivo(brano: Brano?) = comandi.put(Comando.ImpostaSuccessivo(brano))
+    override fun pausa() = comandi.put(Comando.Pausa)
+    override fun riprendi() = comandi.put(Comando.Riprendi)
+    override fun salta(ms: Long) = comandi.put(Comando.Salta(ms))
     /** Passa subito al successivo (se chi comanda ne ha impostato uno); quello nuovo si imposta rispondendo ad `alCambio`. */
-    fun prossimo() = comandi.put(Comando.Prossimo)
+    override fun prossimo() = comandi.put(Comando.Prossimo)
     /** Ferma tutto e dimentica i due posti. */
-    fun ferma() = comandi.put(Comando.Ferma)
+    override fun ferma() = comandi.put(Comando.Ferma)
 
     // ---- Thread audio ----
     private fun ciclo() {

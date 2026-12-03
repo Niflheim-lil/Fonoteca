@@ -1,0 +1,585 @@
+package it.fonoteca.pc.lettore
+
+import it.fonoteca.dati.chiave
+import it.fonoteca.pc.suono.AscoltatoreMotore
+import it.fonoteca.pc.suono.MotivoCambio
+import it.fonoteca.pc.suono.MotivoFermata
+import it.fonoteca.pc.suono.MotoreAudio
+import it.fonoteca.player.ArrivoRadio
+import it.fonoteca.player.AscoltoAperto
+import it.fonoteca.player.CodaRadio
+import it.fonoteca.player.GuidaRadio
+import it.fonoteca.player.Lettore
+import it.fonoteca.player.OrdineCasuale
+import it.fonoteca.player.OrdineCoda
+import it.fonoteca.player.OrigineVoce
+import it.fonoteca.player.PassaggioBrano
+import it.fonoteca.player.RadioAFineCoda
+import it.fonoteca.player.RegolaAscolto
+import it.fonoteca.player.RegolaPrecedente
+import it.fonoteca.player.RegoleCoda
+import it.fonoteca.player.RicercaRadio
+import it.fonoteca.player.Ripeti
+import it.fonoteca.player.SceltaSuona
+import it.fonoteca.player.StatoCoda
+import it.fonoteca.player.StatoPlayer
+import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.ModoRadio
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Il lettore del PC: la coda, il brano in ascolto e lo stato che leggono le schermate, sopra un [MotoreAudio] che non
+ * conosce la coda. Si comporta come il telefono (Riproduzione, ServizioFonoteca e quello che fa Media3) usando le regole
+ * comuni di RegoleLettore.kt; dove il telefono si affida a Media3 le regole ne imitano la tabella.
+ *
+ * Chi comanda è il lettore: a ogni cambio di brano il Motore svuota il posto del successivo, e il lettore risponde
+ * sempre con [MotoreAudio.impostaSuccessivo], come dopo ogni cambio di coda, ordine, ripeti o casuale. Gli errori li
+ * decide il Motore (terzo brano rotto di fila, YouTube che rifiuta): qui si seguono i suoi eventi.
+ *
+ * Nessuna richiesta senza play: caricare o ripristinare la coda, cambiare ripeti o casuale, aggiungere in coda non
+ * toccano il Motore finché non si preme play; la radio a fine coda si chiede solo quando il brano è nel Motore.
+ *
+ * Comandi ed eventi si usano solo sul thread di [principale] (sul PC Dispatchers.Main di Swing, nelle prove quello di
+ * prova): gli eventi del Motore e le risposte della radio vi si riportano da soli.
+ */
+class LettorePc(
+    private val motore: MotoreAudio,
+    principale: CoroutineDispatcher,
+    private val ganci: GanciLettore = object : GanciLettore {},
+    private val caso: Random = Random.Default,
+    private val orologio: () -> Long = System::currentTimeMillis,
+) : Lettore, AutoCloseable {
+    /** Una voce della coda: lo stesso brano può esserci due volte, la voce è una sola (si confronta per identità). */
+    private class Voce(val brano: Brano, val origine: OrigineVoce) {
+        val chiave = brano.chiave()
+    }
+
+    private val ambito = CoroutineScope(SupervisorJob() + principale)
+
+    private val _stato = MutableStateFlow(StatoPlayer())
+    override val stato: StateFlow<StatoPlayer> = _stato.asStateFlow()
+    private val _coda = MutableStateFlow(StatoCoda())
+    override val coda: StateFlow<StatoCoda> = _coda.asStateFlow()
+    private val _inAscolto = MutableStateFlow<String?>(null)
+    override val inAscolto: StateFlow<String?> = _inAscolto.asStateFlow()
+    override val modoRadio: Flow<ModoRadio> = ganci.modoRadio
+    private val guida = GuidaRadio()
+    override val ricercaRadio: StateFlow<RicercaRadio?> = guida.stato
+    override val alCambioBrano = mutableListOf<(Brano?) -> Unit>()
+
+    // ---- La coda
+    private var voci: List<Voce> = emptyList()
+    private var corrente: Voce? = null
+    private var ripeti = Ripeti.NO
+    private var casuale = false
+    /** Le chiavi suonate in questo giro del casuale, l'ultima è quella in ascolto. */
+    private var giro: List<String> = emptyList()
+    /** Il successivo detto al Motore (il brano dopo la fine di questo) e se col casuale apre un giro nuovo. */
+    private var piano: Voce? = null
+    private var pianoGiroNuovo = false
+    /** Gli id dei semi della radio a fine coda già chiesti con questa coda. */
+    private val semiUsati = mutableSetOf<String>()
+
+    // ---- Il suono
+    /** Il Motore ha il brano in ascolto: dopo il primo play (prima, coda ripristinata o caricata, nessuna richiesta). */
+    private var nelMotore = false
+    /** L'ultimo brano aperto nel Motore di cui non è ancora arrivato il cambio: gli eventi di prima non valgono più. */
+    private var atteso: Brano? = null
+    /** Come playWhenReady di Media3: resta vero a coda finita (un salto la fa ripartire). */
+    private var vuoleSuonare = false
+    /** Coda finita (ENDED del telefono): il brano resta, play lo fa ripartire da capo. */
+    private var finita = false
+    /** Fermo dopo un errore (IDLE del telefono): terzo brano rotto, YouTube che rifiuta, errore senza brano dopo. */
+    private var fermoPerErrore = false
+    /** L'ultimo evento è un errore: il cambio che segue non è un brano finito da solo, la fine non è una coda finita. */
+    private var dopoErrore = false
+    /** La coda vale come pronta anche senza Motore (ripristinata, o "In coda" che sul telefono la prepara). */
+    private var pronta = false
+    private var inCaricamento = false
+    private var posizioneMs = 0L
+    private var durataMs: Long? = null
+    private var ascolto: AscoltoAperto? = null
+    private var avvisaCambio = false
+
+    private val indice: Int get() = corrente?.let { c -> voci.indexOfFirst { it === c } } ?: -1
+    private val chiavi: List<String> get() = voci.map { it.chiave }
+
+    /** Come sul telefono: la coda non è ferma per errore né finita (STATE_IDLE / STATE_ENDED). */
+    private val attivo: Boolean get() = corrente != null && !finita && !fermoPerErrore && (nelMotore || pronta)
+    private val inRiproduzione: Boolean get() = nelMotore && vuoleSuonare && !finita && !fermoPerErrore
+
+    private val eventi = object : AscoltatoreMotore {
+        override fun alCambio(brano: Brano, motivo: MotivoCambio) = sulPrincipale { cambioDalMotore(brano, motivo) }
+        override fun allaFine() = sulPrincipale { fineDalMotore() }
+        override fun alErrore(brano: Brano, rifiuto: Boolean) = sulPrincipale { if (valido()) dopoErrore = true }
+        override fun allaFermata(brano: Brano, motivo: MotivoFermata) = sulPrincipale {
+            if (valido()) { vuoleSuonare = false; fermoPerErrore = true; dopoErrore = false; pubblica() }
+        }
+        override fun allaPosizione(posizioneMs: Long, durataMs: Long?) = sulPrincipale {
+            if (valido()) { this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }; pubblica() }
+        }
+        override fun alCaricamento(inCaricamento: Boolean) = sulPrincipale {
+            if (nelMotore) { this@LettorePc.inCaricamento = inCaricamento; pubblica() }
+        }
+    }
+
+    init {
+        motore.ascoltatore = eventi
+        // Come il telefono: ogni 2 s, anche in pausa, si annota fin dove è arrivato l'ascolto (cronologia).
+        ambito.launch {
+            while (isActive) {
+                delay(RegolaAscolto.CAMPIONE_MS)
+                ascolto = RegolaAscolto.campiona(ascolto, corrente?.chiave, posizioneMs)
+            }
+        }
+    }
+
+    private fun sulPrincipale(azione: () -> Unit) { ambito.launch { azione() } }
+
+    /** Un evento del Motore vale se il Motore ha il nostro brano e non c'è un'apertura in volo. */
+    private fun valido() = nelMotore && atteso == null
+
+    // ---------------------------------------------------------------- Coda ripristinata
+
+    /**
+     * La coda salvata (W7a), ferma sul brano [indice] al punto [posizioneMs]: non chiama il Motore e non chiede
+     * indirizzi. Come sul telefono vale già come coda pronta: toccare quel brano fa solo play da quel punto.
+     */
+    fun ripristina(brani: List<Brano>, indice: Int, posizioneMs: Long) {
+        if (brani.isEmpty()) return
+        lasciaIlMotore()
+        guida.ferma(); semiUsati.clear()
+        voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
+        val v = voci[indice.coerceIn(0, voci.size - 1)]
+        vuoleSuonare = false; finita = false; fermoPerErrore = false; dopoErrore = false; pronta = true
+        giro = listOf(v.chiave)
+        cambiaCorrente(v, PassaggioBrano.CODA_NUOVA, posizioneMs.coerceAtLeast(0))
+        pubblica()
+    }
+
+    // ---------------------------------------------------------------- Comandi
+
+    override fun suona(brani: List<Brano>, indice: Int) {
+        when (val s = RegoleCoda.suona(brani, indice, corrente?.chiave, attivo)) {
+            SceltaSuona.Niente -> {}
+            SceltaSuona.GiaInAscolto -> if (!inRiproduzione) playPausa()
+            is SceltaSuona.CodaNuova -> {
+                guida.ferma(); semiUsati.clear()
+                voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
+                pronta = true
+                giro = listOf(voci[s.indice].chiave)
+                passaA(voci[s.indice], PassaggioBrano.CODA_NUOVA, suona = true)
+            }
+        }
+    }
+
+    override fun playPausa() {
+        val v = corrente ?: return
+        if (inRiproduzione) { vuoleSuonare = false; motore.pausa(); pubblica(); return }
+        vuoleSuonare = true
+        when {
+            // Coda ripristinata o caricata: il primo play apre il brano dal punto salvato.
+            !nelMotore -> {
+                finita = false; fermoPerErrore = false
+                apriNelMotore(v, posizioneMs, suona = true); radioSeServe()
+            }
+            // Coda finita: da capo (il Motore lo fa da sé).
+            finita -> { finita = false; posizioneMs = 0; motore.riprendi() }
+            // Fermo per errore: si riprova da dov'era, come prepare() e play() del telefono.
+            fermoPerErrore -> { fermoPerErrore = false; dopoErrore = false; motore.salta(posizioneMs); motore.riprendi() }
+            else -> motore.riprendi()
+        }
+        pubblica()
+    }
+
+    override fun successivo() {
+        if (corrente == null) return
+        val dest = if (casuale) {
+            val p = piano
+            val passo = if (ripeti != Ripeti.UNO && p != null && voci.any { it === p }) OrdineCasuale.Passo(voci.indexOfFirst { it === p }, pianoGiroNuovo)
+            else OrdineCasuale.successivo(chiavi, indice, giro, ripeti, caso) ?: return
+            voci[passo.indice].also { giro = if (passo.giroNuovo) listOf(it.chiave) else giro + it.chiave }
+        } else voci[OrdineCoda.successivo(indice, voci.size, ripeti) ?: return]
+        if (dest === corrente) { daCapo(PassaggioBrano.RIPETI_UNO); return }
+        passaA(dest, PassaggioBrano.A_MANO, suona = vuoleSuonare && !fermoPerErrore)
+    }
+
+    override fun precedente() {
+        if (corrente == null) return
+        val i = indice
+        val prima = if (casuale) OrdineCasuale.precedente(chiavi, i, giro) else OrdineCoda.precedente(i, voci.size, ripeti)
+        val dove = RegolaPrecedente.dove(i, posizioneMs, prima)
+        if (dove == i) { daCapo(null); return }
+        val dest = voci[dove]
+        if (casuale) {
+            // Si torna indietro nel giro: quello che si lascia non conta più come suonato.
+            val k = giro.dropLast(1).lastIndexOf(dest.chiave)
+            giro = if (k >= 0) giro.take(k + 1) else listOf(dest.chiave)
+        }
+        passaA(dest, PassaggioBrano.A_MANO, suona = vuoleSuonare && !fermoPerErrore)
+    }
+
+    override fun vaiA(ms: Long) {
+        if (corrente == null) return
+        saltaNelBrano(ms.coerceAtLeast(0))
+        pubblica()
+    }
+
+    override fun vaiAlBrano(indice: Int) {
+        val v = voci.getOrNull(indice) ?: return
+        if (v === corrente) {
+            // Lo stesso brano: da capo e play, senza cambio di brano (seekTo del telefono).
+            vuoleSuonare = true; finita = false; fermoPerErrore = false; dopoErrore = false
+            posizioneMs = 0
+            if (nelMotore) { motore.salta(0); motore.riprendi() } else { apriNelMotore(v, 0, suona = true); radioSeServe() }
+            pubblica()
+            return
+        }
+        if (casuale) giro = giro + v.chiave
+        passaA(v, PassaggioBrano.A_MANO, suona = true)
+    }
+
+    override fun suonaDopo(b: Brano) = inserisci(RegoleCoda.posizioneSuonaDopo(indice, voci.size), listOf(Voce(b, OrigineVoce.SCELTA)))
+
+    override fun aggiungiInCoda(b: Brano) = aggiungiInCoda(listOf(b))
+
+    override fun aggiungiInCoda(brani: List<Brano>) {
+        if (brani.isEmpty()) return
+        // Il telefono prepara la coda ferma (prepare): qui vale come pronta, ma senza chiedere niente.
+        if (!nelMotore) pronta = true
+        inserisci(RegoleCoda.posizioneInCoda(indice, voci.map { it.origine }), brani.map { Voce(it, OrigineVoce.A_MANO) })
+    }
+
+    override fun avviaRadio(b: Brano, m: ModoRadio) {
+        ganci.salvaModoRadio(m)
+        suona(listOf(b))
+    }
+
+    override fun togliSuggerimenti() {
+        guida.ferma()
+        togliRadioDopoIlCorrente()
+        aggiornaSuccessivo()
+        pubblica()
+    }
+
+    override fun cambiaModoRadio(m: ModoRadio) {
+        ganci.salvaModoRadio(m)
+        togliRadioDopoIlCorrente()
+        val seme = corrente?.brano
+        if (m == ModoRadio.SPENTA || seme == null) {
+            guida.ferma()
+        } else {
+            val turno = guida.inizia(m, seme)
+            ganci.rifaiRadio(seme, voci.map { it.brano }, m) { nuovi -> sulPrincipale { radioRifatta(turno, nuovi) } }
+        }
+        aggiornaSuccessivo()
+        pubblica()
+    }
+
+    /**
+     * Toglie la voce [indice]. Il brano in ascolto lascia il posto come in Media3 (removeMediaItem): al brano dopo
+     * secondo ripeti (con "ripeti uno" nessuno); se non ce n'è, al primo della coda, fermo come a coda finita.
+     */
+    override fun togli(indice: Int) {
+        val v = voci.getOrNull(indice) ?: return
+        if (v !== corrente) {
+            voci = voci.filterIndexed { k, _ -> k != indice }
+            aggiornaSuccessivo(rifai = piano === v)
+            pubblica()
+            return
+        }
+        val dopo = when {
+            ripeti == Ripeti.UNO -> null
+            casuale -> OrdineCasuale.successivo(chiavi, indice, giro, ripeti, caso)?.let { voci[it.indice] }
+            else -> OrdineCoda.successivo(indice, voci.size, ripeti)?.let { voci[it] }
+        }?.takeIf { it !== v }
+        voci = voci.filterIndexed { k, _ -> k != indice }
+        semiUsati.clear()
+        when {
+            voci.isEmpty() -> {
+                lasciaIlMotore()
+                vuoleSuonare = false; finita = false; fermoPerErrore = false; dopoErrore = false; pronta = false
+                cambiaCorrente(null, PassaggioBrano.CODA_NUOVA)
+                pubblica()
+            }
+            dopo != null -> {
+                if (casuale) giro = giro + dopo.chiave
+                passaA(dopo, PassaggioBrano.CODA_NUOVA, suona = vuoleSuonare && !finita && !fermoPerErrore)
+            }
+            else -> {
+                val primo = voci[0]
+                if (casuale) giro = listOf(primo.chiave)
+                passaA(primo, PassaggioBrano.CODA_NUOVA, suona = false)
+                finita = true
+                pubblica()
+            }
+        }
+    }
+
+    override fun sposta(da: Int, a: Int) {
+        if (da == a || da !in voci.indices || a !in voci.indices) return
+        voci = voci.toMutableList().apply { add(a, removeAt(da)) }
+        aggiornaSuccessivo()
+        pubblica()
+    }
+
+    override fun casuale() {
+        casuale = !casuale
+        giro = listOfNotNull(corrente?.chiave)
+        aggiornaSuccessivo(rifai = true)
+        pubblica()
+    }
+
+    override fun cambiaRipeti() {
+        ripeti = OrdineCoda.ripetiDopo(ripeti)
+        aggiornaSuccessivo(rifai = true)
+        pubblica()
+    }
+
+    override fun mescolaIlResto() {
+        val da = indice + 1
+        if (corrente == null || voci.size - da < 2) return
+        val resto = voci.drop(da)
+        val ordine = CodaRadio.mescola(resto.map { it.origine == OrigineVoce.RADIO }, caso)
+        voci = voci.take(da) + ordine.map { resto[it] }
+        aggiornaSuccessivo(rifai = true)
+        pubblica()
+    }
+
+    override fun svuota() {
+        guida.ferma()
+        val v = corrente ?: return
+        voci = listOf(v)
+        aggiornaSuccessivo()
+        pubblica()
+    }
+
+    /** Chiude l'ascolto in corso (il lettore si chiude, come onDestroy del telefono) e smette di seguire il Motore. */
+    override fun close() {
+        RegolaAscolto.chiudi(ascolto, PassaggioBrano.USCITA)?.let(ganci::ascolto)
+        ascolto = null
+        if (motore.ascoltatore === eventi) motore.ascoltatore = null
+        ambito.cancel()
+    }
+
+    // ---------------------------------------------------------------- Eventi del Motore
+
+    private fun cambioDalMotore(b: Brano, motivo: MotivoCambio) {
+        if (!nelMotore) return
+        val a = atteso
+        when {
+            // La conferma della nostra apertura (o un cambio di prima, superato da un'apertura in volo).
+            a != null -> if (motivo == MotivoCambio.COMANDO && a.chiave() == b.chiave()) atteso = null
+            motivo == MotivoCambio.AUTO -> passatoDaSolo(b)
+        }
+        // Il Motore ha svuotato il posto del successivo: si risponde sempre.
+        aggiornaSuccessivo(rifai = true)
+        pubblica()
+    }
+
+    /** Il Motore è passato da solo al successivo che gli avevamo detto (o, dopo un errore, a quello dopo il rotto). */
+    private fun passatoDaSolo(b: Brano) {
+        val prima = corrente
+        val p = piano
+        val nuova = p?.takeIf { v -> v.chiave == b.chiave() && voci.any { it === v } } ?: cercaDopo(b.chiave())
+        if (nuova == null) {
+            // Il brano del Motore non è più in coda (tolto mentre passava): si va dove dicono le regole adesso.
+            val altro = p?.takeIf { v -> voci.any { it === v } }
+            if (altro != null) passaA(altro, PassaggioBrano.DA_SOLO, suona = true)
+            else { finita = true; prima?.let { apriNelMotore(it, 0, suona = false) } }
+            return
+        }
+        val passaggio = when {
+            dopoErrore -> PassaggioBrano.A_MANO
+            nuova === prima -> PassaggioBrano.RIPETI_UNO
+            else -> PassaggioBrano.DA_SOLO
+        }
+        if (casuale) giro = if (pianoGiroNuovo && nuova === p) listOf(nuova.chiave) else giro + nuova.chiave
+        dopoErrore = false; finita = false; fermoPerErrore = false
+        cambiaCorrente(nuova, passaggio)
+        radioSeServe()
+    }
+
+    private fun fineDalMotore() {
+        if (!valido()) return
+        if (dopoErrore) {
+            // Errore ripetuto senza un brano dopo: il telefono resta fermo sull'errore (IDLE), non è una coda finita.
+            dopoErrore = false; fermoPerErrore = true
+        } else {
+            finita = true
+            radioSeServe(ripartiAllaFine = true)
+        }
+        pubblica()
+    }
+
+    // ---------------------------------------------------------------- Radio
+
+    /** La radio a fine coda (ServizioFonoteca.radioSeServe): solo col brano nel Motore, mai prima del play. */
+    private fun radioSeServe(ripartiAllaFine: Boolean = false) {
+        if (!nelMotore) return
+        val brani = voci.map { it.brano }
+        val seme = RadioAFineCoda.semeDaChiedere(brani, indice, ripeti, semiUsati, ripartiAllaFine) ?: return
+        semiUsati += seme.id
+        ganci.radioAFineCoda(seme, brani) { nuovi -> sulPrincipale { radioArrivata(seme, nuovi, ripartiAllaFine) } }
+    }
+
+    private fun radioArrivata(seme: Brano, nuovi: List<Brano>, ripartiAllaFine: Boolean) {
+        if (corrente == null) return
+        val radio = nuovi.map { Voce(it, OrigineVoce.RADIO) }
+        when (RadioAFineCoda.arrivo(nuovi.size, voci.size, indice, finita, ripartiAllaFine)) {
+            ArrivoRadio.RIPROVA_DOPO -> semiUsati -= seme.id
+            ArrivoRadio.LASCIA -> {}
+            // Il telefono riparte con un salto (seekTo): per la cronologia il brano finito non risulta completato.
+            ArrivoRadio.RIPARTI_DAL_SUCCESSIVO -> voci.getOrNull(indice + 1)?.let { passaA(it, PassaggioBrano.A_MANO, suona = true) }
+            ArrivoRadio.AGGIUNGI -> { voci = voci + radio; aggiornaSuccessivo(); pubblica() }
+            ArrivoRadio.AGGIUNGI_E_RIPARTI -> { voci = voci + radio; passaA(radio[0], PassaggioBrano.A_MANO, suona = true) }
+        }
+    }
+
+    /** I brani della radio rifatta dopo un cambio di modo (Riproduzione.cambiaModoRadio), se il turno è ancora quello. */
+    private fun radioRifatta(turno: Int, nuovi: List<Brano>) {
+        if (!guida.arrivati(turno, nuovi.size)) return
+        togliRadioDopoIlCorrente()
+        val radio = RadioAFineCoda.senzaDoppioni(nuovi, voci.map { it.brano }).map { Voce(it, OrigineVoce.RADIO) }
+        if (radio.isEmpty()) guida.ferma() else voci = voci + radio
+        aggiornaSuccessivo()
+        pubblica()
+    }
+
+    private fun togliRadioDopoIlCorrente() {
+        val via = CodaRadio.daTogliere(indice, voci.map { it.origine == OrigineVoce.RADIO }).toSet()
+        if (via.isNotEmpty()) voci = voci.filterIndexed { k, _ -> k !in via }
+    }
+
+    // ---------------------------------------------------------------- Interni
+
+    /** Il brano in ascolto diventa [v]: cronologia, posizione, avviso ad [alCambioBrano]. Il Motore non c'entra. */
+    private fun cambiaCorrente(v: Voce?, passaggio: PassaggioBrano, daMs: Long = 0) {
+        RegolaAscolto.chiudi(ascolto, passaggio)?.let(ganci::ascolto)
+        corrente = v
+        ascolto = RegolaAscolto.apri(v?.brano, orologio())
+        posizioneMs = daMs
+        durataMs = null
+        avvisaCambio = true
+    }
+
+    /**
+     * Si passa alla voce [v] dall'inizio. Col brano già nel Motore (o se deve suonare) lo si apre lì; altrimenti si
+     * cambia solo la coda, senza richieste.
+     */
+    private fun passaA(v: Voce, passaggio: PassaggioBrano, suona: Boolean) {
+        finita = false; fermoPerErrore = false; dopoErrore = false
+        vuoleSuonare = suona
+        cambiaCorrente(v, passaggio)
+        if (nelMotore || suona) { apriNelMotore(v, 0, suona); radioSeServe() }
+        pubblica()
+    }
+
+    /** Lo stesso brano dalla posizione 0 (precedente oltre 3 s; successivo su una coda di un brano con "ripeti tutto"). */
+    private fun daCapo(passaggio: PassaggioBrano?) {
+        if (passaggio != null) corrente?.let { cambiaCorrente(it, passaggio) }
+        saltaNelBrano(0)
+        pubblica()
+    }
+
+    /** Un salto nel brano; a coda finita, come Media3, il salto fa ripartire la musica se doveva suonare. */
+    private fun saltaNelBrano(ms: Long) {
+        posizioneMs = ms
+        if (nelMotore) {
+            motore.salta(ms)
+            if (finita && vuoleSuonare) motore.riprendi()
+        }
+        finita = false
+    }
+
+    private fun apriNelMotore(v: Voce, daMs: Long, suona: Boolean) {
+        nelMotore = true
+        atteso = v.brano
+        piano = null
+        inCaricamento = suona
+        motore.apri(v.brano, daMs, suona)
+    }
+
+    private fun lasciaIlMotore() {
+        if (nelMotore) motore.ferma()
+        nelMotore = false; atteso = null; piano = null; inCaricamento = false
+    }
+
+    /** La voce con [chiave] dopo quella in ascolto (girando dall'inizio), o null. */
+    private fun cercaDopo(chiave: String): Voce? {
+        val i = indice
+        return (voci.drop(i + 1) + voci.take(i + 1)).firstOrNull { it.chiave == chiave }
+    }
+
+    /**
+     * Dice al Motore il brano dopo la fine di quello in ascolto. Col casuale il successivo scelto resta lo stesso
+     * finché vale (il Motore può averlo già preparato), salvo [rifai].
+     */
+    private fun aggiornaSuccessivo(rifai: Boolean = false) {
+        val v = corrente
+        if (!nelMotore || v == null) { piano = null; return }
+        val i = indice
+        val p = piano
+        val ancoraBuono = !rifai && casuale && ripeti != Ripeti.UNO && p != null && p !== v && voci.any { it === p } &&
+            (pianoGiroNuovo || p.chiave !in giro)
+        if (!ancoraBuono) {
+            if (casuale) {
+                val passo = OrdineCasuale.allaFine(chiavi, i, giro, ripeti, caso)
+                piano = passo?.let { voci[it.indice] }; pianoGiroNuovo = passo?.giroNuovo == true
+            } else {
+                piano = OrdineCoda.allaFine(i, voci.size, ripeti)?.let { voci[it] }; pianoGiroNuovo = false
+            }
+        }
+        motore.impostaSuccessivo(piano?.brano)
+    }
+
+    /** Inserisce [nuove] a [pos]; in una coda vuota la prima diventa il brano in ascolto, fermo. */
+    private fun inserisci(pos: Int, nuove: List<Voce>) {
+        voci = voci.take(pos) + nuove + voci.drop(pos)
+        if (corrente == null) {
+            semiUsati.clear()
+            finita = false; fermoPerErrore = false; dopoErrore = false
+            giro = listOf(voci[0].chiave)
+            cambiaCorrente(voci[0], PassaggioBrano.CODA_NUOVA)
+        } else aggiornaSuccessivo()
+        pubblica()
+    }
+
+    private fun pubblica() {
+        val v = corrente
+        val i = indice
+        val n = voci.size
+        val prima = if (casuale) OrdineCasuale.precedente(chiavi, i, giro) else OrdineCoda.precedente(i, n, ripeti)
+        val dopo = if (casuale) OrdineCasuale.haSuccessivo(chiavi, i, giro, ripeti) else OrdineCoda.successivo(i, n, ripeti) != null
+        _stato.value = StatoPlayer(
+            brano = v?.brano,
+            inRiproduzione = inRiproduzione,
+            inCaricamento = nelMotore && inCaricamento,
+            posizioneMs = posizioneMs,
+            durataMs = durataMs ?: v?.brano?.durataSecondi?.let { it * 1000L } ?: 0L,
+            haSuccessivo = dopo,
+            haPrecedente = v != null && RegolaPrecedente.haPrecedente(posizioneMs, prima),
+            casuale = casuale,
+            ripeti = ripeti,
+        )
+        val daRadio = voci.map { it.origine == OrigineVoce.RADIO }
+        _coda.value = StatoCoda(voci.map { it.brano }, i, daRadio)
+        _inAscolto.value = v?.chiave
+        if (CodaRadio.daTogliere(i, daRadio).isNotEmpty()) guida.radioArrivata()
+        if (avvisaCambio) {
+            avvisaCambio = false
+            alCambioBrano.toList().forEach { it(v?.brano) }
+        }
+    }
+}
