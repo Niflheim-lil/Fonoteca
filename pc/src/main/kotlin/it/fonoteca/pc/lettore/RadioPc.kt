@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Da dove la radio del PC prende i brani: [CostruttoreRadio] sul database del PC; nelle prove un finto che conta. */
 fun interface SorgenteRadio {
@@ -49,10 +51,12 @@ class RadioPc(
     private val daSalvare = Channel<ModoRadio>(Channel.CONFLATED)
     /** La radio che si sta rifacendo dopo un cambio di linguetta: un cambio nuovo la annulla, come sul telefono. */
     private var rifacimento: Job? = null
+    /** Il ciclo che scrive le scelte: la chiusura lo aspetta, così l'ultima scelta non si perde. */
+    private val scrittura: Job
 
     init {
         // Fuori da [ambito]: una scelta fatta un attimo prima di chiudere si scrive lo stesso, poi il ciclo finisce.
-        CoroutineScope(io).launch {
+        scrittura = CoroutineScope(io).launch {
             for (m in daSalvare) {
                 try { salva(m) } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -66,7 +70,15 @@ class RadioPc(
 
     /** La radio a fine coda da [seme], nel modo [modo] (null: quello salvato). [risposta] arriva da [io]. */
     fun aFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) {
-        ambito.launch { risposta(cerca(seme, presenti, modo ?: modoRadio.first())) }
+        ambito.launch {
+            // Anche la lettura della scelta salvata è protetta: se fallisce si risponde vuoto, il seme non resta in volo.
+            val scelto = modo ?: try { modoRadio.first() } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Registro.w("Radio", "Scelta della radio non letta: ${e.message}")
+                null
+            }
+            risposta(if (scelto == null) emptyList() else cerca(seme, presenti, scelto))
+        }
     }
 
     /**
@@ -95,6 +107,7 @@ class RadioPc(
 
     override fun close() {
         daSalvare.close()
+        runBlocking { withTimeoutOrNull(2_000) { scrittura.join() } }
         ambito.cancel()
     }
 

@@ -67,7 +67,13 @@ class RadioPcTest {
     private val radio = RadioPc(sorgente, salvato, { salvato.value = it }, disp, vigileInPausa = { inPausa })
     private val l = LettorePc(motore, disp, SuonoPc.GanciFinestra(null, { 0L }, null, radio), Random(7), orologio = { tempo.currentTime })
 
-    @After fun chiudi() { l.close(); radio.close() }
+    @After fun chiudi() { l.close(); chiudiRadio(radio) }
+
+    /** close() aspetta la scrittura, che qui gira sul dispatcher di prova: lo si fa avanzare finché la chiusura finisce. */
+    private fun chiudiRadio(r: RadioPc) {
+        val t = kotlin.concurrent.thread { r.close() }
+        while (t.isAlive) { eventi(); t.join(5) }
+    }
 
     private fun b(id: String) = Brano(Fonte.YOUTUBE_MUSIC, id, "Brano $id", listOf("Artista $id"), null, 200, null)
     private val A = b("a"); private val B = b("b"); private val C = b("c"); private val D = b("d"); private val E = b("e")
@@ -220,7 +226,26 @@ class RadioPcTest {
         rotta.aFineCoda(A, listOf(A), ModoRadio.GENERE) { risposta = it }
         eventi()
         assertEquals(emptyList<Brano>(), risposta)
-        rotta.close()
+        chiudiRadio(rotta)
+    }
+
+    @Test fun seLaSceltaSalvataNonSiLeggeSiRispondeVuoto() {
+        val guasta = kotlinx.coroutines.flow.flow<ModoRadio> { throw java.io.IOException("file in uso") }
+        val r = RadioPc(sorgente, guasta, {}, disp, vigileInPausa = { false })
+        var risposta: List<Brano>? = null
+        r.aFineCoda(A, listOf(A), null) { risposta = it }
+        eventi()
+        assertEquals(emptyList<Brano>(), risposta)
+        assertTrue("nessuna ricerca", sorgente.chiamate.isEmpty())
+        chiudiRadio(r)
+    }
+
+    @Test fun laChiusuraScriveLUltimaSceltaPrimaDiFinire() {
+        val scritte = Collections.synchronizedList(mutableListOf<ModoRadio>())
+        val r = RadioPc(sorgente, salvato, { scritte += it }, disp, vigileInPausa = { false })
+        r.salvaModo(ModoRadio.PREFERITI)
+        chiudiRadio(r)
+        assertEquals(listOf(ModoRadio.PREFERITI), scritte)
     }
 
     /**
