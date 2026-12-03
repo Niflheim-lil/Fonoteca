@@ -18,6 +18,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 
 /**
  * Il suono della finestra (L4 della mappa lettore-pc): un solo Motore e un solo LettorePc per processo, creati da Main
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 class SuonoPc(
     val motore: Motore,
-    principale: CoroutineDispatcher,
+    private val principale: CoroutineDispatcher,
     volumeIniziale: Int = 100,
     salvaVolume: (Int) -> Unit = {},
     avvisi: Avvisatore? = null,
@@ -51,11 +52,15 @@ class SuonoPc(
     /**
      * Prima la coda e il punto di adesso, poi il lettore chiude l'ascolto in corso (come il servizio del telefono che si
      * ferma) e smette di seguire il Motore, il Motore chiude FFmpeg, i suoi thread e la linea audio; infine si aspetta
-     * che coda e cronologia siano scritte, prima che chi chiama chiuda il database.
+     * che coda e cronologia siano scritte, prima che chi chiama chiuda il database. Chi chiama è il thread di main, non
+     * quello di Swing: le due prime cose toccano lo stato del lettore e girano sul thread [principale], dove arrivano
+     * anche gli eventi del Motore, così nessun ascolto si scrive due volte o col brano sbagliato.
      */
     override fun close() {
-        memoria?.salvaOra()
-        lettore.close()
+        runBlocking(principale) {
+            memoria?.salvaOra()
+            lettore.close()
+        }
         motore.close()
         memoria?.close()
     }
