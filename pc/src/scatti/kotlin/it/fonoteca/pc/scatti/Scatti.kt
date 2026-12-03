@@ -14,9 +14,10 @@ import kotlin.system.exitProcess
 
 /**
  * Le misure della finestra (dp) del piano, una per layout e due per le icone (senza e con il pannello accanto):
- * striscia, colonna, icone, icone con pannello apribile, barra laterale, schermo largo a 1600 e a 1920.
+ * striscia, colonna, icone, icone con pannello apribile, barra laterale, schermo largo a 1600 e a 1920. In più una
+ * finestra bassa (sotto i 520 dp della vista In ascolto, sopra la striscia).
  */
-private val MISURE = listOf(400 to 300, 560 to 800, 760 to 700, 1000 to 750, 1280 to 800, 1600 to 900, 1920 to 1080)
+private val MISURE = listOf(400 to 300, 560 to 800, 760 to 700, 1000 to 750, 1000 to 460, 1280 to 800, 1600 to 900, 1920 to 1080)
 
 /** Lo zoom di Windows al 100, 125 e 150 %. */
 private val DENSITA = listOf(1f, 1.25f, 1.5f)

@@ -50,13 +50,13 @@ fun main(args: Array<String>) {
     }
 
     val wav = RegistratoreWav(File(cartella, "uscita.wav"))
-    val linea: Linea = runCatching { LineaJavaSound() }.onSuccess { diario("Uscita: ${it.descrizione}") }
-        .getOrElse { diario("Nessuna uscita audio ($it): uso l'orologio finto"); LineaFinta() }
+    // Il Motore la apre al primo brano (e scrive quale nel diario); senza casse, l'orologio finto.
+    val uscita: () -> Linea = { runCatching<Linea> { LineaJavaSound() }.getOrElse { diario("Nessuna uscita audio ($it): uso l'orologio finto"); LineaFinta() } }
     val risolutore = object : RisolutoreAudio {
         override fun risolvi(brano: Brano) = trovaIndirizzo(brano)
         override fun dimentica(brano: Brano) {} // nessuna cache qui: ogni risoluzione è già nuova
     }
-    val m = Motore(linea, risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Default.limitedParallelism(1), wav, ::diario)
+    val m = Motore(uscita, risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Default.limitedParallelism(1), wav, ::diario)
     // Chi comanda, il più semplice: il successivo è il brano dopo nella lista.
     val finita = AtomicBoolean(false)
     m.ascoltatore = object : AscoltatoreMotore {

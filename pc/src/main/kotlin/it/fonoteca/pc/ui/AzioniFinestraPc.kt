@@ -71,6 +71,7 @@ class AzioniFinestraPc(
             pagine = guscio.nav.pila.map { it.toString() },
             layout = disposizione?.layout?.nome,
             pannello = disposizione?.let { guscio.pannello.visibile(it)?.chiave },
+            inAscolto = guscio.inAscolto && disposizione?.striscia == false,
             brano = lettore?.brano?.titolo,
             coda = suono?.lettore?.coda?.value?.brani?.map { it.titolo }.orEmpty(),
             posizioneMs = lettore?.posizioneMs,

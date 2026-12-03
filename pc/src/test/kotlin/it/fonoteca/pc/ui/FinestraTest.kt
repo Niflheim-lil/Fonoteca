@@ -12,6 +12,7 @@ import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.SoundCloudInArrivo
 import it.fonoteca.pc.TestiCopiaPc
+import it.fonoteca.pc.scatti.PLAYLIST_DI_PROVA
 import it.fonoteca.pc.scatti.RICERCA_FINTA
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.scatti.ScenaSenzaSchermo
@@ -435,6 +436,71 @@ class FinestraTest {
             scenaConSuono(guscio, suono, 1280, 800).use { s ->
                 s.assesta()
                 assertTrue(s.testi().containsAll(listOf(SuonoDiScena.RIGA_CANTATA, "Frequenza notturna, portami lontano")))
+            }
+        }
+    }
+
+    /**
+     * La vista In ascolto: si apre con un clic sul titolo della barra, sta sopra la Cerca che resta com'era, si chiude
+     * con Esc, con F11 e con la freccia giù; aperta sopra una pagina, Esc chiude lei e non la pagina; l'Audio aperto da
+     * lì chiude la vista e apre la pagina.
+     */
+    @Test fun laVistaInAscoltoStaSopraIlContenutoESiChiudeSenzaPerdereNiente() {
+        val guscio = StatoGuscioPc(Scheda.CERCA)
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(guscio, suono, 1000, 750).use { s ->
+                s.assesta()
+                assertFalse("IN RIPRODUZIONE" in s.testi())
+                // Con la Cerca vuota il titolo c'è solo nella barra del lettore.
+                s.clicSu("Frequenza notturna")
+                s.assesta()
+                assertTrue(guscio.inAscolto)
+                assertTrue(s.testi().toString(), "IN RIPRODUZIONE" in s.testi())
+                s.premi(Key.Escape)
+                s.assesta()
+                assertFalse("Esc chiude la vista", guscio.inAscolto)
+
+                statoDi(cercaViewModel(s.proprietari)).value = RICERCA_FINTA
+                suSwing { guscio.premuto(Key.F11) }
+                s.assesta()
+                assertTrue("IN RIPRODUZIONE" in s.testi())
+                s.clicSu("Chiudi il player")
+                s.assesta()
+                assertFalse("la freccia giù chiude la vista", guscio.inAscolto)
+                assertEquals("la ricerca sotto è rimasta", RICERCA_FINTA, statoDi(cercaViewModel(s.proprietari)).value)
+                assertTrue(s.testi().toString(), "segnali lontani" in s.testi())
+
+                // Sopra una pagina aperta Esc chiude prima la vista; l'Audio dalla vista apre la pagina e la chiude.
+                suSwing { guscio.navigazione.apri(PLAYLIST_DI_PROVA); guscio.premuto(Key.F11) }
+                s.assesta()
+                s.premi(Key.Escape)
+                s.assesta()
+                assertFalse(guscio.inAscolto)
+                assertEquals(PLAYLIST_DI_PROVA, guscio.nav.destinazione)
+                suSwing { guscio.apriInAscolto() }
+                s.assesta()
+                s.clicSu("Audio")
+                s.assesta()
+                assertFalse("aprire una pagina dalla vista la chiude", guscio.inAscolto)
+                assertEquals(Destinazione.Audio, guscio.nav.destinazione)
+                suSwing { guscio.premuto(Key.F11) }
+                s.assesta()
+                assertTrue(guscio.inAscolto)
+                suSwing { guscio.premuto(Key.F11) }
+                s.assesta()
+                assertFalse("F11 di nuovo la chiude", guscio.inAscolto)
+            }
+        }
+    }
+
+    @Test fun nellaFinestraBassaLaVistaInAscoltoTieneTuttiIComandi() {
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { apriInAscolto() }
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(guscio, suono, 1000, 460).use { s ->
+                s.assesta()
+                val t = s.testi()
+                assertTrue(t.toString(), t.containsAll(listOf("IN RIPRODUZIONE", "Frequenza notturna", "1:02", "TESTO", "CODA")))
+                assertTrue("copertina accanto ai comandi", guscio.formaInAscolto(1000f, 460f).affiancata)
             }
         }
     }

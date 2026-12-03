@@ -69,6 +69,7 @@ class SuonoPc(
          */
         fun testoFermata(motivo: MotivoFermata, pausaFinoA: Long, adesso: Long): String = when (motivo) {
             MotivoFermata.TRE_BRANI_ROTTI -> "Tre brani di fila non si aprono: mi fermo qui. Premi play per riprovare."
+            MotivoFermata.USCITA_AUDIO -> "Uscita audio non disponibile: controlla cuffie o casse e premi play."
             MotivoFermata.YOUTUBE_IN_PAUSA ->
                 if (pausaFinoA > adesso) "YouTube ha chiesto una pausa a questa rete: riprova dopo le %tR.".format(java.util.Date(pausaFinoA))
                 else "YouTube ha chiesto una pausa a questa rete: riprova fra qualche minuto."
@@ -86,12 +87,10 @@ class SuonoPc(
             }
 
         /**
-         * L'uscita del suono: le casse se [vere], altrimenti l'uscita finta (silenziosa, con l'orologio di una vera). Se
-         * le casse non si aprono (nessun dispositivo audio) si usa l'uscita finta e lo si scrive con [avviso].
+         * Come si apre l'uscita del suono: le casse di Windows (l'uscita predefinita) se [vere], altrimenti l'uscita finta
+         * (silenziosa, con l'orologio di una vera). Il Motore la apre al primo play e di nuovo dopo averla persa; se le
+         * casse non si aprono si ferma e avvisa, invece di suonare in silenzio sull'uscita finta.
          */
-        fun linea(vere: Boolean, avviso: (String, Throwable) -> Unit = { _, _ -> }): Linea {
-            if (!vere) return LineaFinta()
-            return try { LineaJavaSound() } catch (e: Exception) { avviso("Nessuna uscita audio: suono sull'uscita finta", e); LineaFinta() }
-        }
+        fun uscita(vere: Boolean): () -> Linea = if (vere) { { LineaJavaSound() } } else { { LineaFinta() } }
     }
 }

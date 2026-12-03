@@ -231,4 +231,52 @@ class StatoPannelloTest {
         assertTrue(p.aPaginaIntera(a700))
         assertEquals(Linguetta.TESTO, p.visibile(a1280))
     }
+
+    /** Le soglie di altezza della vista In ascolto: grande sopra 680, ridotta fra 520 e 680, sotto accanto o senza. */
+    @Test fun laCopertinaDellaVistaInAscoltoSegueLAltezza() {
+        val grande = formaInAscolto(1280f, 800f)
+        assertEquals(FormaInAscolto(bassa = false, affiancata = false, copertina = 440.dp, larghezzaPlayer = 480.dp), grande)
+        assertEquals("1000 x 750", 390.dp, formaInAscolto(1000f, 750f).copertina)
+        assertEquals("a 680 comincia la copertina grande", 320.dp, formaInAscolto(1000f, 680f).copertina)
+        assertEquals("non oltre 480", 480.dp, formaInAscolto(1920f, 1080f).copertina)
+        assertEquals("fra 520 e 680 ridotta", 240.dp, formaInAscolto(1000f, 600f).copertina)
+        val stretta1000 = formaInAscolto(400f, 1000f)
+        assertEquals("la copertina non è più larga della finestra", 360.dp, stretta1000.copertina)
+        assertEquals(400.dp, stretta1000.larghezzaPlayer)
+        val bassa = formaInAscolto(1000f, 460f)
+        assertTrue(bassa.bassa && bassa.affiancata)
+        assertEquals("accanto: l'altezza meno i margini, al massimo 400", 396.dp, bassa.copertina)
+        assertEquals("il player prende il resto, al massimo 520", 500.dp, bassa.larghezzaPlayer)
+        val stretta = formaInAscolto(560f, 460f)
+        assertTrue(stretta.bassa && !stretta.affiancata)
+        assertEquals("stretta e bassa: senza copertina", 0.dp, stretta.copertina)
+    }
+
+    @Test fun laSogliaDellaVistaInAscoltoHaLIsteresi() {
+        val alta = formaInAscolto(1000f, 600f)
+        assertFalse("da sopra si resta sopra fino a 508", formaInAscolto(1000f, 510f, alta).bassa)
+        assertTrue(formaInAscolto(1000f, 507f, alta).bassa)
+        val bassa = formaInAscolto(1000f, 460f)
+        assertTrue("da sotto si resta sotto fino a 532", formaInAscolto(1000f, 530f, bassa).bassa)
+        assertFalse(formaInAscolto(1000f, 532f, bassa).bassa)
+        val guscio = StatoGuscioPc()
+        guscio.formaInAscolto(1000f, 600f)
+        assertFalse("il guscio ricorda la forma di prima", guscio.formaInAscolto(1000f, 510f).bassa)
+    }
+
+    @Test fun f11ApreEChiudeLaVistaInAscoltoEUnaPaginaAncheLaChiude() {
+        val g = StatoGuscioPc(Scheda.CERCA)
+        assertFalse(g.premuto(androidx.compose.ui.input.key.Key.Spacebar))
+        assertTrue(g.premuto(androidx.compose.ui.input.key.Key.F11))
+        assertTrue(g.inAscolto)
+        g.navigazione.apri(it.fonoteca.ui.pagine.Destinazione.Audio)
+        assertFalse("aprire una pagina chiude la vista", g.inAscolto)
+        assertEquals(it.fonoteca.ui.pagine.Destinazione.Audio, g.nav.destinazione)
+        g.premuto(androidx.compose.ui.input.key.Key.F11)
+        g.premuto(androidx.compose.ui.input.key.Key.F11)
+        assertFalse(g.inAscolto)
+        g.apriInAscolto()
+        g.scegliScheda(Scheda.HOME)
+        assertFalse("scegliere una scheda la chiude", g.inAscolto)
+    }
 }

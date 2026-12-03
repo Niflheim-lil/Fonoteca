@@ -1,17 +1,24 @@
 package it.fonoteca.pc.suono
 
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.SourceDataLine
 import kotlin.math.roundToInt
 
-/** Dove va il suono: le casse di Windows ([LineaJavaSound]) o un orologio finto per le prove ([LineaFinta]). */
+/**
+ * Dove va il suono: le casse di Windows ([LineaJavaSound]) o un orologio finto per le prove ([LineaFinta]). Una linea
+ * che non suona più (cuffie staccate, dispositivo sparito) lo dice con [UscitaPersa]: il Motore si ferma in pausa e al
+ * play ne apre una nuova.
+ */
 interface Linea : AutoCloseable {
     /** Fotogrammi che la linea tiene in coda, al massimo. */
     val capienza: Int
-    /** Scrive [fotogrammi] fotogrammi PCM 16 bit stereo; aspetta se la linea è piena. */
+    /** Che uscita è, per il registro. */
+    val descrizione: String
+    /** Scrive [fotogrammi] fotogrammi PCM 16 bit stereo; aspetta se la linea è piena, [UscitaPersa] se non suona più. */
     fun scrivi(pcm: ByteArray, fotogrammi: Int)
     /** Fotogrammi già suonati dall'apertura. */
     fun suonati(): Long
@@ -23,13 +30,36 @@ interface Linea : AutoCloseable {
     fun butta()
 }
 
+/** L'uscita audio non suona più (o non si apre): cuffie staccate, dispositivo cambiato o sparito. */
+class UscitaPersa(messaggio: String, causa: Throwable? = null) : IOException(messaggio, causa)
+
+/**
+ * Si accorge di una linea ferma: se i fotogrammi suonati non cambiano per più di [massimoNs] mentre si aspetta posto,
+ * la linea non suona più. [riparti] a ogni nuova attesa, così una pausa lunga non conta.
+ */
+class SentinellaLinea(private val massimoNs: Long = 2_000_000_000L, private val orologio: () -> Long = System::nanoTime) {
+    private var ultimo = Long.MIN_VALUE
+    private var dalNs = 0L
+
+    fun riparti() { ultimo = Long.MIN_VALUE }
+
+    fun controlla(suonati: Long) {
+        val ora = orologio()
+        if (suonati != ultimo) { ultimo = suonati; dalNs = ora; return }
+        if (ora - dalNs > massimoNs) throw UscitaPersa("la linea non suona da ${(ora - dalNs) / 1_000_000} ms")
+    }
+}
+
 /**
  * Java Sound sul mixer predefinito. Su Windows è DirectSound aperto sul "Primary Sound Driver" (GUID nullo, verificato
- * nel sorgente di OpenJDK): Windows sposta da solo il suono quando cambia il dispositivo predefinito (cuffie).
+ * nel sorgente di OpenJDK), che di solito segue il dispositivo predefinito quando cambia (cuffie). Se invece la linea
+ * smette di suonare, `write` di Java Sound aspetterebbe per sempre: qui si scrive solo il posto libero e una linea
+ * ferma per 2 s diventa [UscitaPersa], così il thread audio non resta appeso.
  */
-class LineaJavaSound(frequenza: Int = Decodificatore.FREQUENZA, millisecondi: Int = 150) : Linea {
+class LineaJavaSound(private val frequenza: Int = Decodificatore.FREQUENZA, millisecondi: Int = 150) : Linea {
     private val formato = AudioFormat(frequenza.toFloat(), 16, 2, true, false)
     private val linea: SourceDataLine = AudioSystem.getSourceDataLine(formato)
+    private val sentinella = SentinellaLinea()
     private var scritti = 0L
 
     init {
@@ -39,30 +69,43 @@ class LineaJavaSound(frequenza: Int = Decodificatore.FREQUENZA, millisecondi: In
 
     override val capienza: Int get() = linea.bufferSize / 4
     /** Nome del mixer, per i messaggi. */
-    val descrizione: String = "${linea.lineInfo} buffer ${linea.bufferSize / 4} fotogrammi"
+    override val descrizione: String = "${linea.lineInfo} buffer ${linea.bufferSize / 4} fotogrammi"
 
     override fun scrivi(pcm: ByteArray, fotogrammi: Int) {
         var fatti = 0
         val byte = fotogrammi * 4
+        sentinella.riparti()
         while (fatti < byte) {
-            val n = linea.write(pcm, fatti, byte - fatti)
-            if (n <= 0) break // linea chiusa o fermata
-            fatti += n
+            if (!linea.isOpen) throw UscitaPersa("linea chiusa")
+            val libero = linea.available() / 4 * 4
+            val n = if (libero == 0) 0 else try { linea.write(pcm, fatti, minOf(libero, byte - fatti)) } catch (e: RuntimeException) {
+                throw UscitaPersa("scrittura rifiutata", e)
+            }
+            if (n > 0) fatti += n else { sentinella.controlla(linea.longFramePosition); Thread.sleep(2) }
         }
         scritti += fotogrammi
     }
 
     override fun suonati(): Long = linea.longFramePosition
-    override fun ferma() = linea.stop()
-    override fun riparti() = linea.start()
-    override fun svuotaSuonando() = linea.drain()
-    override fun butta() = linea.flush()
-    override fun close() { linea.stop(); linea.flush(); linea.close() }
+    override fun ferma() = comando { linea.stop() }
+    override fun riparti() = comando { linea.start() }
+
+    /** Aspetta che suoni quello che è in coda, ma non oltre la capienza e 300 ms: una linea persa non blocca la pausa. */
+    override fun svuotaSuonando() {
+        val fine = System.nanoTime() + (capienza * 1000L / frequenza + 300) * 1_000_000
+        while (suonati() < scritti && System.nanoTime() < fine) Thread.sleep(2)
+    }
+
+    override fun butta() = comando { linea.flush(); scritti = suonati() }
+    override fun close() { runCatching { linea.stop(); linea.flush() }; linea.close() }
+
+    private fun comando(azione: () -> Unit) = try { azione() } catch (e: RuntimeException) { throw UscitaPersa("comando rifiutato", e) }
 }
 
 /** Una linea senza casse: lascia passare il tempo come una vera (per le prove automatiche e i PC senza audio). */
 class LineaFinta(private val frequenza: Int = Decodificatore.FREQUENZA, millisecondi: Int = 150) : Linea {
     override val capienza = frequenza * millisecondi / 1000
+    override val descrizione = "finta (senza casse)"
     private var scritti = 0L
     private var inizioNs = System.nanoTime()
     private var suonatiPrima = 0L

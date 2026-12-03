@@ -34,8 +34,8 @@ interface AzioniFinestra {
 /**
  * Lo stato della finestra per la prova di fumo: misura esterna della finestra in dp (non quella del contenuto, su cui
  * si decide il layout), layout attivo (striscia, colonna, icone,
- * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), scheda
- * attiva, pagine aperte, titolo del brano in ascolto e titoli della coda, brani conosciuti e playlist della libreria
+ * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), vista In
+ * ascolto aperta, scheda attiva, pagine aperte, titolo del brano in ascolto e titoli della coda, brani conosciuti e playlist della libreria
  * (null se non letti). Del lettore (null senza suono): posizione in ms, in pausa, in caricamento e livello medio
  * dell'uscita nell'ultimo secondo in dBFS (-120 senza suono), per ascoltare senza casse.
  */
@@ -46,6 +46,7 @@ data class StatoFinestra(
     val pagine: List<String>,
     val layout: String? = null,
     val pannello: String? = null,
+    val inAscolto: Boolean = false,
     val brano: String? = null,
     val coda: List<String> = emptyList(),
     val libreria: NumeriLibreria? = null,
@@ -58,6 +59,7 @@ data class StatoFinestra(
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
         append(",\"layout\":").append(layout?.let { testoJson(it) } ?: "null")
         append(",\"pannello\":").append(pannello?.let { testoJson(it) } ?: "null")
+        append(",\"inAscolto\":").append(inAscolto)
         append(",\"scheda\":").append(testoJson(scheda))
         append(",\"pagine\":").append(pagine.joinToString(",", "[", "]") { testoJson(it) })
         append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")

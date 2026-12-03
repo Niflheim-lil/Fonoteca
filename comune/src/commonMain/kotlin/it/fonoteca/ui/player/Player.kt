@@ -24,7 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import it.fonoteca.player.LocalRiproduzione
@@ -44,10 +46,13 @@ fun tempo(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%
  * Il player a schermo intero (compito 7). Struttura comune ai tre temi; cambiano cornice della copertina,
  * cursore dell'avanzamento e tasto play. Gli effetti più ricchi (glitch, lampo, sintonia) arrivano con il compito 4c.
  * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC Esc chiude prima menu e viste sovrapposte).
+ * `copertinaMassima` limita il lato della copertina, centrata (sul PC dipende dall'altezza della finestra; 0 = senza
+ * copertina); il predefinito la lascia larga quanto il player, come sul telefono.
  */
 @Composable
 fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit, apriAudio: () -> Unit, apriTimer: () -> Unit,
-                    indietroAttivo: Boolean = true, cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
+                    indietroAttivo: Boolean = true, copertinaMassima: Dp = Dp.Unspecified,
+                    cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
@@ -65,7 +70,9 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
             Row { azioniExtra() }
         }
         Spacer(Modifier.weight(0.4f))
-        CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f), chiave = b?.id)
+        if (!copertinaMassima.isSpecified) CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f), chiave = b?.id)
+        else if (copertinaMassima > 0.dp) CopertinaPlayer(copertinaAlta(b?.copertina),
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = copertinaMassima).fillMaxWidth().aspectRatio(1f), chiave = b?.id)
         Spacer(Modifier.weight(0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

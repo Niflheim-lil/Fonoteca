@@ -311,8 +311,8 @@ private fun CursoreVolume(modifier: Modifier = Modifier) {
     }
 }
 
-/** Icone del volume nello stile di quelle comuni: linee dritte, estremità squadrate, griglia 24 x 24. */
-private fun iconaPc(nome: String, vararg tracciati: String): ImageVector =
+/** Icone del PC nello stile di quelle comuni: linee dritte, estremità squadrate, griglia 24 x 24. */
+internal fun iconaPc(nome: String, vararg tracciati: String): ImageVector =
     ImageVector.Builder(nome, 24.dp, 24.dp, 24f, 24f).apply {
         tracciati.forEach {
             addPath(addPathNodes(it), stroke = SolidColor(Color.White), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Square, strokeLineJoin = StrokeJoin.Miter)

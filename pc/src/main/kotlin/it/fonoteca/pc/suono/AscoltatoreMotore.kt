@@ -13,6 +13,8 @@ enum class MotivoFermata {
     TRE_BRANI_ROTTI,
     /** YouTube ha chiesto una pausa (Vigile): ogni nuova richiesta fallirebbe subito. */
     YOUTUBE_IN_PAUSA,
+    /** L'uscita audio non si apre o si è persa (cuffie staccate, dispositivo cambiato): il play riprova ad aprirla. */
+    USCITA_AUDIO,
 }
 
 /**

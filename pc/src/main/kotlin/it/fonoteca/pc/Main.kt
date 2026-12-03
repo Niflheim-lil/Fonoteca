@@ -3,6 +3,9 @@ package it.fonoteca.pc
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -14,7 +17,6 @@ import it.fonoteca.Registro
 import it.fonoteca.dati.brano
 import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.SuonoPc
-import it.fonoteca.pc.suono.LineaJavaSound
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.suono.RisolutorePc
 import it.fonoteca.pc.ui.AvvisiFinestra
@@ -73,7 +75,9 @@ fun main() {
             LaunchedEffect(stato) {
                 snapshotFlow { stato.size }.collect { if (it.height >= MISURA_GRANDE_MINIMA) azioni.misuraGrande = it }
             }
-            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato) {
+            // F11 (In ascolto) arriva prima di chiunque, anche senza un elemento con il fuoco.
+            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato,
+                onPreviewKeyEvent = { it.type == KeyEventType.KeyDown && guscio.premuto(it.key) }) {
                 SideEffect { azioni.finestra = window }
                 RadicePc(servizi, avvisi, copia, suono.finestra) { GuscioPc(guscio, avvisi, allarga = azioni::allarga) }
             }
@@ -94,16 +98,15 @@ private val MISURA_GRANDE_MINIMA = 400.dp
 
 /**
  * Il suono della finestra: il Motore vero con il RisolutorePc (nelle cartelle di prova anche i file del PC, per SUONA
- * dal socket), le casse nella cartella vera e l'uscita finta nelle altre, eventi e stato sul thread di Swing, il volume
- * salvato e i temi "a ogni brano". Nessuna richiesta finché non si preme play.
+ * dal socket), le casse nella cartella vera e l'uscita finta nelle altre (aperte al primo play), eventi e stato sul
+ * thread di Swing, il volume salvato e i temi "a ogni brano". Nessuna richiesta finché non si preme play.
  */
 private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: AvvisiFinestra): SuonoPc {
     val diProva = !eCartellaVera(cartella)
     val vere = SuonoPc.casseVere(cartella)
-    val linea = SuonoPc.linea(vere) { testo, e -> Registro.w("Suono", testo, e) }
-    Registro.i("Suono", "uscita: ${if (linea is LineaJavaSound) linea.descrizione else "finta (senza casse)"}")
+    Registro.i("Suono", "uscita: ${if (vere) "casse di Windows (si apre al primo play)" else "finta (senza casse)"}")
     val risolutore = RisolutorePc().let { if (diProva) BraniDiProva.conFileLocali(it) else it }
-    val motore = Motore(linea, risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Main, diario = { Registro.d("Motore", it) })
+    val motore = Motore(SuonoPc.uscita(vere), risolutore, Rete.USER_AGENT_BROWSER, Dispatchers.Main, diario = { Registro.d("Motore", it) })
     val volume = runBlocking { servizi.impostazioniPc.volume() }
     return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi).also { it.collegaTemi(servizi.temi) }
 }

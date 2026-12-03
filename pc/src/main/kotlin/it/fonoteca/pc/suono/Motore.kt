@@ -57,14 +57,20 @@ class Misure {
  * ([RisolutoreAudio.dimentica] prima), da dov'era se si interrompe e dall'inizio se non si apre; al secondo errore si
  * passa al successivo, ma al terzo brano di fila il Motore si ferma in pausa; se YouTube chiede una pausa si ferma
  * subito, senza altre richieste. I brani già riprovati si dimenticano a ogni coda nuova ([codaNuova]).
+ *
+ * L'uscita si apre con [apriUscita] al primo play, non prima. Se non si apre, o si perde mentre suona ([UscitaPersa]:
+ * cuffie staccate, dispositivo cambiato), il Motore si ferma in pausa dove si era ([MotivoFermata.USCITA_AUDIO]) e al
+ * play dopo riprova ad aprirla: mai in silenzio per sempre su un'uscita finta. Dopo una pausa più lunga di
+ * [pausaLungaMs] l'indirizzo può essere scaduto: il play riapre il brano da dov'era con un indirizzo nuovo.
  */
 class Motore(
-    private val linea: Linea,
+    private val apriUscita: () -> Linea,
     private val risolutore: RisolutoreAudio,
     private val userAgent: String,
     eventi: CoroutineDispatcher,
     private val registratore: RegistratoreWav? = null,
     private val diario: (String) -> Unit = {},
+    private val pausaLungaMs: Long = PAUSA_LUNGA_MS,
 ) : MotoreAudio, AutoCloseable {
     companion object {
         private const val F = Decodificatore.FREQUENZA
@@ -87,6 +93,11 @@ class Motore(
         private val PASSO_LIVELLO = 1.0 - exp(-0.01)
         /** Il livello dell'uscita quando non esce niente (pausa, fermo): un numero, non -infinito, per il JSON di STATO. */
         const val SILENZIO_DB = -120.0
+        /**
+         * Oltre questa pausa la connessione di FFmpeg è caduta da tempo e l'indirizzo (vale circa 6 ore, la cache 4)
+         * può essere scaduto: si riapre con uno nuovo invece di scoprirlo con un errore.
+         */
+        const val PAUSA_LUNGA_MS = 30 * 60 * 1000L
     }
 
     val effetti = CatenaEffetti().apply { configura(F, C) }
@@ -112,8 +123,9 @@ class Motore(
     val durataMs: Long? get() = istantanea?.durataMs
     /** Posizione di quello che si sente adesso (tolto quello che è ancora nella linea). */
     val posizioneMs: Long get() = istantanea?.let { s ->
-        if (s.ferma) return@let s.inizioMs
-        val suonati = (linea.suonati() - s.primoNellaLinea - s.silenzi).coerceIn(0, s.fotogrammi)
+        val l = linea
+        if (s.ferma || l == null) return@let s.inizioMs
+        val suonati = (l.suonati() - s.primoNellaLinea - s.silenzi).coerceIn(0, s.fotogrammi)
         s.inizioMs + suonati * 1000 / F
     } ?: 0L
     @Volatile var inCaricamento = false; private set
@@ -243,8 +255,12 @@ class Motore(
     private var decSalto: Decodificatore? = null
     /** Prossimo, apertura o stop: aspettano che la rampa arrivi a zero. */
     private var cambioInAttesa: Comando? = null
+    /** L'uscita aperta; null prima del primo play e dopo averla persa. La legge anche [posizioneMs] da altri thread. */
+    @Volatile private var linea: Linea? = null
     private var inPausa = false
     private var lineaFerma = false
+    /** Quando la linea si è fermata per la pausa (per riconoscere una pausa lunga). */
+    private var pausaDaNs = 0L
     private var rampa = 1f
     private var rampaVerso = 1f
     private var volumeVoluto = 1f
@@ -283,7 +299,7 @@ class Motore(
     private fun ciclo() {
         try {
             while (attivo) {
-                try { passo(); segnala() } catch (e: InterruptedException) { break } catch (e: Throwable) {
+                try { passo(); segnala() } catch (e: InterruptedException) { break } catch (e: UscitaPersa) { uscitaPersa(e) } catch (e: Throwable) {
                     misure.errori += "Motore: $e"; diario("ERRORE nel motore: $e"); Thread.sleep(50)
                 }
             }
@@ -303,6 +319,11 @@ class Motore(
             avvia(t, aperturaAutomatica)
         }
         val t = corrente ?: run { aspetta(); return }
+        // Senza uscita (persa durante una pausa o mentre si riprendeva): in pausa si aspetta, altrimenti se ne apre una.
+        if (linea == null) {
+            if (inPausa) { rampa = 0f; aspetta(); return }
+            if (uscita() == null) { fermati(t.brano, t.posizioneDecodificataMs(), MotivoFermata.USCITA_AUDIO); return }
+        }
 
         rinnovo?.let { p ->
             if (!p.finita) { aspetta(); return }
@@ -383,8 +404,9 @@ class Motore(
         for (i in 0 until n) energia += campioni[i] * campioni[i]
         misuraUscita(energia / n)
         ultimoSuonoNs = System.nanoTime()
+        val l = checkNotNull(linea)
         // La linea può aver contato del silenzio suo mentre era vuota: la posizione parte da dove si è davvero.
-        if (t.fotogrammi == 0L) t.primoNellaLinea = maxOf(t.primoNellaLinea, linea.suonati())
+        if (t.fotogrammi == 0L) t.primoNellaLinea = maxOf(t.primoNellaLinea, l.suonati())
         if (t.fotogrammi == 0L && t.chiestoNs > 0) {
             (if (t.misuraSalto) misure.salti else misure.aperture) += (System.nanoTime() - t.chiestoNs) / 1_000_000
             t.chiestoNs = 0; t.misuraSalto = false
@@ -395,7 +417,7 @@ class Motore(
         if (silenzioDalPassaggio >= 0) { misure.passaggi += silenzioDalPassaggio * 1000 / F; silenzioDalPassaggio = -1 }
         aPcm16(campioni, n, pcm, muto)
         registratore?.let { r -> if (muto) { aPcm16(campioni, n, pcmRegistro); r.scrivi(pcmRegistro, fotogrammi) } else r.scrivi(pcm, fotogrammi) }
-        linea.scrivi(pcm, fotogrammi); scrittiTotali += fotogrammi
+        l.scrivi(pcm, fotogrammi); scrittiTotali += fotogrammi
         pubblica()
         preparaProssimo(t)
     }
@@ -448,7 +470,7 @@ class Motore(
 
     private fun scriviSilenzio(t: Traccia) {
         // La linea non resta mai a secco (niente suoni vecchi ripetuti), ma la posizione del brano non avanza.
-        linea.scrivi(silenzio, BLOCCO); scrittiTotali += BLOCCO
+        checkNotNull(linea).scrivi(silenzio, BLOCCO); scrittiTotali += BLOCCO
         registratore?.scrivi(silenzio, BLOCCO)
         misuraUscita(0.0)
         t.silenzi += BLOCCO; pubblica()
@@ -458,15 +480,61 @@ class Motore(
     /** Un blocco di 10 ms con questa energia media per campione entra nella media del livello dell'uscita. */
     private fun misuraUscita(energia: Double) { energiaUscita += (energia - energiaUscita) * PASSO_LIVELLO }
 
+    /** La pausa arrivata a zero: la linea suona quello che ha e si ferma. Una linea persa qui si chiude in silenzio. */
     private fun completaPausa() {
         if (lineaFerma) return
+        val l = linea ?: return
         misure.eventi += "pausa" to scrittiTotali
-        linea.svuotaSuonando(); linea.ferma(); lineaFerma = true
+        try { l.svuotaSuonando(); l.ferma(); lineaFerma = true } catch (e: UscitaPersa) { lasciaUscita(e) }
         pubblica()
     }
 
     private fun ripartiLinea() {
-        if (lineaFerma) { linea.riparti(); lineaFerma = false; misure.eventi += "ripresa" to scrittiTotali }
+        val l = linea ?: return
+        if (!lineaFerma) return
+        try { l.riparti(); lineaFerma = false; misure.eventi += "ripresa" to scrittiTotali } catch (e: UscitaPersa) { lasciaUscita(e) }
+    }
+
+    /** Butta quello che la linea ha in coda (cambio di brano, stop) e riparte a contare da lì. */
+    private fun buttaLinea() {
+        val l = linea ?: return
+        try { l.butta(); scrittiTotali = l.suonati() } catch (e: UscitaPersa) { lasciaUscita(e) }
+    }
+
+    /**
+     * L'uscita aperta, o una nuova se non c'è (null se non si apre, per esempio senza dispositivi). Una linea nuova conta
+     * da capo: il brano in ascolto riparte a contare da dov'era.
+     */
+    private fun uscita(): Linea? {
+        linea?.let { return it }
+        val l = try { apriUscita() } catch (e: Exception) {
+            diario("⚠ l'uscita audio non si apre: $e"); misure.errori += "Uscita: $e"
+            return null
+        }
+        diario("Uscita audio: ${l.descrizione}")
+        linea = l; lineaFerma = false; scrittiTotali = l.suonati()
+        corrente?.let { t -> t.inizioMs = t.posizioneDecodificataMs(); t.fotogrammi = 0; t.silenzi = 0; t.primoNellaLinea = scrittiTotali }
+        return l
+    }
+
+    /** Chiude una linea che non risponde più senza fermare niente: il prossimo suono ne apre una nuova. */
+    private fun lasciaUscita(e: UscitaPersa) {
+        diario("⚠ uscita audio persa: ${e.message}"); misure.errori += "Uscita persa: ${e.message}"
+        linea?.let { l -> runCatching { l.close() } }
+        linea = null; lineaFerma = false
+    }
+
+    /**
+     * L'uscita si è persa mentre suonava (cuffie staccate, dispositivo cambiato): pausa dove si era, avviso a chi comanda,
+     * e al play un'uscita nuova. Un comando dato nel frattempo (un altro brano, stop) vale lo stesso.
+     */
+    private fun uscitaPersa(e: UscitaPersa) {
+        val dove = posizioneMs
+        val comando = cambioInAttesa
+        cambioInAttesa = null
+        lasciaUscita(e)
+        posto?.let { b -> fermati(b, dove, MotivoFermata.USCITA_AUDIO) }
+        comando?.let(::eseguiCambio)
     }
 
     private fun esegui(c: Comando) {
@@ -476,7 +544,7 @@ class Motore(
                 if (corrente != null && rampa > 0f && !lineaFerma) cambioInAttesa = c else eseguiCambio(c)
             is Comando.ImpostaSuccessivo -> impostaSuccessivoOra(c.brano)
             Comando.CodaNuova -> riprovati.clear()
-            Comando.Pausa -> { inPausa = true; pubblica() }
+            Comando.Pausa -> { if (!inPausa) pausaDaNs = System.nanoTime(); inPausa = true; pubblica() }
             Comando.Riprendi -> riprendiOra()
             is Comando.Salta -> saltaOra(c)
             Comando.Prossimo -> when {
@@ -515,9 +583,24 @@ class Motore(
             apriPosto(if (finito) 0 else fermoMs, automatica = false)
         } else if (inPausa) {
             inPausa = false
+            corrente?.takeIf { System.nanoTime() - pausaDaNs > pausaLungaMs * 1_000_000 }?.let(::rinnovaDopoLaPausa)
             ripartiLinea()
             pubblica()
         }
+    }
+
+    /**
+     * Dopo una pausa lunga: lo stesso brano da dov'era, con un indirizzo nuovo ([RisolutoreAudio.dimentica] prima). Non è
+     * un errore: il brano tiene il suo secondo tentativo. Se l'apertura fallisce vale la regola degli errori.
+     */
+    private fun rinnovaDopoLaPausa(t: Traccia) {
+        if (rinnovo != null) return
+        val pos = salto?.ms ?: t.posizioneDecodificataMs()
+        decSalto?.let(::chiudi); decSalto = null
+        diario("… pausa lunga: riapro \"${t.brano.titolo}\" da ${pos / 1000} s con un indirizzo nuovo")
+        chiudi(t.dec)
+        rinnovo = Preparazione(t.brano, pos, dimenticaPrima = true)
+        salto = Comando.Salta(pos); rampa = 0f
     }
 
     private fun saltaOra(c: Comando.Salta) {
@@ -543,7 +626,7 @@ class Motore(
     private fun eseguiCambio(c: Comando) {
         when (c) {
             is Comando.Apri -> {
-                chiudiTutto(); linea.butta(); scrittiTotali = linea.suonati()
+                chiudiTutto(); buttaLinea()
                 ripartiLinea()
                 erroriDiFila = 0
                 cambiaPosto(c.brano, MotivoCambio.COMANDO)
@@ -551,7 +634,7 @@ class Motore(
                 if (c.suona) { aperturaChiestaNs = System.nanoTime(); apriPosto(c.daMs, automatica = false) } else fermo(c.daMs)
             }
             Comando.Ferma -> {
-                chiudiTutto(); linea.butta(); scrittiTotali = linea.suonati()
+                chiudiTutto(); buttaLinea()
                 posto = null; successivo = null; successivoNoto = true; inPausa = false
                 pubblica()
             }
@@ -581,10 +664,11 @@ class Motore(
 
     /**
      * Prepara il brano in ascolto da [daMs] (indirizzo e FFmpeg) senza bloccare il thread audio; con [dimenticaPrima]
-     * con un indirizzo nuovo.
+     * con un indirizzo nuovo. Prima l'uscita: senza, ci si ferma lì senza chiedere niente alla rete.
      */
     private fun apriPosto(daMs: Long, automatica: Boolean, dimenticaPrima: Boolean = false) {
         val b = posto ?: return
+        if (uscita() == null) { aperturaChiestaNs = 0; fermati(b, daMs, MotivoFermata.USCITA_AUDIO); return }
         fermoMs = daMs.coerceAtLeast(0); finito = false
         aperturaAutomatica = automatica
         if (aperturaChiestaNs == 0L) aperturaChiestaNs = System.nanoTime()
@@ -764,7 +848,7 @@ class Motore(
         filo.join(3000)
         vivi.toList().forEach(::chiudi)
         preparatore.shutdownNow()
-        linea.close()
+        linea?.let { l -> runCatching { l.close() } }
         ambitoEventi.cancel()
     }
 }

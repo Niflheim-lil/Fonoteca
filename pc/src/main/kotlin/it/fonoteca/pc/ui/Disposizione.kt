@@ -36,6 +36,22 @@ object MisureFinestra {
     val BARRA_LATERALE: Dp = 240.dp
     val PANNELLO: Dp = 340.dp
     val LISTE_MASSIME: Dp = 1400.dp
+
+    /** In ascolto: sotto questa altezza niente copertina grande (copertina e comandi affiancati, se c'è larghezza). */
+    const val ALTEZZA_IN_ASCOLTO_BASSA = 520f
+    /**
+     * Il player del comune senza copertina: testata, titoli, avanzamento, comandi e riga in basso. La copertina prende il
+     * resto dell'altezza: 160-320 dp fra 520 e 680 di altezza (ridotta), 320-480 sopra (grande), come nel layout.
+     */
+    val PLAYER_SENZA_COPERTINA: Dp = 360.dp
+    val COPERTINA_MASSIMA: Dp = 480.dp
+    /** La copertina accanto ai comandi, nella vista bassa. */
+    val COPERTINA_ACCANTO_MASSIMA: Dp = 400.dp
+    /** Margini della vista bassa: intorno e fra copertina e player. */
+    val MARGINE_IN_ASCOLTO: Dp = 32.dp
+    val SPAZIO_COPERTINA_PLAYER: Dp = 40.dp
+    /** Il player della vista non si allarga oltre (i comandi del telefono non vanno sparpagliati su 1280 dp). */
+    val PLAYER_MASSIMO: Dp = 520.dp
 }
 
 /**
@@ -71,6 +87,32 @@ fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null):
     val striscia = !sopra(altezza, MisureFinestra.ALTEZZA_STRISCIA, prima?.let { !it.striscia })
     val pannelloAccanto = sopra(larghezza, MisureFinestra.LARGHEZZA_PANNELLO, prima?.pannelloAccanto)
     return Disposizione(fascia, striscia, pannelloAccanto)
+}
+
+/**
+ * Come si dispone la vista In ascolto: [bassa] sotto 520 dp di altezza (con l'isteresi); [affiancata] se allora c'è
+ * larghezza per mettere la [copertina] accanto al player, altrimenti il player in colonna con la copertina sopra (0 =
+ * senza). [larghezzaPlayer] è la larghezza della colonna del player.
+ */
+data class FormaInAscolto(val bassa: Boolean, val affiancata: Boolean, val copertina: Dp, val larghezzaPlayer: Dp)
+
+/**
+ * La forma della vista In ascolto per [larghezza] x [altezza] dp (tutta la finestra), sapendo quella di [prima] per
+ * l'isteresi a 520 dp. In colonna la copertina prende l'altezza che il player le lascia, fino a 480 dp, e non più della
+ * larghezza; bassa e da 640 dp di larghezza va accanto ai comandi, più stretta, sotto 640 sparisce.
+ */
+fun formaInAscolto(larghezza: Float, altezza: Float, prima: FormaInAscolto? = null): FormaInAscolto {
+    val m = MisureFinestra
+    val bassa = !sopra(altezza, m.ALTEZZA_IN_ASCOLTO_BASSA, prima?.let { !it.bassa })
+    val l = larghezza.dp
+    if (!bassa) {
+        val copertina = minOf(altezza.dp - m.PLAYER_SENZA_COPERTINA, m.COPERTINA_MASSIMA, l - 40.dp).coerceAtLeast(0.dp)
+        return FormaInAscolto(false, false, copertina, minOf(maxOf(copertina + 40.dp, 440.dp), m.PLAYER_MASSIMO, l))
+    }
+    if (larghezza < m.LARGHEZZA_ICONE) return FormaInAscolto(true, false, 0.dp, minOf(m.PLAYER_MASSIMO, l))
+    val libera = l - m.MARGINE_IN_ASCOLTO * 2 - m.SPAZIO_COPERTINA_PLAYER
+    val copertina = minOf(altezza.dp - m.MARGINE_IN_ASCOLTO * 2, libera * 0.45f, m.COPERTINA_ACCANTO_MASSIMA).coerceAtLeast(0.dp)
+    return FormaInAscolto(true, true, copertina, minOf(m.PLAYER_MASSIMO, libera - copertina))
 }
 
 /** [valore] è sopra [soglia]? Con [primaSopra] noto la soglia si sposta di 12 dp dalla parte opposta. */

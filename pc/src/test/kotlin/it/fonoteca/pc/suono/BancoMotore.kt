@@ -62,8 +62,8 @@ class BancoMotore(private val cartella: TemporaryFolder) : AutoCloseable {
 
     fun rotto(id: String, errore: () -> Throwable) { risolutore.sorgenti[id] = { throw errore() } }
 
-    fun motore(registro: RegistratoreWav, chi: ChiComanda): Motore {
-        val m = Motore(LineaFinta(), risolutore, "Brotify-prova", esecutore.asCoroutineDispatcher(), registro)
+    fun motore(registro: RegistratoreWav, chi: ChiComanda, uscita: () -> Linea = { LineaFinta() }, pausaLungaMs: Long = Motore.PAUSA_LUNGA_MS): Motore {
+        val m = Motore(uscita, risolutore, "Brotify-prova", esecutore.asCoroutineDispatcher(), registro, pausaLungaMs = pausaLungaMs)
         m.effetti.eqAttivo = false; m.volumeUniforme = false
         chi.motore = m; m.ascoltatore = chi
         return m
@@ -92,6 +92,31 @@ class BancoMotore(private val cartella: TemporaryFolder) : AutoCloseable {
         .filter { p -> p.info().command().map { it.endsWith("ffmpeg.exe") }.orElse(false) }.count()
 
     override fun close() { esecutore.shutdownNow() }
+}
+
+/**
+ * Le uscite delle prove sui guasti: ogni apertura dà una [LineaFinta] che si guasta a comando ([guasta]: la scrittura
+ * lancia [UscitaPersa], come le cuffie staccate), oppure non si apre affatto finché [senzaDispositivi] è vero.
+ */
+class UsciteGuastabili {
+    @Volatile var senzaDispositivi = false
+    @Volatile var guasta = false
+    val aperture = AtomicInteger()
+    val chiuse = AtomicInteger()
+
+    fun apri(): Linea {
+        if (senzaDispositivi) throw IllegalStateException("nessun dispositivo audio")
+        aperture.incrementAndGet()
+        guasta = false
+        val finta = LineaFinta()
+        return object : Linea by finta {
+            override fun scrivi(pcm: ByteArray, fotogrammi: Int) {
+                if (guasta) throw UscitaPersa("cuffie staccate (finto)")
+                finta.scrivi(pcm, fotogrammi)
+            }
+            override fun close() { chiuse.incrementAndGet() }
+        }
+    }
 }
 
 /** Indirizzi dai file locali; conta cosa si chiede e cosa si dimentica. */

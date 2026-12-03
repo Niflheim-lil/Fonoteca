@@ -58,10 +58,14 @@ enum class SchermataScatto(val nome: String) {
     /** La Home con un brano in ascolto: la barra del lettore piena e, nella striscia, la riga cantata. */
     LETTORE("lettore"),
     /** La Cerca con il pannello aperto sul Testo del brano in ascolto. */
-    TESTO("testo");
+    TESTO("testo"),
+    /** La vista In ascolto sopra la Cerca (nella striscia non si vede: resta la striscia). */
+    IN_ASCOLTO("in ascolto"),
+    /** La Cerca con il pannello aperto sulla linguetta In ascolto, la versione piccola della vista. */
+    LINGUETTA_IN_ASCOLTO("linguetta in ascolto");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
-    val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO
+    val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
@@ -74,6 +78,8 @@ enum class SchermataScatto(val nome: String) {
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
         TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
+        IN_ASCOLTO -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto() }
+        LINGUETTA_IN_ASCOLTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.IN_ASCOLTO) }
     }
 
     /** Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato. */

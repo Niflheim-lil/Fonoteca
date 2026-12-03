@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.player.LocalRiproduzione
-import it.fonoteca.ui.CuorePlayer
 import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
@@ -63,10 +61,10 @@ import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.SchermataLibreria
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.player.SchermataCoda
-import it.fonoteca.ui.player.SchermataPlayer
 import it.fonoteca.ui.player.SchermataTesto
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
+import it.fonoteca.ui.pagine.Navigazione
 import it.fonoteca.ui.pagine.PaginaDestinazione
 import it.fonoteca.ui.pagine.StatoNavigazione
 import it.fonoteca.ui.schermate.Copertina
@@ -144,16 +142,46 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     val pannello = StatoPannello()
 
     /**
+     * La vista In ascolto sopra tutta la finestra (clic su copertina o titolo della barra, F11): il contenuto, il
+     * pannello e la barra restano composti sotto, così scorrimento, ricerca e pagine aperte non si perdono.
+     */
+    var inAscolto by mutableStateOf(false)
+        private set
+
+    /**
+     * La navigazione delle schermate comuni: aprire una pagina (artista, album, Audio) chiude la vista In ascolto, come
+     * sul telefono chiude il player. Il pannello accanto resta com'è.
+     */
+    val navigazione = Navigazione(apri = { inAscolto = false; nav.navigazione.apri(it) }, indietro = nav.navigazione.indietro)
+
+    /**
      * L'ultima disposizione decisa dal guscio (null prima della prima composizione), per l'isteresi e per STATO. Non è
      * uno stato di Compose: la scrive la composizione stessa e con la stessa misura il risultato non cambia.
      */
     var disposizione: Disposizione? = null
         private set
 
+    /** L'ultima forma della vista In ascolto, per l'isteresi della sua soglia (come [disposizione]). */
+    private var forma: FormaInAscolto? = null
+
     fun misura(larghezza: Float, altezza: Float): Disposizione = disposizione(larghezza, altezza, disposizione).also { disposizione = it }
 
-    /** Scegliere una scheda porta in vista il contenuto, anche dove il pannello lo copriva. */
+    fun formaInAscolto(larghezza: Float, altezza: Float): FormaInAscolto = formaInAscolto(larghezza, altezza, forma).also { forma = it }
+
+    fun apriInAscolto() { inAscolto = true }
+
+    fun chiudiInAscolto() { inAscolto = false }
+
+    /** Un tasto premuto nella finestra, prima di chiunque altro: F11 apre o chiude In ascolto. True se è suo. */
+    fun premuto(tasto: Key): Boolean {
+        if (tasto != Key.F11) return false
+        inAscolto = !inAscolto
+        return true
+    }
+
+    /** Scegliere una scheda porta in vista il contenuto, anche dove il pannello o la vista In ascolto lo coprivano. */
     fun scegliScheda(s: Scheda) {
+        inAscolto = false
         nav.scegliScheda(s)
         pannello.usato(Parte.CONTENUTO)
     }
@@ -173,6 +201,9 @@ private data class ChiavePagina(val indice: Int, val destinazione: Destinazione)
  * un campo di testo). In basso la barra del lettore ([BarraLettore]); nella striscia solo il lettore, i cui tasti Coda
  * e Testo scelgono la linguetta e chiamano [allarga] (la finestra torna grande). [pagina] disegna la pagina in cima
  * alla pila: lo strumento delle foto ci mette pagine senza rete.
+ *
+ * Sopra tutto, se aperta, la vista In ascolto ([VistaInAscolto], non nella striscia): nasce con il suo gesto indietro,
+ * l'ultimo registrato, così Esc chiude prima lei (dopo i menu aperti sopra di lei), anche con una pagina aperta sotto.
  */
 @Composable
 fun GuscioPc(
@@ -194,8 +225,8 @@ fun GuscioPc(
         val d = stato.misura(maxWidth.value, maxHeight.value)
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
-        val apriInAscolto = { pannello.scegli(Linguetta.IN_ASCOLTO) }
-        CompositionLocalProvider(LocalNavigazione provides nav.navigazione) {
+        val apriInAscolto = stato::apriInAscolto
+        CompositionLocalProvider(LocalNavigazione provides stato.navigazione) {
             OspiteAzioniBrano {
                 Box(Modifier.fillMaxSize()) {
                     SfondoTema(tema, Modifier.matchParentSize())
@@ -203,7 +234,10 @@ fun GuscioPc(
                     if (d.striscia) {
                         // Il contenuto resta composto anche qui (a misura zero): toglierlo annullerebbe l'aggiornamento della Home in corso.
                         Box(Modifier.size(0.dp).clipToBounds()) { corpo() }
-                        StrisciaLettore { pannello.scegli(it); allarga() }
+                        StrisciaLettore {
+                            if (it == Linguetta.IN_ASCOLTO) stato.apriInAscolto() else pannello.scegli(it)
+                            allarga()
+                        }
                     }
                     else Column(Modifier.fillMaxSize()) {
                         val visibile = pannello.visibile(d)
@@ -224,20 +258,17 @@ fun GuscioPc(
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
                                 GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
                                 if (visibile != null && !d.pannelloAccanto) {
-                                    PannelloLinguette(pannello, custode, brano != null, avvisi, Modifier.fillMaxSize().background(tema.colori.fondo)) {
-                                        apriDaPannello(stato, it)
-                                    }
+                                    PannelloLinguette(stato, custode, brano != null, avvisi, Modifier.fillMaxSize().background(tema.colori.fondo))
                                 }
                             }
                             if (visibile != null && d.pannelloAccanto) {
                                 Divisore(verticale = true)
-                                PannelloLinguette(pannello, custode, brano != null, avvisi, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight()) {
-                                    apriDaPannello(stato, it)
-                                }
+                                PannelloLinguette(stato, custode, brano != null, avvisi, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
                             }
                         }
                         BarraLettore(d, visibile, apriLinguetta, apriInAscolto)
                     }
+                    if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, avvisi, Modifier.matchParentSize())
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))
                 }
             }
@@ -418,28 +449,22 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
     }
 }
 
-/** Una pagina aperta dal pannello (l'Audio dal player): va nel contenuto, che torna in vista. */
-private fun apriDaPannello(stato: StatoGuscioPc, d: Destinazione) {
-    stato.nav.navigazione.apri(d)
-    stato.pannello.usato(Parte.CONTENUTO)
-}
-
 /**
  * Il pannello con le linguette Coda, Testo e In ascolto e il tasto che lo chiude. Ogni linguetta ha il suo stato
  * salvato. Senza brano (o senza lettore) il contenuto è uno stato vuoto; con un brano le schermate comuni del player:
- * la Coda (righe da 64 dp come sul telefono, "Salva" in una playlist), il Testo e il player stesso, i cui tasti Coda e
- * Testo qui cambiano linguetta e Audio apre la pagina nel contenuto ([apriPagina]).
+ * la Coda (righe da 64 dp come sul telefono, "Salva" in una playlist), il Testo e il player stesso in piccolo, i cui
+ * tasti Coda e Testo qui cambiano linguetta e Audio apre la pagina nel contenuto.
  */
 @Composable
 private fun PannelloLinguette(
-    pannello: StatoPannello,
+    stato: StatoGuscioPc,
     custode: SaveableStateHolder,
     conBrano: Boolean,
     avvisi: AvvisiFinestra,
     modifier: Modifier,
-    apriPagina: (Destinazione) -> Unit,
 ) {
     val tema = LocalTema.current
+    val pannello = stato.pannello
     Column(modifier.usoDi(Parte.PANNELLO, pannello)) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Linguetta.entries.forEach { l ->
@@ -467,7 +492,7 @@ private fun PannelloLinguette(
                         SchermataCoda(chiudi = pannello::chiudi, indietroAttivo = false) { brani -> AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                     }
                     Linguetta.TESTO -> SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
-                    Linguetta.IN_ASCOLTO -> PlayerNelPannello(pannello, avvisi, apriPagina)
+                    Linguetta.IN_ASCOLTO -> PlayerNelPannello(stato, avvisi)
                 }
             }
         }
@@ -475,26 +500,20 @@ private fun PannelloLinguette(
 }
 
 /**
- * Il player del telefono nella linguetta In ascolto, largo al massimo 420 dp; dove l'altezza non basta scorre invece di
- * schiacciarsi (la vista In ascolto vera, con la copertina limitata in altezza, arriva nella W6c). Il timer di
- * spegnimento sul PC non c'è ancora: il suo tasto lo dice.
+ * La linguetta In ascolto è la versione piccola della vista: il player del comune largo al massimo 420 dp, con la
+ * copertina limitata all'altezza che il pannello le lascia (senza copertina se non c'è posto; sotto il minimo del
+ * player scorre invece di schiacciarsi). In alto il tasto che apre la vista grande. La freccia giù chiude il pannello.
  */
 @Composable
-private fun PlayerNelPannello(pannello: StatoPannello, avvisi: AvvisiFinestra, apriPagina: (Destinazione) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun PlayerNelPannello(stato: StatoGuscioPc, avvisi: AvvisiFinestra) {
+    val pannello = stato.pannello
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val largo = minOf(maxWidth, 420.dp)
-        val alto = maxOf(maxHeight, largo + 340.dp)
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.width(largo).height(alto)) {
-                SchermataPlayer(
-                    chiudi = pannello::chiudi,
-                    apriCoda = { pannello.scegli(Linguetta.CODA) },
-                    apriTesto = { pannello.scegli(Linguetta.TESTO) },
-                    apriAudio = { apriPagina(Destinazione.Audio) },
-                    apriTimer = { avvisi.avvisa("Timer: in arrivo sul PC") },
-                    indietroAttivo = false,
-                    cuore = { CuorePlayer() },
-                )
+        val copertina = minOf(largo - 40.dp, maxHeight - MisureFinestra.PLAYER_SENZA_COPERTINA).coerceAtLeast(0.dp)
+        PlayerScorrevole(copertina, Modifier.width(largo).fillMaxHeight()) {
+            PlayerDelPc(stato, avvisi, chiudi = pannello::chiudi, copertina = copertina, indietroAttivo = false) {
+                TastoIcona(ICONA_ALLARGA, "Apri In ascolto a tutta finestra", colore = LocalTema.current.colori.testoTenue, dimensione = 20.dp,
+                    alTocco = stato::apriInAscolto)
             }
         }
     }

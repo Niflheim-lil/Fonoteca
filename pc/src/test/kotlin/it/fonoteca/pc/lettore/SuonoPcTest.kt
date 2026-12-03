@@ -60,7 +60,7 @@ class SuonoPcTest {
         BancoMotore.brano(id, secondi).also { banco.suonabile(id, banco.tono(id, hz, secondi), secondi * 1000L) }
 
     private fun suono(volume: Int = 100, salva: (Int) -> Unit = {}) =
-        SuonoPc(Motore(LineaFinta(), banco.risolutore, "Brotify-prova", principale), principale, volume, salva)
+        SuonoPc(Motore({ LineaFinta() }, banco.risolutore, "Brotify-prova", principale), principale, volume, salva)
 
     private fun <T> sulPrincipale(azione: () -> T): T = esecutore.submit(Callable(azione)).get()
 
@@ -160,6 +160,7 @@ class SuonoPcTest {
         assertEquals("YouTube ha chiesto una pausa a questa rete: riprova fra qualche minuto.", SuonoPc.testoFermata(MotivoFermata.YOUTUBE_IN_PAUSA, 0, 1000))
         val fino = java.util.Calendar.getInstance().apply { set(2026, 11, 3, 21, 7, 0) }.timeInMillis
         assertEquals("YouTube ha chiesto una pausa a questa rete: riprova dopo le 21:07.", SuonoPc.testoFermata(MotivoFermata.YOUTUBE_IN_PAUSA, fino, fino - 60_000))
+        assertEquals("Uscita audio non disponibile: controlla cuffie o casse e premi play.", SuonoPc.testoFermata(MotivoFermata.USCITA_AUDIO, 0, 1000))
     }
 
     @Test fun leCasseVereSoloNellaCartellaVeraOAMano() {
@@ -169,6 +170,6 @@ class SuonoPcTest {
         assertTrue(!SuonoPc.casseVere(prova, null, roaming.path))
         assertTrue(SuonoPc.casseVere(prova, "sì", roaming.path))
         assertTrue(!SuonoPc.casseVere(vera, "NO", roaming.path))
-        assertTrue("senza casse vere l'uscita è quella finta", SuonoPc.linea(false) is LineaFinta)
+        assertTrue("senza casse vere l'uscita è quella finta", SuonoPc.uscita(false)() is LineaFinta)
     }
 }

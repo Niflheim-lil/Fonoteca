@@ -130,7 +130,7 @@ class IstanzaSingolaTest {
             assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
-            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", stato)
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
@@ -232,12 +232,12 @@ class ComandiTest {
 
     @Test fun statoJsonEscapaIlTesto() {
         val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
-        assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null," +
+        assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"inAscolto\":false,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null," +
             "\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", json)
         val conLettore = StatoFinestra(1, 2, "HOME", emptyList(), brano = "Tono", posizioneMs = 1250, inPausa = false, inCaricamento = false, livelloDb = -9.034).json()
         assertTrue(conLettore, conLettore.endsWith("\"posizioneMs\":1250,\"inPausa\":false,\"inCaricamento\":false,\"livelloDb\":-9.0}"))
-        val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto").json()
-        assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\","))
+        val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto", inAscolto = true).json()
+        assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\",\"inAscolto\":true,"))
     }
 
     @Test fun esciDopoSoloNumeriPositivi() {
