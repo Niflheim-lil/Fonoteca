@@ -204,13 +204,13 @@ class FinestraTest {
             // Spotify sul PC arriva nella fase 3.
             assertFalse("Importa da Spotify" in testi)
 
-            // Lo stesso lavoro del tasto (senza la finestra di Windows): il messaggio nella sezione e l'avviso.
+            // Lo stesso lavoro del tasto (senza la finestra di Windows): il messaggio sta nella sezione, senza avviso.
             val esito = runBlocking { copia.salva(file) }
             assertTrue(esito.riuscita)
             assertTrue(file.isFile)
             s.assesta()
-            assertEquals(2, s.testi().count { it == esito.testo })
-            assertEquals(esito.testo, avvisi.attuale?.testo)
+            assertEquals(1, s.testi().count { it == esito.testo })
+            assertNull(avvisi.attuale)
             assertFalse(copia.inCorso)
         }
         // Lasciando la pagina il messaggio sparisce, come sul telefono.

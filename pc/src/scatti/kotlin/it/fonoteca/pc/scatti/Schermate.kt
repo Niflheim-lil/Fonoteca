@@ -81,8 +81,10 @@ enum class SchermataScatto(val nome: String) {
         when (this) {
             CERCA_RISULTATI -> statoDi(cercaViewModel(scena.proprietari)).value = RICERCA_FINTA
             IMPOSTAZIONI_COPIA -> {
-                runBlocking { copia.salva(File(cartella, Copia.nomeFile(LocalDate.of(2026, 12, 3)))) }
+                // La sezione deve essere già composta: con la pagina aperta l'esito sta solo sotto i tasti, senza avviso.
                 scena.scorriFinoA("Copia di sicurezza")
+                runBlocking { copia.salva(File(cartella, Copia.nomeFile(LocalDate.of(2026, 12, 3)))) }
+                scena.assesta()
             }
             else -> {}
         }

@@ -1,7 +1,6 @@
 package it.fonoteca.pc.ui
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,8 +49,21 @@ interface SceltaFile {
 object DialogoFileWindows : SceltaFile {
     override fun daAprire(): File? = mostra("Ripristina una copia", FileDialog.LOAD, "*.json", cartellaUtente("Downloads"))
 
-    override fun doveSalvare(nomeProposto: String): File? =
-        mostra("Salva una copia", FileDialog.SAVE, nomeProposto, cartellaUtente("Documents"))?.let(::conEstensioneJson)
+    /**
+     * Se chi salva toglie il .json e il file con .json esiste già, Windows non ha chiesto nulla (ha controllato il
+     * nome senza): si riapre la finestra con il nome .json, così la domanda di sovrascrittura arriva.
+     */
+    override fun doveSalvare(nomeProposto: String): File? {
+        var nome = nomeProposto
+        var cartella = cartellaUtente("Documents")
+        while (true) {
+            val scelto = mostra("Salva una copia", FileDialog.SAVE, nome, cartella) ?: return null
+            val conJson = conEstensioneJson(scelto)
+            if (conJson == scelto || !conJson.exists()) return conJson
+            nome = conJson.name
+            cartella = conJson.parentFile
+        }
+    }
 
     private fun mostra(titolo: String, modo: Int, nome: String, cartella: File?): File? {
         val padre = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? Frame
@@ -79,7 +91,8 @@ fun conEstensioneJson(file: File): File = if (file.name.endsWith(".json", ignore
  * Lo stato della copia di sicurezza nella finestra, uno per finestra: lo usano la sezione delle Impostazioni e il
  * socket (RIPRISTINA e SALVA nelle cartelle di prova), così le due strade fanno la stessa cosa. Il lavoro gira nel suo
  * ambito, non in quello della pagina: un ripristino non si ferma a metà se si cambia pagina. Lo stato cambia sul
- * thread dell'[interfaccia]; i file e il database su Dispatchers.IO (in [CopiaPc]). L'esito arriva anche come avviso.
+ * thread dell'[interfaccia]; i file e il database su Dispatchers.IO (in [CopiaPc]). L'esito sta nella sezione se la
+ * pagina è aperta, altrimenti arriva come avviso (così non compare due volte).
  */
 class CopiaFinestra(
     private val copia: CopiaPc,
@@ -112,6 +125,11 @@ class CopiaFinestra(
 
     suspend fun numeri(): NumeriLibreria = copia.numeri()
 
+    private var paginaAperta = false
+
+    /** La sezione entra o esce dalla composizione: finché è aperta mostra lei l'esito. */
+    internal fun paginaAperta(aperta: Boolean) { paginaAperta = aperta }
+
     /** Lasciando la pagina il messaggio sparisce, come sul telefono; un lavoro in corso lo riscrive alla fine. */
     fun dimentica() { if (!inCorso) messaggio = null }
 
@@ -120,7 +138,7 @@ class CopiaFinestra(
         if (inCorso) return@withContext EsitoCopia(false, TestiCopiaPc.IN_CORSO)
         inCorso = true
         try {
-            lavoro().also { messaggio = it.testo; avvisi.avvisa(it.testo) }
+            lavoro().also { messaggio = it.testo; if (!paginaAperta) avvisi.avvisa(it.testo) }
         } finally {
             inCorso = false
         }
@@ -133,11 +151,14 @@ class CopiaFinestra(
  */
 @Composable
 fun SezioneCopiaPc(copia: CopiaFinestra) {
-    DisposableEffect(copia) { onDispose { copia.dimentica() } }
+    DisposableEffect(copia) {
+        copia.paginaAperta(true)
+        onDispose { copia.paginaAperta(false); copia.dimentica() }
+    }
     Sezione("Libreria")
     Text("Copia di sicurezza", style = LocalTema.current.stileTesto(16.sp, FontWeight.SemiBold), modifier = Modifier.padding(top = 8.dp))
     Nota(TestiCopiaPc.NOTA)
-    Row(Modifier.offset(x = (-8).dp)) {
+    Row {
         AzioneTesto("Salva una copia") { copia.scegliESalva() }
         AzioneTesto("Ripristina") { copia.scegliERipristina() }
     }

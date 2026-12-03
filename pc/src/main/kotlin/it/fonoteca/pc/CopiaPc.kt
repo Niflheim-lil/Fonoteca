@@ -58,7 +58,10 @@ class CopiaPc(private val db: () -> FonotecaDb, private val cartellaDati: File, 
         Copia.ripristina(db(), testo, cartellaDati)
     }
 
-    /** Quanti brani conosciuti e quante playlist ha la libreria (per STATO del socket e per le prove). */
+    /**
+     * Quanti brani conosciuti e quante playlist ha la libreria (per STATO del socket e per le prove). Legge le righe
+     * per contarle: il costo si accetta perché serve solo alle prove, e una COUNT toccherebbe il DAO del telefono.
+     */
     suspend fun numeri(): NumeriLibreria = withContext(Dispatchers.IO) {
         val d = db().copia()
         NumeriLibreria(d.brani().size, d.playlist().size)

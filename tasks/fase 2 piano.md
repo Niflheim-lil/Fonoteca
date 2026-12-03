@@ -114,6 +114,7 @@ Sezione delle Impostazioni del PC in `pc` (tramite PartiPiattaforma): "Salva una
 di scelta file di Windows. Logica separata (`ripristina(file)`, `salva(file)`) sopra `Copia` del comune, provata con
 `fase1-strumenti\dati-emulatore\copia-F12.json` ripristinata in una cartella di prova: stessi numeri della Libreria
 (19 playlist, 1939 brani). I brani archiviati del telefono sul PC sono brani in streaming. Il dialogo lo prova Claudio.
+Da ricordare (non toccato per non cambiare il telefono): `Copia.ripristina` del comune azzera `byte` dei brani archiviati; una copia salvata dal PC dopo un ripristino, ripristinata su un telefono nuovo, dice "circa 0 MB" da riscaricare. Se si tocca il comune, conservare `byte`.
 **Dopo la W3: prima anteprima per Claudio** (finestra, navigazione, la sua libreria; senza suono).
 
 ### W4. Motore del suono, seconda parte (L0 della mappa lettore-pc)
