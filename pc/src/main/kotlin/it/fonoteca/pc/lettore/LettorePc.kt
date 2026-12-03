@@ -108,6 +108,13 @@ class LettorePc(
     private var pronta = false
     private var inCaricamento = false
     private var posizioneMs = 0L
+    /**
+     * Il punto di un salto nel brano finché il Motore non lo raggiunge: fino ad allora manda ancora la posizione vecchia
+     * (FFmpeg si riapre), e la barra, il Testo e "precedente oltre 3 s" non devono tornarci. Media3 aggiorna subito.
+     */
+    private var saltoAtteso: Long? = null
+    /** L'ultimo modo della radio scelto qui: la lettura del salvato potrebbe non averlo ancora visto. Null = quello salvato. */
+    private var modoScelto: ModoRadio? = null
     private var durataMs: Long? = null
     private var ascolto: AscoltoAperto? = null
     private var avvisaCambio = false
@@ -127,7 +134,9 @@ class LettorePc(
             if (valido()) { vuoleSuonare = false; fermoPerErrore = true; dopoErrore = false; pubblica() }
         }
         override fun allaPosizione(posizioneMs: Long, durataMs: Long?) = sulPrincipale {
-            if (valido()) { this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }; pubblica() }
+            if (valido() && raggiuntoIlSalto(posizioneMs)) {
+                this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }; pubblica()
+            }
         }
         override fun alCaricamento(inCaricamento: Boolean) = sulPrincipale {
             if (nelMotore) { this@LettorePc.inCaricamento = inCaricamento; pubblica() }
@@ -150,6 +159,14 @@ class LettorePc(
     /** Un evento del Motore vale se il Motore ha il nostro brano e non c'è un'apertura in volo. */
     private fun valido() = nelMotore && atteso == null
 
+    /** Dopo un salto vale solo una posizione vicina al punto nuovo (la prima azzera l'attesa); senza salto, ogni posizione. */
+    private fun raggiuntoIlSalto(ms: Long): Boolean {
+        val s = saltoAtteso ?: return true
+        if (ms !in s..s + TOLLERANZA_SALTO_MS) return false
+        saltoAtteso = null
+        return true
+    }
+
     // ---------------------------------------------------------------- Coda ripristinata
 
     /**
@@ -157,7 +174,8 @@ class LettorePc(
      * indirizzi. Come sul telefono vale già come coda pronta: toccare quel brano fa solo play da quel punto.
      */
     fun ripristina(brani: List<Brano>, indice: Int, posizioneMs: Long) {
-        if (brani.isEmpty()) return
+        // Come ripristinaCoda del telefono: se intanto si è già messo qualcosa in coda non si tocca niente.
+        if (brani.isEmpty() || voci.isNotEmpty()) return
         lasciaIlMotore()
         guida.ferma(); semiUsati.clear()
         voci = brani.map { Voce(it, OrigineVoce.SCELTA) }
@@ -262,6 +280,7 @@ class LettorePc(
     }
 
     override fun avviaRadio(b: Brano, m: ModoRadio) {
+        modoScelto = m
         ganci.salvaModoRadio(m)
         suona(listOf(b))
     }
@@ -274,6 +293,7 @@ class LettorePc(
     }
 
     override fun cambiaModoRadio(m: ModoRadio) {
+        modoScelto = m
         ganci.salvaModoRadio(m)
         togliRadioDopoIlCorrente()
         val seme = corrente?.brano
@@ -431,7 +451,7 @@ class LettorePc(
         val brani = voci.map { it.brano }
         val seme = RadioAFineCoda.semeDaChiedere(brani, indice, ripeti, semiUsati, ripartiAllaFine) ?: return
         semiUsati += seme.id
-        ganci.radioAFineCoda(seme, brani) { nuovi -> sulPrincipale { radioArrivata(seme, nuovi, ripartiAllaFine) } }
+        ganci.radioAFineCoda(seme, brani, modoScelto) { nuovi -> sulPrincipale { radioArrivata(seme, nuovi, ripartiAllaFine) } }
     }
 
     private fun radioArrivata(seme: Brano, nuovi: List<Brano>, ripartiAllaFine: Boolean) {
@@ -497,6 +517,7 @@ class LettorePc(
     private fun saltaNelBrano(ms: Long) {
         posizioneMs = ms
         if (nelMotore) {
+            saltoAtteso = ms.coerceAtMost(durataMs?.let { it - 500 } ?: Long.MAX_VALUE).coerceAtLeast(0)
             motore.salta(ms)
             if (finita && vuoleSuonare) motore.riprendi()
         }
@@ -505,7 +526,7 @@ class LettorePc(
 
     private fun apriNelMotore(v: Voce, daMs: Long, suona: Boolean) {
         nelMotore = true
-        atteso = v.brano
+        atteso = v.brano; saltoAtteso = null
         piano = null
         inCaricamento = suona
         motore.apri(v.brano, daMs, suona)
@@ -513,7 +534,7 @@ class LettorePc(
 
     private fun lasciaIlMotore() {
         if (nelMotore) motore.ferma()
-        nelMotore = false; atteso = null; piano = null; inCaricamento = false
+        nelMotore = false; atteso = null; saltoAtteso = null; piano = null; inCaricamento = false
     }
 
     /** La voce con [chiave] dopo quella in ascolto (girando dall'inizio), o null. */
@@ -583,3 +604,6 @@ class LettorePc(
         }
     }
 }
+
+/** Quanto una posizione può stare oltre il punto di un salto per valere come "il Motore ci è arrivato". */
+private const val TOLLERANZA_SALTO_MS = 2000L

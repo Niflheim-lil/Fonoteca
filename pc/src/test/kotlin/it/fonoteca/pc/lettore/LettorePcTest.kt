@@ -400,6 +400,11 @@ class LettorePcTest {
         assertEquals("la radio parte perché è l'ultimo", "d", ganci.radio.single().seme.id)
     }
 
+    @Test fun laRadioAFineCodaPortaIlModoAppenaScelto() {
+        l.avviaRadio(D, ModoRadio.ARTISTA)
+        assertEquals(ModoRadio.ARTISTA, ganci.radio.single().modo)
+    }
+
     @Test fun cambiaModoRadioRifaLaRadioDopoIlBranoInAscolto() {
         suonaEConferma(listOf(A, B, C), 1)
         rispondiRadio(listOf(R1, R2))
@@ -534,6 +539,35 @@ class LettorePcTest {
         assertTrue(l.stato.value.inRiproduzione)
     }
 
+    @Test fun dopoUnSaltoLaPosizioneVecchiaDelMotoreSiIgnora() {
+        suonaEConferma(listOf(A, B, C), 1)
+        motore.posizione(60_000); eventi()
+        l.vaiA(0); pulisci()
+        motore.posizione(60_200); eventi()
+        assertEquals("la posizione vecchia non vale", 0L, l.stato.value.posizioneMs)
+        l.precedente()
+        assertEquals("il secondo precedente va al brano prima", listOf("apri a da 0"), motore.comandi)
+    }
+
+    @Test fun dopoUnSaltoLaPrimaPosizioneVicinaRiprendeIlSeguito() {
+        suonaEConferma(listOf(A, B, C), 1)
+        l.vaiA(30_000)
+        motore.posizione(60_000); eventi()
+        assertEquals(30_000L, l.stato.value.posizioneMs)
+        motore.posizione(30_250); eventi()
+        assertEquals(30_250L, l.stato.value.posizioneMs)
+        motore.posizione(31_000); eventi()
+        assertEquals("l'attesa è finita", 31_000L, l.stato.value.posizioneMs)
+    }
+
+    @Test fun lAperturaDiUnBranoAzzeraLAttesaDelSalto() {
+        suonaEConferma(listOf(A, B, C), 1)
+        l.vaiA(90_000)
+        l.vaiAlBrano(2); motore.confermaApertura(); eventi()
+        motore.posizione(1_000); eventi()
+        assertEquals(1_000L, l.stato.value.posizioneMs)
+    }
+
     // ---------------------------------------------------------------- Coda ripristinata, nessuna richiesta senza play
 
     @Test fun laCodaRipristinataNonChiamaIlMotoreEToccareIlBranoFaSoloPlay() {
@@ -546,6 +580,14 @@ class LettorePcTest {
         l.suona(listOf(X, B), 1)
         assertEquals("solo play dal punto salvato", listOf("apri b da 65000"), motore.comandi)
         assertEquals(listOf("a", "b", "c"), ids())
+    }
+
+    @Test fun ilRipristinoNonToccaUnaCodaGiaMessa() {
+        suonaEConferma(listOf(A)); pulisci()
+        l.ripristina(listOf(X, Y), 1, 5000)
+        assertTrue("niente ferma", motore.comandi.isEmpty())
+        assertEquals(listOf("a"), ids())
+        assertEquals(A, l.stato.value.brano)
     }
 
     @Test fun nessunaRichiestaSenzaPlay() {

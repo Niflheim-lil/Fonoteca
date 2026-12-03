@@ -21,10 +21,11 @@ interface GanciLettore {
     fun ascolto(a: Ascolto) {}
 
     /**
-     * La radio a fine coda: brani simili a [seme], nel modo salvato, che non siano già in [presenti]. [risposta] va
-     * chiamata una volta, anche con una lista vuota (rete, YouTube, radio spenta).
+     * La radio a fine coda: brani simili a [seme], nel modo [modo] appena scelto dal lettore (null: quello salvato,
+     * perché il salvataggio può non essere ancora finito), che non siano già in [presenti]. [risposta] va chiamata una
+     * volta, anche con una lista vuota (rete, YouTube, radio spenta).
      */
-    fun radioAFineCoda(seme: Brano, presenti: List<Brano>, risposta: (List<Brano>) -> Unit) {}
+    fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) {}
 
     /** La radio rifatta nel modo [modo] dopo un cambio di linguetta nella Coda; [risposta] come sopra. */
     fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) {}
