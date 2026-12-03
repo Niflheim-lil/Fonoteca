@@ -161,6 +161,27 @@ class AudioTimerPcTest {
         assertEquals("spento: -6 dB", -6.0, dbFra(x, 1.5, 2.3, u) - prima, 0.5)
     }
 
+    @Test fun laCompressioneAccesaAMetaBranoAbbassaIPicchiDelTonoForte() {
+        // Tono a 0,8: senza compressione il picco resta 0,8; con la compressione sopra -12 dBFS e il suo guadagno di 1,4 scende a 0,685.
+        val a = tono("a", 440, 5, ampiezza = 0.8f)
+        val s = suono()
+        sulPrincipale { s.lettore.suona(listOf(a), 0) }
+        aspetta("a oltre 1,5 s") { posizione(s) > 1500 }
+        audio.value = audio.value.copy(compressione = true)
+        aspetta("fine di a") { sulPrincipale { !s.lettore.stato.value.inRiproduzione } }
+        val x = chiudiERegistrazione(s)
+        val c = fotogramma(s, "compressione accesa")
+        assertTrue("acceso a metà brano: ${c / f.toDouble()} s", c > f && c < 3 * f)
+        fun picco(da: Double, a: Double) = (c + (da * f).toInt() until c + (a * f).toInt()).maxOf { abs(x[it]) }
+        val prima = picco(-0.8, -0.1)
+        // Il guadagno segue con costante di 0,4 s: dopo 1,5 s è arrivato.
+        val dopo = picco(1.5, 2.5)
+        assertEquals("spenta: il picco è quello del tono", 0.8, prima.toDouble(), 0.03)
+        assertEquals("accesa: il picco scende al valore compresso", 0.685, dopo.toDouble(), 0.04)
+        // Niente controllo dei clic: la compressione agisce subito sul campione (solo il guadagno è morbido), quindi
+        // accenderla su un tono forte è un piccolo scalino di livello per com'è fatta CatenaEffetti, uguale sul telefono.
+    }
+
     @Test fun dopoUnPassaggioDaSoloIlBranoEntraConLaDissolvenzaScelta() {
         val a = tono("a", 440, 7); val b = tono("b", 660, 7)
         val s = suono()

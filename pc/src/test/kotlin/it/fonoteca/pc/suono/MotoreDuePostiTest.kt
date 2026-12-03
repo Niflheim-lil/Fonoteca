@@ -53,6 +53,13 @@ class MotoreDuePostiTest {
         return x
     }
 
+    /** Aspetta che il brano sia davvero arrivato a [ms]: sotto carico FFmpeg può aprirlo molto dopo un'attesa fissa. */
+    private fun aspettaPosizione(m: Motore, ms: Long) {
+        val fine = System.currentTimeMillis() + 20_000
+        while (m.posizioneMs < ms && System.currentTimeMillis() < fine) Thread.sleep(20)
+        assertTrue("il brano non è arrivato a $ms ms in tempo", m.posizioneMs >= ms)
+    }
+
     private fun fotogramma(m: Motore, evento: String) = m.misure.eventi.first { it.first == evento }.second.toInt()
 
     @Test fun ilSuccessivoCambiatoAMetaBranoValePerIlPassaggio() {
@@ -281,7 +288,7 @@ class MotoreDuePostiTest {
         val chi = ChiComanda(listOf(tono("a", 440, 4)))
         val m = banco.motore(registro, chi)
         chi.suona(0)
-        Thread.sleep(1500)
+        aspettaPosizione(m, 1500)
         m.volume = 50
         chi.aspettaFine()
         val x = chiudiERegistrazione(m, chi)
@@ -304,7 +311,7 @@ class MotoreDuePostiTest {
         val m = banco.motore(registro, chi)
         m.volumeUniforme = true
         chi.suona(0)
-        Thread.sleep(2000)
+        aspettaPosizione(m, 2000)
         m.volumeUniforme = false
         chi.aspettaFine()
         val x = chiudiERegistrazione(m, chi)

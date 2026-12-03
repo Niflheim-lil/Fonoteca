@@ -18,6 +18,7 @@ import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.Linguetta
 import it.fonoteca.pc.ui.StatoGuscioPc
+import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Artista
 import it.fonoteca.sorgenti.Brano
@@ -62,10 +63,17 @@ enum class SchermataScatto(val nome: String) {
     /** La vista In ascolto sopra la Cerca (nella striscia non si vede: resta la striscia). */
     IN_ASCOLTO("in ascolto"),
     /** La Cerca con il pannello aperto sulla linguetta In ascolto, la versione piccola della vista. */
-    LINGUETTA_IN_ASCOLTO("linguetta in ascolto");
+    LINGUETTA_IN_ASCOLTO("linguetta in ascolto"),
+    /** La vista In ascolto con la pagina Timer al posto del player (nessun timer attivo). */
+    TIMER("timer"),
+    /** La pagina Timer nella linguetta In ascolto, con "Alla fine del brano" attivo (la riga con Annulla). */
+    TIMER_LINGUETTA("timer linguetta"),
+    /** La pagina Audio aperta dal player: equalizzatore, compressione, volume uniforme e dissolvenza. */
+    AUDIO("audio");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
-    val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO
+    val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
+        this == TIMER || this == TIMER_LINGUETTA || this == AUDIO
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
@@ -80,6 +88,9 @@ enum class SchermataScatto(val nome: String) {
         TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
         IN_ASCOLTO -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto() }
         LINGUETTA_IN_ASCOLTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.IN_ASCOLTO) }
+        TIMER -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto(); apriTimer() }
+        TIMER_LINGUETTA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.IN_ASCOLTO); apriTimer() }
+        AUDIO -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto(); navigazione.apri(Destinazione.Audio) }
     }
 
     /** Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato. */
@@ -94,6 +105,7 @@ enum class SchermataScatto(val nome: String) {
     fun prepara(scena: ScenaSenzaSchermo, copia: CopiaFinestra, cartella: File) {
         when (this) {
             CERCA_RISULTATI -> statoDi(cercaViewModel(scena.proprietari)).value = RICERCA_FINTA
+            TIMER_LINGUETTA -> TimerSpegnimento.fineBrano()
             IMPOSTAZIONI_COPIA -> {
                 // La sezione deve essere già composta: con la pagina aperta l'esito sta solo sotto i tasti, senza avviso.
                 scena.scorriFinoA("Copia di sicurezza")

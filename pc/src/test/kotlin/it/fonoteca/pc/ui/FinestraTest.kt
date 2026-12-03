@@ -541,6 +541,15 @@ class FinestraTest {
         }
     }
 
+    @Test fun cambiandoLinguettaLaPaginaTimerSiChiude() {
+        val guscio = StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.IN_ASCOLTO); apriTimer() }
+        assertTrue(guscio.timer)
+        guscio.pannello.scegli(Linguetta.CODA)
+        assertFalse("un'altra linguetta chiude il Timer", guscio.timer)
+        guscio.pannello.scegli(Linguetta.IN_ASCOLTO)
+        assertFalse("tornando a In ascolto c'è il player", guscio.timer)
+    }
+
     @Test fun nellaFinestraBassaLaVistaInAscoltoTieneTuttiIComandi() {
         val guscio = StatoGuscioPc(Scheda.HOME).apply { apriInAscolto() }
         SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->

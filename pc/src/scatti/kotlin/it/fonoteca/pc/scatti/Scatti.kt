@@ -5,6 +5,7 @@ import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.RadicePc
+import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.IdTema
 import kotlinx.coroutines.runBlocking
@@ -61,6 +62,8 @@ fun main(args: Array<String>) {
                 }
                 // L'avviso della copia non deve finire nella foto dopo.
                 suSwing { avvisi.attuale?.let(avvisi::chiudi) }
+                // Il timer è di tutto il programma: la foto dopo non deve trovarlo acceso.
+                TimerSpegnimento.annulla()
                 fatte++
             }
             println("${tema.nome}: fatto (${fatte} foto, ${(System.nanoTime() - inizio) / 1_000_000_000} s)")

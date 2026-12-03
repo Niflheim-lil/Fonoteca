@@ -91,7 +91,7 @@ enum class Parte { CONTENUTO, PANNELLO }
  * l'ultimo usato. Una scelta fatta a mano (aperto o chiuso) vale a tutte le misure.
  */
 @Stable
-class StatoPannello {
+class StatoPannello(private val allaScelta: () -> Unit = {}) {
     var linguetta by mutableStateOf(Linguetta.CODA)
         private set
 
@@ -115,8 +115,10 @@ class StatoPannello {
         if (visibile(d) == l) chiudi() else scegli(l)
     }
 
+    /** Scegliere una linguetta (anche la stessa) avvisa [allaScelta]: la pagina Timer non resta aperta cambiando linguetta. */
     fun scegli(l: Linguetta) {
         linguetta = l
+        allaScelta()
         usato(Parte.PANNELLO)
     }
 
@@ -139,7 +141,7 @@ class StatoPannello {
 @Stable
 class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     val nav = StatoNavigazione(schedaIniziale)
-    val pannello = StatoPannello()
+    val pannello = StatoPannello(allaScelta = { chiudiTimer() })
 
     /**
      * La vista In ascolto sopra tutta la finestra (clic su copertina o titolo della barra, F11): il contenuto, il
@@ -150,7 +152,7 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
 
     /**
      * La pagina Timer al posto del player (vista In ascolto e linguetta), come sul telefono dove il tasto Timer del
-     * player la apre al suo posto. Si chiude con la sua freccia, con Esc nella vista e aprendo o chiudendo la vista.
+     * player la apre al suo posto. Si chiude con la sua freccia, con Esc nella vista, aprendo o chiudendo la vista e scegliendo un'altra linguetta.
      */
     var timer by mutableStateOf(false)
         private set
