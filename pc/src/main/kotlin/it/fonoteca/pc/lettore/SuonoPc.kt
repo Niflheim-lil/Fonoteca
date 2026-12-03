@@ -8,11 +8,15 @@ import it.fonoteca.pc.suono.MotivoFermata
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.ui.SuonoFinestra
 import it.fonoteca.pc.ui.VolumePc
+import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.tema.MotoreTemi
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Il suono della finestra (L4 della mappa lettore-pc): un solo Motore e un solo LettorePc per processo, creati da Main
@@ -46,6 +50,14 @@ class SuonoPc(
 
     /** Quello che il lettore lascia fare alla finestra: per ora l'avviso della fermata (cronologia e radio: W7). */
     private class GanciFinestra(private val avvisi: Avvisatore?, private val orologio: () -> Long) : GanciLettore {
+        /** La linguetta scelta resta accesa anche senza il salvataggio vero (W7b). */
+        private val modo = MutableStateFlow(ModoRadio.GENERE)
+        override val modoRadio: Flow<ModoRadio> = modo
+        override fun salvaModoRadio(m: ModoRadio) { modo.value = m }
+
+        /** Senza la ricerca dei brani (W7b) la risposta è subito vuota: la Coda dice "nessun brano" invece di restare su "Cerco…". */
+        override fun radioAFineCoda(seme: Brano, presenti: List<Brano>, modo: ModoRadio?, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
+        override fun rifaiRadio(seme: Brano, presenti: List<Brano>, modo: ModoRadio, risposta: (List<Brano>) -> Unit) = risposta(emptyList())
         override fun fermata(motivo: MotivoFermata) { avvisi?.avvisa(testoFermata(motivo, Rete.vigile.pausaFinoA, orologio())) }
     }
 

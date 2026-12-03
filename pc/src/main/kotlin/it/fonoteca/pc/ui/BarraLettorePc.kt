@@ -184,6 +184,9 @@ fun StrisciaLettore(apriGrande: (Linguetta) -> Unit) {
             TastoBarra(Icone.coda, Linguetta.CODA.nome) { apriGrande(Linguetta.CODA) }
             TastoBarra(Icone.testo, Linguetta.TESTO.nome) { apriGrande(Linguetta.TESTO) }
         }
+        // Nella riga sola non c'è posto per il cursore: l'avanzamento è una linea sottile sul fondo, come nella barra corta.
+        if (maxHeight < 200.dp && s.durataMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((s.posizioneMs.toFloat() / s.durataMs).coerceIn(0f, 1f))
+            .height(2.dp).background(tema.colori.accento))
     }
 }
 

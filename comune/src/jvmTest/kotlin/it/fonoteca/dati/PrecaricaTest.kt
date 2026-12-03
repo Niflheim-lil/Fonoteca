@@ -38,12 +38,12 @@ class PrecaricaTest {
     @Test fun predefinitaConIlWifiAncheSuiFileDiPrima() = runTest {
         // Chi aggiorna non ha la chiave: vale "Con il Wi-Fi", senza migrazione.
         assertEquals(Precarica.WIFI, ImpostazioniAudio().precarica)
-        assertEquals(Precarica.WIFI, preferenzePc(cartella.root.resolve("vuoto.preferences_pb")).audio.first().precarica)
+        assertEquals(Precarica.WIFI, Preferenze(archivioPreferenzePc(cartella.root.resolve("vuoto.preferences_pb"))).audio.first().precarica)
     }
 
     @Test fun laSceltaSiSalvaESiRilegge() = runTest {
         val file = cartella.root.resolve("impostazioni.preferences_pb")
-        val p = preferenzePc(file)
+        val p = Preferenze(archivioPreferenzePc(file))
         val scelta = ImpostazioniAudio(dissolvenzaSecondi = 6, precarica = Precarica.MAI)
         p.salvaAudio(scelta)
         assertEquals(scelta, p.audio.first())
@@ -58,6 +58,6 @@ class PrecaricaTest {
         PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + lavoro), produceFile = { file })
             .edit { it[stringPreferencesKey("audio_precarica")] = "SOLO_DI_NOTTE" }
         lavoro.cancelAndJoin()
-        assertEquals(Precarica.WIFI, preferenzePc(file).audio.first().precarica)
+        assertEquals(Precarica.WIFI, Preferenze(archivioPreferenzePc(file)).audio.first().precarica)
     }
 }

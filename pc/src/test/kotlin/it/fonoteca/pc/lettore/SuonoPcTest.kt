@@ -19,6 +19,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import it.fonoteca.sorgenti.ModoRadio
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -91,6 +94,17 @@ class SuonoPcTest {
         val inizio = posizioni.first { it.second > 0 }.first
         val finestra = posizioni.filter { it.first in inizio + 500..inizio + 2500 }.map { it.second }.distinct()
         assertTrue("posizioni in 2 s: ${finestra.size} $finestra", finestra.size in 6..10)
+        s.close()
+    }
+
+    @Test fun ilCambioDellaLinguettaDellaRadioNonRestaSuCerco() {
+        val a = tono("a", 6)
+        val s = suono()
+        sulPrincipale { s.lettore.suona(listOf(a), 0) }
+        aspetta("a suona") { sulPrincipale { s.lettore.stato.value.brano?.id == "a" } }
+        sulPrincipale { s.lettore.cambiaModoRadio(ModoRadio.ARTISTA) }
+        aspetta("la ricerca finisce") { sulPrincipale { s.lettore.ricercaRadio.value?.inCorso != true } }
+        aspetta("la linguetta resta quella scelta") { runBlocking { s.lettore.modoRadio.first() } == ModoRadio.ARTISTA }
         s.close()
     }
 

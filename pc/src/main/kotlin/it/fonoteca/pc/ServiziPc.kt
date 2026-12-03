@@ -1,6 +1,5 @@
 package it.fonoteca.pc
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import it.fonoteca.ServiziApp
 import it.fonoteca.account.ServizioAccount
 import it.fonoteca.account.ServizioSoundCloud
@@ -11,6 +10,7 @@ import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
 import it.fonoteca.dati.Preferenze
 import it.fonoteca.dati.apriDatabasePc
+import it.fonoteca.dati.archivioPreferenzePc
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.importa.ImportatoreSpotify
@@ -43,7 +43,7 @@ class ServiziPc(
     private val database = lazy { apriDatabasePc(File(cartella, "fonoteca.db")) }
     override val db: FonotecaDb by database
     /** Il solo DataStore del processo: le Preferenze comuni e le impostazioni del solo PC ci stanno insieme. */
-    private val datastore by lazy { PreferenceDataStoreFactory.create(produceFile = { File(cartella, "impostazioni.preferences_pb") }) }
+    private val datastore by lazy { archivioPreferenzePc(File(cartella, "impostazioni.preferences_pb")) }
     override val preferenze: Preferenze by lazy { Preferenze(datastore) }
     private val impostazioni = lazy { ImpostazioniPc(datastore, ambito) }
     val impostazioniPc: ImpostazioniPc by impostazioni

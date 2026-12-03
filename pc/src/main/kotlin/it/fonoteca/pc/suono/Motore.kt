@@ -482,7 +482,11 @@ class Motore(
             Comando.Prossimo -> when {
                 successivo == null -> diario("Successivo: nessuno, resto dove sono")
                 // In apertura, fermo o in attesa: si passa subito, non c'è niente da sfumare.
-                corrente == null -> { if (posto != null) passa(MotivoCambio.COMANDO) }
+                // Prossimo arriva solo da un lettore che vuole suonare: se il Motore si era appena fermato da solo, riparte.
+                corrente == null -> if (posto != null) {
+                    if (inPausa) { inPausa = false; ripartiLinea() }
+                    passa(MotivoCambio.COMANDO)
+                }
                 else -> {
                     decSalto?.let(::chiudi); decSalto = null; salto = null
                     if (cambioInAttesa == null) cambioInAttesa = Comando.Prossimo

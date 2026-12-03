@@ -466,7 +466,7 @@ private fun PannelloLinguette(
                         val azioni = LocalAzioniBrano.current
                         SchermataCoda(chiudi = pannello::chiudi, indietroAttivo = false) { brani -> AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                     }
-                    Linguetta.TESTO -> SchermataTesto(chiudi = pannello::chiudi, indietroAttivo = false)
+                    Linguetta.TESTO -> SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
                     Linguetta.IN_ASCOLTO -> PlayerNelPannello(pannello, avvisi, apriPagina)
                 }
             }

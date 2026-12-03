@@ -30,7 +30,7 @@ import java.io.File
 
 /**
  * Le impostazioni salvate prima del modulo comune si rileggono uguali: le chiavi si scrivono qui con i nomi e i tipi di
- * oggi (non con Preferenze), poi il file si riapre con preferenzePc. Se una chiave cambiasse nome o tipo, chi aggiorna
+ * oggi (non con Preferenze), poi il file si riapre con archivioPreferenzePc. Se una chiave cambiasse nome o tipo, chi aggiorna
  * perderebbe tema, rotazione, equalizzatore e coda senza nessun errore.
  */
 class PreferenzeTest {
@@ -73,7 +73,7 @@ class PreferenzeTest {
             p[longPreferencesKey("spotify_ascolti_fino_a")] = 1_700_000_000_000L
         }
 
-        val preferenze = preferenzePc(file)
+        val preferenze = Preferenze(archivioPreferenzePc(file))
         assertEquals(
             ImpostazioniAspetto(
                 modo = ModoAspetto.ROTAZIONE, temaFisso = IdTema.SEGNALE, inRotazione = setOf(IdTema.CROMO, IdTema.FREQUENZA),
@@ -115,7 +115,7 @@ class PreferenzeTest {
             p[stringPreferencesKey("coda_modo_radio")] = "TELEPATIA"
         }
 
-        val preferenze = preferenzePc(file)
+        val preferenze = Preferenze(archivioPreferenzePc(file))
         val base = ImpostazioniAspetto()
         // I nomi che non esistono più si scartano uno per uno: nella rotazione resta il tema che c'è ancora.
         assertEquals(base.copy(inRotazione = setOf(IdTema.CROMO)), preferenze.aspetto.first())
@@ -125,7 +125,7 @@ class PreferenzeTest {
     }
 
     @Test fun unFileNuovoDaIPredefiniti() = runTest {
-        val preferenze = preferenzePc(file())
+        val preferenze = Preferenze(archivioPreferenzePc(file()))
         assertEquals(ImpostazioniAspetto(), preferenze.aspetto.first())
         assertEquals(ImpostazioniAudio(), preferenze.audio.first())
         assertEquals(false, preferenze.soloWifi.first())
@@ -138,7 +138,7 @@ class PreferenzeTest {
         val file = file()
         scrivi(file) { p -> p[longPreferencesKey("aspetto_aperture")] = 7L }
 
-        val preferenze = preferenzePc(file)
+        val preferenze = Preferenze(archivioPreferenzePc(file))
         assertEquals(7L, preferenze.contaApertura())
         assertEquals(8L, preferenze.contaApertura())
     }
@@ -150,7 +150,7 @@ class PreferenzeTest {
      * Solo con il Wi-Fi e radio Scoperte.
      */
     @Test fun ilFileVeroDelTelefonoSiLegge() = runTest {
-        val preferenze = preferenzePc(copiaDiProva("impostazioni.preferences_pb", cartella.root))
+        val preferenze = Preferenze(archivioPreferenzePc(copiaDiProva("impostazioni.preferences_pb", cartella.root)))
         assertEquals(
             ImpostazioniAspetto(
                 modo = ModoAspetto.ROTAZIONE, temaFisso = IdTema.CROMO, inRotazione = setOf(IdTema.CROMO, IdTema.FREQUENZA),

@@ -49,4 +49,13 @@ class VolumePcTest {
         assertEquals(35, runBlocking { ImpostazioniPc(ds2, dopo).volume() })
         dopo.cancel()
     }
+
+    @Test fun unFileRovinatoDaIlVolumeDiPartenza() {
+        val file = File(cartella.root, "rovinato.preferences_pb")
+        file.writeBytes(ByteArray(64) { (it * 7 + 3).toByte() })
+        val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val ds = PreferenceDataStoreFactory.create(scope = ambito, produceFile = { file })
+        assertEquals("la finestra si apre comunque, a 100 %", 100, runBlocking { ImpostazioniPc(ds, ambito).volume() })
+        ambito.cancel()
+    }
 }

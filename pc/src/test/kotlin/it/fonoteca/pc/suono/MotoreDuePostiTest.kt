@@ -134,6 +134,24 @@ class MotoreDuePostiTest {
         chiudiERegistrazione(m, chi)
     }
 
+    @Test fun successivoDopoLaFermataPerErroriFaRipartireLaMusica() {
+        banco.rotto("x1") { IOException("Video non disponibile") }
+        banco.rotto("x2") { IOException("Video non disponibile") }
+        banco.rotto("x3") { IOException("Video non disponibile") }
+        val coda = listOf(brano("x1", 3), brano("x2", 3), brano("x3", 3), tono("d", 440, 2))
+        val chi = ChiComanda(coda)
+        val m = banco.motore(registro, chi)
+        chi.suona(0)
+        chi.aspetta("fermata") { chi.fermate.isNotEmpty() }
+        Thread.sleep(300)
+        assertFalse("fermo in pausa", m.suona)
+        // Il tasto Successivo del lettore (che per lui sta suonando) non deve lasciare il Motore in pausa.
+        m.prossimo()
+        chi.aspetta("d suona") { m.branoCorrente?.id == "d" && m.suona }
+        chi.aspettaFine()
+        chiudiERegistrazione(m, chi)
+    }
+
     @Test fun alPrimoErroreDiAperturaSiRiprovaUnaVoltaConUnIndirizzoNuovo() {
         val file = banco.tono("a", 440, 1)
         val guasti = AtomicInteger(1)

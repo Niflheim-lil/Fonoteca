@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import it.fonoteca.Registro
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +26,11 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
         daScrivere.filterNotNull().collect { v -> ds.edit { it[kVolume] = v }; daScrivere.compareAndSet(v, null) }
     }
 
-    /** Il volume salvato, 100 % la prima volta. */
-    suspend fun volume(): Int = (ds.data.first()[kVolume] ?: 100).coerceIn(0, 100)
+    /** Il volume salvato, 100 % la prima volta o se il file delle impostazioni è illeggibile (la finestra si apre comunque). */
+    suspend fun volume(): Int {
+        val salvato = try { ds.data.first()[kVolume] } catch (e: Exception) { Registro.w("Impostazioni", "volume salvato illeggibile, uso 100", e); null }
+        return (salvato ?: 100).coerceIn(0, 100)
+    }
 
     fun salvaVolume(v: Int) { daScrivere.value = v.coerceIn(0, 100) }
 
