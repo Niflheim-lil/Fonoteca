@@ -12,19 +12,29 @@ interface AzioniFinestra {
     /** Chiusura ordinata dell'applicazione (la stessa della X). */
     fun esci()
     fun scegliScheda(scheda: Scheda)
+    /** Porta la finestra a [larghezza] x [altezza] dp (non più ingrandita), per provare i layout dal socket. */
+    fun misura(larghezza: Int, altezza: Int)
 }
 
-/** Lo stato della finestra per la prova di fumo: misura in dp, scheda attiva, pagine aperte, brano e coda (per ora vuoti). */
+/**
+ * Lo stato della finestra per la prova di fumo: misura della finestra in dp, layout attivo (striscia, colonna, icone,
+ * barra, largo; null prima del primo disegno), linguetta del pannello in vista (null se chiuso o nascosto), scheda
+ * attiva, pagine aperte, brano e coda (per ora vuoti).
+ */
 data class StatoFinestra(
     val larghezza: Int,
     val altezza: Int,
     val scheda: String,
     val pagine: List<String>,
+    val layout: String? = null,
+    val pannello: String? = null,
     val brano: String? = null,
     val coda: List<String> = emptyList(),
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
+        append(",\"layout\":").append(layout?.let { testoJson(it) } ?: "null")
+        append(",\"pannello\":").append(pannello?.let { testoJson(it) } ?: "null")
         append(",\"scheda\":").append(testoJson(scheda))
         append(",\"pagine\":").append(pagine.joinToString(",", "[", "]") { testoJson(it) })
         append(",\"brano\":").append(brano?.let { testoJson(it) } ?: "null")
@@ -47,9 +57,10 @@ data class StatoFinestra(
 }
 
 /**
- * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI e SCHEDA
- * (home|cerca|libreria) solo nelle cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno
- * può spegnere o spostare la finestra di Claudio da fuori. Separati dal socket per poterli provare uno per uno.
+ * I comandi del socket, una riga ciascuno e una riga di risposta. MOSTRA c'è sempre. STATO, ESCI, SCHEDA
+ * (home|cerca|libreria) e MISURA <larghezza> <altezza> (dp) solo nelle cartelle di prova, cioè diverse da
+ * %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o ridimensionare la finestra di Claudio da
+ * fuori. Separati dal socket per poterli provare uno per uno.
  */
 class Comandi(
     private val azioni: AzioniFinestra,
@@ -68,6 +79,14 @@ class Comandi(
         return when (nome) {
             "STATO" -> tenta { azioni.stato().json() }
             "ESCI" -> tenta { azioni.esci(); "OK" }
+            "MISURA" -> {
+                val parti = argomento.split(' ').filter { it.isNotBlank() }
+                val numeri = parti.mapNotNull { p -> p.toIntOrNull()?.takeIf { it in MISURE_AMMESSE } }
+                if (parti.size != 2 || numeri.size != 2) {
+                    return "ERRORE uso: MISURA <larghezza> <altezza> in dp, fra ${MISURE_AMMESSE.first} e ${MISURE_AMMESSE.last}"
+                }
+                tenta { azioni.misura(numeri[0], numeri[1]); "OK" }
+            }
             else -> {
                 val scheda = Scheda.entries.firstOrNull { it.name.equals(argomento, ignoreCase = true) }
                     ?: return "ERRORE scheda sconosciuta"
@@ -79,7 +98,10 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "MISURA")
+
+        /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
+        val MISURE_AMMESSE = 100..8000
 
         /** Vera = %APPDATA%\Brotify, oppure qualunque cartella che si chiami Brotify (come per la cache delle copertine). */
         fun eCartellaVera(dati: File, appData: String?): Boolean {

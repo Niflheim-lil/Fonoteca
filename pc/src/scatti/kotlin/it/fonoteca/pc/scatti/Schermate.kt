@@ -13,8 +13,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import it.fonoteca.pc.ui.AvvisiFinestra
-import it.fonoteca.pc.ui.GuscioProvvisorio
-import it.fonoteca.pc.ui.NavigazionePc
+import it.fonoteca.pc.ui.GuscioPc
+import it.fonoteca.pc.ui.Linguetta
+import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Artista
 import it.fonoteca.sorgenti.Brano
@@ -44,21 +45,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 enum class SchermataScatto(val nome: String) {
     HOME("home"), CERCA("cerca"), CERCA_RISULTATI("cerca risultati"), LIBRERIA("libreria"), ALBUM("album"),
-    ARTISTA("artista"), PLAYLIST("playlist"), IMPOSTAZIONI("impostazioni");
+    ARTISTA("artista"), PLAYLIST("playlist"), IMPOSTAZIONI("impostazioni"),
+    /** La Cerca con il pannello aperto sulla Coda: accanto da 880 dp, a tutta pagina sotto. */
+    CODA("coda");
 
-    /** Il contenuto della radice per questa schermata: il guscio della finestra con la sua navigazione. */
-    fun contenuto(avvisi: AvvisiFinestra): @Composable () -> Unit {
-        val nav = when (this) {
-            HOME -> NavigazionePc(Scheda.HOME)
-            CERCA, CERCA_RISULTATI -> NavigazionePc(Scheda.CERCA)
-            LIBRERIA -> NavigazionePc(Scheda.LIBRERIA)
-            ALBUM -> NavigazionePc(Scheda.HOME).apply { navigazione.apri(ALBUM_FINTO) }
-            ARTISTA -> NavigazionePc(Scheda.HOME).apply { navigazione.apri(ARTISTA_FINTO) }
-            PLAYLIST -> NavigazionePc(Scheda.LIBRERIA).apply { navigazione.apri(PLAYLIST_DI_PROVA) }
-            IMPOSTAZIONI -> NavigazionePc(Scheda.HOME).apply { apriImpostazioni() }
-        }
-        return { GuscioProvvisorio(nav, avvisi, pagina = { d -> PaginaSenzaRete(d) }) }
+    /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
+    fun guscio(): StatoGuscioPc = when (this) {
+        HOME -> StatoGuscioPc(Scheda.HOME)
+        CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
+        LIBRERIA -> StatoGuscioPc(Scheda.LIBRERIA)
+        ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
+        ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
+        PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
+        IMPOSTAZIONI -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
     }
+
+    /** Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato. */
+    fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio()): @Composable () -> Unit =
+        { GuscioPc(guscio, avvisi, pagina = { d -> PaginaSenzaRete(d) }) }
 
     /**
      * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la

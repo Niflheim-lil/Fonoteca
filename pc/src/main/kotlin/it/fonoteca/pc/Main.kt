@@ -12,9 +12,9 @@ import it.fonoteca.Marchio
 import it.fonoteca.Registro
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.AzioniFinestraPc
-import it.fonoteca.pc.ui.GuscioProvvisorio
-import it.fonoteca.pc.ui.NavigazionePc
+import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.RadicePc
+import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.sorgenti.Rete
 import java.io.File
 import java.util.Timer
@@ -38,8 +38,8 @@ fun main() {
     val servizi = ServiziPc(cartella).also { it.avvia() }
     SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
-    val navigazione = NavigazionePc()
-    val azioni = AzioniFinestraPc(navigazione)
+    val guscio = StatoGuscioPc()
+    val azioni = AzioniFinestraPc(guscio)
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -58,7 +58,7 @@ fun main() {
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
             Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato) {
                 SideEffect { azioni.finestra = window }
-                RadicePc(servizi, avvisi) { GuscioProvvisorio(navigazione, avvisi) }
+                RadicePc(servizi, avvisi) { GuscioPc(guscio, avvisi) }
             }
         }
     } finally {

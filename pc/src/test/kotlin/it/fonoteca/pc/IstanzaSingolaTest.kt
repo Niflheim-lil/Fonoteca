@@ -19,10 +19,12 @@ private class AzioniFinte : AzioniFinestra {
     @Volatile var mostrate = 0
     @Volatile var uscite = 0
     @Volatile var scheda = Scheda.HOME
+    @Volatile var misura = 1280 to 800
     override fun mostra() { mostrate++ }
-    override fun stato() = StatoFinestra(1280, 800, scheda.name, listOf("Impostazioni"))
+    override fun stato() = StatoFinestra(misura.first, misura.second, scheda.name, listOf("Impostazioni"), layout = "barra", pannello = "coda")
     override fun esci() { uscite++ }
     override fun scegliScheda(scheda: Scheda) { this.scheda = scheda }
+    override fun misura(larghezza: Int, altezza: Int) { misura = larghezza to altezza }
 }
 
 class IstanzaSingolaTest {
@@ -118,7 +120,9 @@ class IstanzaSingolaTest {
             assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
-            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[]}", stato)
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[]}", stato)
+            assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
+            assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
             assertEquals(1, azioni.uscite)
         }
@@ -140,9 +144,10 @@ class ComandiTest {
         val roaming = cartelle.newFolder("roaming")
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
-        for (c in listOf("STATO", "ESCI", "SCHEDA cerca")) assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
+        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "MISURA 600 400")) assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
         assertEquals(0, azioni.uscite)
         assertEquals(Scheda.HOME, azioni.scheda)
+        assertEquals(1280 to 800, azioni.misura)
     }
 
     @Test fun nellaCartellaDiProvaIComandiFunzionano() {
@@ -165,6 +170,17 @@ class ComandiTest {
         assertTrue(comandi.esegui("").startsWith("ERRORE"))
     }
 
+    @Test fun misuraVuoleDueNumeriSensati() {
+        val azioni = AzioniFinte()
+        val comandi = Comandi(azioni, cartelle.newFolder("p"), appData = null)
+        assertEquals("OK", comandi.esegui("misura  1600   900 "))
+        assertEquals(1600 to 900, azioni.misura)
+        for (c in listOf("MISURA", "MISURA 800", "MISURA 800 600 2", "MISURA 800x600", "MISURA larga 600", "MISURA 0 600", "MISURA 800 99999")) {
+            assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
+        }
+        assertEquals(1600 to 900, azioni.misura)
+    }
+
     @Test fun cartellaVeraAncheSeAppDataManca() {
         val azioni = AzioniFinte()
         val vera = File(cartelle.newFolder("x"), "Brotify")
@@ -173,7 +189,9 @@ class ComandiTest {
 
     @Test fun statoJsonEscapaIlTesto() {
         val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
-        assertEquals("{\"larghezza\":1,\"altezza\":2,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"]}", json)
+        assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"]}", json)
+        val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto").json()
+        assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\","))
     }
 
     @Test fun esciDopoSoloNumeriPositivi() {

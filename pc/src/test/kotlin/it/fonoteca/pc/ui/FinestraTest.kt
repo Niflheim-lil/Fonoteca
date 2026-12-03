@@ -1,6 +1,13 @@
 package it.fonoteca.pc.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.SoundCloudInArrivo
 import it.fonoteca.pc.scatti.RICERCA_FINTA
@@ -22,6 +29,7 @@ import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,11 +64,13 @@ class FinestraTest {
 
     @After fun chiudi() = servizi.close()
 
-    private fun scena(nav: NavigazionePc) = ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi) { GuscioProvvisorio(nav, avvisi) } }
+    private fun scena(guscio: StatoGuscioPc, larghezza: Int = 1000, altezza: Int = 750) =
+        ScenaSenzaSchermo(larghezza, altezza, 1f) { RadicePc(servizi, avvisi) { GuscioPc(guscio, avvisi) } }
 
     @Test fun cercaConservaTestoERisultatiCambiandoScheda() {
-        val nav = NavigazionePc(Scheda.CERCA)
-        scena(nav).use { s ->
+        val guscio = StatoGuscioPc(Scheda.CERCA)
+        val nav = guscio.nav
+        scena(guscio).use { s ->
             val vm = cercaViewModel(s.proprietari)
             statoDi(vm).value = RICERCA_FINTA
             s.assesta()
@@ -80,8 +90,7 @@ class FinestraTest {
     }
 
     @Test fun invioNellaRicercaCercaSubito() {
-        val nav = NavigazionePc(Scheda.CERCA)
-        scena(nav).use { s ->
+        scena(StatoGuscioPc(Scheda.CERCA)).use { s ->
             statoDi(cercaViewModel(s.proprietari)).value = StatoCerca(testo = "prova invio")
             s.assesta()
             s.clicSu("prova invio")
@@ -134,8 +143,9 @@ class FinestraTest {
     }
 
     @Test fun escSenzaPagineNonCambiaScheda() {
-        val nav = NavigazionePc(Scheda.CERCA)
-        scena(nav).use { s ->
+        val guscio = StatoGuscioPc(Scheda.CERCA)
+        val nav = guscio.nav
+        scena(guscio).use { s ->
             statoDi(cercaViewModel(s.proprietari)).value = StatoCerca(testo = "onde corte")
             s.assesta()
             // Esc dal campo della ricerca: la ricerca resta sotto gli occhi.
@@ -176,8 +186,9 @@ class FinestraTest {
     }
 
     @Test fun soundCloudSenzaCollegaNeImpostazioniNeLibreria() {
-        val nav = NavigazionePc(Scheda.HOME).apply { apriImpostazioni() }
-        ScenaSenzaSchermo(1000, 3000, 1f) { RadicePc(servizi, avvisi) { GuscioProvvisorio(nav, avvisi) } }.use { s ->
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        val nav = guscio.nav
+        scena(guscio, altezza = 3000).use { s ->
             s.assesta()
             val testi = s.testi()
             assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
@@ -188,12 +199,164 @@ class FinestraTest {
             suSwing { nav.apriImpostazioni() }
             assertEquals(1, nav.pila.size)
         }
-        scena(NavigazionePc(Scheda.LIBRERIA)).use { s ->
+        scena(StatoGuscioPc(Scheda.LIBRERIA)).use { s ->
             s.assesta()
             val testi = s.testi()
             assertTrue("SoundCloud" in testi)
             assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
             assertFalse("Collega" in testi)
+        }
+    }
+
+    /**
+     * Una finestra che si ridimensiona: la scena resta grande e il guscio sta in un riquadro della [misura] data, come
+     * la finestra vera quando si trascina il bordo.
+     */
+    private fun scenaRidimensionabile(guscio: StatoGuscioPc, misura: MutableState<DpSize>) = ScenaSenzaSchermo(2000, 1200, 1f) {
+        RadicePc(servizi, avvisi) { Box(Modifier.size(misura.value)) { GuscioPc(guscio, avvisi) } }
+    }
+
+    private fun ScenaSenzaSchermo.ridimensiona(misura: MutableState<DpSize>, larghezza: Int, altezza: Int) {
+        suSwing { misura.value = DpSize(larghezza.dp, altezza.dp) }
+        assesta()
+    }
+
+    /** Ogni misura delle foto ha il suo layout; il pannello si vede da solo da 1160 dp. */
+    @Test fun ogniMisuraHaIlSuoLayout() {
+        val attesi = listOf(
+            Triple(400 to 300, LayoutFinestra.STRISCIA, false), Triple(560 to 800, LayoutFinestra.COLONNA, false),
+            Triple(760 to 700, LayoutFinestra.ICONE, false), Triple(1000 to 750, LayoutFinestra.ICONE, false),
+            Triple(1280 to 800, LayoutFinestra.BARRA, true), Triple(1600 to 900, LayoutFinestra.LARGO, true),
+            Triple(1920 to 1080, LayoutFinestra.LARGO, true),
+        )
+        for ((misura, layout, pannello) in attesi) {
+            val guscio = StatoGuscioPc(Scheda.HOME)
+            scena(guscio, misura.first, misura.second).use { s ->
+                s.assesta()
+                val testi = s.testi()
+                assertEquals("$misura", layout, guscio.disposizione?.layout)
+                assertEquals("$misura", pannello, "Coda vuota" in testi)
+                assertEquals("$misura", layout == LayoutFinestra.STRISCIA, "Niente in ascolto" in testi)
+                assertEquals("$misura", layout != LayoutFinestra.STRISCIA, "Ascoltati di recente" in testi)
+                // Le playlist del database solo nella barra laterale.
+                assertEquals("$misura", layout >= LayoutFinestra.BARRA, "Prova riordinata" in testi)
+            }
+        }
+    }
+
+    /** SaveableStateHolder e contenuto spostato: sezione della Libreria e ricerca restano cambiando scheda e misura. */
+    @Test fun schedeERicercaRestanoCambiandoSchedaEMisura() {
+        val guscio = StatoGuscioPc(Scheda.LIBRERIA)
+        val misura = mutableStateOf(DpSize(1000.dp, 750.dp))
+        scenaRidimensionabile(guscio, misura).use { s ->
+            statoDi(cercaViewModel(s.proprietari)).value = RICERCA_FINTA
+            s.assesta()
+            // La sezione Playlist della Libreria (uno stato salvabile della schermata, non del guscio).
+            s.clicSu("Playlist")
+            s.assesta()
+            assertTrue("Nuova" in s.testi())
+
+            s.clicSu("CERCA")
+            s.assesta()
+            assertTrue("segnali lontani" in s.testi())
+            assertFalse("Nuova" in s.testi())
+            s.clicSu("LIBRERIA")
+            s.assesta()
+            assertTrue("Nuova" in s.testi())
+
+            // Colonna, schermo largo, striscia e ritorno: il contenuto si sposta o esce e rientra, la sezione resta.
+            for ((l, a, layout) in listOf(Triple(560, 800, LayoutFinestra.COLONNA), Triple(1600, 900, LayoutFinestra.LARGO),
+                Triple(400, 300, LayoutFinestra.STRISCIA), Triple(1000, 750, LayoutFinestra.ICONE))) {
+                s.ridimensiona(misura, l, a)
+                assertEquals(layout, guscio.disposizione?.layout)
+                assertEquals("$l x $a", layout != LayoutFinestra.STRISCIA, "Nuova" in s.testi())
+            }
+
+            // La ricerca ridimensionando con la Cerca aperta.
+            suSwing { guscio.scegliScheda(Scheda.CERCA) }
+            s.assesta()
+            for ((l, a) in listOf(560 to 800, 1920 to 1080, 760 to 700)) {
+                s.ridimensiona(misura, l, a)
+                assertTrue("$l x $a", s.testi().containsAll(listOf("segnali lontani", "I Segnali Lontani")))
+            }
+            assertEquals(Scheda.CERCA, guscio.nav.scheda)
+        }
+    }
+
+    /** La pagina dell'album finto (senza rete) aperta nel [guscio]. */
+    private fun scenaAlbum(guscio: StatoGuscioPc, larghezza: Int, altezza: Int) =
+        ScenaSenzaSchermo(larghezza, altezza, 1f) { RadicePc(servizi, avvisi, SchermataScatto.ALBUM.contenuto(avvisi, guscio)) }
+
+    /** Sotto 880 dp il pannello copre la pagina: Esc chiude prima lui, poi la pagina, poi niente (la scheda resta). */
+    @Test fun escChiudeIlPannelloAPaginaInteraPoiLaPaginaPoiNiente() {
+        val guscio = SchermataScatto.ALBUM.guscio().apply { pannello.scegli(Linguetta.CODA) }
+        scenaAlbum(guscio, 560, 800).use { s ->
+            s.assesta()
+            assertTrue("Coda vuota" in s.testi())
+            assertFalse("Accensione" in s.testi())
+
+            s.premi(Key.Escape)
+            s.assesta()
+            assertFalse("Coda vuota" in s.testi())
+            assertTrue("Accensione" in s.testi())
+
+            s.premi(Key.Escape)
+            s.assesta()
+            assertTrue(guscio.nav.pila.isEmpty())
+            assertTrue("Ascoltati di recente" in s.testi())
+
+            s.premi(Key.Escape)
+            s.assesta()
+            assertEquals(Scheda.HOME, guscio.nav.scheda)
+            assertTrue("Ascoltati di recente" in s.testi())
+        }
+    }
+
+    /** Accanto al contenuto (da 880 dp) il pannello non prende Esc: chiude la pagina, e il pannello resta. */
+    @Test fun escConIlPannelloAccantoChiudeLaPagina() {
+        val guscio = SchermataScatto.ALBUM.guscio()
+        scenaAlbum(guscio, 1280, 800).use { s ->
+            s.assesta()
+            assertTrue(s.testi().containsAll(listOf("Coda vuota", "Accensione")))
+            s.premi(Key.Escape)
+            s.assesta()
+            assertTrue(guscio.nav.pila.isEmpty())
+            assertTrue("Coda vuota" in s.testi())
+        }
+    }
+
+    @Test fun leLinguetteEITastiDelPannello() {
+        val guscio = StatoGuscioPc(Scheda.HOME)
+        scena(guscio).use { s ->
+            s.assesta()
+            assertFalse("Coda vuota" in s.testi())
+            // Il tasto Testo delle icone apre il pannello accanto al contenuto, sulla sua linguetta.
+            s.clicSu("Testo")
+            s.assesta()
+            assertTrue(s.testi().containsAll(listOf("Nessun testo", "Ascoltati di recente")))
+            s.clicSu("In ascolto")
+            s.assesta()
+            assertTrue("Niente in ascolto" in s.testi())
+            s.clicSu("Chiudi il pannello")
+            s.assesta()
+            assertFalse("Niente in ascolto" in s.testi())
+            assertNull(guscio.pannello.visibile(guscio.disposizione!!))
+        }
+    }
+
+    @Test fun laBarraLateraleApreLePlaylist() {
+        val guscio = StatoGuscioPc(Scheda.CERCA)
+        scena(guscio, 1280, 800).use { s ->
+            s.assesta()
+            s.clicSu("Prova riordinata")
+            s.assesta()
+            assertEquals(Destinazione.DiPlaylistLocale(1), guscio.nav.destinazione)
+            assertEquals(Scheda.CERCA, guscio.nav.scheda)
+            // Le schede della barra laterale hanno le scritte: Libreria svuota la pila.
+            s.clicSu("Libreria")
+            s.assesta()
+            assertEquals(Scheda.LIBRERIA, guscio.nav.scheda)
+            assertTrue(guscio.nav.pila.isEmpty())
         }
     }
 }

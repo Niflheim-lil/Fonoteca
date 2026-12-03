@@ -3,6 +3,9 @@ package it.fonoteca.pc.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import it.fonoteca.pc.AzioniFinestra
 import it.fonoteca.pc.StatoFinestra
@@ -15,7 +18,7 @@ import kotlin.math.roundToInt
  * Le azioni del socket sulla finestra vera. Il socket gira su un altro thread, Compose e AWT vogliono il thread
  * dell'interfaccia: ogni azione passa da [suInterfaccia]. [stato] e [finestra] li assegna la Window appena esistono.
  */
-class AzioniFinestraPc(private val nav: NavigazionePc) : AzioniFinestra {
+class AzioniFinestraPc(private val guscio: StatoGuscioPc) : AzioniFinestra {
     var stato: WindowState? = null
     @Volatile var finestra: Frame? = null
     var uscitaRichiesta by mutableStateOf(false)
@@ -34,17 +37,27 @@ class AzioniFinestraPc(private val nav: NavigazionePc) : AzioniFinestra {
 
     override fun stato(): StatoFinestra = suInterfaccia {
         val misura = stato?.size
+        val disposizione = guscio.disposizione
         StatoFinestra(
             larghezza = misura?.width?.value?.roundToInt() ?: 0,
             altezza = misura?.height?.value?.roundToInt() ?: 0,
-            scheda = nav.scheda.name,
-            pagine = nav.pila.map { it.toString() },
+            scheda = guscio.nav.scheda.name,
+            pagine = guscio.nav.pila.map { it.toString() },
+            layout = disposizione?.layout?.nome,
+            pannello = disposizione?.let { guscio.pannello.visibile(it)?.chiave },
         )
     }
 
     override fun esci() { suInterfaccia { uscitaRichiesta = true } }
 
-    override fun scegliScheda(scheda: Scheda) { suInterfaccia { nav.scegli(scheda) } }
+    override fun scegliScheda(scheda: Scheda) { suInterfaccia { guscio.scegliScheda(scheda) } }
+
+    override fun misura(larghezza: Int, altezza: Int) { suInterfaccia {
+        stato?.let {
+            it.placement = WindowPlacement.Floating
+            it.size = DpSize(larghezza.dp, altezza.dp)
+        }
+    } }
 
     private fun <T> suInterfaccia(azione: () -> T): T {
         if (SwingUtilities.isEventDispatchThread()) return azione()
