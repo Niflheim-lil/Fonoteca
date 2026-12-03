@@ -52,6 +52,7 @@ class MotoreFinto : MotoreAudio {
     fun passa(b: Brano) = a.alCambio(b, MotivoCambio.AUTO)
     fun errore(rifiuto: Boolean = false) = a.alErrore(ultimoAperto!!, rifiuto)
     fun fermata(motivo: MotivoFermata) = a.allaFermata(ultimoAperto!!, motivo)
+    fun pausaDelTimer() = a.allaPausaDelTimer()
     fun posizione(ms: Long, durataMs: Long? = null) = a.allaPosizione(ms, durataMs)
 }
 

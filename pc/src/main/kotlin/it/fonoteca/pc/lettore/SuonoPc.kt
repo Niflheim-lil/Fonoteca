@@ -1,6 +1,7 @@
 package it.fonoteca.pc.lettore
 
 import it.fonoteca.dati.Ascolto
+import it.fonoteca.dati.ImpostazioniAudio
 import it.fonoteca.pc.eCartellaVera
 import it.fonoteca.pc.suono.Linea
 import it.fonoteca.pc.suono.LineaFinta
@@ -16,7 +17,12 @@ import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.tema.MotoreTemi
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -24,7 +30,7 @@ import kotlinx.coroutines.runBlocking
  * prima della finestra e chiusi all'uscita. Stato, eventi e `alCambioBrano` stanno sul thread [principale] (sul PC
  * Dispatchers.Main di Swing, nelle prove uno di prova); la posizione arriva dal Motore quattro volte al secondo. Qui si
  * collegano anche il volume dell'app, il livello della musica per gli sfondi, i temi "a ogni brano" e l'avviso della
- * fermata, la radio. Nessuna richiesta finché non si preme play: crearlo non apre niente.
+ * fermata, la radio e le impostazioni Audio. Nessuna richiesta finché non si preme play: crearlo non apre niente.
  */
 class SuonoPc(
     val motore: Motore,
@@ -37,13 +43,23 @@ class SuonoPc(
     private val memoria: MemoriaLettore? = null,
     /** La radio (W7b); quella predefinita non cerca niente (le prove del solo suono). */
     private val radio: RadioPc = RadioPc.senzaRete(),
+    /**
+     * Le impostazioni Audio (W7c): `preferenze.audio` del PC, le stesse che scrive la pagina Audio del comune; senza,
+     * il Motore resta con le sue (le prove del solo suono).
+     */
+    audio: Flow<ImpostazioniAudio> = emptyFlow(),
 ) : AutoCloseable {
     val lettore = LettorePc(motore, principale, GanciFinestra(avvisi, orologio, memoria, radio), orologio = orologio)
     val volume = VolumePc(volumeIniziale, applica = { motore.volume = it }, salva = salvaVolume)
     val finestra = SuonoFinestra(lettore, volume) { motore.livelloMusica }
+    private val ambito = CoroutineScope(SupervisorJob() + principale)
 
-    // La coda di prima torna ferma, senza chiedere niente: il primo play la fa suonare dal punto salvato.
-    init { memoria?.avvia(lettore) }
+    init {
+        // La coda di prima torna ferma, senza chiedere niente: il primo play la fa suonare dal punto salvato.
+        memoria?.avvia(lettore)
+        // Come il servizio del telefono: ogni cambio delle impostazioni Audio arriva subito al Motore, anche a metà brano.
+        ambito.launch { audio.collect { applicaAudio(motore, it) } }
+    }
 
     /** I temi "a ogni brano": come FonotecaApp sul telefono, con la stessa chiave ("FONTE:id"). */
     fun collegaTemi(temi: MotoreTemi) {
@@ -58,6 +74,7 @@ class SuonoPc(
      * anche gli eventi del Motore, così nessun ascolto si scrive due volte o col brano sbagliato.
      */
     override fun close() {
+        ambito.cancel()
         runBlocking(principale) {
             memoria?.salvaOra()
             lettore.close()
@@ -88,6 +105,20 @@ class SuonoPc(
     }
 
     companion object {
+        /**
+         * Le impostazioni Audio sul Motore, come le applica il servizio del telefono: equalizzatore (i guadagni prima
+         * dell'interruttore, così il primo blocco acceso ha già i suoi), compressione, volume uniforme e durata della
+         * dissolvenza. Il Motore li legge a ogni blocco: valgono subito, anche a metà brano. La precarica sul PC non c'è
+         * ancora (W13).
+         */
+        fun applicaAudio(m: Motore, a: ImpostazioniAudio) {
+            m.effetti.guadagni = a.guadagni.copyOf()
+            m.effetti.eqAttivo = a.eqAttivo
+            m.effetti.compressione = a.compressione
+            m.volumeUniforme = a.volumeUniforme
+            m.dissolvenzaSecondi = a.dissolvenzaSecondi
+        }
+
         /**
          * Il testo dell'avviso quando il Motore si ferma da solo. Il telefono si ferma in silenzio: per la pausa di
          * YouTube si riprende la frase delle sue Informazioni, con l'ora fino a cui vale ([pausaFinoA], se è ancora

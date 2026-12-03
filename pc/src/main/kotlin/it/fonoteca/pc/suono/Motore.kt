@@ -2,6 +2,7 @@ package it.fonoteca.pc.suono
 
 import it.fonoteca.player.audio.CatenaEffetti
 import it.fonoteca.player.audio.Dissolvenza
+import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.player.audio.guadagnoUniforme
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Vigile
@@ -62,6 +63,13 @@ class Misure {
  * cuffie staccate, dispositivo cambiato), il Motore si ferma in pausa dove si era ([MotivoFermata.USCITA_AUDIO]) e al
  * play dopo riprova ad aprirla: mai in silenzio per sempre su un'uscita finta. Dopo una pausa più lunga di
  * [pausaLungaMs] l'indirizzo può essere scaduto: il play riapre il brano da dov'era con un indirizzo nuovo.
+ *
+ * Timer di spegnimento (W7c, mappa lettore-pc 2.13): il Motore legge [TimerSpegnimento] (lo imposta la pagina Timer del
+ * comune) a ogni blocco e lo applica come guadagno in più ([RegolaTimer]), che insegue il voluto come il volume
+ * dell'app. A minuti sfumano gli ultimi 10 s, allo scadere pausa e timer annullato; "alla fine del brano" sfumano gli
+ * ultimi 8 s del brano e al passaggio da solo il brano dopo diventa quello in ascolto ma resta fermo, senza chiedere
+ * niente alla rete. In tutti e due i casi chi comanda lo sa da [AscoltatoreMotore.allaPausaDelTimer]. [orologio] dà
+ * l'ora del timer (nelle prove una di prova).
  */
 class Motore(
     private val apriUscita: () -> Linea,
@@ -71,6 +79,7 @@ class Motore(
     private val registratore: RegistratoreWav? = null,
     private val diario: (String) -> Unit = {},
     private val pausaLungaMs: Long = PAUSA_LUNGA_MS,
+    private val orologio: () -> Long = System::currentTimeMillis,
 ) : MotoreAudio, AutoCloseable {
     companion object {
         private const val F = Decodificatore.FREQUENZA
@@ -266,6 +275,12 @@ class Motore(
     private var volumeVoluto = 1f
     private var volumeAttuale = 1f
     private var uniformeUsato: Boolean? = null
+    private var eqUsato: Boolean? = null
+    private var compressioneUsata: Boolean? = null
+    /** Il timer messo in pausa dal Motore: il suo guadagno resta a zero finché la musica non riparte. */
+    private var spentoDalTimer = false
+    /** Il timer era attivo al blocco prima: se si spegne senza che l'abbia fatto il Motore, è stato annullato. */
+    private var timerVisto = false
     private var scrittiTotali = 0L
     private var silenzioDalPassaggio = -1L                  // >= 0: si contano i fotogrammi di silenzio dopo un passaggio
     private var ultimaPosizioneNs = 0L
@@ -310,6 +325,8 @@ class Motore(
 
     private fun passo() {
         while (true) esegui(comandi.poll() ?: break)
+        if (!inPausa) spentoDalTimer = false
+        controllaTimer()
         decisione?.let { d ->
             if (successivoNoto || System.nanoTime() - cambioNs > ATTESA_SUCCESSIVO_NS) { decisione = null; d() } else aspetta()
             return
@@ -393,12 +410,16 @@ class Motore(
         effetti.elabora(campioni, n)
         val durata = t.durata
         val uscitaMs = if (durata != null) Dissolvenza.durata(dissolvenzaSecondi, durata) else 0L
+        val scadenza = TimerSpegnimento.scadenzaMs
+        val aFineBrano = TimerSpegnimento.aFineBrano
+        val adesso = orologio()
         for (k in 0 until fotogrammi) {
             val pos = t.inizioMs + (t.fotogrammi + k) * 1000 / F
             var g = Dissolvenza.entrata(pos - t.avvioMs, t.entrataMs)
             if (uscitaMs > 0 && durata != null) g *= Dissolvenza.uscita(durata - pos, uscitaMs)
             if (rampa != rampaVerso) rampa = if (rampaVerso > rampa) minOf(1f, rampa + RAMPA_PASSO) else maxOf(0f, rampa - RAMPA_PASSO)
-            volumeAttuale += (volumeVoluto - volumeAttuale) * PASSO_VOLUME
+            val timer = if (spentoDalTimer) 0f else RegolaTimer.fattore(scadenza, aFineBrano, adesso + k * 1000L / F, durata, pos)
+            volumeAttuale += (volumeVoluto * timer - volumeAttuale) * PASSO_VOLUME
             g *= rampa * volumeAttuale
             campioni[C * k] *= g; campioni[C * k + 1] *= g
         }
@@ -424,15 +445,51 @@ class Motore(
         preparaProssimo(t)
     }
 
-    /** Volume uniforme e volume dell'app letti a ogni blocco: un cambio vale subito, anche a metà brano. */
+    /**
+     * Volume uniforme e volume dell'app letti a ogni blocco: un cambio vale subito, anche a metà brano (equalizzatore e
+     * compressione li legge da sé [CatenaEffetti]). I cambi finiscono negli eventi delle misure, per le prove.
+     */
     private fun aggiornaGuadagni(t: Traccia) {
         val uniforme = volumeUniforme
         effetti.guadagnoBranoDb = if (uniforme) guadagnoUniforme(t.sorgente.loudnessDb) else 0f
         if (uniformeUsato != null && uniformeUsato != uniforme) misure.eventi += "volume uniforme ${if (uniforme) "acceso" else "spento"}" to scrittiTotali
         uniformeUsato = uniforme
+        val eq = effetti.eqAttivo
+        if (eqUsato != null && eqUsato != eq) misure.eventi += "equalizzatore ${if (eq) "acceso" else "spento"}" to scrittiTotali
+        eqUsato = eq
+        val compressione = effetti.compressione
+        if (compressioneUsata != null && compressioneUsata != compressione) misure.eventi += "compressione ${if (compressione) "accesa" else "spenta"}" to scrittiTotali
+        compressioneUsata = compressione
+        val timer = TimerSpegnimento.attivo
+        if (timerVisto && !timer) { misure.eventi += "timer annullato" to scrittiTotali; diario("Timer annullato") }
+        timerVisto = timer
         val v = volume
         val voluto = VolumeApp.ampiezza(v)
         if (voluto != volumeVoluto) { volumeVoluto = voluto; misure.eventi += "volume $v %" to scrittiTotali }
+    }
+
+    /**
+     * Il timer a minuti scaduto: se la musica va (o si sta aprendo) pausa con il guadagno del timer fermo a zero, così la
+     * rampa della pausa parte dal silenzio; in pausa o senza brano si annulla e basta, come il telefono (la sua pausa non
+     * fa niente). Si controlla a ogni giro, anche in pausa: un timer scaduto non ferma la musica fatta ripartire dopo.
+     */
+    private fun controllaTimer() {
+        val t = TimerSpegnimento
+        if (!RegolaTimer.scaduto(t.scadenzaMs, orologio())) return
+        t.annulla()
+        timerVisto = false
+        if (inPausa || posto == null) { diario("Timer scaduto con la musica ferma: annullato"); return }
+        misure.eventi += "pausa del timer" to scrittiTotali
+        diario("■ Timer scaduto: pausa")
+        spentoDalTimer = true
+        pausaOra()
+        avvisa { allaPausaDelTimer() }
+    }
+
+    private fun pausaOra() {
+        if (!inPausa) pausaDaNs = System.nanoTime()
+        inPausa = true
+        pubblica()
     }
 
     /** Eventi di caricamento e posizione, dopo ogni passo del ciclo. */
@@ -546,7 +603,7 @@ class Motore(
                 if (corrente != null && rampa > 0f && !lineaFerma) cambioInAttesa = c else eseguiCambio(c)
             is Comando.ImpostaSuccessivo -> impostaSuccessivoOra(c.brano)
             Comando.CodaNuova -> riprovati.clear()
-            Comando.Pausa -> { if (!inPausa) pausaDaNs = System.nanoTime(); inPausa = true; pubblica() }
+            Comando.Pausa -> pausaOra()
             Comando.Riprendi -> riprendiOra()
             is Comando.Salta -> saltaOra(c)
             Comando.Prossimo -> when {
@@ -704,9 +761,10 @@ class Motore(
         diario("▶ ${t.brano.titolo} — ${t.brano.artisti.joinToString()} (durata ${t.durata?.let { it / 1000 }} s, da ${t.inizioMs / 1000} s)")
     }
 
+    /** Col timer "alla fine del brano" il successivo non suonerà: non si chiede il suo indirizzo. */
     private fun preparaProssimo(t: Traccia) {
         val b = successivo ?: return
-        if (inArrivo != null) return
+        if (inArrivo != null || TimerSpegnimento.aFineBrano) return
         val durata = t.durata ?: return
         val uscitaMs = Dissolvenza.durata(dissolvenzaSecondi, durata)
         if (durata - t.posizioneDecodificataMs() > ANTICIPO_MS + uscitaMs) return
@@ -741,7 +799,7 @@ class Motore(
         val durata = t.durata
         val pos = t.posizioneDecodificataMs()
         val presto = t.dec.errore != null || (durata != null && pos < durata - 3000)
-        if (!presto) { passa(MotivoCambio.AUTO); return }
+        if (!presto) { passa(MotivoCambio.AUTO, branoFinito = true); return }
         if (t.tentativi >= 1) { erroreBrano(t.brano, IOException(t.dec.errore ?: "fine anticipata"), pos); return }
         t.tentativi++
         riprovati += chiave(t.brano)
@@ -790,14 +848,24 @@ class Motore(
     /**
      * Passa al successivo scelto da chi comanda. Da solo ([MotivoCambio.AUTO]) senza successivo: se chi comanda non
      * ha ancora risposto all'ultimo cambio lo si aspetta, altrimenti la coda è finita. A mano senza successivo: niente.
+     * Col timer "alla fine del brano" e un brano arrivato in fondo ([branoFinito]; non uno rotto, come il telefono che
+     * si ferma solo al passaggio AUTO) il successivo diventa quello in ascolto, fermo, e il timer si annulla.
      */
-    private fun passa(motivo: MotivoCambio) {
+    private fun passa(motivo: MotivoCambio, branoFinito: Boolean = false) {
         val b = successivo
         if (b == null && motivo == MotivoCambio.COMANDO) return
         lasciaCorrente()
         if (b == null) {
-            if (!successivoNoto && System.nanoTime() - cambioNs < ATTESA_SUCCESSIVO_NS) decisione = { passa(MotivoCambio.AUTO) } else fine()
+            if (!successivoNoto && System.nanoTime() - cambioNs < ATTESA_SUCCESSIVO_NS) decisione = { passa(MotivoCambio.AUTO, branoFinito) } else fine()
             return
+        }
+        val fermaIlTimer = branoFinito && TimerSpegnimento.aFineBrano
+        if (fermaIlTimer) {
+            TimerSpegnimento.annulla()
+            timerVisto = false
+            misure.eventi += "pausa del timer a fine brano" to scrittiTotali
+            diario("■ Timer: il brano è finito, pausa")
+            pausaOra()
         }
         val pronto = inArrivo?.takeIf { chiave(it.brano) == chiave(b) }
         inArrivo?.takeIf { it !== pronto }?.annulla(); inArrivo = null
@@ -814,6 +882,8 @@ class Motore(
                 if (automatica) silenzioDalPassaggio = 0
             }
         }
+        // Dopo alCambio: chi comanda ha già il brano nuovo quando sa della pausa.
+        if (fermaIlTimer) avvisa { allaPausaDelTimer() }
     }
 
     /** Coda finita: il brano resta quello di prima, fermo alla fine. */

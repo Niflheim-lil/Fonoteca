@@ -105,7 +105,8 @@ private val MISURA_GRANDE_MINIMA = 400.dp
 /**
  * Il suono della finestra: il Motore vero con il [risolutore], le casse nella cartella vera e l'uscita finta nelle altre
  * (aperte al primo play), eventi e stato sul thread di Swing, il volume salvato, i temi "a ogni brano", la coda salvata
- * e la cronologia sul database e sul DataStore del PC, la radio con la scelta nelle Preferenze del PC. La coda di prima
+ * e la cronologia sul database e sul DataStore del PC, la radio con la scelta e le impostazioni Audio (equalizzatore,
+ * compressione, volume uniforme, dissolvenza) nelle Preferenze del PC. La coda di prima
  * torna ferma: nessuna richiesta finché non si preme play.
  */
 private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: AvvisiFinestra, risolutore: RisolutoreAudio): SuonoPc {
@@ -115,6 +116,7 @@ private fun suonoDellaFinestra(cartella: File, servizi: ServiziPc, avvisi: Avvis
     val volume = runBlocking { servizi.impostazioniPc.volume() }
     val memoria = MemoriaLettore({ servizi.db }, servizi.preferenze, Dispatchers.Main, diario = { Registro.d("Memoria", "salvato: $it") })
     val radio = RadioPc.delPc({ servizi.db }, servizi.preferenze)
-    return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi, memoria = memoria, radio = radio)
+    return SuonoPc(motore, Dispatchers.Main, volume, servizi.impostazioniPc::salvaVolume, avvisi, memoria = memoria, radio = radio,
+        audio = servizi.preferenze.audio)
         .also { it.collegaTemi(servizi.temi) }
 }

@@ -149,6 +149,17 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
         private set
 
     /**
+     * La pagina Timer al posto del player (vista In ascolto e linguetta), come sul telefono dove il tasto Timer del
+     * player la apre al suo posto. Si chiude con la sua freccia, con Esc nella vista e aprendo o chiudendo la vista.
+     */
+    var timer by mutableStateOf(false)
+        private set
+
+    fun apriTimer() { timer = true }
+
+    fun chiudiTimer() { timer = false }
+
+    /**
      * La navigazione delle schermate comuni: aprire una pagina (artista, album, Audio) chiude la vista In ascolto, come
      * sul telefono chiude il player. Il pannello accanto resta com'è.
      */
@@ -169,9 +180,9 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     fun formaInAscolto(larghezza: Float, altezza: Float): FormaInAscolto = formaInAscolto(larghezza, altezza, forma).also { forma = it }
 
     /** Aprendo si riparte senza la forma di prima: l'isteresi vale solo mentre la vista è in vista. */
-    fun apriInAscolto() { forma = null; inAscolto = true }
+    fun apriInAscolto() { forma = null; inAscolto = true; timer = false }
 
-    fun chiudiInAscolto() { forma = null; inAscolto = false }
+    fun chiudiInAscolto() { forma = null; inAscolto = false; timer = false }
 
     /**
      * Un tasto premuto nella finestra, prima di chiunque altro: F11 apre o chiude In ascolto. True se è suo. Nella
@@ -262,17 +273,17 @@ fun GuscioPc(
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
                                 GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
                                 if (visibile != null && !d.pannelloAccanto) {
-                                    PannelloLinguette(stato, custode, brano != null, avvisi, Modifier.fillMaxSize().background(tema.colori.fondo))
+                                    PannelloLinguette(stato, custode, brano != null, Modifier.fillMaxSize().background(tema.colori.fondo))
                                 }
                             }
                             if (visibile != null && d.pannelloAccanto) {
                                 Divisore(verticale = true)
-                                PannelloLinguette(stato, custode, brano != null, avvisi, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
+                                PannelloLinguette(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
                             }
                         }
                         BarraLettore(d, visibile, apriLinguetta, apriInAscolto)
                     }
-                    if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, avvisi, Modifier.matchParentSize())
+                    if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, Modifier.matchParentSize())
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))
                 }
             }
@@ -457,14 +468,13 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
  * Il pannello con le linguette Coda, Testo e In ascolto e il tasto che lo chiude. Ogni linguetta ha il suo stato
  * salvato. Senza brano (o senza lettore) il contenuto è uno stato vuoto; con un brano le schermate comuni del player:
  * la Coda (righe da 64 dp come sul telefono, "Salva" in una playlist), il Testo e il player stesso in piccolo, i cui
- * tasti Coda e Testo qui cambiano linguetta e Audio apre la pagina nel contenuto.
+ * tasti Coda e Testo qui cambiano linguetta, Audio apre la pagina nel contenuto e Timer la sua al posto del player.
  */
 @Composable
 private fun PannelloLinguette(
     stato: StatoGuscioPc,
     custode: SaveableStateHolder,
     conBrano: Boolean,
-    avvisi: AvvisiFinestra,
     modifier: Modifier,
 ) {
     val tema = LocalTema.current
@@ -496,7 +506,7 @@ private fun PannelloLinguette(
                         SchermataCoda(chiudi = pannello::chiudi, indietroAttivo = false) { brani -> AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                     }
                     Linguetta.TESTO -> SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
-                    Linguetta.IN_ASCOLTO -> PlayerNelPannello(stato, avvisi)
+                    Linguetta.IN_ASCOLTO -> PlayerNelPannello(stato)
                 }
             }
         }
@@ -509,13 +519,13 @@ private fun PannelloLinguette(
  * player scorre invece di schiacciarsi). In alto il tasto che apre la vista grande. La freccia giù chiude il pannello.
  */
 @Composable
-private fun PlayerNelPannello(stato: StatoGuscioPc, avvisi: AvvisiFinestra) {
+private fun PlayerNelPannello(stato: StatoGuscioPc) {
     val pannello = stato.pannello
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val largo = minOf(maxWidth, 420.dp)
         val copertina = minOf(largo - MisureFinestra.MARGINE_COPERTINA_COLONNA, maxHeight - MisureFinestra.PLAYER_SENZA_COPERTINA).coerceAtLeast(0.dp)
         PlayerScorrevole(copertina, Modifier.width(largo).fillMaxHeight()) {
-            PlayerDelPc(stato, avvisi, chiudi = pannello::chiudi, copertina = copertina, indietroAttivo = false) {
+            PlayerDelPc(stato, chiudi = pannello::chiudi, copertina = copertina, indietroAttivo = false) {
                 TastoIcona(ICONA_ALLARGA, "Apri In ascolto a tutta finestra", colore = LocalTema.current.colori.testoTenue, dimensione = 20.dp,
                     alTocco = stato::apriInAscolto)
             }

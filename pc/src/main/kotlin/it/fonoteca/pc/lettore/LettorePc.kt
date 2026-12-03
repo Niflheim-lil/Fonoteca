@@ -142,6 +142,8 @@ class LettorePc(
         override fun allaFermata(brano: Brano, motivo: MotivoFermata) = sulPrincipale {
             if (valido()) { vuoleSuonare = false; fermoPerErrore = true; dopoErrore = false; pubblica(); ganci.fermata(motivo) }
         }
+        // Come pause() del telefono nel timer: playWhenReady falso, il brano resta e play riprende.
+        override fun allaPausaDelTimer() = sulPrincipale { if (valido()) { vuoleSuonare = false; pubblica() } }
         override fun allaPosizione(posizioneMs: Long, durataMs: Long?) = sulPrincipale {
             if (valido() && raggiuntoIlSalto(posizioneMs)) {
                 this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }; pubblica()

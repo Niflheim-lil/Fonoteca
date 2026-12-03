@@ -203,6 +203,27 @@ class LettorePcTest {
         assertEquals(listOf(MotivoFermata.TRE_BRANI_ROTTI), ganci.fermate)
     }
 
+    /** W7c: la pausa del timer (scaduto, o a fine brano dopo il passaggio al brano dopo) è una pausa: play riprende. */
+    @Test fun laPausaDelTimerMetteInPausaEPlayRiprende() {
+        suonaEConferma(listOf(A, B, C))
+        motore.pausaDelTimer(); eventi()
+        assertFalse(l.stato.value.inRiproduzione)
+        assertEquals(A, l.stato.value.brano)
+        pulisci()
+        l.playPausa()
+        assertEquals(listOf("riprendi"), motore.comandi)
+        assertTrue(l.stato.value.inRiproduzione)
+        // A fine brano: prima il passaggio da solo a b, poi la pausa; il brano in ascolto è b, fermo.
+        motore.finisceDaSolo(); motore.pausaDelTimer(); eventi()
+        assertEquals(B, l.stato.value.brano)
+        assertEquals(1, l.coda.value.indice)
+        assertFalse(l.stato.value.inRiproduzione)
+        assertEquals(listOf<String?>("a", "b"), cambi)
+        pulisci()
+        l.playPausa()
+        assertEquals(listOf("riprendi"), motore.comandi)
+    }
+
     @Test fun successivoInPausaCambiaBranoSenzaFarloSuonare() {
         suonaEConferma(listOf(A, B)); l.playPausa(); pulisci()
         l.successivo()

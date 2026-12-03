@@ -32,6 +32,11 @@ interface AscoltatoreMotore {
     fun alErrore(brano: Brano, rifiuto: Boolean) {}
     /** Il Motore si è fermato da solo in pausa su [brano] (play lo riprova). */
     fun allaFermata(brano: Brano, motivo: MotivoFermata) {}
+    /**
+     * Il timer di spegnimento ha messo in pausa (scaduto, o "alla fine del brano" dopo il cambio al brano dopo, che resta
+     * fermo); il timer è già annullato. Play riprende come dopo una pausa qualunque.
+     */
+    fun allaPausaDelTimer() {}
     /** Posizione di quello che si sente, al più quattro volte al secondo. */
     fun allaPosizione(posizioneMs: Long, durataMs: Long?) {}
     /** Il brano si sta aprendo, riaprendo o aspetta la rete. */

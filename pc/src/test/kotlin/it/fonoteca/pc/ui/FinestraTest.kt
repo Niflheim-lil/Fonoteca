@@ -24,6 +24,7 @@ import it.fonoteca.pc.scatti.preparaTema
 import it.fonoteca.pc.scatti.serviziDiProva
 import it.fonoteca.pc.scatti.statoDi
 import it.fonoteca.pc.scatti.suSwing
+import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.schermate.StatoCerca
@@ -490,6 +491,53 @@ class FinestraTest {
                 s.assesta()
                 assertFalse("F11 di nuovo la chiude", guscio.inAscolto)
             }
+        }
+    }
+
+    /**
+     * W7c: il tasto Timer del player apre la pagina Timer del comune al posto del player, come sul telefono, nella vista
+     * In ascolto e nella linguetta; Esc (nella vista) o la sua freccia tornano al player. La scelta arriva al timer.
+     */
+    @Test fun ilTimerSiApreDalPlayerAlPostoDelPlayer() {
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { apriInAscolto() }
+        TimerSpegnimento.annulla()
+        try {
+            SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+                scenaConSuono(guscio, suono, 1000, 750).use { s ->
+                    s.assesta()
+                    s.clicSu("Timer")
+                    s.assesta()
+                    assertTrue(guscio.timer)
+                    val t = s.testi()
+                    assertTrue(t.toString(), "Nessun timer attivo" in t && "15 minuti" in t && "Alla fine del brano" in t)
+                    assertFalse("niente più avviso al posto del timer", "Timer: in arrivo sul PC" in t)
+                    s.clicSu("15 minuti")
+                    s.assesta()
+                    assertEquals(15, TimerSpegnimento.minuti)
+                    assertTrue(s.testi().toString(), s.testi().any { it.startsWith("La musica si ferma tra") })
+                    s.clicSu("Annulla")
+                    s.assesta()
+                    assertFalse(TimerSpegnimento.attivo)
+                    s.premi(Key.Escape)
+                    s.assesta()
+                    assertFalse("Esc torna al player", guscio.timer)
+                    assertTrue("la vista resta aperta", guscio.inAscolto)
+                    assertTrue("IN RIPRODUZIONE" in s.testi())
+
+                    suSwing { guscio.chiudiInAscolto(); guscio.pannello.scegli(Linguetta.IN_ASCOLTO) }
+                    s.assesta()
+                    s.clicSu("Timer")
+                    s.assesta()
+                    assertTrue("anche dalla linguetta", guscio.timer)
+                    assertTrue("Nessun timer attivo" in s.testi())
+                    s.clicSu("Torna al player")
+                    s.assesta()
+                    assertFalse(guscio.timer)
+                    assertTrue("IN RIPRODUZIONE" in s.testi())
+                }
+            }
+        } finally {
+            TimerSpegnimento.annulla()
         }
     }
 

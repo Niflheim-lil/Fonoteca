@@ -29,6 +29,7 @@ import it.fonoteca.ui.CuorePlayer
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.player.CopertinaPlayer
 import it.fonoteca.ui.player.SchermataPlayer
+import it.fonoteca.ui.player.SchermataTimer
 import it.fonoteca.ui.player.copertinaAlta
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.SfondoTema
@@ -43,7 +44,7 @@ import it.fonoteca.ui.tema.SfondoTema
  * ([VeloInBasso]), nella stessa riga così i bordi combaciano, altrimenti la colonna sembrerebbe una scheda.
  */
 @Composable
-fun VistaInAscolto(stato: StatoGuscioPc, avvisi: AvvisiFinestra, modifier: Modifier = Modifier) {
+fun VistaInAscolto(stato: StatoGuscioPc, modifier: Modifier = Modifier) {
     val tema = LocalTema.current
     // Il fuoco che stava nel contenuto (la Cerca) si toglie: i tasti premuti con la vista aperta non devono finire nel campo nascosto.
     val fuoco = LocalFocusManager.current
@@ -62,7 +63,7 @@ fun VistaInAscolto(stato: StatoGuscioPc, avvisi: AvvisiFinestra, modifier: Modif
                 }
             }
             PlayerScorrevole(if (f.affiancata) 0.dp else f.copertina, Modifier.width(f.larghezzaPlayer).fillMaxHeight()) {
-                PlayerDelPc(stato, avvisi, chiudi = stato::chiudiInAscolto, copertina = if (f.affiancata) 0.dp else f.copertina, indietroAttivo = true)
+                PlayerDelPc(stato, chiudi = stato::chiudiInAscolto, copertina = if (f.affiancata) 0.dp else f.copertina, indietroAttivo = true)
             }
             VeloInBasso(Modifier.weight(1f))
         }
@@ -81,24 +82,25 @@ private fun VeloInBasso(modifier: Modifier) {
 
 /**
  * Il player del comune con i comandi del PC, nella vista e nella linguetta: Coda e Testo aprono la loro linguetta (e
- * chiudono la vista), Audio apre la pagina nel contenuto (aprire una pagina chiude la vista), il timer sul PC non c'è
- * ancora e lo dice. [copertina] è il lato massimo della copertina (0 = senza).
+ * chiudono la vista), Audio apre la pagina nel contenuto (aprire una pagina chiude la vista), Timer apre la pagina del
+ * comune al posto del player, come sul telefono (la sua freccia torna al player). [copertina] è il lato massimo della
+ * copertina (0 = senza).
  */
 @Composable
 internal fun PlayerDelPc(
     stato: StatoGuscioPc,
-    avvisi: AvvisiFinestra,
     chiudi: () -> Unit,
     copertina: Dp,
     indietroAttivo: Boolean,
     azioniExtra: @Composable RowScope.() -> Unit = {},
 ) {
+    if (stato.timer) { SchermataTimer(chiudi = stato::chiudiTimer, indietroAttivo = indietroAttivo); return }
     SchermataPlayer(
         chiudi = chiudi,
         apriCoda = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.CODA) },
         apriTesto = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.TESTO) },
         apriAudio = { stato.navigazione.apri(Destinazione.Audio); stato.pannello.usato(Parte.CONTENUTO) },
-        apriTimer = { avvisi.avvisa("Timer: in arrivo sul PC") },
+        apriTimer = stato::apriTimer,
         indietroAttivo = indietroAttivo,
         copertinaMassima = copertina,
         cuore = { CuorePlayer() },
