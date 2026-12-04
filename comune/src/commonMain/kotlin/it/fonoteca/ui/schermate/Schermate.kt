@@ -203,12 +203,14 @@ fun BarreInAscolto() {
     val r = it.fonoteca.player.LocalRiproduzione.current
     val stato by (r?.stato ?: remember { kotlinx.coroutines.flow.MutableStateFlow(it.fonoteca.player.StatoPlayer()) }).collectAsState()
     val ferme = !stato.inRiproduzione || it.fonoteca.ui.tema.LocalAnimazioniRidotte.current
-    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "barre").animateFloat(
+    // La transizione esiste solo quando le barre si muovono: da ferme (pausa, animazioni ridotte, finestra ridotta sul PC)
+    // non aspetta fotogrammi e la finestra non disegna.
+    val t: State<Float> = if (ferme) remember { mutableFloatStateOf(0f) } else androidx.compose.animation.core.rememberInfiniteTransition(label = "barre").animateFloat(
         0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
     androidx.compose.foundation.Canvas(Modifier.size(width = 14.dp, height = 12.dp).semantics { contentDescription = "In ascolto" }) {
         val w = size.width / 5
         listOf(0f, 0.33f, 0.66f).forEachIndexed { i, fase ->
-            val h = if (ferme) size.height * (0.45f + 0.2f * i) else size.height * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin((t + fase) * Math.PI.toFloat())))
+            val h = if (ferme) size.height * (0.45f + 0.2f * i) else size.height * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin((t.value + fase) * Math.PI.toFloat())))
             drawRect(tema.colori.accento, androidx.compose.ui.geometry.Offset(i * 2 * w, size.height - h), androidx.compose.ui.geometry.Size(w, h))
         }
     }

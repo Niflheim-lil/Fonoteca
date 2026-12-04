@@ -132,7 +132,8 @@ private fun AnteprimaTema(id: IdTema, inUso: Boolean, selezionato: Boolean, modo
                 .then(if (modoRotazione) Modifier.toggleable(selezionato, role = Role.Checkbox) { alTocco() }
                     else Modifier.selectable(selezionato, role = Role.RadioButton, onClick = alTocco)),
         ) {
-            SfondoTema(t, Modifier.matchParentSize())
+            // L'anteprima è una carta piccola: con la scala su misura dell'intera finestra l'onda sarebbe piatta.
+            CompositionLocalProvider(LocalScalaSfondi provides LocalScalaSfondi.current.copy(suMisura = false)) { SfondoTema(t, Modifier.matchParentSize()) }
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TitoloSchermata(id.nome, pagina = "P042", corpo = 26.sp, modifier = Modifier.weight(1f))

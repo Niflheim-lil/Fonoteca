@@ -16,7 +16,8 @@ import java.awt.event.ComponentEvent
 /**
  * true quando nessuno vede la finestra: ridotta a icona ([WindowState.isMinimized], che Compose tiene allineato a
  * Windows) o nascosta (dalla W11, chiusa nell'area di notifica). Allora sfondi e animazioni si fermano, come con
- * "Riduci animazioni", e il PC non disegna in sottofondo. Il telefono non ne sa niente: è il PC che lo passa alla radice
+ * "Riduci animazioni", e il PC non disegna in sottofondo. Resta l'aggiornamento della posizione del brano (circa 4 disegni al secondo
+ * della barra del lettore) quando suona la musica. Il telefono non ne sa niente: è il PC che lo passa alla radice
  * dei temi.
  */
 @Composable
