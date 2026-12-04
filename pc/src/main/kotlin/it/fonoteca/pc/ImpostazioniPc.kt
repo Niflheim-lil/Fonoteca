@@ -1,9 +1,12 @@
 package it.fonoteca.pc
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import it.fonoteca.Registro
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -14,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
- * Le impostazioni che esistono solo sul PC (per ora il volume dell'app), nello stesso DataStore delle Preferenze
+ * Le impostazioni che esistono solo sul PC (il volume dell'app e, dalla W11, la finestra ricordata), nello stesso DataStore delle Preferenze
  * comuni, con chiavi che il telefono non conosce: niente tabelle nuove, niente secondo file. Una copia di sicurezza del
  * telefono non le porta e non le tocca.
  */
@@ -33,6 +36,54 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
     }
 
     fun salvaVolume(v: Int) { daScrivere.value = v.coerceIn(0, 100) }
+
+    /** La finestra ricordata; quella della prima volta se il file delle impostazioni è illeggibile (la finestra si apre comunque). */
+    suspend fun finestra(): FinestraSalvata {
+        val p = try { ds.data.first() } catch (e: Exception) { Registro.w("Impostazioni", "finestra salvata illeggibile, riparto da capo", e); return FinestraSalvata() }
+        val x = p[kX]; val y = p[kY]; val l = p[kLarghezza]; val a = p[kAltezza]
+        return FinestraSalvata(
+            riquadro = if (x != null && y != null && l != null && a != null) Riquadro(x, y, l, a) else null,
+            massimizzata = p[kMassimizzata] ?: false,
+            scheda = p[kScheda],
+            pannelloAperto = p[kPannelloAperto],
+            linguetta = p[kLinguetta],
+            testoStaccato = p[kTestoStaccato] ?: false,
+            sempreInPrimoPiano = p[kSempreInPrimoPiano] ?: false,
+            chiudiNelVassoio = p[kChiudiNelVassoio] ?: false,
+            motoreGrafico = MotoreGrafico.da(p[kMotoreGrafico]),
+        )
+    }
+
+    /** Scrive [f] tutta insieme (all'uscita e a ogni scelta della finestra). */
+    suspend fun salvaFinestra(f: FinestraSalvata) {
+        ds.edit { p ->
+            p.metti(kX, f.riquadro?.x); p.metti(kY, f.riquadro?.y)
+            p.metti(kLarghezza, f.riquadro?.larghezza); p.metti(kAltezza, f.riquadro?.altezza)
+            p[kMassimizzata] = f.massimizzata
+            p.metti(kScheda, f.scheda)
+            p.metti(kPannelloAperto, f.pannelloAperto)
+            p.metti(kLinguetta, f.linguetta)
+            p[kTestoStaccato] = f.testoStaccato
+            p[kSempreInPrimoPiano] = f.sempreInPrimoPiano
+            p[kChiudiNelVassoio] = f.chiudiNelVassoio
+            p[kMotoreGrafico] = f.motoreGrafico.name
+        }
+    }
+
+    private fun <T> MutablePreferences.metti(k: Preferences.Key<T>, v: T?) { if (v == null) remove(k) else set(k, v) }
+
+    private val kX = intPreferencesKey("pc_finestra_x")
+    private val kY = intPreferencesKey("pc_finestra_y")
+    private val kLarghezza = intPreferencesKey("pc_finestra_larghezza")
+    private val kAltezza = intPreferencesKey("pc_finestra_altezza")
+    private val kMassimizzata = booleanPreferencesKey("pc_finestra_massimizzata")
+    private val kScheda = stringPreferencesKey("pc_scheda")
+    private val kPannelloAperto = booleanPreferencesKey("pc_pannello_aperto")
+    private val kLinguetta = stringPreferencesKey("pc_linguetta")
+    private val kTestoStaccato = booleanPreferencesKey("pc_testo_staccato")
+    private val kSempreInPrimoPiano = booleanPreferencesKey("pc_sempre_in_primo_piano")
+    private val kChiudiNelVassoio = booleanPreferencesKey("pc_chiudi_nel_vassoio")
+    private val kMotoreGrafico = stringPreferencesKey("pc_motore_grafico")
 
     /** Scrive subito quello che resta da scrivere (all'uscita, prima di chiudere l'ambito). */
     fun scriviOra() {

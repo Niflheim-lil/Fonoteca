@@ -62,6 +62,7 @@ fun SchermataImpostazioni() {
             PannelloSoundCloud()
             parti.sezioneAggiornamenti?.invoke()
             parti.sezioneSchermoSpento?.invoke()
+            parti.sezioneFinestra?.invoke()
             SezioneInformazioni()
             Spacer(Modifier.height(32.dp))
         }
@@ -252,4 +253,5 @@ private fun SezioneInformazioni() {
     Nota("${Marchio.NOME} $versione: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
     Nota(if (pausa == null) "YouTube: tutto regolare. Richieste da quando hai aperto l'app: ${vigile.passate}."
         else "YouTube ha chiesto una pausa a questa rete: riprendo alle %tR.".format(java.util.Date(pausa)))
+    LocalPartiPiattaforma.current.informazioniPiattaforma?.invoke()
 }

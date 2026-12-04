@@ -9,7 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
 import coil3.SingletonImageLoader
 import it.fonoteca.Marchio
@@ -24,19 +27,29 @@ import it.fonoteca.pc.suono.RisolutoreAudio
 import it.fonoteca.pc.suono.RisolutorePc
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.AzioniFinestraPc
+import it.fonoteca.pc.ui.AzioniVassoio
 import it.fonoteca.pc.ui.ContatoreFotogrammi
 import it.fonoteca.pc.ui.CopiaFinestra
+import it.fonoteca.pc.ui.FinestraPc
 import it.fonoteca.pc.ui.GuscioPc
+import it.fonoteca.pc.ui.IconaBrotify
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.pc.ui.TastieraPc
+import it.fonoteca.pc.ui.VassoioBrotify
 import it.fonoteca.pc.ui.finestraFerma
+import it.fonoteca.pc.ui.ripristina
 import it.fonoteca.sorgenti.Rete
+import java.awt.Dimension
+import java.awt.GraphicsConfiguration
+import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
 import java.io.File
 import java.util.Timer
 import kotlin.concurrent.schedule
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -44,7 +57,9 @@ import kotlinx.coroutines.runBlocking
  * secondo avvio porta avanti la finestra della prima ed esce), cartella dei dati (-Dbrotify.dati, predefinita
  * %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi, copertine e suono. -Dbrotify.esciDopo=<secondi>
  * chiude da sola l'app (prova di fumo). All'uscita, comunque avvenga, la coda si salva, il suono si chiude e una riga
- * dice le richieste a YouTube di questa sessione.
+ * dice le richieste a YouTube di questa sessione. Dalla W11 la finestra riparte com'era (misura e posizione, se lo
+ * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
+ * notifica (Apri, Play/Pausa, Successivo, Esci); Esci chiude come la X, la X può invece nascondere la finestra.
  */
 fun main() {
     val cartella = cartellaDati().apply { mkdirs() }
@@ -54,6 +69,10 @@ fun main() {
     Rete.vigile.traccia = { Registro.d("Vigile", it) }
     Rete.inizializza()
     val servizi = ServiziPc(cartella).also { it.avvia() }
+    // La finestra di prima e il motore grafico, prima che Skiko crei la finestra.
+    val salvata = runBlocking { servizi.impostazioniPc.finestra() }
+    proprietaGrafiche(salvata.motoreGrafico).forEach { (nome, valore) -> System.setProperty(nome, valore) }
+    Registro.i("Brotify", "motore grafico: ${System.getProperty(RENDER_API) ?: "scelto da Skiko"}")
     SingletonImageLoader.setSafe { caricatoreCopertine(it, cartellaCopertine(cartella)) }
     val avvisi = AvvisiFinestra()
     // Nelle cartelle di prova anche i file del PC e i brani serviti da un file, per SUONA dal socket.
@@ -61,10 +80,19 @@ fun main() {
     val suono = suonoDellaFinestra(cartella, servizi, avvisi, risolutoreDiProva ?: RisolutorePc())
     // Una sola copia di sicurezza per la sezione delle Impostazioni e per il socket.
     val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
-    val guscio = StatoGuscioPc()
+    val guscio = StatoGuscioPc().apply { ripristina(salvata) }
+    // Le scelte della finestra si scrivono appena cambiano; misura e posizione all'uscita.
+    lateinit var finestraPc: FinestraPc
+    finestraPc = FinestraPc(salvata) {
+        val adesso = finestraPc.salvata(guscio)
+        servizi.ambito.launch { servizi.impostazioniPc.salvaFinestra(adesso) }
+    }
+    val partenza = posizioneDiPartenza(salvata.riquadro, schermiDelPc(), schermoPrincipale())
     val fotogrammi = ContatoreFotogrammi()
-    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
-    val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga)
+    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
+    val vassoio = isTraySupported
+    val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -78,27 +106,51 @@ fun main() {
 
     try {
         application(exitProcessOnExit = false) {
-            val stato = rememberWindowState(size = DpSize(1280.dp, 800.dp))
-            SideEffect { azioni.stato = stato }
+            val stato = rememberWindowState(
+                placement = if (salvata.massimizzata) WindowPlacement.Maximized else WindowPlacement.Floating,
+                position = WindowPosition(partenza.x.dp, partenza.y.dp),
+                size = DpSize(partenza.larghezza.dp, partenza.altezza.dp),
+            )
+            SideEffect { azioni.stato = stato; finestraPc.stato = stato }
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
             // La misura da rimettere quando dalla striscia si chiede la Coda o il Testo.
             LaunchedEffect(stato) {
                 snapshotFlow { stato.size }.collect { if (it.height >= MISURA_GRANDE_MINIMA) azioni.misuraGrande = it }
             }
+            // La misura libera da ricordare all'uscita.
+            LaunchedEffect(stato) {
+                snapshotFlow { listOf(stato.placement, stato.isMinimized, stato.position, stato.size) }.collect { finestraPc.segui(stato) }
+            }
+            if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio)
             // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
-            // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo.
-            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato, onPreviewKeyEvent = tastiera::premuto) {
+            // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo. La X chiude, o nasconde
+            // nell'area di notifica se lo si è scelto (e l'area c'è: senza, la X deve poter chiudere).
+            Window(
+                onCloseRequest = { if (vassoio && finestraPc.chiudiNelVassoio) finestraPc.nascondi() else exitApplication() },
+                state = stato,
+                visible = finestraPc.visibile,
+                title = Marchio.NOME,
+                icon = IconaBrotify,
+                alwaysOnTop = finestraPc.sempreInPrimoPiano,
+                onPreviewKeyEvent = tastiera::premuto,
+            ) {
                 SideEffect { azioni.finestra = window }
+                LaunchedEffect(window) { window.minimumSize = Dimension(LARGHEZZA_MINIMA, ALTEZZA_MINIMA) }
                 // Ridotta a icona o nascosta: sfondi e animazioni fermi, niente disegni in sottofondo.
                 val ferma = finestraFerma(stato, window)
                 SideEffect { azioni.ferma = ferma }
                 Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
-                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma) { GuscioPc(guscio, avvisi, allarga = azioni::allarga) }
+                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio) {
+                        GuscioPc(guscio, avvisi, allarga = azioni::allarga, finestra = finestraPc)
+                    }
                 }
             }
         }
     } finally {
         istanza.smettiDiAscoltare()
+        // La finestra com'era (misura, posizione, scheda, pannello, scelte), prima di chiudere il DataStore.
+        runCatching { runBlocking { servizi.impostazioniPc.salvaFinestra(finestraPc.salvata(guscio)) } }
+            .onFailure { Registro.w("Brotify", "finestra non salvata", it) }
         // Prima il suono (coda e punto salvati, ascolto in corso nella cronologia, FFmpeg, thread audio, linea), poi i
         // servizi con il database: dopo l'uscita non resta niente di vivo.
         suono.close()
@@ -111,6 +163,18 @@ fun main() {
 
 /** Sotto questa altezza esterna la finestra è (o sta per diventare) la striscia: non è la misura "grande" da rimettere. */
 private val MISURA_GRANDE_MINIMA = 400.dp
+
+/** Le aree utili degli schermi attaccati (senza la barra delle applicazioni), nei pixel logici di AWT cioè in dp. */
+private fun schermiDelPc(): List<Riquadro> =
+    GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { areaUtile(it.defaultConfiguration) }
+
+private fun schermoPrincipale(): Riquadro = areaUtile(GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration)
+
+private fun areaUtile(gc: GraphicsConfiguration): Riquadro {
+    val b = gc.bounds
+    val bordi = Toolkit.getDefaultToolkit().getScreenInsets(gc)
+    return Riquadro(b.x + bordi.left, b.y + bordi.top, b.width - bordi.left - bordi.right, b.height - bordi.top - bordi.bottom)
+}
 
 /**
  * Il suono della finestra: il Motore vero con il [risolutore], le casse nella cartella vera e l'uscita finta nelle altre

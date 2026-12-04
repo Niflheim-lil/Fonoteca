@@ -35,6 +35,10 @@ interface AzioniFinestra {
     fun pausa()
     /** Riduce la finestra a icona (come il tasto della barra del titolo); MOSTRA la riporta su. */
     fun riduci()
+    /** Nasconde la finestra nell'area di notifica, come la X con "Chiudi nell'area di notifica"; MOSTRA la riporta su. */
+    fun nascondi()
+    /** Porta la finestra a schermo intero o la riporta com'era (F11 lo fa insieme alla vista In ascolto). */
+    fun schermoIntero(attivo: Boolean)
 }
 
 /**
@@ -45,7 +49,9 @@ interface AzioniFinestra {
  * playlist e ascolti in cronologia della libreria (null se non letti). Del lettore (null senza suono): posizione in ms, in pausa, in caricamento e livello medio
  * dell'uscita nell'ultimo secondo in dBFS (-120 senza suono), per ascoltare senza casse. Della finestra: se è ferma
  * (ridotta a icona o nascosta, sfondi e animazioni fermi) e i fotogrammi disegnati dall'avvio, per provare che ferma
- * non ne disegna.
+ * non ne disegna. Dalla W11: finestra visibile o nascosta nell'area di notifica, puntina "sempre in primo piano",
+ * "Chiudi nell'area di notifica", posizione [x], [y] in dp, [posizione] (libera, ingrandita, schermo intero) e Testo
+ * staccato accanto al pannello.
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -64,6 +70,13 @@ data class StatoFinestra(
     val livelloDb: Double? = null,
     val ferma: Boolean? = null,
     val fotogrammi: Long? = null,
+    val visibile: Boolean? = null,
+    val sempreInPrimoPiano: Boolean? = null,
+    val chiudiNelVassoio: Boolean? = null,
+    val x: Int? = null,
+    val y: Int? = null,
+    val posizione: String? = null,
+    val testoAccanto: Boolean? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -81,6 +94,13 @@ data class StatoFinestra(
         append(",\"livelloDb\":").append(livelloDb?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "null")
         append(",\"ferma\":").append(ferma ?: "null")
         append(",\"fotogrammi\":").append(fotogrammi ?: "null")
+        append(",\"visibile\":").append(visibile ?: "null")
+        append(",\"sempreInPrimoPiano\":").append(sempreInPrimoPiano ?: "null")
+        append(",\"chiudiNelVassoio\":").append(chiudiNelVassoio ?: "null")
+        append(",\"x\":").append(x ?: "null")
+        append(",\"y\":").append(y ?: "null")
+        append(",\"posizione\":").append(posizione?.let { testoJson(it) } ?: "null")
+        append(",\"testoAccanto\":").append(testoAccanto ?: "null")
         append('}')
     }
 
@@ -103,7 +123,8 @@ data class StatoFinestra(
  * (home|cerca|libreria), IN_ASCOLTO apri|chiudi (la vista In ascolto; nella striscia non si apre), MISURA <larghezza> <altezza> (dp), SALVA <file> e RIPRISTINA <file> (la copia di sicurezza
  * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende;
  * "SUONA <chiave> <file>": il brano della chiave servito dal file), RIDUCI (la finestra a icona, per provare che
- * ferma non disegna) e PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
+ * ferma non disegna), NASCONDI (nell'area di notifica, come la X con l'impostazione accesa: si prova il vassoio senza
+ * clic), SCHERMO_INTERO apri|chiudi e PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
  * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
  * provare uno per uno.
@@ -140,6 +161,11 @@ class Comandi(
             "SUONA" -> tenta { azioni.suona(argomento.removeSurrounding("\"").trim()) }
             "PAUSA" -> tenta { azioni.pausa(); "OK" }
             "RIDUCI" -> tenta { azioni.riduci(); "OK" }
+            "NASCONDI" -> tenta { azioni.nascondi(); "OK" }
+            "SCHERMO_INTERO" -> {
+                val attivo = when (argomento.lowercase()) { "apri" -> true; "chiudi" -> false; else -> return "ERRORE uso: SCHERMO_INTERO apri|chiudi" }
+                tenta { azioni.schermoIntero(attivo); "OK" }
+            }
             "SALVA", "RIPRISTINA" -> {
                 // Il percorso è il resto della riga, spazi compresi; le virgolette intorno si tolgono.
                 val percorso = argomento.removeSurrounding("\"").trim()
@@ -160,7 +186,7 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI", "SCHERMO_INTERO")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

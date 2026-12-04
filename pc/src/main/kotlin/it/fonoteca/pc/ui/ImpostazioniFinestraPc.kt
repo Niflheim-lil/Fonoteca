@@ -1,0 +1,82 @@
+package it.fonoteca.pc.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import it.fonoteca.Marchio
+import it.fonoteca.pc.MotoreGrafico
+import it.fonoteca.ui.impostazioni.Nota
+import it.fonoteca.ui.impostazioni.RigaApri
+import it.fonoteca.ui.impostazioni.RigaInterruttore
+import it.fonoteca.ui.impostazioni.RigaScelta
+import it.fonoteca.ui.impostazioni.Sezione
+import it.fonoteca.ui.tema.Caratteri
+import it.fonoteca.ui.tema.LocalTema
+
+/** Le scritte delle scelte della finestra, in un posto solo: le usano la sezione e le prove. */
+object TestiFinestraPc {
+    const val SEZIONE = "Finestra"
+    const val PRIMO_PIANO = "Sempre in primo piano"
+    const val VASSOIO = "Chiudi nell'area di notifica"
+    const val LICENZE = "Licenze dei caratteri"
+
+    fun motore(m: MotoreGrafico): Pair<String, String> = when (m) {
+        MotoreGrafico.AUTOMATICO -> "Automatico" to "Direct3D, il più veloce: va bene quasi sempre."
+        MotoreGrafico.OPENGL -> "OpenGL" to "Se mentre allarghi la finestra compaiono strisce o sfarfallii."
+        MotoreGrafico.SOFTWARE -> "Software" to "Il più lento e il più sicuro: se la finestra resta nera o vuota."
+    }
+}
+
+/**
+ * La sezione Finestra delle Impostazioni, solo sul PC: la puntina (la stessa del tasto nella colonna), "Chiudi
+ * nell'area di notifica" (solo se Windows ha l'area di notifica: senza, la X deve poter chiudere) e il motore grafico,
+ * che vale dal prossimo avvio. Ogni scelta si scrive subito.
+ */
+@Composable
+fun SezioneFinestraPc(finestra: FinestraPc, vassoio: Boolean) {
+    Sezione(TestiFinestraPc.SEZIONE)
+    RigaInterruttore(TestiFinestraPc.PRIMO_PIANO, "La finestra resta sopra le altre, anche mentre lavori in un altro programma.",
+        finestra.sempreInPrimoPiano) { finestra.cambiaSempreInPrimoPiano() }
+    if (vassoio) {
+        RigaInterruttore(TestiFinestraPc.VASSOIO, "La X nasconde la finestra e la musica continua. Per uscire: Esci dall'icona vicino all'orologio.",
+            finestra.chiudiNelVassoio, finestra::cambiaChiudiNelVassoio)
+    }
+    Nota("Motore grafico, dal prossimo avvio di ${Marchio.NOME}:")
+    MotoreGrafico.entries.forEach { m ->
+        val (titolo, spiegazione) = TestiFinestraPc.motore(m)
+        RigaScelta(titolo, spiegazione, finestra.motoreGrafico == m) { finestra.cambiaMotoreGrafico(m) }
+    }
+}
+
+/**
+ * I testi delle licenze dei caratteri (SIL Open Font License 1.1: il testo va con ogni copia), dal jar del PC: gli
+ * stessi file della cartella licenze del pacchetto. null se mancano.
+ */
+object LicenzeCaratteri {
+    val testo: String? by lazy {
+        val parti = listOf("CARATTERI.txt", "OFL-Oxanium.txt").map { nome ->
+            LicenzeCaratteri::class.java.getResourceAsStream("/licenze/$nome")?.use { it.readBytes().toString(Charsets.UTF_8).trim() } ?: return@lazy null
+        }
+        parti.joinToString("\n\n")
+    }
+}
+
+/** In fondo alle Informazioni, solo sul PC: le licenze dei caratteri, aperte con un clic come il diario dell'accesso. */
+@Composable
+fun InformazioniPc() {
+    val testo = LicenzeCaratteri.testo ?: return
+    var aperto by remember { mutableStateOf(false) }
+    RigaApri(TestiFinestraPc.LICENZE, if (aperto) TESTI_PC.chiudiDiario else "Tutti liberi, con licenza SIL Open Font License 1.1") { aperto = !aperto }
+    if (aperto) {
+        Text(testo, style = TextStyle(fontFamily = Caratteri.jetbrainsMono, fontSize = 11.sp, color = LocalTema.current.colori.testoTenue),
+            modifier = Modifier.padding(bottom = 8.dp))
+    }
+}

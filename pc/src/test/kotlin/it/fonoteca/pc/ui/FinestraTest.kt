@@ -8,7 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import it.fonoteca.pc.CopiaPc
+import it.fonoteca.pc.MotoreGrafico
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.SoundCloudInArrivo
 import it.fonoteca.pc.TestiCopiaPc
@@ -630,6 +632,111 @@ class FinestraTest {
                 assertEquals(Linguetta.CODA, guscio.pannello.linguetta)
                 assertEquals(Parte.PANNELLO, guscio.pannello.ultimoUsato)
             }
+        }
+    }
+
+    /** W11: la sezione Finestra prima delle Informazioni, le licenze dei caratteri in fondo, le scelte che cambiano la finestra. */
+    @Test fun leImpostazioniHannoLaFinestraELeLicenzeDelPc() {
+        val finestra = FinestraPc()
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        ScenaSenzaSchermo(1000, 4000, 1f) { RadicePc(servizi, avvisi, finestra = finestra) { GuscioPc(guscio, avvisi) } }.use { s ->
+            s.assesta()
+            val t = s.testi()
+            val sezione = t.indexOf(TestiFinestraPc.SEZIONE)
+            assertTrue("$t", sezione > 0)
+            assertTrue(t.subList(sezione, t.size).containsAll(listOf(TestiFinestraPc.PRIMO_PIANO, TestiFinestraPc.VASSOIO, "Automatico", "OpenGL", "Software")))
+            val informazioni = t.indexOf("Informazioni")
+            assertTrue(informazioni > sezione)
+            assertTrue(t.indexOf(TestiFinestraPc.LICENZE) > informazioni)
+
+            s.clicSu(TestiFinestraPc.PRIMO_PIANO)
+            s.clicSu(TestiFinestraPc.VASSOIO)
+            s.clicSu("OpenGL")
+            s.assesta()
+            assertTrue(finestra.sempreInPrimoPiano)
+            assertTrue(finestra.chiudiNelVassoio)
+            assertEquals(MotoreGrafico.OPENGL, finestra.motoreGrafico)
+
+            s.clicSu(TestiFinestraPc.LICENZE)
+            s.assesta()
+            val licenze = s.testi().single { "SIL OPEN FONT LICENSE" in it }
+            assertTrue(licenze.startsWith("Caratteri incorporati in Brotify"))
+            assertFalse("nel PC non compare il vecchio nome", "Fonoteca" in licenze)
+        }
+        // Senza area di notifica (Windows senza vassoio) la X deve poter chiudere: la scelta non c'è.
+        ScenaSenzaSchermo(1000, 4000, 1f) { RadicePc(servizi, avvisi, vassoio = false) { GuscioPc(StatoGuscioPc().apply { nav.apriImpostazioni() }, avvisi) } }.use { s ->
+            s.assesta()
+            assertTrue(TestiFinestraPc.PRIMO_PIANO in s.testi())
+            assertFalse(TestiFinestraPc.VASSOIO in s.testi())
+        }
+    }
+
+    /** W11: sopra 1560 dp il Testo si stacca e sta accanto alla Coda; stringendo torna una linguetta, e si rimette. */
+    @Test fun ilTestoSiStaccaAccantoAllaCoda() {
+        val guscio = StatoGuscioPc(Scheda.HOME)
+        val misura = mutableStateOf(DpSize(1600.dp, 900.dp))
+        scenaRidimensionabile(guscio, misura).use { s ->
+            s.assesta()
+            suSwing { guscio.pannello.scegli(Linguetta.TESTO) }
+            s.assesta()
+            assertFalse("Coda vuota" in s.testi())
+            s.clicSu("Stacca il testo accanto alla coda")
+            s.assesta()
+            assertTrue(s.testi().containsAll(listOf("Coda vuota", "Nessun testo", "Ascoltati di recente")))
+            assertEquals(Linguetta.CODA, guscio.pannello.visibile(guscio.disposizione!!))
+            // Sotto 1560 il Testo torna nel pannello, sulla sua linguetta.
+            s.ridimensiona(misura, 1280, 800)
+            assertFalse("Coda vuota" in s.testi())
+            assertTrue("Nessun testo" in s.testi())
+            assertFalse("Stacca il testo accanto alla coda" in s.descrizioni())
+            s.ridimensiona(misura, 1600, 900)
+            assertTrue(s.testi().containsAll(listOf("Coda vuota", "Nessun testo")))
+            s.clicSu("Rimetti il testo nel pannello")
+            s.assesta()
+            assertFalse("Coda vuota" in s.testi())
+            assertTrue("Nessun testo" in s.testi())
+            assertFalse(guscio.pannello.testoStaccato)
+        }
+    }
+
+    /** W11: Esc chiude la vista In ascolto, poi esce dallo schermo intero, poi chiude la pagina della pila. */
+    @Test fun escEsceDalloSchermoInteroDopoLaVistaEPrimaDellaPagina() {
+        val guscio = StatoGuscioPc(Scheda.HOME)
+        val finestra = FinestraFinta()
+        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi) { GuscioPc(guscio, avvisi, finestra = finestra) } }.use { s ->
+            s.assesta()
+            suSwing { guscio.navigazione.apri(PLAYLIST_DI_PROVA) }
+            s.assesta()
+            suSwing { guscio.apriInAscolto(); finestra.schermoIntero = true }
+            s.assesta()
+            s.premi(Key.Escape)
+            s.assesta()
+            assertFalse(guscio.inAscolto)
+            assertTrue(finestra.schermoIntero)
+            assertEquals(PLAYLIST_DI_PROVA, guscio.nav.destinazione)
+            s.premi(Key.Escape)
+            s.assesta()
+            assertFalse(finestra.schermoIntero)
+            assertEquals(PLAYLIST_DI_PROVA, guscio.nav.destinazione)
+            s.premi(Key.Escape)
+            s.assesta()
+            assertNull(guscio.nav.destinazione)
+        }
+    }
+
+    /** W11: nella colonna la puntina "sempre in primo piano", solo con una finestra vera da tenere sopra. */
+    @Test fun laPuntinaNellaColonna() {
+        val finestra = FinestraFinta()
+        ScenaSenzaSchermo(560, 800, 1f) { RadicePc(servizi, avvisi) { GuscioPc(StatoGuscioPc(), avvisi, finestra = finestra) } }.use { s ->
+            s.assesta()
+            s.clicSu(TestiFinestraPc.PRIMO_PIANO)
+            s.assesta()
+            assertTrue(finestra.sempreInPrimoPiano)
+            assertTrue("Togli da sempre in primo piano" in s.descrizioni())
+        }
+        scena(StatoGuscioPc(), 560, 800).use { s ->
+            s.assesta()
+            assertFalse(TestiFinestraPc.PRIMO_PIANO in s.descrizioni())
         }
     }
 }

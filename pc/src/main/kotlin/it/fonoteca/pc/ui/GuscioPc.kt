@@ -103,23 +103,44 @@ enum class Parte { CONTENUTO, PANNELLO }
 /**
  * Il pannello a destra con Coda, Testo e In ascolto: aperto o chiuso, quale linguetta e quale parte si è usata per
  * ultima. Da 880 dp sta accanto al contenuto (aperto da sé da 1160), sotto prende tutta la pagina e solo se è stato
- * l'ultimo usato. Una scelta fatta a mano (aperto o chiuso) vale a tutte le misure.
+ * l'ultimo usato. Una scelta fatta a mano (aperto o chiuso) vale a tutte le misure. Nello schermo largo (da 1560 dp)
+ * il Testo si può staccare: sta in una colonna sua accanto al pannello, che tiene le altre linguette.
  */
 @Stable
 class StatoPannello(private val allaScelta: () -> Unit = {}) {
     var linguetta by mutableStateOf(Linguetta.CODA)
         private set
 
+    /** L'ultima linguetta scelta diversa dal Testo: resta nel pannello quando il Testo sta accanto. */
+    private var ultimaAltra by mutableStateOf(Linguetta.CODA)
+
     /** null finché non si sceglie a mano: allora decide il layout. */
     private var sceltaAMano by mutableStateOf<Boolean?>(null)
     var ultimoUsato by mutableStateOf(Parte.CONTENUTO)
         private set
 
+    /** La scelta a mano (aperto o chiuso; null = decide il layout), che la finestra ricorda fra un avvio e l'altro. */
+    val sceltaFatta: Boolean? get() = sceltaAMano
+
+    /** Il Testo staccato a mano: accanto al pannello nello schermo largo, una linguetta come le altre sotto. */
+    var testoStaccato by mutableStateOf(false)
+        private set
+
     fun aperto(d: Disposizione): Boolean = sceltaAMano ?: (d.fascia >= LayoutFinestra.BARRA)
 
+    /** Il Testo sta nella sua colonna accanto al pannello: staccato, schermo largo, pannello aperto accanto al contenuto. */
+    fun testoAccanto(d: Disposizione): Boolean =
+        testoStaccato && d.fascia == LayoutFinestra.LARGO && !d.striscia && d.pannelloAccanto && aperto(d)
+
     /** La linguetta che si vede con la disposizione [d], o null se il pannello non si vede (anche nella striscia). */
-    fun visibile(d: Disposizione): Linguetta? = linguetta.takeIf {
+    fun visibile(d: Disposizione): Linguetta? = (if (linguetta == Linguetta.TESTO && testoAccanto(d)) ultimaAltra else linguetta).takeIf {
         !d.striscia && aperto(d) && (d.pannelloAccanto || ultimoUsato == Parte.PANNELLO)
+    }
+
+    /** Le linguette in vista con [d]: quella del pannello e il Testo se sta accanto. Accendono i tasti Coda e Testo. */
+    fun inVista(d: Disposizione): Set<Linguetta> {
+        val l = visibile(d) ?: return emptySet()
+        return if (testoAccanto(d)) setOf(l, Linguetta.TESTO) else setOf(l)
     }
 
     /** Il pannello copre il contenuto (sotto 880 dp): Esc lo chiude prima delle pagine della pila. */
@@ -127,14 +148,35 @@ class StatoPannello(private val allaScelta: () -> Unit = {}) {
 
     /** I tasti Coda e Testo della navigazione: aprono quella linguetta, o chiudono il pannello se è già lei in vista. */
     fun apriOChiudi(l: Linguetta, d: Disposizione) {
-        if (visibile(d) == l) chiudi() else scegli(l)
+        if (l in inVista(d)) chiudi() else scegli(l)
     }
 
     /** Scegliere una linguetta (anche la stessa) avvisa [allaScelta]: la pagina Timer non resta aperta cambiando linguetta. */
     fun scegli(l: Linguetta) {
         linguetta = l
+        if (l != Linguetta.TESTO) ultimaAltra = l
         allaScelta()
         usato(Parte.PANNELLO)
+    }
+
+    /** Il tasto "Stacca il testo" del pannello (schermo largo): il Testo va accanto, il pannello torna all'ultima delle altre. */
+    fun staccaTesto() {
+        testoStaccato = true
+        usato(Parte.PANNELLO)
+    }
+
+    /** Il tasto della colonna del Testo: il Testo torna una linguetta del pannello, in vista. */
+    fun riattaccaTesto() {
+        testoStaccato = false
+        scegli(Linguetta.TESTO)
+    }
+
+    /** Lo stato ricordato dall'avvio di prima: linguetta, scelta a mano (aperto o chiuso) e Testo staccato. */
+    fun ripristina(linguetta: Linguetta, aperto: Boolean?, testoStaccato: Boolean) {
+        this.linguetta = linguetta
+        if (linguetta != Linguetta.TESTO) ultimaAltra = linguetta
+        sceltaAMano = aperto
+        this.testoStaccato = testoStaccato
     }
 
     fun chiudi() {
@@ -302,12 +344,16 @@ private data class ChiavePagina(val indice: Int, val destinazione: Destinazione)
  *
  * Sopra tutto, se aperta, la vista In ascolto ([VistaInAscolto], non nella striscia): nasce con il suo gesto indietro,
  * l'ultimo registrato, così Esc chiude prima lei (dopo i menu aperti sopra di lei), anche con una pagina aperta sotto.
+ * Con la [finestra] di Windows (null nelle foto e nelle prove che non la usano): Esc esce dallo schermo intero dopo
+ * menu, vista In ascolto e pannello a tutta pagina, prima delle pagine della pila; nella colonna c'è la puntina
+ * "sempre in primo piano".
  */
 @Composable
 fun GuscioPc(
     stato: StatoGuscioPc,
     avvisi: AvvisiFinestra,
     allarga: () -> Unit = {},
+    finestra: ComandiFinestra? = null,
     pagina: @Composable (Destinazione) -> Unit = { PaginaDestinazione(it) },
 ) {
     val tema = LocalTema.current
@@ -333,6 +379,8 @@ fun GuscioPc(
         val d = stato.misura(larghezza.value, maxHeight.value)
         val gesti = remember(stato, d.layout == LayoutFinestra.COLONNA) { GestiPc(stato, d.layout == LayoutFinestra.COLONNA) }
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
+        // Registrato dopo la pila e prima del pannello e della vista: Esc li chiude prima, poi lascia lo schermo intero.
+        GestoIndietro(finestra?.schermoIntero == true) { finestra?.impostaSchermoIntero(false) }
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
         val misurePannello = remember(d.fascia) { misureElencoPc(d.fascia, MisureFinestra.PANNELLO) }
         val apriInAscolto = stato::apriInAscolto
@@ -351,11 +399,13 @@ fun GuscioPc(
                     }
                     else Column(Modifier.fillMaxSize()) {
                         val visibile = pannello.visibile(d)
-                        if (d.layout == LayoutFinestra.COLONNA) SchedeInAlto(nav.scheda, visibile, stato::scegliScheda, apriLinguetta)
+                        val inVista = pannello.inVista(d)
+                        val testoAccanto = pannello.testoAccanto(d)
+                        if (d.layout == LayoutFinestra.COLONNA) SchedeInAlto(nav.scheda, inVista, stato::scegliScheda, apriLinguetta, finestra)
                         Row(Modifier.weight(1f).fillMaxWidth()) {
                             when (d.layout) {
-                                LayoutFinestra.ICONE -> BarraIcone(nav.scheda, visibile, stato::scegliScheda, apriLinguetta)
-                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, visibile, stato::scegliScheda, apriLinguetta) {
+                                LayoutFinestra.ICONE -> BarraIcone(nav.scheda, inVista, stato::scegliScheda, apriLinguetta)
+                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, inVista, stato::scegliScheda, apriLinguetta) {
                                     nav.navigazione.apri(it)
                                     pannello.usato(Parte.CONTENUTO)
                                 }
@@ -363,7 +413,9 @@ fun GuscioPc(
                             }
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
-                                    val misure = remember(d, larghezza, visibile) { misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null)) }
+                                    val misure = remember(d, larghezza, visibile, testoAccanto) {
+                                        misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto))
+                                    }
                                     Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) {
                                         CompositionLocalProvider(LocalMisureElenco provides misure) { corpo() }
                                     }
@@ -371,15 +423,19 @@ fun GuscioPc(
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
                                 GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
                                 if (visibile != null && !d.pannelloAccanto) {
-                                    PannelloLinguette(stato, custode, brano != null, Modifier.fillMaxSize().background(tema.colori.fondo), misurePannello)
+                                    PannelloLinguette(stato, custode, d, brano != null, Modifier.fillMaxSize().background(tema.colori.fondo), misurePannello)
                                 }
                             }
                             if (visibile != null && d.pannelloAccanto) {
                                 Divisore(verticale = true)
-                                PannelloLinguette(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
+                                PannelloLinguette(stato, custode, d, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
+                            }
+                            if (testoAccanto) {
+                                Divisore(verticale = true)
+                                ColonnaTesto(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
                             }
                         }
-                        BarraLettore(d, visibile, apriLinguetta, apriInAscolto)
+                        BarraLettore(d, inVista, apriLinguetta, apriInAscolto)
                     }
                     if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, Modifier.matchParentSize())
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))
@@ -485,22 +541,25 @@ private fun Divisore(verticale: Boolean) {
     Box(if (verticale) Modifier.width(1.dp).fillMaxHeight().background(colore) else Modifier.fillMaxWidth().height(1.dp).background(colore))
 }
 
-/** I tasti Coda e Testo della navigazione, accesi quando la loro linguetta è in vista. */
+/** I tasti Coda e Testo della navigazione, accesi quando la loro linguetta è in vista ([inVista]). */
 @Composable
-private fun TastiPannello(visibile: Linguetta?, apri: (Linguetta) -> Unit) {
+private fun TastiPannello(inVista: Set<Linguetta>, apri: (Linguetta) -> Unit) {
     for (l in listOf(Linguetta.CODA, Linguetta.TESTO)) {
-        TastoIcona(l.icona, l.nome, if (l == Linguetta.CODA) Modifier.bersaglioCoda() else Modifier, colore = coloreVoce(visibile == l), dimensione = 20.dp) { apri(l) }
+        TastoIcona(l.icona, l.nome, if (l == Linguetta.CODA) Modifier.bersaglioCoda() else Modifier, colore = coloreVoce(l in inVista), dimensione = 20.dp) { apri(l) }
     }
 }
 
-/** Colonna (sotto 640 dp): Home, Cerca e Libreria in alto, con Coda e Testo a destra. */
+/**
+ * Colonna (sotto 640 dp): Home, Cerca e Libreria in alto, con Coda e Testo a destra e, nella finestra vera, la
+ * puntina "sempre in primo piano" (accesa nel colore delle voci scelte).
+ */
 @Composable
-private fun SchedeInAlto(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit) {
+private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, finestra: ComandiFinestra?) {
     val tema = LocalTema.current
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Scheda.entries.forEach { s ->
-                val scelta = s == attiva && visibile == null
+                val scelta = s == attiva && inVista.isEmpty()
                 val colore = coloreVoce(scelta)
                 Column(
                     Modifier.weight(1f).fillMaxHeight().semantics { selected = scelta }
@@ -516,7 +575,12 @@ private fun SchedeInAlto(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) 
                     Box(Modifier.width(36.dp).height(2.dp).background(if (scelta) tema.colori.accento else Color.Transparent))
                 }
             }
-            TastiPannello(visibile, apri)
+            TastiPannello(inVista, apri)
+            if (finestra != null) {
+                val acceso = finestra.sempreInPrimoPiano
+                TastoIcona(ICONA_PUNTINA, if (acceso) "Togli da sempre in primo piano" else "Sempre in primo piano",
+                    colore = coloreVoce(acceso), dimensione = 20.dp, alTocco = finestra::cambiaSempreInPrimoPiano)
+            }
         }
         Divisore(verticale = false)
     }
@@ -524,7 +588,7 @@ private fun SchedeInAlto(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) 
 
 /** Icone a sinistra (da 640 a 1159 dp): le tre schede con l'etichetta sotto, Coda e Testo in fondo. */
 @Composable
-private fun BarraIcone(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit) {
+private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxHeight()) {
         Column(Modifier.width(MisureFinestra.BARRA_ICONE).fillMaxHeight().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -543,7 +607,7 @@ private fun BarraIcone(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) ->
                 }
             }
             Spacer(Modifier.weight(1f))
-            TastiPannello(visibile, apri)
+            TastiPannello(inVista, apri)
         }
         Divisore(verticale = true)
     }
@@ -554,7 +618,7 @@ private fun BarraIcone(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) ->
  * scorrono (un clic apre la playlist sopra la scheda), Coda e Testo in fondo.
  */
 @Composable
-private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, apriPagina: (Destinazione) -> Unit) {
+private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, apriPagina: (Destinazione) -> Unit) {
     val tema = LocalTema.current
     val playlist by LocalServizi.current.db.playlistViste().tutte().collectAsState(initial = emptyList())
     Row(Modifier.fillMaxHeight()) {
@@ -594,7 +658,7 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
                 }
             }
             Divisore(verticale = false)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { TastiPannello(visibile, apri) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { TastiPannello(inVista, apri) }
         }
         Divisore(verticale = true)
     }
@@ -605,37 +669,44 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
  * salvato. Senza brano (o senza lettore) il contenuto è uno stato vuoto; con un brano le schermate comuni del player:
  * la Coda (righe da 64 dp come sul telefono, "Salva" in una playlist), il Testo e il player stesso in piccolo, i cui
  * tasti Coda e Testo qui cambiano linguetta, Audio apre la pagina nel contenuto e Timer la sua al posto del player.
+ * Nello schermo largo il Testo ha il tasto che lo stacca; staccato, la sua linguetta lascia il posto alla colonna
+ * accanto ([ColonnaTesto]).
  */
 @Composable
 private fun PannelloLinguette(
     stato: StatoGuscioPc,
     custode: SaveableStateHolder,
+    d: Disposizione,
     conBrano: Boolean,
     modifier: Modifier,
     misure: MisureElenco,
 ) {
     val tema = LocalTema.current
     val pannello = stato.pannello
+    val l = pannello.visibile(d) ?: pannello.linguetta
+    val testoAccanto = pannello.testoAccanto(d)
     // Un brano trascinato sul pannello della Coda (o, con un'altra linguetta, sulla linguetta Coda) va in coda.
-    val codaInVista = pannello.linguetta == Linguetta.CODA
+    val codaInVista = l == Linguetta.CODA
     Column(modifier.usoDi(Parte.PANNELLO, pannello).then(if (codaInVista) Modifier.bersaglioCoda() else Modifier)) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Linguetta.entries.forEach { l ->
-                val scelta = l == pannello.linguetta
+            Linguetta.entries.filter { !(testoAccanto && it == Linguetta.TESTO) }.forEach { voce ->
+                val scelta = voce == l
                 Box(
-                    Modifier.fillMaxHeight().then(if (l == Linguetta.CODA && !codaInVista) Modifier.bersaglioCoda() else Modifier).semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = l.nome) { pannello.scegli(l) }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp),
+                    Modifier.fillMaxHeight().then(if (voce == Linguetta.CODA && !codaInVista) Modifier.bersaglioCoda() else Modifier).semantics { selected = scelta }
+                        .clickable(role = Role.Tab, onClickLabel = voce.nome) { pannello.scegli(voce) }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(l.nome, maxLines = 1, style = tema.stileTesto(14.sp, if (scelta) FontWeight.Bold else FontWeight.Normal, coloreVoce(scelta)))
+                    Text(voce.nome, maxLines = 1, style = tema.stileTesto(14.sp, if (scelta) FontWeight.Bold else FontWeight.Normal, coloreVoce(scelta)))
                     Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(2.dp).background(if (scelta) tema.colori.accento else Color.Transparent))
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (l == Linguetta.TESTO && d.fascia == LayoutFinestra.LARGO) {
+                TastoIcona(ICONA_STACCA, "Stacca il testo accanto alla coda", colore = tema.colori.testoTenue, dimensione = 18.dp, alTocco = pannello::staccaTesto)
+            }
             TastoIcona(Icone.chiudi, "Chiudi il pannello", colore = tema.colori.testoTenue, dimensione = 18.dp) { pannello.chiudi() }
         }
         Divisore(verticale = false)
-        val l = pannello.linguetta
         custode.SaveableStateProvider("pannello ${l.name}") {
             CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
                 if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota)
@@ -651,6 +722,36 @@ private fun PannelloLinguette(
         }
     }
 }
+
+/**
+ * Il Testo staccato, in una colonna accanto al pannello (schermo largo): la stessa schermata della linguetta con lo
+ * stesso stato salvato, e il tasto che lo rimette fra le linguette. "Torna al player" porta il pannello sulla
+ * linguetta In ascolto, come nella linguetta.
+ */
+@Composable
+private fun ColonnaTesto(stato: StatoGuscioPc, custode: SaveableStateHolder, conBrano: Boolean, modifier: Modifier, misure: MisureElenco) {
+    val tema = LocalTema.current
+    val pannello = stato.pannello
+    Column(modifier.usoDi(Parte.PANNELLO, pannello)) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(Linguetta.TESTO.nome, maxLines = 1, style = tema.stileTesto(14.sp, FontWeight.Bold, coloreVoce(true)))
+            Spacer(Modifier.weight(1f))
+            TastoIcona(ICONA_RIATTACCA, "Rimetti il testo nel pannello", colore = tema.colori.testoTenue, dimensione = 18.dp, alTocco = pannello::riattaccaTesto)
+        }
+        Divisore(verticale = false)
+        custode.SaveableStateProvider("pannello ${Linguetta.TESTO.name}") {
+            CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
+                if (!conBrano) StatoVuoto(Linguetta.TESTO.titoloVuoto, Linguetta.TESTO.spiegazioneVuota)
+                else SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
+            } }
+        }
+    }
+}
+
+/** Le icone della puntina e del Testo che si stacca e si riattacca, disegnate come le altre del PC (tratti su 24 dp). */
+internal val ICONA_PUNTINA = iconaPc("puntina", "M9 4h6", "M10 4v6l-3 4h10l-3-4V4", "M12 14v6")
+private val ICONA_STACCA = iconaPc("stacca", "M3 5h8v14H3z", "M14 5h7v14h-7z")
+private val ICONA_RIATTACCA = iconaPc("riattacca", "M3 5h18v14H3z", "M16 12H9", "M12 9l-3 3 3 3")
 
 /**
  * La linguetta In ascolto è la versione piccola della vista: il player del comune largo al massimo 420 dp, con la

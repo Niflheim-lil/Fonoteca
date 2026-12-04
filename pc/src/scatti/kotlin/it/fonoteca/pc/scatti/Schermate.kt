@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,7 +18,9 @@ import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.Linguetta
+import it.fonoteca.pc.ui.FinestraPc
 import it.fonoteca.pc.ui.StatoGuscioPc
+import it.fonoteca.pc.ui.TestiFinestraPc
 import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Artista
@@ -77,11 +80,17 @@ enum class SchermataScatto(val nome: String) {
     /** La Home con il mouse sulla fila "Ascoltati di recente", scorsa di una pagina: le frecce ‹ ›. */
     FRECCE_FILA("frecce fila"),
     /** L'album con "Accensione" trascinato sopra la Coda, il mouse ancora premuto. */
-    TRASCINAMENTO("trascinamento");
+    TRASCINAMENTO("trascinamento"),
+    /** La Cerca con il Testo staccato: accanto alla Coda da 1560 dp, sotto una linguetta del pannello come prima. */
+    TESTO_ACCANTO("testo accanto"),
+    /** Le Impostazioni scorse fino alla sezione Finestra del PC (puntina, area di notifica, motore grafico). */
+    IMPOSTAZIONI_FINESTRA("impostazioni finestra"),
+    /** Le Impostazioni in fondo, con le licenze dei caratteri aperte nelle Informazioni. */
+    INFORMAZIONI("informazioni");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
     val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
-        this == TIMER || this == TIMER_LINGUETTA || this == AUDIO
+        this == TIMER || this == TIMER_LINGUETTA || this == AUDIO || this == TESTO_ACCANTO
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
@@ -92,7 +101,8 @@ enum class SchermataScatto(val nome: String) {
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
-        IMPOSTAZIONI, IMPOSTAZIONI_COPIA -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        TESTO_ACCANTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO); pannello.staccaTesto() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
         TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
         IN_ASCOLTO -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto() }
@@ -102,9 +112,12 @@ enum class SchermataScatto(val nome: String) {
         AUDIO -> StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto(); navigazione.apri(Destinazione.Audio) }
     }
 
-    /** Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato. */
+    /**
+     * Il contenuto della radice per questa schermata: il guscio della finestra con il suo stato e una finestra con le
+     * scelte di partenza (la puntina nella colonna si vede come nella finestra vera).
+     */
     fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio()): @Composable () -> Unit =
-        { GuscioPc(guscio, avvisi, pagina = { d -> PaginaSenzaRete(d) }) }
+        { GuscioPc(guscio, avvisi, finestra = remember { FinestraPc() }, pagina = { d -> PaginaSenzaRete(d) }) }
 
     /**
      * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la
@@ -120,6 +133,16 @@ enum class SchermataScatto(val nome: String) {
                 scena.scorriFinoA("Copia di sicurezza")
                 runBlocking { copia.salva(File(cartella, Copia.nomeFile(LocalDate.of(2026, 12, 3)))) }
                 scena.assesta()
+            }
+            // La prima riga della sezione: il titolo sopra di lei in Segnale è in maiuscolo.
+            IMPOSTAZIONI_FINESTRA -> scena.scorriFinoA(TestiFinestraPc.PRIMO_PIANO)
+            INFORMAZIONI -> {
+                scena.scorriFinoA(TestiFinestraPc.LICENZE)
+                // Nella striscia le Impostazioni non si vedono: niente da aprire.
+                if (TestiFinestraPc.LICENZE in scena.testi()) {
+                    scena.clicSu(TestiFinestraPc.LICENZE)
+                    scena.scorriFinoA(TestiFinestraPc.LICENZE)
+                }
             }
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
             // quella della striscia.

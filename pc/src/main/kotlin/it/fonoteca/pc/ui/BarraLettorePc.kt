@@ -90,7 +90,7 @@ private fun statoLettore(r: Lettore?): StatoPlayer {
  * titoli, precedente, play, successivo e l'avanzamento sul bordo alto.
  */
 @Composable
-fun BarraLettore(d: Disposizione, visibile: Linguetta?, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
+fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val s = statoLettore(r)
@@ -102,14 +102,14 @@ fun BarraLettore(d: Disposizione, visibile: Linguetta?, apri: (Linguetta) -> Uni
             when {
                 b == null -> Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 d.fascia == LayoutFinestra.COLONNA -> BarraCorta(r, s, b, apriInAscolto)
-                else -> BarraLarga(r, s, b, d, visibile, apri, apriInAscolto)
+                else -> BarraLarga(r, s, b, d, inVista, apri, apriInAscolto)
             }
         }
     }
 }
 
 @Composable
-private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, visibile: Linguetta?, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
+private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
     val copertina = if (d.altezzaBarraLettore >= 88.dp) 56.dp else 48.dp
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(0.3f), verticalAlignment = Alignment.CenterVertically) {
@@ -121,8 +121,8 @@ private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, v
             Avanzamento(r, s)
         }
         Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TastoBarra(Icone.coda, Linguetta.CODA.nome, acceso = visibile == Linguetta.CODA, modifier = Modifier.bersaglioCoda()) { apri(Linguetta.CODA) }
-            TastoBarra(Icone.testo, Linguetta.TESTO.nome, acceso = visibile == Linguetta.TESTO) { apri(Linguetta.TESTO) }
+            TastoBarra(Icone.coda, Linguetta.CODA.nome, acceso = Linguetta.CODA in inVista, modifier = Modifier.bersaglioCoda()) { apri(Linguetta.CODA) }
+            TastoBarra(Icone.testo, Linguetta.TESTO.nome, acceso = Linguetta.TESTO in inVista) { apri(Linguetta.TESTO) }
             Spacer(Modifier.width(4.dp))
             CursoreVolume(Modifier.widthIn(max = 150.dp).weight(1f, fill = false))
         }

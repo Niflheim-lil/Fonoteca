@@ -74,6 +74,20 @@ tasks.jar {
 }
 tasks.startScripts { classpath = files(tasks.jar) }
 
+// Le licenze dei caratteri (SIL OFL 1.1, clausola 2: il testo va con ogni copia dei 20 TTF che il jar del comune porta):
+// gli stessi file dell'APK, nella cartella licenze del pacchetto e nel jar del PC, da cui le Informazioni le mostrano.
+// Nei testi il nome del programma è quello dell'interfaccia.
+val licenzeCaratteri = project(":app").layout.projectDirectory.dir("src/main/assets/licenze")
+fun CopySpec.licenze() {
+    from(licenzeCaratteri) {
+        into("licenze")
+        filteringCharset = "UTF-8"
+        filter { riga: String -> riga.replace("Fonoteca", "Brotify") }
+    }
+}
+tasks.processResources { licenze() }
+distributions.main { contents { licenze() } }
+
 // `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST`: le proprietà brotify.* e skiko.* della
 // riga di comando arrivano al programma.
 tasks.named<JavaExec>("run") {

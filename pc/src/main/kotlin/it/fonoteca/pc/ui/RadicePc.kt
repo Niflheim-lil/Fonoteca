@@ -35,14 +35,16 @@ import it.fonoteca.ui.tema.RadiceTema
 import kotlinx.coroutines.delay
 
 /**
- * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC per ora solo la copia di sicurezza, nella sezione
- * Libreria delle Impostazioni (niente Importa da Spotify, accesso a YouTube Music, scaricamenti, aggiornamenti, schermo
- * spento, galleria). Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe ricomporre tutto
- * l'albero.
+ * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC la copia di sicurezza, nella sezione Libreria
+ * delle Impostazioni, la sezione Finestra prima delle Informazioni e le licenze dei caratteri nelle Informazioni
+ * (niente Importa da Spotify, accesso a YouTube Music, scaricamenti, aggiornamenti, schermo spento, galleria). [vassoio]:
+ * Windows ha l'area di notifica. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
+ * ricomporre tutto l'albero.
  */
-fun partiPc(copia: CopiaFinestra) = PartiPiattaforma(
+fun partiPc(copia: CopiaFinestra, finestra: FinestraPc, vassoio: Boolean) = PartiPiattaforma(
     importaSpotify = null, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
     sezioneAggiornamenti = null, sezioneSchermoSpento = null, sceltaImmagine = null,
+    sezioneFinestra = { SezioneFinestraPc(finestra, vassoio) }, informazioniPiattaforma = { InformazioniPc() },
 )
 
 /** Senza lettore la musica non muove gli sfondi; una funzione sola per lo stesso motivo di [partiPc]. */
@@ -61,7 +63,9 @@ class SuonoFinestra(val lettore: Lettore, val volume: VolumePc, val livello: () 
  * LocalRiproduzione è null e le schermate comuni reggono lo stesso (comandi spenti, barra del lettore vuota). La usa
  * anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra. [copia] la passa Main, che la
  * dà anche al socket; le prove e le foto che non la toccano usano quella predefinita. [ferma] (finestra ridotta a icona
- * o nascosta, [finestraFerma]) ferma sfondi e animazioni come "Riduci animazioni".
+ * o nascosta, [finestraFerma]) ferma sfondi e animazioni come "Riduci animazioni". [finestra] e [vassoio] servono
+ * alla sezione Finestra delle Impostazioni: le foto e le prove usano una finestra con le scelte di partenza e
+ * mostrano anche "Chiudi nell'area di notifica".
  */
 @Composable
 fun RadicePc(
@@ -70,9 +74,11 @@ fun RadicePc(
     copia: CopiaFinestra = remember(servizi, avvisi) { CopiaFinestra(CopiaPc(servizi), avvisi) },
     suono: SuonoFinestra? = null,
     ferma: Boolean = false,
+    finestra: FinestraPc = remember { FinestraPc() },
+    vassoio: Boolean = true,
     contenuto: @Composable () -> Unit,
 ) {
-    val parti = remember(copia) { partiPc(copia) }
+    val parti = remember(copia, finestra, vassoio) { partiPc(copia, finestra, vassoio) }
     val densita = LocalDensity.current.density
     val scala = remember(densita) { scalaSfondiPc(densita) }
     RadiceTema(servizi.temi, animazioniDiSistemaSpente = ferma, livello = suono?.livello ?: SENZA_LIVELLO) {

@@ -15,16 +15,19 @@ private const val COLONNE_MASSIME = 3
 /**
  * La larghezza che il contenuto (scheda o pagina) ha davvero in una finestra larga [finestra] dp con la [disposizione]:
  * meno la navigazione a sinistra (con il suo divisore da 1 dp), meno il pannello accanto se è in vista (340 dp più il
- * suo divisore), al massimo [MisureFinestra.LISTE_MASSIME]. [pannelloInVista] vale solo con il pannello accanto.
+ * suo divisore), al massimo [MisureFinestra.LISTE_MASSIME]. [pannelloInVista] vale solo con il pannello accanto;
+ * [testoAccanto] (il Testo staccato nello schermo largo) toglie un'altra colonna della stessa larghezza.
  */
-fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista: Boolean): Dp {
+fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista: Boolean, testoAccanto: Boolean = false): Dp {
     val navigazione = when (disposizione.layout) {
         LayoutFinestra.ICONE -> MisureFinestra.BARRA_ICONE + 1.dp
         LayoutFinestra.BARRA, LayoutFinestra.LARGO -> MisureFinestra.BARRA_LATERALE + 1.dp
         LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> 0.dp
     }
-    val pannello = if (pannelloInVista && disposizione.pannelloAccanto) MisureFinestra.PANNELLO + 1.dp else 0.dp
-    return minOf((finestra - navigazione - pannello).coerceAtLeast(0.dp), MisureFinestra.LISTE_MASSIME)
+    val accanto = pannelloInVista && disposizione.pannelloAccanto
+    val pannello = if (accanto) MisureFinestra.PANNELLO + 1.dp else 0.dp
+    val testo = if (accanto && testoAccanto) MisureFinestra.PANNELLO + 1.dp else 0.dp
+    return minOf((finestra - navigazione - pannello - testo).coerceAtLeast(0.dp), MisureFinestra.LISTE_MASSIME)
 }
 
 /**

@@ -88,7 +88,9 @@ fun posizioneDopoSalto(posizioneMs: Long, durataMs: Long, passoMs: Long): Long {
  * I tasti della finestra, letti in onPreviewKeyEvent prima di chiunque: true se il tasto era una scorciatoia e ha
  * fatto qualcosa, altrimenti passa a chi ha il fuoco (Esc compreso, che resta il gesto indietro). Il lettore e il
  * volume si chiedono a ogni tasto (null nelle prove senza suono); [allarga] riporta grande la striscia quando Coda,
- * Testo o la ricerca devono vedersi.
+ * Testo o la ricerca devono vedersi. Con la [finestra] di Windows F11 è "In ascolto a schermo intero" (tabella del
+ * layout): apre la vista e porta la finestra a schermo intero, e se sono già così chiude l'una e l'altro; senza
+ * finestra (le prove di prima della W11) apre e chiude solo la vista.
  */
 class TastieraPc(
     private val guscio: StatoGuscioPc,
@@ -96,6 +98,7 @@ class TastieraPc(
     private val volume: () -> VolumePc?,
     private val allarga: () -> Unit = {},
     private val oraNs: () -> Long = System::nanoTime,
+    private val finestra: ComandiFinestra? = null,
 ) {
     /** I tasti giù: l'istante dell'ultimo KeyDown e se la prima pressione è stata presa (la ripetizione fa lo stesso). */
     private class Giu(var ultimoNs: Long, val preso: Boolean)
@@ -137,8 +140,22 @@ class TastieraPc(
             AzioneTasto.CERCA -> { if (guscio.vaiAllaRicerca()) allarga(); true }
             AzioneTasto.CODA -> { if (guscio.mostraLinguetta(Linguetta.CODA)) allarga(); true }
             AzioneTasto.TESTO -> { if (guscio.mostraLinguetta(Linguetta.TESTO)) allarga(); true }
-            AzioneTasto.IN_ASCOLTO -> guscio.premuto(Key.F11)
+            AzioneTasto.IN_ASCOLTO -> inAscoltoASchermoIntero()
         }
+    }
+
+    /** F11. Nella striscia non fa niente: la vista lì non si disegna. */
+    private fun inAscoltoASchermoIntero(): Boolean {
+        val f = finestra ?: return guscio.premuto(Key.F11)
+        if (guscio.disposizione?.striscia == true) return false
+        if (guscio.inAscolto && f.schermoIntero) {
+            guscio.chiudiInAscolto()
+            f.impostaSchermoIntero(false)
+        } else {
+            if (!guscio.inAscolto) guscio.apriInAscolto()
+            f.impostaSchermoIntero(true)
+        }
+        return true
     }
 
     private fun salta(r: Lettore?, passo: Long): Boolean {

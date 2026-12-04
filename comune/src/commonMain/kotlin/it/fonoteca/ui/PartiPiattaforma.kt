@@ -8,7 +8,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * pagine Importa da Spotify e Accesso a YouTube Music, le sezioni delle Impostazioni con scaricamenti, copia di
  * sicurezza, aggiornamenti e musica a schermo spento, e la scelta delle immagini dalla galleria. null vuol dire che
  * la parte su questa piattaforma non c'è, e anche il suo ingresso non compare. Nessun valore predefinito: ogni
- * piattaforma le dichiara tutte, così sul telefono nessuna sparisce in silenzio.
+ * piattaforma le dichiara tutte, così sul telefono nessuna sparisce in silenzio. Fanno eccezione le parti nate per il
+ * solo PC (dalla W11), che valgono null sul telefono e quindi hanno null come predefinito: il telefono non le passa.
  */
 class PartiPiattaforma(
     val importaSpotify: (@Composable () -> Unit)?,
@@ -23,6 +24,10 @@ class PartiPiattaforma(
      * compare.
      */
     val sceltaImmagine: (@Composable (alRisultato: (ByteArray) -> Unit) -> () -> Unit)?,
+    /** Una sezione delle Impostazioni prima delle Informazioni: sul PC la finestra (puntina, area di notifica, motore grafico). */
+    val sezioneFinestra: (@Composable () -> Unit)? = null,
+    /** Righe in fondo alle Informazioni: sul PC le licenze dei caratteri, che il pacchetto per Windows porta con sé. */
+    val informazioniPiattaforma: (@Composable () -> Unit)? = null,
 )
 
 /** Lo fornisce la radice dell'interfaccia, una volta sola: se manca ci si ferma subito invece di tacere. */

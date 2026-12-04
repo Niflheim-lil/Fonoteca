@@ -36,6 +36,8 @@ class AzioniFinestraPc(
     private val risolutoreDiProva: RisolutoreDiProva? = null,
     /** I fotogrammi disegnati dalla finestra, per STATO. */
     private val fotogrammi: ContatoreFotogrammi? = null,
+    /** La finestra oltre il guscio (nascosta, puntina, schermo intero), dalla W11. */
+    private val finestraPc: FinestraPc? = null,
     private val trovaBrano: suspend (String) -> Brano? = { null },
 ) : AzioniFinestra {
     var stato: WindowState? = null
@@ -50,9 +52,15 @@ class AzioniFinestraPc(
     /** Dalla striscia alla finestra grande, con la misura di prima. */
     fun allarga() { suInterfaccia { stato?.let { it.placement = WindowPlacement.Floating; it.size = misuraGrande } } }
 
+    /**
+     * Anche dall'area di notifica: la finestra nascosta torna visibile subito (non al prossimo disegno di Compose,
+     * altrimenti toFront non avrebbe una finestra da portare su).
+     */
     override fun mostra() { suInterfaccia {
+        finestraPc?.mostra()
         stato?.isMinimized = false
         finestra?.let {
+            if (!it.isVisible) it.isVisible = true
             it.extendedState = it.extendedState and Frame.ICONIFIED.inv()
             // Il processo principale non è in primo piano: Windows lascia solo lampeggiare la barra, salvo questo ripiego.
             if (!it.isAlwaysOnTop) { it.isAlwaysOnTop = true; it.isAlwaysOnTop = false }
@@ -85,12 +93,25 @@ class AzioniFinestraPc(
             inPausa = lettore?.let { !it.inRiproduzione },
             inCaricamento = lettore?.inCaricamento,
             livelloDb = suono?.motore?.livelloUscitaDb,
-            ferma = ferma,
+            // Nascosta, la finestra non disegna più e non ricompone: il valore assegnato dal suo contenuto resta quello di
+            // prima, quindi lo si legge anche dalla finestra di AWT.
+            ferma = ferma || finestra?.isVisible == false,
             fotogrammi = fotogrammi?.disegnati,
+            visibile = finestra?.isVisible,
+            sempreInPrimoPiano = finestraPc?.sempreInPrimoPiano,
+            chiudiNelVassoio = finestraPc?.chiudiNelVassoio,
+            x = stato?.position?.takeIf { it.isSpecified }?.x?.value?.roundToInt(),
+            y = stato?.position?.takeIf { it.isSpecified }?.y?.value?.roundToInt(),
+            posizione = stato?.placement?.let { NOMI_POSIZIONE.getValue(it) },
+            testoAccanto = disposizione?.let { guscio.pannello.testoAccanto(it) },
         )
     }
 
     override fun riduci() { suInterfaccia { stato?.isMinimized = true } }
+
+    override fun nascondi() { suInterfaccia { finestraPc?.nascondi() } }
+
+    override fun schermoIntero(attivo: Boolean) { suInterfaccia { finestraPc?.impostaSchermoIntero(attivo) } }
 
     override fun suona(cosa: String): String {
         val s = suono ?: return "ERRORE nessun lettore"
@@ -149,5 +170,9 @@ class AzioniFinestraPc(
     private companion object {
         /** SUONA <chiave> <file>: una chiave senza spazi, poi il percorso del file (spazi compresi). */
         val CHIAVE_E_FILE = Regex("^((?:yt|sc):\\S+)\\s+(.+)$")
+
+        val NOMI_POSIZIONE = mapOf(
+            WindowPlacement.Floating to "libera", WindowPlacement.Maximized to "ingrandita", WindowPlacement.Fullscreen to "schermo intero",
+        )
     }
 }
