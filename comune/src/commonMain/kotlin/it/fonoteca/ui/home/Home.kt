@@ -28,7 +28,9 @@ import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.Testata
+import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.elementiInColonne
+import it.fonoteca.ui.manoDelPc
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.FilaAlbum
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -76,17 +78,17 @@ fun SchermataHome(apriAspetto: () -> Unit) {
             item { Titolo("Ascoltati di recente") }
             item {
                 val brani = recenti.map { it.brano() }
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed(brani, key = { _, b -> b.id }) { i, b -> CartaBrano(b) { r?.suona(brani, i) } }
-                }
+                } }
             }
         }
         c?.raccolte?.takeIf { it.isNotEmpty() }?.let { l ->
             item { Titolo("Le tue raccolte della settimana") }
             item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(l, key = { it.id }) { CartaRaccolta(it) { nav.apri(Destinazione.DiRaccolta(it.titolo, it.sottotitolo, it.brani)) } }
-                }
+                } }
             }
         }
         c?.consigliati?.takeIf { it.isNotEmpty() }?.let { l ->
@@ -104,18 +106,18 @@ fun SchermataHome(apriAspetto: () -> Unit) {
         c?.fuoriTema?.takeIf { it.isNotEmpty() }?.let { l ->
             item { Titolo("Fuori tema", "Lontano dai tuoi soliti ascolti: da provare") { r?.suona(l, 0) } }
             item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed(l, key = { _, b -> "f" + b.id }) { i, b -> CartaBrano(b) { r?.suona(l, i) } }
-                }
+                } }
             }
         }
         c?.scaffali?.forEach { s ->
             if (s.brani.isNotEmpty()) {
                 item { Titolo(s.titolo, "Da YouTube Music") { r?.suona(s.brani, 0) } }
                 item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(s.brani, key = { _, b -> s.titolo + b.id }) { i, b -> CartaBrano(b) { r?.suona(s.brani, i) } }
-                    }
+                    } }
                 }
             }
             if (s.album.isNotEmpty()) {
@@ -177,7 +179,7 @@ private fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit
 private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaBrano
-    Column(Modifier.width(lato).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco)) {
+    Column(Modifier.width(lato).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco).manoDelPc()) {
         Copertina(b.copertina, lato)
         Text(b.titolo, style = tema.stileTesto(13.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(b.artisti.joinToString(", "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -189,7 +191,7 @@ private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
 private fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaRaccolta
-    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco)) {
+    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
         Box(Modifier.size(lato).clip(tema.forme.pannello).border(1.dp, Brush.linearGradient(tema.materiale), tema.forme.pannello)) {
             Column {
                 rc.brani.take(4).chunked(2).forEach { riga -> Row { riga.forEach { Copertina(it.copertina, lato / 2, androidx.compose.ui.graphics.RectangleShape) } } }

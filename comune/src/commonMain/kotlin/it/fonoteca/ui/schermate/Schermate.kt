@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import it.fonoteca.ui.LocalAvvisi
+import it.fonoteca.ui.manoDelPc
 import it.fonoteca.ui.tema.*
 
 // ------------------------------------------------------------------------------------------------ Componenti comuni
@@ -51,7 +52,7 @@ fun <T> SelettoreSezioni(voci: List<T>, attiva: T, nome: (T) -> String, scegli: 
                 Modifier.height(36.dp).clip(forma)
                     .background(if (scelta) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
                     .border(1.dp, if (scelta) Color.Transparent else tema.colori.bordo, forma)
-                    .clickable(role = Role.Tab, onClickLabel = nome(v)) { scegli(v) }
+                    .clickable(role = Role.Tab, onClickLabel = nome(v)) { scegli(v) }.manoDelPc()
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -77,6 +78,26 @@ fun Copertina(url: String?, dimensione: Dp, forma: Shape = LocalTema.current.for
 @Composable
 fun CopertinaArtista(url: String?, dimensione: Dp) = Copertina(url, dimensione, CircleShape)
 
+/** Sul PC, al passaggio del mouse: la copertina velata con il play sopra; un clic sul play suona. */
+@Composable
+internal fun CopertinaConPlay(url: String?, dimensione: Dp, titolo: String, suona: () -> Unit) {
+    val tema = LocalTema.current
+    Box(contentAlignment = Alignment.Center) {
+        Copertina(url, dimensione)
+        PlaySullaRiga(titolo, suona, Modifier.matchParentSize().clip(tema.forme.piccola).background(tema.colori.fondo.copy(alpha = 0.62f)))
+    }
+}
+
+/** Il play di una riga sul PC (al posto del numero, o sopra la copertina in [CopertinaConPlay]). */
+@Composable
+internal fun PlaySullaRiga(titolo: String, suona: () -> Unit, modifier: Modifier = Modifier) {
+    val tema = LocalTema.current
+    Box(modifier.clickable(role = Role.Button, onClickLabel = "Riproduci $titolo", onClick = suona).manoDelPc(),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(Icone.play, "Riproduci $titolo", Modifier.size(18.dp), tint = tema.colori.accento)
+    }
+}
+
 /**
  * Riga di elenco comune ai tre temi: numero FNT (se archiviato), copertina, titolo, sottotitolo, durata, menu.
  * Con [inTabella] (le pagine che mostrano l'intestazione della tabella, solo sul PC) le colonne sono quelle di
@@ -93,6 +114,17 @@ fun RigaBrano(
     val r = it.fonoteca.player.LocalRiproduzione.current
     if (brano == null || r == null) {
         ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina, modifier, etichetta, brano, numero, alTocco, album, inTabella)
+        return
+    }
+    // Sul PC i gesti del mouse al posto del tocco e del trascinamento a destra (che col mouse è scomodo).
+    val gesti = it.fonoteca.ui.LocalGestiScrivania.current
+    if (gesti != null) {
+        val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
+        val avvisiPc = LocalAvvisi.current
+        val pc = gesti.riga(brano, alTocco, { azioni.apriMenu(brano) }, null, true)
+        ContenutoRiga(fnt, titolo, sottotitolo, durataSecondi, copertina,
+            modifier.semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Aggiungi in coda") { r.aggiungiInCoda(brano); avvisiPc.avvisa("In coda: $titolo"); true }) },
+            etichetta, brano, numero, alTocco, album, inTabella, pc)
         return
     }
     val altezza = it.fonoteca.ui.LocalMisureElenco.current.altezzaRiga
@@ -144,6 +176,7 @@ fun RigaBrano(
 private fun ContenutoRiga(
     fnt: Int?, titolo: String, sottotitolo: String, durataSecondi: Int?, copertina: String?,
     modifier: Modifier, etichetta: String?, brano: it.fonoteca.sorgenti.Brano?, numero: Int?, alTocco: (() -> Unit)?, album: String?, inTabella: Boolean,
+    pc: it.fonoteca.ui.GestiRiga? = null,
 ) {
     val misure = it.fonoteca.ui.LocalMisureElenco.current
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
@@ -152,8 +185,10 @@ private fun ContenutoRiga(
     val corrente by (r?.inAscolto ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
     val inAscolto = brano != null && corrente == (if (brano.fonte == it.fonoteca.sorgenti.Fonte.SOUNDCLOUD) "sc:${brano.id}" else "yt:${brano.id}")
     val vibra = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Il play del PC sopra la copertina (o al posto del numero) quando il mouse è sulla riga.
+    val playSopra = alTocco != null && pc?.play == it.fonoteca.ui.PlayRiga.SOPRA
     Row(
-        modifier.fillMaxWidth().height(misure.altezzaRiga).then(if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo") {
+        modifier.fillMaxWidth().height(misure.altezzaRiga).then(if (pc != null) pc.modificatore else if (alTocco != null) Modifier.clickable(onClickLabel = "Riproduci $titolo") {
             // Un tocco leggero: il brano è stato scelto (prima non ci si accorgeva e lo si toccava di nuovo).
             vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); alTocco()
         } else Modifier),
@@ -164,11 +199,16 @@ private fun ContenutoRiga(
         // senza numero (preferiti, playlist) hanno sempre la colonna, anche con la copertina mancante (segnaposto), come
         // l'intestazione; quelle con il numero (l'album) non l'hanno.
         if (inTabella) {
-            Text(numero?.toString() ?: "", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            if (playSopra) PlaySullaRiga(titolo, alTocco, Modifier.width(it.fonoteca.ui.ColonneTabella.NUMERO))
+            else Text(numero?.toString() ?: "", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.width(it.fonoteca.ui.ColonneTabella.NUMERO))
             if (copertina != null || numero == null) { Copertina(copertina, misure.copertinaTabella); Spacer(Modifier.width(it.fonoteca.ui.ColonneTabella.COPERTINA_E_SPAZIO - misure.copertinaTabella)) }
         } else {
-            if (numero != null && copertina == null) Text("$numero", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(36.dp))
+            if (numero != null && copertina == null) {
+                if (playSopra) PlaySullaRiga(titolo, alTocco, Modifier.width(36.dp))
+                else Text("$numero", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(36.dp))
+            }
+            else if (playSopra) CopertinaConPlay(copertina, misure.copertinaRiga, titolo, alTocco)
             else Copertina(copertina, misure.copertinaRiga)
             Spacer(Modifier.width(12.dp))
         }
@@ -192,6 +232,7 @@ private fun ContenutoRiga(
             Text(durataSecondi?.let { "%d:%02d".format(it / 60, it % 60) } ?: "", style = tema.stileNumeri(12.sp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 modifier = Modifier.width(it.fonoteca.ui.ColonneTabella.DURATA))
         } else durataSecondi?.let { Text("%d:%02d".format(it / 60, it % 60), style = tema.stileNumeri(12.sp), modifier = Modifier.padding(start = 8.dp)) }
+        if (alTocco != null && pc?.play == it.fonoteca.ui.PlayRiga.IN_FONDO) TastoIcona(Icone.play, "Riproduci $titolo", colore = tema.colori.accento, dimensione = 18.dp, alTocco = alTocco)
         if (brano != null) TastoIcona(Icone.altro, "Altre azioni su $titolo", colore = tema.colori.testoTenue, dimensione = 18.dp) { azioni.apriMenu(brano) }
     }
 }

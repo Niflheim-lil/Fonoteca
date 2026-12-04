@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,16 +34,26 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.LocalGestiScrivania
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.MisureElenco
 import it.fonoteca.ui.Scheda
@@ -179,7 +191,65 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     /** L'ultima forma della vista In ascolto, per l'isteresi della sua soglia (come [disposizione]). */
     private var forma: FormaInAscolto? = null
 
-    fun misura(larghezza: Float, altezza: Float): Disposizione = disposizione(larghezza, altezza, disposizione).also { disposizione = it }
+    /** La riga selezionata (Invio, Maiusc+F10, Alt+su/giù) e il brano trascinato verso la Coda. */
+    val selezione = SelezionePc()
+    val trascinamento = TrascinamentoPc()
+
+    /**
+     * Un trascinamento col mouse in corso nella finestra (un brano verso la Coda, un riordino, un cursore): finché dura
+     * la disposizione non cambia, così un ridimensionamento non sposta da sotto il mouse quello che si sta trascinando.
+     */
+    var trascinando by mutableStateOf(false)
+        internal set
+
+    /** La barra di ricerca della scheda Cerca, per Ctrl+K, Ctrl+L e Ctrl+F. */
+    val fuocoRicerca = FocusRequester()
+
+    /** Cresce a ogni Ctrl+K: il guscio, appena la scheda Cerca è composta, porta il cursore nella barra di ricerca. */
+    var richiesteRicerca by mutableIntStateOf(0)
+        private set
+
+    /** Le sessioni di scrittura aperte (un campo di testo con il fuoco): finché ce n'è una, Spazio e frecce sono del campo. */
+    private var sessioniTesto by mutableIntStateOf(0)
+    val scrive: Boolean get() = sessioniTesto > 0
+
+    internal fun iniziaScrittura() { sessioniTesto++ }
+
+    internal fun finisciScrittura() { sessioniTesto = (sessioniTesto - 1).coerceAtLeast(0) }
+
+    /**
+     * La disposizione per la misura del contenuto. Durante un trascinamento resta quella di prima: il cambio arriva
+     * quando il mouse si lascia (il guscio rilegge [trascinando], che è uno stato di Compose, e misura di nuovo).
+     */
+    fun misura(larghezza: Float, altezza: Float): Disposizione {
+        val prima = disposizione
+        if (prima != null && (trascinando || trascinamento.inCorso)) return prima
+        return disposizione(larghezza, altezza, prima).also { disposizione = it }
+    }
+
+    /**
+     * Ctrl+K: la scheda Cerca (sopra anche alla vista In ascolto e al pannello a tutta pagina) con il cursore nella
+     * barra. True se la finestra è la striscia e va allargata per vederla.
+     */
+    fun vaiAllaRicerca(): Boolean {
+        val striscia = disposizione?.striscia == true
+        scegliScheda(Scheda.CERCA)
+        richiesteRicerca++
+        return striscia
+    }
+
+    /**
+     * Ctrl+Q e Ctrl+T: come i tasti Coda e Testo (aprono la linguetta o chiudono il pannello se è lei in vista); sopra
+     * la vista In ascolto la chiudono e mostrano la linguetta. True se la finestra è la striscia e va allargata.
+     */
+    fun mostraLinguetta(l: Linguetta): Boolean {
+        val d = disposizione ?: return false
+        if (d.striscia || inAscolto) {
+            chiudiInAscolto()
+            pannello.scegli(l)
+        } else pannello.apriOChiudi(l, d)
+        return d.striscia
+    }
 
     fun formaInAscolto(larghezza: Float, altezza: Float): FormaInAscolto = formaInAscolto(larghezza, altezza, forma).also { forma = it }
 
@@ -236,18 +306,28 @@ fun GuscioPc(
     val pannello = stato.pannello
     val custode = rememberSaveableStateHolder()
     val paginaAttuale by rememberUpdatedState(pagina)
-    val corpo = remember(stato, custode) { movableContentOf { CorpoGuscio(nav, custode) { paginaAttuale(it) } } }
+    val corpo = remember(stato, custode) { movableContentOf { CorpoGuscio(nav, custode, stato.fuocoRicerca) { paginaAttuale(it) } } }
     PuliziaPagine(nav, custode)
     val brano = LocalRiproduzione.current?.stato?.collectAsState()?.value?.brano
+    // La selezione vale per la pagina in cui si è fatta: cambiando pagina o scheda sparisce.
+    LaunchedEffect(stato, nav.scheda, nav.destinazione, nav.pila.size) { stato.selezione.pulisci() }
+    LaunchedEffect(stato, stato.richiesteRicerca) {
+        if (stato.richiesteRicerca == 0) return@LaunchedEffect
+        // Un fotogramma: la scheda Cerca appena scelta deve essere composta perché la barra prenda il fuoco.
+        withFrameNanos { }
+        runCatching { stato.fuocoRicerca.requestFocus() }
+    }
+    val scrittura = remember(stato) { SessioniDiScrittura(stato) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo)) {
+    InterceptPlatformTextInput(scrittura) { BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo).osservaTrascinamento(stato)) {
         val larghezza = maxWidth
         val d = stato.misura(larghezza.value, maxHeight.value)
+        val gesti = remember(stato, d.layout == LayoutFinestra.COLONNA) { GestiPc(stato, d.layout == LayoutFinestra.COLONNA) }
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
         val misurePannello = remember(d.fascia) { misureElencoPc(d.fascia, MisureFinestra.PANNELLO) }
         val apriInAscolto = stato::apriInAscolto
-        CompositionLocalProvider(LocalNavigazione provides stato.navigazione) {
+        CompositionLocalProvider(LocalNavigazione provides stato.navigazione, LocalGestiScrivania provides gesti, LocalTrascinamentoPc provides stato.trascinamento) {
             OspiteAzioniBrano {
                 Box(Modifier.fillMaxSize()) {
                     SfondoTema(tema, Modifier.matchParentSize())
@@ -294,7 +374,42 @@ fun GuscioPc(
                     }
                     if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, Modifier.matchParentSize())
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))
+                    FantasmaTrascinamento(stato.trascinamento)
                 }
+            }
+        }
+    } }
+}
+
+/**
+ * Le sessioni di scrittura dei campi di testo dentro il guscio: un campo con il fuoco ne apre una e la tiene aperta
+ * finché lo perde. Così la finestra sa quando Spazio, frecce e Invio sono del campo ([StatoGuscioPc.scrive]).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private class SessioniDiScrittura(private val stato: StatoGuscioPc) : PlatformTextInputInterceptor {
+    override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing {
+        stato.iniziaScrittura()
+        try {
+            nextHandler.startInputMethod(request)
+        } finally {
+            stato.finisciScrittura()
+        }
+    }
+}
+
+/**
+ * Annota [StatoGuscioPc.trascinando]: un tasto del mouse premuto e mosso oltre la soglia di trascinamento, ovunque
+ * nella finestra. Guarda gli eventi prima di tutti senza prenderli.
+ */
+private fun Modifier.osservaTrascinamento(stato: StatoGuscioPc): Modifier = pointerInput(stato) {
+    awaitPointerEventScope {
+        var partenza: Offset? = null
+        while (true) {
+            val cambio = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+            when {
+                !cambio.pressed -> { partenza = null; stato.trascinando = false }
+                !cambio.previousPressed -> partenza = cambio.position
+                partenza != null && (cambio.position - partenza).getDistance() > viewConfiguration.touchSlop -> stato.trascinando = true
             }
         }
     }
@@ -302,14 +417,14 @@ fun GuscioPc(
 
 /** La scheda o la pagina in cima alla pila, ognuna con il suo stato salvato nel [custode]. */
 @Composable
-private fun CorpoGuscio(nav: StatoNavigazione, custode: SaveableStateHolder, pagina: @Composable (Destinazione) -> Unit) {
+private fun CorpoGuscio(nav: StatoNavigazione, custode: SaveableStateHolder, fuocoRicerca: FocusRequester, pagina: @Composable (Destinazione) -> Unit) {
     val inCima = nav.destinazione
     val chiave: Any = if (inCima == null) nav.scheda.name else ChiavePagina(nav.pila.lastIndex, inCima)
     custode.SaveableStateProvider(chiave) {
         if (inCima != null) pagina(inCima)
         else when (nav.scheda) {
             Scheda.HOME -> SchermataHome(nav.apriImpostazioni)
-            Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni)
+            Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni, fuoco = fuocoRicerca)
             Scheda.LIBRERIA -> SchermataLibreria(nav.apriImpostazioni)
         }
     }
@@ -362,7 +477,7 @@ private fun Divisore(verticale: Boolean) {
 @Composable
 private fun TastiPannello(visibile: Linguetta?, apri: (Linguetta) -> Unit) {
     for (l in listOf(Linguetta.CODA, Linguetta.TESTO)) {
-        TastoIcona(l.icona, l.nome, colore = coloreVoce(visibile == l), dimensione = 20.dp) { apri(l) }
+        TastoIcona(l.icona, l.nome, if (l == Linguetta.CODA) Modifier.bersaglioCoda() else Modifier, colore = coloreVoce(visibile == l), dimensione = 20.dp) { apri(l) }
     }
 }
 
@@ -377,7 +492,7 @@ private fun SchedeInAlto(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) 
                 val colore = coloreVoce(scelta)
                 Column(
                     Modifier.weight(1f).fillMaxHeight().semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) },
+                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,7 +521,7 @@ private fun BarraIcone(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda) ->
                 val colore = coloreVoce(scelta)
                 Column(
                     Modifier.fillMaxWidth().height(64.dp).semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) },
+                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Box(Modifier.size(40.dp, 28.dp).clip(tema.forme.piccola).background(if (scelta) tema.colori.accento.copy(alpha = 0.14f) else Color.Transparent),
@@ -438,7 +553,7 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
                 Row(
                     Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp).clip(tema.forme.piccola)
                         .background(if (scelta) tema.colori.accento.copy(alpha = 0.12f) else Color.Transparent)
-                        .semantics { selected = scelta }.clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }
+                        .semantics { selected = scelta }.clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -456,7 +571,7 @@ private fun BarraLaterale(attiva: Scheda, visibile: Linguetta?, scegli: (Scheda)
                 }
                 items(playlist, key = { it.id }) { p ->
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Apri ${p.nome}") { apriPagina(Destinazione.DiPlaylistLocale(p.id)) }
+                        Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Apri ${p.nome}") { apriPagina(Destinazione.DiPlaylistLocale(p.id)) }.pointerHoverIcon(PointerIcon.Hand)
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -489,13 +604,15 @@ private fun PannelloLinguette(
 ) {
     val tema = LocalTema.current
     val pannello = stato.pannello
-    Column(modifier.usoDi(Parte.PANNELLO, pannello)) {
+    // Un brano trascinato sul pannello della Coda (o, con un'altra linguetta, sulla linguetta Coda) va in coda.
+    val codaInVista = pannello.linguetta == Linguetta.CODA
+    Column(modifier.usoDi(Parte.PANNELLO, pannello).then(if (codaInVista) Modifier.bersaglioCoda() else Modifier)) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Linguetta.entries.forEach { l ->
                 val scelta = l == pannello.linguetta
                 Box(
-                    Modifier.fillMaxHeight().semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = l.nome) { pannello.scegli(l) }.padding(horizontal = 10.dp),
+                    Modifier.fillMaxHeight().then(if (l == Linguetta.CODA && !codaInVista) Modifier.bersaglioCoda() else Modifier).semantics { selected = scelta }
+                        .clickable(role = Role.Tab, onClickLabel = l.nome) { pannello.scegli(l) }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(l.nome, maxLines = 1, style = tema.stileTesto(14.sp, if (scelta) FontWeight.Bold else FontWeight.Normal, coloreVoce(scelta)))

@@ -6,9 +6,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -32,6 +29,7 @@ import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.pc.ui.StatoGuscioPc
+import it.fonoteca.pc.ui.TastieraPc
 import it.fonoteca.pc.ui.finestraFerma
 import it.fonoteca.sorgenti.Rete
 import java.io.File
@@ -66,6 +64,7 @@ fun main() {
     val guscio = StatoGuscioPc()
     val fotogrammi = ContatoreFotogrammi()
     val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga)
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -86,9 +85,9 @@ fun main() {
             LaunchedEffect(stato) {
                 snapshotFlow { stato.size }.collect { if (it.height >= MISURA_GRANDE_MINIMA) azioni.misuraGrande = it }
             }
-            // F11 (In ascolto) arriva prima di chiunque, anche senza un elemento con il fuoco.
-            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato,
-                onPreviewKeyEvent = { it.type == KeyEventType.KeyDown && guscio.premuto(it.key) }) {
+            // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
+            // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo.
+            Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato, onPreviewKeyEvent = tastiera::premuto) {
                 SideEffect { azioni.finestra = window }
                 // Ridotta a icona o nascosta: sfondi e animazioni fermi, niente disegni in sottofondo.
                 val ferma = finestraFerma(stato, window)

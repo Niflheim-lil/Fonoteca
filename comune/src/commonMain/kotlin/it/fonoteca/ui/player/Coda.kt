@@ -32,10 +32,13 @@ import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.LocalGestiScrivania
 import it.fonoteca.ui.LocalTestiPiattaforma
+import it.fonoteca.ui.PlayRiga
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Copertina
+import it.fonoteca.ui.schermate.CopertinaConPlay
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import sh.calvin.reorderable.ReorderableItem
@@ -83,6 +86,8 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
     val r = LocalRiproduzione.current
     val coda by (r?.coda ?: remember { MutableStateFlow(StatoCoda()) }).collectAsState()
     val ricercaRadio by (r?.ricercaRadio ?: remember { MutableStateFlow<RicercaRadio?>(null) }).collectAsState()
+    val gesti = LocalGestiScrivania.current
+    val azioniPc = if (gesti != null) it.fonoteca.ui.libreria.LocalAzioniBrano.current else null
     GestoIndietro(indietroAttivo, chiudi)
 
     val voci = remember(coda) {
@@ -137,6 +142,11 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                     placementSpec = if (cercando) null else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold),
                 )) { trascinato ->
                     val inAscolto = voci.getOrNull(coda.indice)?.uid == v.uid
+                    // Sul PC: clic seleziona, doppio clic suona, tasto destro apre il menu del brano, Alt+su e giù spostano.
+                    val pc = gesti?.riga(v.brano, { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }, { azioniPc?.apriMenu(v.brano) }, { passo ->
+                        val da = voci.indexOfFirst { it.uid == v.uid }
+                        if (da >= 0 && da + passo in voci.indices) r?.sposta(da, da + passo)
+                    }, false)
                     Column {
                     if (inizioTrascinamento < 0) when (v.uid) {
                         voci.firstOrNull()?.uid?.takeIf { coda.indice > 0 } -> TitoloCoda("Già ascoltati")
@@ -148,19 +158,23 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                         Modifier.fillMaxWidth().height(misure.altezzaRiga)
                             .then(if (trascinato) Modifier.shadow(8.dp, tema.forme.pannello) else Modifier)
                             .background(when { trascinato -> tema.colori.pannello; inAscolto -> tema.colori.accento.copy(alpha = 0.08f); else -> androidx.compose.ui.graphics.Color.Transparent }, tema.forme.piccola)
-                            .clickable(onClickLabel = "Suona ${v.brano.titolo}") { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }
+                            .then(if (pc != null) pc.modificatore else Modifier.clickable(onClickLabel = "Suona ${v.brano.titolo}") { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) })
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (inAscolto) Box(Modifier.width(3.dp).height(40.dp).background(tema.colori.accento)) else Spacer(Modifier.width(3.dp))
                         Spacer(Modifier.width(8.dp))
-                        Copertina(v.brano.copertina, misure.copertinaCoda)
+                        if (pc?.play == PlayRiga.SOPRA) CopertinaConPlay(v.brano.copertina, misure.copertinaCoda, v.brano.titolo) { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }
+                        else Copertina(v.brano.copertina, misure.copertinaCoda)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(v.brano.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold, if (inAscolto) tema.colori.accento else tema.colori.testo),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(v.brano.artisti.joinToString(", "), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (pc?.play == PlayRiga.IN_FONDO && !inAscolto) TastoIcona(Icone.play, "Riproduci ${v.brano.titolo}", colore = tema.colori.accento, dimensione = 16.dp) {
+                            r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid })
                         }
                         if (!inAscolto) TastoIcona(Icone.chiudi, "Togli ${v.brano.titolo} dalla coda", colore = tema.colori.testoTenue, dimensione = 16.dp) {
                             r?.togli(voci.indexOfFirst { it.uid == v.uid })

@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -124,6 +126,91 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
     }
 
     /**
+     * Un tasto premuto e lasciato con i modificatori, passato prima a [finestra] come fa onPreviewKeyEvent della finestra
+     * vera: se lei lo prende non arriva a chi ha il fuoco. True se qualcuno l'ha preso.
+     */
+    @OptIn(InternalComposeUiApi::class)
+    fun premi(tasto: Key, ctrl: Boolean = false, maiusc: Boolean = false, alt: Boolean = false, finestra: (KeyEvent) -> Boolean): Boolean = suSwing {
+        val giu = KeyEvent(tasto, KeyEventType.KeyDown, isCtrlPressed = ctrl, isAltPressed = alt, isShiftPressed = maiusc)
+        val su = KeyEvent(tasto, KeyEventType.KeyUp, isCtrlPressed = ctrl, isAltPressed = alt, isShiftPressed = maiusc)
+        val preso = finestra(giu) || scena.sendKeyEvent(giu)
+        if (!finestra(su)) scena.sendKeyEvent(su)
+        preso
+    }
+
+    /** Il centro del primo nodo che mostra [testo] o che lo ha come descrizione. */
+    fun centroDi(testo: String): Offset = suSwing {
+        nodi().first { testo in testiDi(it) || testo in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.boundsInRoot.center
+    }
+
+    /** Il mouse si sposta sopra [testo] senza premere (il passaggio del mouse). */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun passaSopra(testo: String) {
+        val punto = centroDi(testo)
+        suSwing { scena.sendPointerEvent(PointerEventType.Move, punto) }
+    }
+
+    /** Un clic sinistro in [punto] all'istante [ms] (per i doppi clic, due clic vicini nel tempo). */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun clicIn(punto: Offset, ms: Long = System.currentTimeMillis()) = suSwing {
+        val premuto = PointerButtons(isPrimaryPressed = true)
+        scena.sendPointerEvent(PointerEventType.Move, punto, timeMillis = ms)
+        scena.sendPointerEvent(PointerEventType.Press, punto, timeMillis = ms, buttons = premuto, button = PointerButton.Primary)
+        scena.sendPointerEvent(PointerEventType.Release, punto, timeMillis = ms + 40, buttons = PointerButtons(), button = PointerButton.Primary)
+    }
+
+    /** Doppio clic sinistro al centro di [testo]. */
+    fun doppioClicSu(testo: String) {
+        val punto = centroDi(testo)
+        val ora = System.currentTimeMillis()
+        clicIn(punto, ora)
+        clicIn(punto, ora + 120)
+    }
+
+    /** Clic destro al centro di [testo]. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun clicDestroSu(testo: String) {
+        val punto = centroDi(testo)
+        suSwing {
+            scena.sendPointerEvent(PointerEventType.Move, punto)
+            scena.sendPointerEvent(PointerEventType.Press, punto, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary)
+            scena.sendPointerEvent(PointerEventType.Release, punto, buttons = PointerButtons(), button = PointerButton.Secondary)
+        }
+    }
+
+    /**
+     * Trascina col tasto sinistro dal centro di [da] fino a [a], in [passi] movimenti; con [lascia] falso il mouse resta
+     * premuto (le foto del trascinamento in corso).
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun trascina(da: Offset, a: Offset, passi: Int = 8, lascia: Boolean = true) {
+        val premuto = PointerButtons(isPrimaryPressed = true)
+        suSwing {
+            scena.sendPointerEvent(PointerEventType.Move, da)
+            scena.sendPointerEvent(PointerEventType.Press, da, buttons = premuto, button = PointerButton.Primary)
+        }
+        for (i in 1..passi) {
+            val p = da + (a - da) * (i / passi.toFloat())
+            suSwing { scena.sendPointerEvent(PointerEventType.Move, p, buttons = premuto) }
+            assesta(tettoMs = 200)
+        }
+        if (lascia) rilascia(a)
+    }
+
+    /** Il tasto sinistro lasciato in [punto] (la fine di un trascinamento). */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun rilascia(punto: Offset) = suSwing {
+        scena.sendPointerEvent(PointerEventType.Release, punto, buttons = PointerButtons(), button = PointerButton.Primary)
+    }
+
+    /** Uno scatto di rotella in [punto] con lo spostamento [delta] (Maiusc+rotella arriva da Compose come delta orizzontale). */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun rotella(punto: Offset, delta: Offset) = suSwing {
+        scena.sendPointerEvent(PointerEventType.Move, punto)
+        scena.sendPointerEvent(PointerEventType.Scroll, punto, scrollDelta = delta)
+    }
+
+    /**
      * Scorre con la rotella del mouse (quattro scatti alla volta), sopra il primo nodo che mostra [testo], finché quel
      * nodo non sta nel terzo alto della scena. Si ferma anche quando la rotella non lo sposta più (fine della pagina, o
      * contenuto a misura zero come nella striscia) o dopo [volte] giri.
@@ -144,6 +231,9 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
             assesta()
         }
     }
+
+    /** Le descrizioni delle icone in vista (i tasti a icona), per le prove. */
+    fun descrizioni(): List<String> = suSwing { nodi().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } }
 
     /** I testi che si vedono (anche quelli dei campi di testo), per le prove. */
     fun testi(): List<String> = suSwing { nodi().flatMap(::testiDi) }

@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -119,7 +121,7 @@ private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, v
             Avanzamento(r, s)
         }
         Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TastoBarra(Icone.coda, Linguetta.CODA.nome, acceso = visibile == Linguetta.CODA) { apri(Linguetta.CODA) }
+            TastoBarra(Icone.coda, Linguetta.CODA.nome, acceso = visibile == Linguetta.CODA, modifier = Modifier.bersaglioCoda()) { apri(Linguetta.CODA) }
             TastoBarra(Icone.testo, Linguetta.TESTO.nome, acceso = visibile == Linguetta.TESTO) { apri(Linguetta.TESTO) }
             Spacer(Modifier.width(4.dp))
             CursoreVolume(Modifier.widthIn(max = 150.dp).weight(1f, fill = false))
@@ -211,7 +213,7 @@ private fun rigaCantata(b: Brano, s: StatoPlayer): String? {
 @Composable
 private fun CopertinaETitoli(b: Brano, copertina: Dp, sotto: String, apriInAscolto: () -> Unit, modifier: Modifier, accentoSotto: Boolean = false) {
     val tema = LocalTema.current
-    Row(modifier.clip(tema.forme.piccola).clickable(onClickLabel = "Apri In ascolto", onClick = apriInAscolto).padding(end = 8.dp),
+    Row(modifier.clip(tema.forme.piccola).clickable(onClickLabel = "Apri In ascolto", onClick = apriInAscolto).pointerHoverIcon(PointerIcon.Hand).padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Copertina(b.copertina, copertina)
         Spacer(Modifier.width(12.dp))
@@ -254,14 +256,15 @@ private fun Avanzamento(r: Lettore?, s: StatoPlayer) {
  * la linguetta in vista).
  */
 @Composable
-private fun TastoBarra(icona: ImageVector, descrizione: String, attivo: Boolean = true, acceso: Boolean = false, dimensione: Dp = 20.dp, alTocco: () -> Unit) {
+private fun TastoBarra(icona: ImageVector, descrizione: String, attivo: Boolean = true, acceso: Boolean = false, dimensione: Dp = 20.dp, modifier: Modifier = Modifier, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val colore = when {
         !attivo -> tema.colori.testoTenue.copy(alpha = 0.35f)
         acceso -> tema.colori.accento
         else -> tema.colori.testo
     }
-    Box(Modifier.size(40.dp).clip(tema.forme.piccola).clickable(enabled = attivo, role = Role.Button, onClickLabel = descrizione, onClick = alTocco),
+    Box(modifier.size(40.dp).clip(tema.forme.piccola).clickable(enabled = attivo, role = Role.Button, onClickLabel = descrizione, onClick = alTocco)
+        .then(if (attivo) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
         contentAlignment = Alignment.Center) { Icon(icona, descrizione, Modifier.size(dimensione), tint = colore) }
 }
 

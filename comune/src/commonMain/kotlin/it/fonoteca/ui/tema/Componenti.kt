@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fonoteca.ui.manoDelPc
 
 /**
  * Titolo di schermata (piano estetico del 26/11): 28 sp, grafia normale (maiuscolo solo in Segnale, televideo), nel
@@ -117,7 +118,7 @@ fun Pulsante(testo: String, modifier: Modifier = Modifier, primario: Boolean = f
             Modifier.height(36.dp).clip(forma)
                 .background(if (primario) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
                 .border(1.dp, if (primario) Color.Transparent else tema.colori.bordo, forma)
-                .clickable(role = Role.Button, onClickLabel = testo, onClick = alTocco)
+                .clickable(role = Role.Button, onClickLabel = testo, onClick = alTocco).manoDelPc()
                 .padding(start = if (icona != null) 12.dp else 14.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -135,7 +136,7 @@ fun Pulsante(testo: String, modifier: Modifier = Modifier, primario: Boolean = f
 fun TastoIcona(icona: ImageVector, descrizione: String, modifier: Modifier = Modifier, colore: Color? = null, dimensione: Dp = 22.dp, alTocco: () -> Unit) {
     val tema = LocalTema.current
     Box(
-        modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = descrizione, onClick = alTocco),
+        modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = descrizione, onClick = alTocco).manoDelPc(),
         contentAlignment = Alignment.Center,
     ) { Icon(icona, descrizione, Modifier.size(dimensione), tint = colore ?: tema.colori.testo) }
 }
@@ -149,7 +150,7 @@ fun TastoPlay(inRiproduzione: Boolean, dimensione: Dp, modifier: Modifier = Modi
         modifier.size(dimensione).clip(forma)
             .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
             .border(if (tema.id == IdTema.CROMO) 2.dp else 0.dp, Brush.sweepGradient(tema.materiale), forma)
-            .clickable(role = Role.Button, onClickLabel = if (inRiproduzione) "Pausa" else "Riproduci", onClick = alTocco),
+            .clickable(role = Role.Button, onClickLabel = if (inRiproduzione) "Pausa" else "Riproduci", onClick = alTocco).manoDelPc(),
         contentAlignment = Alignment.Center,
     ) {
         Icon(if (inRiproduzione) Icone.pausa else Icone.play, if (inRiproduzione) "Pausa" else "Riproduci",

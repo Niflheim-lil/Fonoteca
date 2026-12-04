@@ -69,7 +69,15 @@ enum class SchermataScatto(val nome: String) {
     /** La pagina Timer nella linguetta In ascolto, con "Alla fine del brano" attivo (la riga con Annulla). */
     TIMER_LINGUETTA("timer linguetta"),
     /** La pagina Audio aperta dal player: equalizzatore, compressione, volume uniforme e dissolvenza. */
-    AUDIO("audio");
+    AUDIO("audio"),
+    /** L'album con "Statico" selezionato da un clic e il mouse sopra "Cromo e ruggine" (il play al passaggio). */
+    RIGA_SELEZIONATA("riga selezionata"),
+    /** L'album con il menu della riga "Statico" aperto dal tasto destro. */
+    MENU_DESTRO("menu tasto destro"),
+    /** La Home con il mouse sulla fila "Ascoltati di recente", scorsa di una pagina: le frecce ‹ ›. */
+    FRECCE_FILA("frecce fila"),
+    /** L'album con "Statico" trascinato sopra la Coda, il mouse ancora premuto. */
+    TRASCINAMENTO("trascinamento");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
     val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
@@ -77,7 +85,8 @@ enum class SchermataScatto(val nome: String) {
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
-        HOME, LETTORE -> StatoGuscioPc(Scheda.HOME)
+        HOME, LETTORE, FRECCE_FILA -> StatoGuscioPc(Scheda.HOME)
+        RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
         LIBRERIA -> StatoGuscioPc(Scheda.LIBRERIA)
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
@@ -111,6 +120,41 @@ enum class SchermataScatto(val nome: String) {
                 scena.scorriFinoA("Copia di sicurezza")
                 runBlocking { copia.salva(File(cartella, Copia.nomeFile(LocalDate.of(2026, 12, 3)))) }
                 scena.assesta()
+            }
+            // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
+            // quella della striscia.
+            RIGA_SELEZIONATA, MENU_DESTRO, FRECCE_FILA, TRASCINAMENTO -> {
+                scena.assesta()
+                gestiDelMouse(scena)
+            }
+            else -> {}
+        }
+    }
+
+    /** Il clic, il passaggio del mouse, il tasto destro o il trascinamento della foto. */
+    private fun gestiDelMouse(scena: ScenaSenzaSchermo) {
+        when (this) {
+            RIGA_SELEZIONATA -> if ("Statico" in scena.testi()) {
+                scena.clicIn(scena.centroDi("Statico"))
+                scena.assesta()
+                scena.passaSopra("Cromo e ruggine")
+            }
+            MENU_DESTRO -> if ("Statico" in scena.testi()) scena.clicDestroSu("Statico")
+            FRECCE_FILA -> {
+                // La prima carta della fila è il testo che segue il titolo della sezione (in Segnale in maiuscolo).
+                val t = scena.testi()
+                val titolo = t.indexOfFirst { it.equals("Ascoltati di recente", ignoreCase = true) }
+                val carta = t.getOrNull(titolo + 1)?.takeIf { titolo >= 0 } ?: return
+                scena.passaSopra(carta)
+                scena.assesta()
+                if ("Scorri avanti" in scena.descrizioni()) {
+                    scena.clicIn(scena.centroDi("Scorri avanti"))
+                    scena.assesta()
+                }
+            }
+            TRASCINAMENTO -> if ("Statico" in scena.testi()) {
+                val bersaglio = listOf("Coda vuota", "Coda").firstOrNull { it in scena.testi() || it in scena.descrizioni() }
+                if (bersaglio != null) scena.trascina(scena.centroDi("Statico"), scena.centroDi(bersaglio), lascia = false)
             }
             else -> {}
         }

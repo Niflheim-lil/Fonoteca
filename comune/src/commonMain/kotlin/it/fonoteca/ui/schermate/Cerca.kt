@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -34,7 +36,9 @@ import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
+import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.elementiInColonne
+import it.fonoteca.ui.manoDelPc
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -315,9 +319,12 @@ class CercaViewModel : ViewModel() {
     }
 }
 
-/** Il ViewModel si crea con il costruttore esplicito: sul PC non c'e' una regola ProGuard che protegga quello per riflessione. */
+/**
+ * Il ViewModel si crea con il costruttore esplicito: sul PC non c'e' una regola ProGuard che protegga quello per riflessione.
+ * [fuoco] porta il cursore nella barra di ricerca da fuori (Ctrl+K sul PC); il telefono non lo passa.
+ */
 @Composable
-fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { CercaViewModel() }) {
+fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { CercaViewModel() }, fuoco: FocusRequester? = null) {
     val tema = LocalTema.current
     val s by vm.stato.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
@@ -334,7 +341,7 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
                     textStyle = tema.stileTesto(17.sp), cursorBrush = SolidColor(tema.colori.accento),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.cercaSubito(); focus.clearFocus() }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(if (fuoco != null) Modifier.focusRequester(fuoco) else Modifier),
                     decorationBox = { campo ->
                         if (s.testo.isEmpty()) Text("Artisti, brani, album o un link", style = tema.stileTesto(17.sp, colore = tema.colori.testoTenue))
                         campo()
@@ -435,7 +442,7 @@ private fun Generale(s: StatoCerca) {
         g.collegati.forEach { gruppo ->
             item(key = "t" + gruppo.legame) { IntestazioneSezione(gruppo.legame.titolo) }
             if (gruppo.elementi.all { it is Elemento.DiAlbum } && gruppo.elementi.size > 1) item(key = "r" + gruppo.legame) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(gruppo.elementi, key = { it.chiave }) { CartaAlbum((it as Elemento.DiAlbum).album) } }
+                FilaOrizzontale { fila -> LazyRow(state = fila, horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(gruppo.elementi, key = { it.chiave }) { CartaAlbum((it as Elemento.DiAlbum).album) } } }
             } else items(gruppo.elementi, key = { gruppo.legame.name + it.chiave }) { e -> RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano, g.soundcloud) } } }
         }
         if (s.braniPrincipale.isNotEmpty()) {
@@ -507,7 +514,8 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
 private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
-    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }) {
+    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }
+        .then(if (e !is Elemento.DiBrano) Modifier.manoDelPc() else Modifier)) {
         // Scheda più bassa (piano estetico del 26/11): i risultati sotto si vedono subito.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (e) {
@@ -530,7 +538,7 @@ private fun CartaAlbum(a: Album) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
     val lato = LocalMisureElenco.current.cartaAlbum
-    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }) {
+    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }.manoDelPc()) {
         Copertina(a.copertina, lato)
         Spacer(Modifier.height(6.dp))
         Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -547,7 +555,7 @@ fun RigaElemento(e: Elemento, conTipo: Boolean = false, etichetta: String? = nul
     when (e) {
         is Elemento.DiBrano -> RigaBrano(null, e.brano.titolo, dettagliDi(e), e.brano.durataSecondi, e.brano.copertina,
             etichetta = etichetta ?: if (e.video) "VIDEO" else if (conTipo) "BRANO" else null, brano = e.brano, alTocco = alTocco)
-        else -> Row(Modifier.fillMaxWidth().height(misure.altezzaRiga).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }, verticalAlignment = Alignment.CenterVertically) {
+        else -> Row(Modifier.fillMaxWidth().height(misure.altezzaRiga).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }.manoDelPc(), verticalAlignment = Alignment.CenterVertically) {
             if (e is Elemento.DiArtista) CopertinaArtista(e.artista.copertina, misure.copertinaRiga) else Copertina(copertinaDi(e), misure.copertinaRiga)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

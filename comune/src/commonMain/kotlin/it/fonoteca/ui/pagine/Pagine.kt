@@ -23,7 +23,9 @@ import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.*
 import it.fonoteca.ui.IntestazioneTabella
 import it.fonoteca.ui.LocalAvvisi
+import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.LocalMisureElenco
+import it.fonoteca.ui.manoDelPc
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
@@ -91,14 +93,14 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
         if (p.simili.isNotEmpty()) {
             item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione("Ai fan potrebbe anche piacere") } }
             item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(p.simili, key = { it.id }) { a ->
-                        Column(Modifier.width(104.dp).clickable { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(104.dp).clickable { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }.manoDelPc(), horizontalAlignment = Alignment.CenterHorizontally) {
                             CopertinaArtista(a.copertina, 96.dp)
                             Text(a.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
-                }
+                } }
             }
         }
         p.descrizione?.takeIf { it.isNotBlank() }?.let { item {
@@ -114,15 +116,15 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
 fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaAlbum
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(l, key = { it.id }) { a ->
-            Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }) {
+            Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }.manoDelPc()) {
                 Copertina(a.copertina, lato)
                 Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
             }
         }
-    }
+    } }
 }
 
 /** Una playlist di YouTube Music: in testa la sua miniatura, se arriva da un elenco che la conosce (compito 62). */
