@@ -132,10 +132,14 @@ class LettorePc(
      */
     private var haSuonato = false
     /**
-     * Da dove contano i secondi suonati: 0, o il punto salvato del brano ripristinato (che non è stato ascoltato
-     * adesso); scende se mentre suona si torna più indietro.
+     * Da dove parte il tratto che sta suonando: 0, o il punto salvato del brano ripristinato (che non è stato ascoltato
+     * adesso). Prima che il brano suoni segue ogni salto della barra; dopo, un salto indietro chiude il tratto.
      */
     private var ascoltoDaMs = 0L
+    /** Il punto più avanti del tratto in corso (campionato ogni 2 s e al salto), separato dal massimo comune dell'ascolto. */
+    private var massimoTrattoMs = 0L
+    /** I millisecondi dei tratti già suonati e chiusi da un salto indietro. */
+    private var suonatiPrimaMs = 0L
     private var avvisaCambio = false
 
     private val indice: Int get() = corrente?.let { c -> voci.indexOfFirst { it === c } } ?: -1
@@ -156,7 +160,13 @@ class LettorePc(
         override fun allaPausaDelTimer() = sulPrincipale { if (valido()) { vuoleSuonare = false; pubblica() } }
         override fun allaPosizione(posizioneMs: Long, durataMs: Long?) = sulPrincipale {
             if (valido() && raggiuntoIlSalto(posizioneMs)) {
-                this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }; pubblica()
+                this@LettorePc.posizioneMs = posizioneMs; durataMs?.let { this@LettorePc.durataMs = it }
+                // La prova che il suono avanza: non basta aver premuto play (l'apertura può fallire o restare in caricamento).
+                if (inRiproduzione && !haSuonato && posizioneMs > ascoltoDaMs) {
+                    haSuonato = true
+                    ascolto = ascolto?.copy(inizio = orologio())
+                }
+                pubblica()
             }
         }
         override fun alCaricamento(inCaricamento: Boolean) = sulPrincipale {
@@ -173,7 +183,7 @@ class LettorePc(
                 delay(RegolaAscolto.CAMPIONE_MS)
                 if (haSuonato) {
                     ascolto = RegolaAscolto.campiona(ascolto, corrente?.chiave, posizioneMs)
-                    ascoltoDaMs = minOf(ascoltoDaMs, posizioneMs)
+                    massimoTrattoMs = maxOf(massimoTrattoMs, posizioneMs)
                 }
             }
         }
@@ -544,6 +554,8 @@ class LettorePc(
         ascolto = RegolaAscolto.apri(v?.brano, orologio())
         haSuonato = false
         ascoltoDaMs = daMs
+        massimoTrattoMs = daMs
+        suonatiPrimaMs = 0
         posizioneMs = daMs
         durataMs = null
         avvisaCambio = true
@@ -552,14 +564,14 @@ class LettorePc(
     /**
      * L'ascolto aperto è sempre quello del brano in ascolto: si chiude una volta sola, poi non c'è più. Le regole della
      * W5b restano quelle comuni ("saltato" dalla posizione raggiunta, come il telefono), ma la soglia dei 5 s e i
-     * secondi scritti sono quelli suonati da [ascoltoDaMs]: un brano ripristinato a 2:00 e suonato 10 s vale 10 s.
+     * secondi scritti sono quelli suonati, tratto per tratto da [ascoltoDaMs]: un brano ripristinato a 2:00 e suonato 10 s vale 10 s.
      */
     private fun chiudiAscolto(passaggio: PassaggioBrano) {
         val a = ascolto
         ascolto = null
         val brano = corrente?.brano ?: return
         if (a == null || !haSuonato) return
-        val suonati = ((a.massimoMs - ascoltoDaMs) / 1000).toInt()
+        val suonati = ((suonatiPrimaMs + maxOf(0L, maxOf(massimoTrattoMs, posizioneMs) - ascoltoDaMs)) / 1000).toInt()
         if (suonati < RegolaAscolto.SOGLIA_SECONDI) return
         RegolaAscolto.chiudi(a, passaggio)?.let { ganci.ascolto(it.copy(secondi = suonati), brano) }
     }
@@ -585,6 +597,14 @@ class LettorePc(
 
     /** Un salto nel brano; a coda finita, come Media3, il salto fa ripartire la musica se doveva suonare. */
     private fun saltaNelBrano(ms: Long) {
+        if (!haSuonato) {
+            ascoltoDaMs = ms
+            massimoTrattoMs = ms
+        } else if (ms < ascoltoDaMs) {
+            suonatiPrimaMs += maxOf(0L, maxOf(massimoTrattoMs, posizioneMs) - ascoltoDaMs)
+            ascoltoDaMs = ms
+            massimoTrattoMs = ms
+        }
         posizioneMs = ms
         if (nelMotore) {
             saltoAtteso = ms.coerceAtMost(durataMs?.let { it - 500 } ?: Long.MAX_VALUE).coerceAtLeast(0)
@@ -666,8 +686,6 @@ class LettorePc(
     }
 
     private fun pubblica() {
-        // Ogni comando o evento passa da qui: il primo istante in cui suona segna l'ascolto come vero.
-        if (inRiproduzione) haSuonato = true
         val v = corrente
         val i = indice
         val n = voci.size

@@ -54,6 +54,8 @@ Ogni fetta lascia l'app Android compilabile e pubblicabile. Il lavoro sta nel ra
   Lettore; regole pure nel comune (`RegoleLettore.kt`, file nuovo) con prove JVM che fissano il comportamento di oggi
   del telefono, stranezze comprese. Il telefono non le adotta nella fase 2, salvo la cronologia nella W14 e solo se le
   prove passano identiche. Stato e `alCambioBrano` sul thread dell'interfaccia; nelle prove il dispatcher si passa.
+  Eccezione dalla W7d (decisione di Claudio del 03/12): la cronologia del PC conta solo i secondi suonati davvero, senza
+  la stranezza del punto salvato; `RegolaAscolto` resta invariata.
 - **YouTube sul PC:** nessuna risoluzione di brani all'avvio (ripristino pigro della coda), cache degli indirizzi di 4
   ore, un lucchetto per brano, stop al terzo brano rotto di fila e quando il Vigile chiede una pausa. Tetto unico di 60
   richieste per fetta, emulatore compreso (regole).
@@ -157,6 +159,11 @@ Radio a fine coda, cambio di modo, "Radio da questo brano", con il tetto delle r
 Equalizzatore, livellamento, dissolvenza come entrata che valgono subito (provati con le registrazioni WAV); timer a
 minuti e "a fine brano".
 
+### W7d. Ascolto in cronologia solo se il brano ha suonato
+Solo modulo `pc` (LettorePc): un ascolto si scrive solo se il Motore ha mandato posizioni che avanzano; i secondi sono quelli
+suonati (punto di partenza che segue i salti prima del play, tratti chiusi dai salti indietro), l'inizio è l'ora del primo
+suono. `RegolaAscolto` nel comune invariata.
+
 ### W8. Misure del PC
 Righe da 52 dp (56 nella colonna stretta), copertina di riga 36-40 dp, brani in tabella da 880 dp (numero, titolo e
 artista, album, durata), liste fino a 1400 dp, griglie più larghe: parametri con il predefinito di oggi.
@@ -204,6 +211,7 @@ apertura a freddo. Solo pc.
 Si fa solo se le prove della W2 e della W5b passano identiche sul codice del telefono: ordine del tasto indietro
 (sotto-pagina del player, player, pila, Home), pila in remember, foto nei tre temi, AutoTest con i dati salvati e
 rimessi. Se qualcosa cambia, la fetta si ferma e il telefono resta com'è.
+Nella W14 va portata sul telefono anche la regola della W7d (cronologia solo dei secondi suonati): sul telefono oggi non c'è.
 **Dopo la W14: anteprima finale per Claudio e resoconto della fase 2.**
 
 ## Verifica di ogni fetta (dettagli in `fase2-strumenti\regole.md`)

@@ -11,6 +11,7 @@ import it.fonoteca.dati.entita
 import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.EsitoSalvataggio
 import it.fonoteca.pc.VERSIONE_PC
+import it.fonoteca.pc.suono.MotivoFermata
 import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
@@ -132,13 +133,13 @@ class MemoriaLettoreTest {
         assertEquals(listOf("coda", "posizione"), p.scritte())
         assertEquals(0 to 10_000L, puntoSalvato())
         p.motore.posizione(12_300); tempo.runCurrent()
-        p.lettore.playPausa(); tempo.runCurrent()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
         assertEquals("la pausa salva subito il punto", listOf("coda", "posizione", "posizione"), p.scritte())
         assertEquals(0 to 12_300L, puntoSalvato())
         avanti(60_000)
         assertEquals("in pausa non si salva", 3, p.scritte().size)
         // Il conto dei 10 s riprende da dove era: sono di ascolto, non di orologio.
-        p.lettore.playPausa(); tempo.runCurrent()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
         avanti(250 * 39)
         assertEquals(3, p.scritte().size)
         avanti(250)
@@ -370,6 +371,75 @@ class MemoriaLettoreTest {
         secondo.lettore.successivo(); secondo.motore.confermaApertura(); tempo.runCurrent()
         secondo.chiudi()
         assertTrue(ascolti().isEmpty())
+    }
+
+    /** Ripristina B a 2:00 (poi chiude): il secondo avvio parte da lì. */
+    private fun ripristinatoSuB(): Avvio {
+        val primo = Avvio()
+        primo.lettore.suona(listOf(A, B, C), 1); primo.motore.confermaApertura(); tempo.runCurrent()
+        primo.motore.posizione(120_000); tempo.runCurrent()
+        primo.chiudi()
+        return Avvio().also { avanti(2_000) }
+    }
+
+    /** W7d: la barra spostata prima del play sposta anche il punto di partenza: 10 s suonati sono 10 s, non 90. */
+    @Test fun unSaltoPrimaDelPlaySpostaIlPuntoDiPartenza() {
+        val p = ripristinatoSuB()
+        p.lettore.vaiA(200_000); tempo.runCurrent()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.motore.posizione(205_000); tempo.runCurrent(); avanti(2_000)
+        p.motore.posizione(210_000); tempo.runCurrent(); avanti(2_000)
+        p.lettore.successivo(); p.motore.confermaApertura(); tempo.runCurrent()
+        assertEquals(10, p.scritte().let { ascolti().single().secondi })
+        p.chiudi()
+    }
+
+    /** W7d: un salto in avanti prima del play, poi 3 s suonati: sotto la soglia, niente. */
+    @Test fun unSaltoAvantiPrimaDelPlayESoloTreSecondiNonScriveNiente() {
+        val p = ripristinatoSuB()
+        p.lettore.vaiA(178_000); tempo.runCurrent()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.motore.posizione(181_000); tempo.runCurrent(); avanti(2_000)
+        p.lettore.successivo(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.chiudi()
+        assertTrue(ascolti().isEmpty())
+    }
+
+    /** W7d: play finito male (il Motore si ferma per errore) e barra spostata: non ha suonato, niente in cronologia. */
+    @Test fun unPlayFallitoESpostareLaBarraNonScriveNiente() {
+        val p = ripristinatoSuB()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.motore.errore(); p.motore.fermata(MotivoFermata.TRE_BRANI_ROTTI); tempo.runCurrent()
+        p.lettore.vaiA(180_000); tempo.runCurrent(); avanti(2_000)
+        p.chiudi()
+        assertTrue(ascolti().isEmpty())
+    }
+
+    /** W7d: tornare indietro oltre il punto salvato mentre suona non fa contare il tratto mai suonato in mezzo. */
+    @Test fun tornareIndietroOltreIlPuntoSalvatoContaSoloIlSuonato() {
+        val p = ripristinatoSuB()
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.motore.posizione(125_000); tempo.runCurrent()
+        p.motore.posizione(130_000); tempo.runCurrent(); avanti(2_000)
+        p.lettore.vaiA(10_000); p.motore.posizione(10_000); tempo.runCurrent()
+        p.motore.posizione(30_000); tempo.runCurrent(); avanti(2_000)
+        p.lettore.successivo(); p.motore.confermaApertura(); tempo.runCurrent()
+        assertEquals("10 s dopo il ripristino più 20 s dopo il salto", 30, p.scritte().let { ascolti().single().secondi })
+        p.chiudi()
+    }
+
+    /** W7d: l'inizio scritto è l'ora in cui il brano ha suonato, non quella dell'apertura del programma. */
+    @Test fun l_inizioDellAscoltoEOraDelPrimoSuono() {
+        val p = ripristinatoSuB()
+        avanti(60_000)
+        p.lettore.playPausa(); p.motore.confermaApertura(); tempo.runCurrent()
+        val ora = tempo.currentTime
+        p.motore.posizione(125_000); tempo.runCurrent()
+        p.motore.posizione(140_000); tempo.runCurrent(); avanti(2_000)
+        p.lettore.successivo(); p.motore.confermaApertura(); tempo.runCurrent()
+        p.scritte()
+        assertEquals(ora, ascolti().single().inizio)
+        p.chiudi()
     }
 
     @Test fun primaDelPrimoCampioneUnRipristinoNonScriveNiente() {
