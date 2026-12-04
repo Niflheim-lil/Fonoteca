@@ -32,6 +32,7 @@ import it.fonoteca.player.StatoCoda
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Copertina
@@ -54,7 +55,7 @@ private fun SceltaRadio() {
         Text("Poi continua con", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(start = 16.dp))
         // Cinque modi (26/11 sera): linguette scorrevoli, sotto la spiegazione di quello scelto.
         it.fonoteca.ui.schermate.SelettoreSezioni(ModoRadio.entries, modo, { m -> m.nome }) { m -> if (m != modo) r.cambiaModoRadio(m) }
-        Text(modo.spiegazione, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
+        Text(LocalTestiPiattaforma.current.modoRadio(modo), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -108,7 +109,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Coda", "P400", apriAspetto = null, sinistra = { TastoIcona(Icone.indietro, "Chiudi la coda", alTocco = chiudi) })
         if (lista.isEmpty()) {
-            StatoVuoto("La coda è vuota", "Tocca un brano per farlo partire: quelli dopo diventano la coda.")
+            StatoVuoto("La coda è vuota", LocalTestiPiattaforma.current.codaVuota)
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

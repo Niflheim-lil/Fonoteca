@@ -31,6 +31,7 @@ import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.LocalAvvisi
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.schermate.Copertina
@@ -62,6 +63,7 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     val preferito by app.libreria.preferito(b).collectAsState(initial = false)
     val voceArchivio by remember(b.id) { app.db.catalogo().voceFlusso(b.chiave()) }.collectAsState(initial = null)
     val archiviato = voceArchivio?.takeIf { it.rimossoIl == null }
+    val spiegaModo = LocalTestiPiattaforma.current.modoRadio
     ModalBottomSheet(onDismissRequest = chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
         Column(Modifier.padding(16.dp).navigationBarsPadding()) {
@@ -88,7 +90,7 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
                     }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column {
                             Text(m.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold))
-                            Text(m.spiegazione, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue))
+                            Text(spiegaModo(m), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue))
                         }
                     }
                 }

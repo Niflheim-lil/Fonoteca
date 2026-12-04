@@ -27,6 +27,7 @@ import it.fonoteca.player.audio.Preset
 import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.LocalPartiPiattaforma
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.player.AzioneTesto
@@ -129,12 +130,13 @@ private fun SezioneAspetto() {
     val app = LocalServizi.current
     val nav = LocalNavigazione.current
     val imp by app.temi.impostazioni.collectAsState()
+    val testi = LocalTestiPiattaforma.current
     Sezione("Aspetto")
     RigaApri("Tema", when {
         imp.modo == ModoAspetto.FISSO || imp.attivi.size < 2 -> "${imp.temaFisso.nome}, fisso"
         else -> "A rotazione: ${imp.tipo.nome.lowercase()}, ${imp.attivi.size} temi"
     }) { nav.apri(Destinazione.Aspetto) }
-    RigaInterruttore("Riduci animazioni", "Fondo fermo e passaggi calmi, per risparmiare batteria.", imp.riduciAnimazioni) {
+    RigaInterruttore("Riduci animazioni", testi.riduciAnimazioni, imp.riduciAnimazioni) {
         app.temi.aggiorna(imp.copy(riduciAnimazioni = it))
     }
 }
@@ -144,6 +146,7 @@ private fun SezioneAudio() {
     val tema = LocalTema.current
     val app = LocalServizi.current
     val nav = LocalNavigazione.current
+    val testi = LocalTestiPiattaforma.current
     val ambito = rememberCoroutineScope()
     val a by app.preferenze.audio.collectAsState(initial = null)
     val s = a ?: return
@@ -155,7 +158,7 @@ private fun SezioneAudio() {
         else -> "Acceso: regolato a mano"
     }) { nav.apri(Destinazione.Audio) }
     RigaInterruttore("Volume uniforme", "Tutti i brani allo stesso livello, dal volume dichiarato da YouTube.", s.volumeUniforme) { cambia(s.copy(volumeUniforme = it)) }
-    RigaInterruttore("Compressione leggera", "Avvicina i passaggi piano e forte: utile in auto.", s.compressione) { cambia(s.copy(compressione = it)) }
+    RigaInterruttore("Compressione leggera", testi.compressione, s.compressione) { cambia(s.copy(compressione = it)) }
     Text("Passaggio tra i brani", style = tema.stileTesto(16.sp, FontWeight.SemiBold), modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(0, 2, 4, 6, 8, 10).forEach { sec ->
@@ -166,17 +169,19 @@ private fun SezioneAudio() {
         }
     }
     Nota("Con i secondi, il brano che finisce si abbassa piano mentre il successivo parte e si alza: per quei secondi si sentono insieme. \"Senza pause\" passa da un brano all'altro senza silenzi.")
+    val spiegaPrecarica = testi.precarica ?: return
     Text("Brano dopo pronto in anticipo", style = tema.stileTesto(16.sp, FontWeight.SemiBold), modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
-    it.fonoteca.dati.Precarica.entries.forEach { p -> RigaScelta(p.nome, p.spiegazione, s.precarica == p) { cambia(s.copy(precarica = p)) } }
+    it.fonoteca.dati.Precarica.entries.forEach { p -> RigaScelta(p.nome, spiegaPrecarica(p), s.precarica == p) { cambia(s.copy(precarica = p)) } }
 }
 
 @Composable
 private fun SezioneRadio() {
     val r = LocalRiproduzione.current ?: return
     val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
+    val testi = LocalTestiPiattaforma.current
     Sezione("Radio e coda")
     Nota("Quando i brani in coda finiscono, la musica continua con:")
-    ModoRadio.entries.forEach { m -> RigaScelta(m.nome, m.spiegazione, modo == m) { r.cambiaModoRadio(m) } }
+    ModoRadio.entries.forEach { m -> RigaScelta(m.nome, testi.modoRadio(m), modo == m) { r.cambiaModoRadio(m) } }
     Nota("Lo stesso si sceglie in alto nella Coda, dove i brani suggeriti stanno sotto «Dalla radio». Dal menu ⋯ di un brano: «Radio da questo brano».")
 }
 
@@ -232,7 +237,8 @@ private fun DiarioAccesso() {
     val diario = salvato ?: return
     if (account.collegato && !account.daRicollegare) return
     var aperto by remember { mutableStateOf(false) }
-    RigaApri("Ultimo tentativo di accesso", if (aperto) "Tocca per chiudere" else "Le tappe, senza password né chiavi: utili se l'accesso non riesce") { aperto = !aperto }
+    val chiudi = LocalTestiPiattaforma.current.chiudiDiario
+    RigaApri("Ultimo tentativo di accesso", if (aperto) chiudi else "Le tappe, senza password né chiavi: utili se l'accesso non riesce") { aperto = !aperto }
     if (aperto) Text(diario, style = androidx.compose.ui.text.TextStyle(fontFamily = it.fonoteca.ui.tema.Caratteri.jetbrainsMono, fontSize = 11.sp, color = LocalTema.current.colori.testoTenue), modifier = Modifier.padding(bottom = 8.dp))
 }
 

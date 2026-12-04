@@ -34,6 +34,7 @@ import it.fonoteca.player.audio.BANDE
 import it.fonoteca.player.audio.Preset
 import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Interruttore
 import it.fonoteca.ui.tema.*
@@ -56,6 +57,7 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false, indietro
     // Prima del return qui sotto, come sempre: il gesto indietro c'è anche mentre le impostazioni si caricano.
     GestoIndietro(indietroAttivo, chiudi)
     val s = a ?: return
+    val testi = LocalTestiPiattaforma.current
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Audio", "P510", apriAspetto = null, sinistra = {
@@ -63,7 +65,7 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false, indietro
             else TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi)
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            RigaInterruttore("Equalizzatore", "10 bande, vale per lo streaming e per i brani archiviati", s.eqAttivo) { cambia(s.copy(eqAttivo = it)) }
+            RigaInterruttore("Equalizzatore", testi.equalizzatore, s.eqAttivo) { cambia(s.copy(eqAttivo = it)) }
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(Modifier.fillMaxWidth().alpha(if (s.eqAttivo) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Preset.entries.forEach { p ->
@@ -85,7 +87,7 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false, indietro
             }
             Spacer(Modifier.height(16.dp))
             RigaInterruttore("Volume uniforme", "Porta tutti i brani allo stesso livello (dal volume dichiarato da YouTube)", s.volumeUniforme) { cambia(s.copy(volumeUniforme = it)) }
-            RigaInterruttore("Compressione leggera", "Avvicina i passaggi piano e forte: utile in auto e con i brani di SoundCloud", s.compressione) { cambia(s.copy(compressione = it)) }
+            RigaInterruttore("Compressione leggera", testi.compressioneAudio, s.compressione) { cambia(s.copy(compressione = it)) }
             IntestazioneSezione("Passaggio tra i brani")
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 2, 4, 6, 8, 10).forEach { sec ->

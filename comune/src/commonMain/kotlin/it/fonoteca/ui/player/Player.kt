@@ -135,9 +135,16 @@ fun CopertinaPlayer(url: String?, modifier: Modifier = Modifier, chiave: String?
                 if (url != null) AsyncImage(url, contentDescription = "Copertina", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
                     onSuccess = { caricata = true }, onError = { caricata = true })
             }
-            if (tema.id == IdTema.SEGNALE) Canvas(Modifier.matchParentSize()) {
-                // Righe del monitor sopra la copertina.
-                var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, 1.5f)); y += 5f }
+            if (tema.id == IdTema.SEGNALE) {
+                val scala = LocalScalaSfondi.current
+                Canvas(Modifier.matchParentSize()) {
+                    // Righe del monitor sopra la copertina: sul telefono 1,5 px ogni 5. Su un altro schermo alla sua
+                    // scala (mai più sottili di un pixel), con lo stesso scuro medio.
+                    val spessore = scala.px(1.5f)
+                    val passo = maxOf(scala.px(5f), spessore + 1f)
+                    val alfa = if (scala.pixel == 1f) 0.18f else 0.18f * (1.5f / 5f) * passo / spessore
+                    var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = alfa), Offset(0f, y), Size(size.width, spessore)); y += passo }
+                }
             }
         }
     }

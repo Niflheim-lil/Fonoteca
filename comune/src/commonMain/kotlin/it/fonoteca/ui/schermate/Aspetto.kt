@@ -96,7 +96,7 @@ fun SchermataAspetto(impostazioni: ImpostazioniAspetto, temaAttuale: IdTema, cam
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Riduci animazioni", style = tema.stileTesto(16.sp, FontWeight.SemiBold))
-                        Text("Fondo fermo e passaggi calmi, per risparmiare batteria. Vale per tutti i temi.",
+                        Text(it.fonoteca.ui.LocalTestiPiattaforma.current.riduciAnimazioniAspetto,
                             style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                     }
                     Spacer(Modifier.width(12.dp))

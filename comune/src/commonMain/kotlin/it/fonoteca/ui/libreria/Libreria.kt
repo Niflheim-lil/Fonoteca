@@ -29,6 +29,7 @@ import it.fonoteca.sorgenti.Album
 import it.fonoteca.ui.IntestazioneTabella
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalPartiPiattaforma
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
@@ -66,6 +67,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val misure = LocalMisureElenco.current
+    val testi = LocalTestiPiattaforma.current
     var sezione by rememberSaveable { mutableStateOf(SezioneLibreria.GENERALE) }
     var filtro by rememberSaveable { mutableStateOf(FiltroPlaylist.TUTTE) }
     var nuova by remember { mutableStateOf(false) }
@@ -120,7 +122,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 item { IntestazioneSezione("Brani preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }
                 if (preferiti.isEmpty()) item {
                     Column {
-                        Text("Tocca il cuore su un brano: lo ritrovi qui, anche senza account.",
+                        Text(testi.preferitiVuoti,
                             style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 4.dp))
                         // Senza la pagina dello zip (il PC) il tasto non compare.
                         if (parti.importaSpotify != null) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
@@ -150,7 +152,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
-                StatoVuoto("Nessun album preferito", "Tocca il cuore nella pagina di un album: resta qui anche se non lo scarichi.")
+                StatoVuoto("Nessun album preferito", testi.albumPreferitiVuoti)
             else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
             SezioneLibreria.PLAYLIST -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +170,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 val account by app.account.stato.collectAsState()
                 val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
-                if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
+                if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", testi.playlistVuote)
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
                     elementiInColonne(visibili, misure.colonne, { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
@@ -239,9 +241,17 @@ fun PannelloAccount() {
     val app = LocalServizi.current
     val parti = LocalPartiPiattaforma.current
     val nav = LocalNavigazione.current
+    val testi = LocalTestiPiattaforma.current
     val account by app.account.stato.collectAsState()
+    // Senza account né pagina di accesso (il PC) non c'è niente da collegare: al posto del pannello, una riga che dice
+    // quando arriva. Sul telefono la riga non c'è (testo null) e il pannello resta com'è.
+    val inArrivo = testi.accessoYtmInArrivo
+    if (inArrivo != null && parti.accessoYtm == null && !account.collegato) {
+        Text(inArrivo, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(vertical = 4.dp))
+        return
+    }
     var conferma by remember { mutableStateOf(false) }
-    if (conferma) FinestraConferma("Scollegare YouTube Music?", "${Marchio.NOME} dimentica la chiave di accesso. Libreria e playlist sul telefono restano.", "Scollega") { si ->
+    if (conferma) FinestraConferma("Scollegare YouTube Music?", testi.scollegaYtm, "Scollega") { si ->
         conferma = false; if (si) app.account.esci()
     }
     Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -291,7 +301,7 @@ private fun PlaylistAccount(soloQuesta: Boolean) {
                 }
             }
         }
-        if (!soloQuesta) IntestazioneSezione("Sul telefono")
+        if (!soloQuesta) IntestazioneSezione(LocalTestiPiattaforma.current.playlistQui)
     }
 }
 
@@ -353,7 +363,7 @@ fun PaginaPlaylistLocale(id: Long) {
     if (finestraImmagine && apriGalleria != null) FinestraImmaginePlaylist(ImmaginiPlaylist.sceltaAMano(p.copertina), scegli = apriGalleria,
         automatica = { app.libreria.immagineAutomatica(id) }, chiudi = { finestraImmagine = false })
     if (rinomina) FinestraNome("Rinomina playlist", p.nome, "Salva") { n -> rinomina = false; if (n != null) app.libreria.rinomina(id, n) }
-    if (conferma) FinestraConferma("Eliminare «${p.nome}»?", "La playlist sparisce dalla Libreria. I brani restano dove sono (preferiti, archivio).", "Elimina") { si ->
+    if (conferma) FinestraConferma("Eliminare «${p.nome}»?", LocalTestiPiattaforma.current.eliminaPlaylist, "Elimina") { si ->
         conferma = false; if (si) { app.libreria.elimina(id); nav.indietro() }
     }
     val brani = lista.map { it.brano() }

@@ -34,10 +34,14 @@ class AzioniFinestraPc(
     private val suono: SuonoPc? = null,
     /** Solo nelle cartelle di prova: serve un brano della libreria da un file (SUONA <chiave> <file>). */
     private val risolutoreDiProva: RisolutoreDiProva? = null,
+    /** I fotogrammi disegnati dalla finestra, per STATO. */
+    private val fotogrammi: ContatoreFotogrammi? = null,
     private val trovaBrano: suspend (String) -> Brano? = { null },
 ) : AzioniFinestra {
     var stato: WindowState? = null
     @Volatile var finestra: Frame? = null
+    /** Finestra ridotta a icona o nascosta, con sfondi e animazioni fermi (lo assegna la Window). */
+    var ferma = false
     var uscitaRichiesta by mutableStateOf(false)
         private set
     /** L'ultima misura della finestra fuori dalla striscia (la aggiorna Main): Coda e Testo della striscia la rimettono. */
@@ -81,8 +85,12 @@ class AzioniFinestraPc(
             inPausa = lettore?.let { !it.inRiproduzione },
             inCaricamento = lettore?.inCaricamento,
             livelloDb = suono?.motore?.livelloUscitaDb,
+            ferma = ferma,
+            fotogrammi = fotogrammi?.disegnati,
         )
     }
+
+    override fun riduci() { suInterfaccia { stato?.isMinimized = true } }
 
     override fun suona(cosa: String): String {
         val s = suono ?: return "ERRORE nessun lettore"

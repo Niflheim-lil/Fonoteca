@@ -1,8 +1,11 @@
 package it.fonoteca.pc
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -24,10 +27,12 @@ import it.fonoteca.pc.suono.RisolutoreAudio
 import it.fonoteca.pc.suono.RisolutorePc
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.AzioniFinestraPc
+import it.fonoteca.pc.ui.ContatoreFotogrammi
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.RadicePc
 import it.fonoteca.pc.ui.StatoGuscioPc
+import it.fonoteca.pc.ui.finestraFerma
 import it.fonoteca.sorgenti.Rete
 import java.io.File
 import java.util.Timer
@@ -59,7 +64,8 @@ fun main() {
     // Una sola copia di sicurezza per la sezione delle Impostazioni e per il socket.
     val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
     val guscio = StatoGuscioPc()
-    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    val fotogrammi = ContatoreFotogrammi()
+    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
     try {
         istanza.ascolta(Comandi(azioni, cartella))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -84,7 +90,12 @@ fun main() {
             Window(onCloseRequest = ::exitApplication, title = Marchio.NOME, state = stato,
                 onPreviewKeyEvent = { it.type == KeyEventType.KeyDown && guscio.premuto(it.key) }) {
                 SideEffect { azioni.finestra = window }
-                RadicePc(servizi, avvisi, copia, suono.finestra) { GuscioPc(guscio, avvisi, allarga = azioni::allarga) }
+                // Ridotta a icona o nascosta: sfondi e animazioni fermi, niente disegni in sottofondo.
+                val ferma = finestraFerma(stato, window)
+                SideEffect { azioni.ferma = ferma }
+                Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
+                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma) { GuscioPc(guscio, avvisi, allarga = azioni::allarga) }
+                }
             }
         }
     } finally {

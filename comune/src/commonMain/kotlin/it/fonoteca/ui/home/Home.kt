@@ -25,6 +25,7 @@ import it.fonoteca.home.brano
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.LocalMisureElenco
+import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.Testata
 import it.fonoteca.ui.elementiInColonne
@@ -138,6 +139,7 @@ private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean,
     val tema = LocalTema.current
     val app = LocalServizi.current
     val r = LocalRiproduzione.current
+    val testi = LocalTestiPiattaforma.current
     val scaricati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val brani = remember(scaricati) { scaricati.filter { it.file != null }.map { it.branoArchiviato() } }
     Pannello(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -152,7 +154,7 @@ private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean,
                 style = tema.stileTesto(14.sp), modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                if (brani.isEmpty()) "Intanto puoi usare la Libreria. I brani che scarichi si ascoltano anche senza rete."
+                if (brani.isEmpty()) testi.senzaReteSenzaScaricati
                 else if (brani.size == 1) "Intanto puoi ascoltare il brano che hai scaricato."
                 else "Intanto puoi ascoltare i ${brani.size} brani che hai scaricato.",
                 style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(top = 4.dp),

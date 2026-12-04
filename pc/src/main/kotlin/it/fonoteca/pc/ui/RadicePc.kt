@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +28,8 @@ import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.PartiPiattaforma
+import it.fonoteca.ui.LocalTestiPiattaforma
+import it.fonoteca.ui.tema.LocalScalaSfondi
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.RadiceTema
 import kotlinx.coroutines.delay
@@ -53,10 +56,12 @@ class SuonoFinestra(val lettore: Lettore, val volume: VolumePc, val livello: () 
 
 /**
  * La radice della finestra, come setContent in MainActivity: temi, servizi, avvisi e parti della piattaforma, il
- * lettore (LocalRiproduzione) e il volume dell'app dal [suono]. Senza suono (le prove e le foto che non lo usano)
+ * lettore (LocalRiproduzione) e il volume dell'app dal [suono], i testi del PC ([TESTI_PC]) e la scala degli sfondi
+ * per la densità della finestra. Senza suono (le prove e le foto che non lo usano)
  * LocalRiproduzione è null e le schermate comuni reggono lo stesso (comandi spenti, barra del lettore vuota). La usa
  * anche lo strumento delle foto, così le foto mostrano la stessa radice della finestra. [copia] la passa Main, che la
- * dà anche al socket; le prove e le foto che non la toccano usano quella predefinita.
+ * dà anche al socket; le prove e le foto che non la toccano usano quella predefinita. [ferma] (finestra ridotta a icona
+ * o nascosta, [finestraFerma]) ferma sfondi e animazioni come "Riduci animazioni".
  */
 @Composable
 fun RadicePc(
@@ -64,16 +69,21 @@ fun RadicePc(
     avvisi: Avvisatore,
     copia: CopiaFinestra = remember(servizi, avvisi) { CopiaFinestra(CopiaPc(servizi), avvisi) },
     suono: SuonoFinestra? = null,
+    ferma: Boolean = false,
     contenuto: @Composable () -> Unit,
 ) {
     val parti = remember(copia) { partiPc(copia) }
-    RadiceTema(servizi.temi, animazioniDiSistemaSpente = false, livello = suono?.livello ?: SENZA_LIVELLO) {
+    val densita = LocalDensity.current.density
+    val scala = remember(densita) { scalaSfondiPc(densita) }
+    RadiceTema(servizi.temi, animazioniDiSistemaSpente = ferma, livello = suono?.livello ?: SENZA_LIVELLO) {
         CompositionLocalProvider(
             LocalRiproduzione provides suono?.lettore,
             LocalVolumePc provides suono?.volume,
             LocalServizi provides servizi,
             LocalAvvisi provides avvisi,
             LocalPartiPiattaforma provides parti,
+            LocalTestiPiattaforma provides TESTI_PC,
+            LocalScalaSfondi provides scala,
             content = contenuto,
         )
     }

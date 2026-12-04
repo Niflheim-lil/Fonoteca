@@ -28,7 +28,10 @@ import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.schermate.StatoCerca
+import it.fonoteca.sorgenti.ModoRadio
 import it.fonoteca.ui.tema.IdTema
+import it.fonoteca.ui.tema.LocalScalaSfondi
+import it.fonoteca.ui.tema.ScalaSfondi
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.AfterClass
@@ -240,6 +243,59 @@ class FinestraTest {
             assertTrue("SoundCloud" in testi)
             assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
             assertFalse("Collega" in testi)
+        }
+    }
+
+    /**
+     * W9: Impostazioni, Libreria (con le sue sezioni), Coda, Audio e Home del PC senza parole del telefono; la precarica
+     * nascosta e, al posto del pannello di YouTube Music, la riga che dice che arriva.
+     */
+    @Test fun lePagineDelPcNonParlanoDelTelefono() {
+        fun controlla(dove: String, testi: List<String>) {
+            assertTrue("$dove: $testi", testi.isNotEmpty())
+            testi.forEach { assertFalse("$dove: $it", PAROLE_DEL_TELEFONO.containsMatchIn(it)) }
+        }
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            scenaConSuono(StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }, suono, 1000, 3000).use { s ->
+                s.assesta()
+                val t = s.testi()
+                controlla("Impostazioni", t)
+                assertTrue(t.toString(), t.containsAll(listOf(TESTI_PC.riduciAnimazioni, TESTI_PC.compressione, TESTI_PC.accessoYtmInArrivo!!,
+                    TESTI_PC.modoRadio(ModoRadio.PREFERITI))))
+                assertFalse("Brano dopo pronto in anticipo" in t)
+                assertFalse("YOUTUBE MUSIC" in t)
+            }
+            val libreria = StatoGuscioPc(Scheda.LIBRERIA)
+            scenaConSuono(libreria, suono, 1000, 750).use { s ->
+                s.assesta()
+                controlla("Libreria", s.testi())
+                for (sezione in listOf("Album preferiti", "Playlist")) {
+                    s.clicSu(sezione)
+                    s.assesta()
+                    controlla("Libreria, $sezione", s.testi())
+                }
+            }
+            scenaConSuono(StatoGuscioPc(Scheda.HOME).apply { pannello.scegli(Linguetta.CODA) }, suono, 1280, 800).use { s ->
+                s.assesta()
+                controlla("Home con la Coda", s.testi())
+            }
+            scenaConSuono(StatoGuscioPc(Scheda.CERCA).apply { navigazione.apri(Destinazione.Audio) }, suono, 1000, 1400).use { s ->
+                s.assesta()
+                val t = s.testi()
+                controlla("Audio", t)
+                assertTrue(t.toString(), t.containsAll(listOf(TESTI_PC.equalizzatore, TESTI_PC.compressioneAudio)))
+            }
+        }
+    }
+
+    /** W9: la scala degli sfondi segue la densità della finestra (Windows al 100, 125, 150 %). */
+    @Test fun laScalaDegliSfondiSegueLaDensita() {
+        for (d in listOf(1f, 1.25f, 1.5f)) {
+            var vista: ScalaSfondi? = null
+            ScenaSenzaSchermo(400, 300, d) { RadicePc(servizi, avvisi) { vista = LocalScalaSfondi.current } }.use { it.assesta() }
+            assertEquals(scalaSfondiPc(d), vista)
+            assertEquals(d / 2.75f, vista!!.pixel, 0.0001f)
+            assertTrue(vista.suMisura)
         }
     }
 

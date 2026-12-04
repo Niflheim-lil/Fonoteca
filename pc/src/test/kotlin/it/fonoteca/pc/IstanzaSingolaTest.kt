@@ -37,6 +37,8 @@ private class AzioniFinte : AzioniFinestra {
     @Volatile var pause = 0
     override fun suona(cosa: String): String { suonati += cosa; return if (cosa == "rotto") "ERRORE né una chiave né un file" else "OK" }
     override fun pausa() { pause++ }
+    @Volatile var riduzioni = 0
+    override fun riduci() { riduzioni++ }
 }
 
 class IstanzaSingolaTest {
@@ -132,7 +134,7 @@ class IstanzaSingolaTest {
             assertEquals("OK", IstanzaSingola.invia(dati, "SCHEDA cerca"))
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
-            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19,\"ascolti\":72},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", stato)
+            assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19,\"ascolti\":72},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
@@ -156,10 +158,11 @@ class ComandiTest {
         val roaming = cartelle.newFolder("roaming")
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
-        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "IN_ASCOLTO apri", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA")) {
+        for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "IN_ASCOLTO apri", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA", "RIDUCI")) {
             assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
         }
         assertEquals(0, azioni.uscite)
+        assertEquals("la finestra di Claudio non si riduce da fuori", 0, azioni.riduzioni)
         assertEquals("la libreria vera non si tocca da fuori", emptyList<Any>(), azioni.copie)
         assertEquals(Scheda.HOME, azioni.scheda)
         assertEquals(1280 to 800, azioni.misura)
@@ -192,6 +195,8 @@ class ComandiTest {
         assertEquals("OK", comandi.esegui("in_ascolto chiudi"))
         assertFalse(azioni.inAscolto)
         assertTrue(comandi.esegui("IN_ASCOLTO").startsWith("ERRORE uso"))
+        assertEquals("OK", comandi.esegui("riduci"))
+        assertEquals(1, azioni.riduzioni)
         assertEquals("OK", comandi.esegui("ESCI"))
         assertEquals(1, azioni.uscite)
     }
@@ -240,9 +245,11 @@ class ComandiTest {
     @Test fun statoJsonEscapaIlTesto() {
         val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
         assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"inAscolto\":false,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null," +
-            "\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null}", json)
+            "\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null}", json)
         val conLettore = StatoFinestra(1, 2, "HOME", emptyList(), brano = "Tono", posizioneMs = 1250, inPausa = false, inCaricamento = false, livelloDb = -9.034).json()
-        assertTrue(conLettore, conLettore.endsWith("\"posizioneMs\":1250,\"inPausa\":false,\"inCaricamento\":false,\"livelloDb\":-9.0}"))
+        assertTrue(conLettore, conLettore.endsWith("\"posizioneMs\":1250,\"inPausa\":false,\"inCaricamento\":false,\"livelloDb\":-9.0,\"ferma\":null,\"fotogrammi\":null}"))
+        val ferma = StatoFinestra(1, 2, "HOME", emptyList(), ferma = true, fotogrammi = 1234).json()
+        assertTrue(ferma, ferma.endsWith(",\"ferma\":true,\"fotogrammi\":1234}"))
         val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto", inAscolto = true).json()
         assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\",\"inAscolto\":true,"))
     }
