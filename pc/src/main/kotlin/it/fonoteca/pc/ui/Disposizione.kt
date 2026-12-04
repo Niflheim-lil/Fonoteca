@@ -102,7 +102,7 @@ data class FormaInAscolto(val bassa: Boolean, val affiancata: Boolean, val coper
 
 /**
  * La forma della vista In ascolto per [larghezza] x [altezza] dp (tutta la finestra), sapendo quella di [prima] per
- * l'isteresi a 520 dp. In colonna la copertina prende l'altezza che il player le lascia, fino a 480 dp, e non più della
+ * l'isteresi a 520 dp. In colonna la copertina prende l'altezza che il player le lascia (tolto il margine sotto), fino a 480 dp, e non più della
  * larghezza; bassa e da 640 dp di larghezza (con l'isteresi) va accanto ai comandi, più stretta, sotto 640 sparisce.
  */
 fun formaInAscolto(larghezza: Float, altezza: Float, prima: FormaInAscolto? = null): FormaInAscolto {
@@ -110,7 +110,7 @@ fun formaInAscolto(larghezza: Float, altezza: Float, prima: FormaInAscolto? = nu
     val bassa = !sopra(altezza, m.ALTEZZA_IN_ASCOLTO_BASSA, prima?.let { !it.bassa })
     val l = larghezza.dp
     if (!bassa) {
-        val copertina = minOf(altezza.dp - m.PLAYER_SENZA_COPERTINA, m.COPERTINA_MASSIMA, l - m.MARGINE_COPERTINA_COLONNA).coerceAtLeast(0.dp)
+        val copertina = minOf(altezza.dp - m.MARGINE_SOTTO_IN_ASCOLTO - m.PLAYER_SENZA_COPERTINA, m.COPERTINA_MASSIMA, l - m.MARGINE_COPERTINA_COLONNA).coerceAtLeast(0.dp)
         return FormaInAscolto(false, false, copertina, minOf(maxOf(copertina + m.MARGINE_COPERTINA_COLONNA, 440.dp), m.PLAYER_MASSIMO, l))
     }
     if (!sopra(larghezza, m.LARGHEZZA_ICONE, prima?.takeIf { it.bassa }?.affiancata)) return FormaInAscolto(true, false, 0.dp, minOf(m.PLAYER_MASSIMO, l))

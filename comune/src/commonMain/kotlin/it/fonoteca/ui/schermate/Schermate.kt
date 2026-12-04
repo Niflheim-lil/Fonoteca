@@ -160,11 +160,13 @@ private fun ContenutoRiga(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Negli album il numero della traccia al posto della copertina (che è già in testa alla pagina).
-        // In tabella il numero ha la sua colonna (la stessa dell'intestazione) e la copertina, se c'è, un lato più piccolo.
+        // In tabella il numero ha la sua colonna (la stessa dell'intestazione) e la copertina un lato più piccolo. Le righe
+        // senza numero (preferiti, playlist) hanno sempre la colonna, anche con la copertina mancante (segnaposto), come
+        // l'intestazione; quelle con il numero (l'album) non l'hanno.
         if (inTabella) {
             Text(numero?.toString() ?: "", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.width(it.fonoteca.ui.ColonneTabella.NUMERO))
-            if (copertina != null) { Copertina(copertina, misure.copertinaTabella); Spacer(Modifier.width(it.fonoteca.ui.ColonneTabella.COPERTINA_E_SPAZIO - misure.copertinaTabella)) }
+            if (copertina != null || numero == null) { Copertina(copertina, misure.copertinaTabella); Spacer(Modifier.width(it.fonoteca.ui.ColonneTabella.COPERTINA_E_SPAZIO - misure.copertinaTabella)) }
         } else {
             if (numero != null && copertina == null) Text("$numero", style = tema.stileNumeri(14.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(36.dp))
             else Copertina(copertina, misure.copertinaRiga)

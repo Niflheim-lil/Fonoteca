@@ -54,7 +54,11 @@ fun VistaInAscolto(stato: StatoGuscioPc, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.background(tema.colori.fondo).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         SfondoTema(tema, Modifier.matchParentSize())
         val f = stato.formaInAscolto(maxWidth.value, maxHeight.value)
-        Row(Modifier.fillMaxSize()) {
+        // Sotto la riga Testo, Audio, Coda, Timer un po' d'aria (decisione del 03/12): tutta la riga (player e veli ai lati) finisce
+        // più in alto, così i tre veli hanno la stessa altezza; la striscia che resta ha lo stesso velo in fondo, senza stacchi.
+        Box(Modifier.fillMaxWidth().height(MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO).align(Alignment.BottomCenter)
+            .background(tema.colori.fondo.copy(alpha = VELO_IN_FONDO)))
+        Row(Modifier.fillMaxSize().padding(bottom = MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO)) {
             VeloInBasso(Modifier.weight(1f))
             if (f.affiancata) {
                 val b = LocalRiproduzione.current?.stato?.collectAsState()?.value?.brano
@@ -64,11 +68,7 @@ fun VistaInAscolto(stato: StatoGuscioPc, modifier: Modifier = Modifier) {
                 }
             }
             Box(Modifier.width(f.larghezzaPlayer).fillMaxHeight()) {
-                // Sotto la riga Testo, Audio, Coda, Timer un po' d'aria (decisione del 03/12): il player finisce più in alto e la
-                // striscia che resta ha lo stesso velo in fondo, senza stacchi con i lati.
-                Box(Modifier.fillMaxWidth().height(MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO).align(Alignment.BottomCenter)
-                    .background(tema.colori.fondo.copy(alpha = VELO_IN_FONDO)))
-                PlayerScorrevole(if (f.affiancata) 0.dp else f.copertina, Modifier.fillMaxSize().padding(bottom = MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO)) {
+                PlayerScorrevole(if (f.affiancata) 0.dp else f.copertina, Modifier.fillMaxSize()) {
                     PlayerDelPc(stato, chiudi = stato::chiudiInAscolto, copertina = if (f.affiancata) 0.dp else f.copertina, indietroAttivo = true)
                 }
             }

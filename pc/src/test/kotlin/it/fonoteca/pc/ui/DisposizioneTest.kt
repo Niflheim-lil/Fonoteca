@@ -234,14 +234,14 @@ class StatoPannelloTest {
         assertEquals(Linguetta.TESTO, p.visibile(a1280))
     }
 
-    /** Le soglie di altezza della vista In ascolto: grande sopra 680, ridotta fra 520 e 680, sotto accanto o senza. */
+    /** Le soglie di altezza della vista In ascolto: grande sopra 680, ridotta fra 520 e 680, sotto accanto o senza (28 dp in meno per il margine sotto). */
     @Test fun laCopertinaDellaVistaInAscoltoSegueLAltezza() {
         val grande = formaInAscolto(1280f, 800f)
-        assertEquals(FormaInAscolto(bassa = false, affiancata = false, copertina = 440.dp, larghezzaPlayer = 480.dp), grande)
-        assertEquals("1000 x 750", 390.dp, formaInAscolto(1000f, 750f).copertina)
-        assertEquals("a 680 comincia la copertina grande", 320.dp, formaInAscolto(1000f, 680f).copertina)
+        assertEquals(FormaInAscolto(bassa = false, affiancata = false, copertina = 412.dp, larghezzaPlayer = 452.dp), grande)
+        assertEquals("1000 x 750", 362.dp, formaInAscolto(1000f, 750f).copertina)
+        assertEquals("a 680 comincia la copertina grande", 292.dp, formaInAscolto(1000f, 680f).copertina)
         assertEquals("non oltre 480", 480.dp, formaInAscolto(1920f, 1080f).copertina)
-        assertEquals("fra 520 e 680 ridotta", 240.dp, formaInAscolto(1000f, 600f).copertina)
+        assertEquals("fra 520 e 680 ridotta", 212.dp, formaInAscolto(1000f, 600f).copertina)
         val stretta1000 = formaInAscolto(400f, 1000f)
         assertEquals("la copertina non è più larga della finestra", 360.dp, stretta1000.copertina)
         assertEquals(400.dp, stretta1000.larghezzaPlayer)
@@ -249,7 +249,7 @@ class StatoPannelloTest {
         assertTrue(bassa.bassa && bassa.affiancata)
         assertEquals("accanto: al massimo come la più piccola della ridotta, così scendendo non cresce", 160.dp, bassa.copertina)
         assertEquals("il player prende il resto, al massimo 520", 520.dp, bassa.larghezzaPlayer)
-        assertEquals("a 532 la ridotta è di 172", 172.dp, formaInAscolto(1000f, 532f).copertina)
+        assertEquals("a 532 la ridotta è di 144", 144.dp, formaInAscolto(1000f, 532f).copertina)
         assertEquals("sotto la soglia la copertina non è più grande", 160.dp, formaInAscolto(1000f, 507f, formaInAscolto(1000f, 532f)).copertina)
         val stretta = formaInAscolto(560f, 460f)
         assertTrue(stretta.bassa && !stretta.affiancata)
