@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.LocalMisureElenco
+import it.fonoteca.ui.MisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.home.SchermataHome
@@ -239,9 +241,11 @@ fun GuscioPc(
     val brano = LocalRiproduzione.current?.stato?.collectAsState()?.value?.brano
 
     BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo)) {
-        val d = stato.misura(maxWidth.value, maxHeight.value)
+        val larghezza = maxWidth
+        val d = stato.misura(larghezza.value, maxHeight.value)
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
+        val misurePannello = remember(d.fascia) { misureElencoPc(d.fascia, MisureFinestra.PANNELLO) }
         val apriInAscolto = stato::apriInAscolto
         CompositionLocalProvider(LocalNavigazione provides stato.navigazione) {
             OspiteAzioniBrano {
@@ -270,17 +274,20 @@ fun GuscioPc(
                             }
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
-                                    Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) { corpo() }
+                                    val misure = remember(d, larghezza, visibile) { misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null)) }
+                                    Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) {
+                                        CompositionLocalProvider(LocalMisureElenco provides misure) { corpo() }
+                                    }
                                 }
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
                                 GestoIndietro(pannello.aPaginaIntera(d)) { pannello.chiudi() }
                                 if (visibile != null && !d.pannelloAccanto) {
-                                    PannelloLinguette(stato, custode, brano != null, Modifier.fillMaxSize().background(tema.colori.fondo))
+                                    PannelloLinguette(stato, custode, brano != null, Modifier.fillMaxSize().background(tema.colori.fondo), misurePannello)
                                 }
                             }
                             if (visibile != null && d.pannelloAccanto) {
                                 Divisore(verticale = true)
-                                PannelloLinguette(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight())
+                                PannelloLinguette(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
                             }
                         }
                         BarraLettore(d, visibile, apriLinguetta, apriInAscolto)
@@ -478,6 +485,7 @@ private fun PannelloLinguette(
     custode: SaveableStateHolder,
     conBrano: Boolean,
     modifier: Modifier,
+    misure: MisureElenco,
 ) {
     val tema = LocalTema.current
     val pannello = stato.pannello
@@ -500,7 +508,7 @@ private fun PannelloLinguette(
         Divisore(verticale = false)
         val l = pannello.linguetta
         custode.SaveableStateProvider("pannello ${l.name}") {
-            Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
                 if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota)
                 else when (l) {
                     Linguetta.CODA -> {
@@ -510,7 +518,7 @@ private fun PannelloLinguette(
                     Linguetta.TESTO -> SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
                     Linguetta.IN_ASCOLTO -> PlayerNelPannello(stato)
                 }
-            }
+            } }
         }
     }
 }

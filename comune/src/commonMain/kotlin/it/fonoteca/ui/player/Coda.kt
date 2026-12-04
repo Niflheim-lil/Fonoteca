@@ -78,6 +78,7 @@ private data class VoceVista(val uid: String, val brano: Brano)
 @Composable
 fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtra: @Composable RowScope.(List<Brano>) -> Unit = {}) {
     val tema = LocalTema.current
+    val misure = it.fonoteca.ui.LocalMisureElenco.current
     val r = LocalRiproduzione.current
     val coda by (r?.coda ?: remember { MutableStateFlow(StatoCoda()) }).collectAsState()
     val ricercaRadio by (r?.ricercaRadio ?: remember { MutableStateFlow<RicercaRadio?>(null) }).collectAsState()
@@ -143,7 +144,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                         primaDellaRadio -> TitoloCoda("Dalla radio") { AzioneTesto("Togli i suggerimenti") { r?.togliSuggerimenti() } }
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(64.dp)
+                        Modifier.fillMaxWidth().height(misure.altezzaRiga)
                             .then(if (trascinato) Modifier.shadow(8.dp, tema.forme.pannello) else Modifier)
                             .background(when { trascinato -> tema.colori.pannello; inAscolto -> tema.colori.accento.copy(alpha = 0.08f); else -> androidx.compose.ui.graphics.Color.Transparent }, tema.forme.piccola)
                             .clickable(onClickLabel = "Suona ${v.brano.titolo}") { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }
@@ -152,7 +153,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                     ) {
                         if (inAscolto) Box(Modifier.width(3.dp).height(40.dp).background(tema.colori.accento)) else Spacer(Modifier.width(3.dp))
                         Spacer(Modifier.width(8.dp))
-                        Copertina(v.brano.copertina, 44.dp)
+                        Copertina(v.brano.copertina, misure.copertinaCoda)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(v.brano.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold, if (inAscolto) tema.colori.accento else tema.colori.testo),

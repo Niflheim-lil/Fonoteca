@@ -26,10 +26,13 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
+import it.fonoteca.ui.IntestazioneTabella
+import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
+import it.fonoteca.ui.elementiInColonne
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.FilaAlbum
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -62,6 +65,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
     val parti = LocalPartiPiattaforma.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
+    val misure = LocalMisureElenco.current
     var sezione by rememberSaveable { mutableStateOf(SezioneLibreria.GENERALE) }
     var filtro by rememberSaveable { mutableStateOf(FiltroPlaylist.TUTTE) }
     var nuova by remember { mutableStateOf(false) }
@@ -128,9 +132,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                         Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
                         it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
                     } }
+                    if (misure.tabella) item { IntestazioneTabella(conCopertina = true) }
                     itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
                         val b = brani[i]
-                        RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) }
+                        RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                            numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella) b.album.orEmpty() else null, inTabella = misure.tabella) { r?.suona(brani, i) }
                     }
                 }
                 if (albumPreferiti.isNotEmpty()) {
@@ -164,7 +170,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
                 if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", "Creane una, o aggiungi brani dal menu ⋯. Le playlist di Spotify si importano con Importa; quelle di altri (link) compaiono tra le Seguite.")
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    items(visibili, key = { it.id }) { p ->
+                    elementiInColonne(visibili, misure.colonne, { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
                             Copertina(p.copertina, 52.dp)
                             Spacer(Modifier.width(12.dp))
@@ -302,8 +308,9 @@ fun albumDaArchivio(l: List<BranoArchiviato>): List<Pair<Album, Int>> = l.filter
 @Composable
 private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Album) -> Unit) {
     val tema = LocalTema.current
+    val colonne = LocalMisureElenco.current.colonne
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
-        items(l, key = { it.id }) { a ->
+        elementiInColonne(l, colonne, { it.id }) { a ->
             Row(Modifier.fillMaxWidth().height(72.dp).clickable { apri(a) }, verticalAlignment = Alignment.CenterVertically) {
                 Copertina(a.copertina, 56.dp)
                 Spacer(Modifier.width(12.dp))
@@ -326,6 +333,7 @@ fun PaginaPlaylistLocale(id: Long) {
     val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
+    val tabella = LocalMisureElenco.current.tabella
     val pl by app.db.playlistViste().playlist(id).collectAsState(initial = null)
     val entita by app.db.playlistViste().brani(id).collectAsState(initial = emptyList())
     var lista by remember(entita) { mutableStateOf(entita) }
@@ -370,11 +378,16 @@ fun PaginaPlaylistLocale(id: Long) {
             }
         }
         item(key = "comandi") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
-                it.fonoteca.ui.pagine.PulsanteScarica(brani)
-                AzioneTesto("Rinomina") { rinomina = true }
-                AzioneTesto("Elimina") { conferma = true }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
+                    it.fonoteca.ui.pagine.PulsanteScarica(brani)
+                    AzioneTesto("Rinomina") { rinomina = true }
+                    AzioneTesto("Elimina") { conferma = true }
+                }
+                // Nello stesso elemento dei comandi: gli indici dei brani, che il riordino conta, non cambiano. Dopo il menu ⋯
+                // della riga hanno posto i tasti Togli (48 dp) e Trascina (44 dp).
+                if (tabella && brani.isNotEmpty()) IntestazioneTabella(conCopertina = true, codaExtra = 92.dp)
             }
         }
         if (brani.isEmpty()) item { Text("Playlist vuota: aggiungi brani dal menu ⋯ di qualunque brano.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
@@ -383,7 +396,10 @@ fun PaginaPlaylistLocale(id: Long) {
                 val b = brani[i]
                 Row(Modifier.fillMaxWidth().background(if (trascinato) tema.colori.pannello else androidx.compose.ui.graphics.Color.Transparent),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) } }
+                    Box(Modifier.weight(1f)) {
+                        RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                            numero = if (tabella) i + 1 else null, album = if (tabella) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+                    }
                     TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
                         app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)
                     }

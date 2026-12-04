@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -62,13 +63,22 @@ fun VistaInAscolto(stato: StatoGuscioPc, modifier: Modifier = Modifier) {
                     CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.size(f.copertina), chiave = b?.id)
                 }
             }
-            PlayerScorrevole(if (f.affiancata) 0.dp else f.copertina, Modifier.width(f.larghezzaPlayer).fillMaxHeight()) {
-                PlayerDelPc(stato, chiudi = stato::chiudiInAscolto, copertina = if (f.affiancata) 0.dp else f.copertina, indietroAttivo = true)
+            Box(Modifier.width(f.larghezzaPlayer).fillMaxHeight()) {
+                // Sotto la riga Testo, Audio, Coda, Timer un po' d'aria (decisione del 03/12): il player finisce più in alto e la
+                // striscia che resta ha lo stesso velo in fondo, senza stacchi con i lati.
+                Box(Modifier.fillMaxWidth().height(MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO).align(Alignment.BottomCenter)
+                    .background(tema.colori.fondo.copy(alpha = VELO_IN_FONDO)))
+                PlayerScorrevole(if (f.affiancata) 0.dp else f.copertina, Modifier.fillMaxSize().padding(bottom = MisureFinestra.MARGINE_SOTTO_IN_ASCOLTO)) {
+                    PlayerDelPc(stato, chiudi = stato::chiudiInAscolto, copertina = if (f.affiancata) 0.dp else f.copertina, indietroAttivo = true)
+                }
             }
             VeloInBasso(Modifier.weight(1f))
         }
     }
 }
+
+/** L'opacità del velo in fondo al player del comune (l'ultima tappa del suo gradiente). */
+private const val VELO_IN_FONDO = 0.9f
 
 /** Lo stesso velo in basso di SchermataPlayer (55 % dell'altezza, dal trasparente al fondo), largo quanto [modifier]. */
 @Composable
@@ -76,7 +86,7 @@ private fun VeloInBasso(modifier: Modifier) {
     val fondo = LocalTema.current.colori.fondo
     Box(modifier.fillMaxHeight()) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.BottomCenter)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, fondo.copy(alpha = 0.82f), fondo.copy(alpha = 0.9f)))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, fondo.copy(alpha = 0.82f), fondo.copy(alpha = VELO_IN_FONDO)))))
     }
 }
 

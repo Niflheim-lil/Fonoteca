@@ -52,6 +52,8 @@ object MisureFinestra {
     /** Margini della vista bassa: intorno e fra copertina e player. */
     val MARGINE_IN_ASCOLTO: Dp = 32.dp
     val SPAZIO_COPERTINA_PLAYER: Dp = 40.dp
+    /** Aria sotto la riga Testo, Audio, Coda, Timer della vista In ascolto (24-32 dp, decisione di Claudio del 03/12). */
+    val MARGINE_SOTTO_IN_ASCOLTO: Dp = 28.dp
     /** Il player della vista non si allarga oltre (i comandi del telefono non vanno sparpagliati su 1280 dp). */
     val PLAYER_MASSIMO: Dp = 520.dp
 }

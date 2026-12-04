@@ -24,8 +24,10 @@ import it.fonoteca.home.Raccolta
 import it.fonoteca.home.brano
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
+import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.Testata
+import it.fonoteca.ui.elementiInColonne
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.FilaAlbum
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -43,6 +45,7 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
+    val colonne = LocalMisureElenco.current.colonne
     val c by app.home.contenuto.collectAsState()
     val aggiornando by app.home.inAggiornamento.collectAsState()
     val problema by app.home.problema.collectAsState()
@@ -87,7 +90,9 @@ fun SchermataHome(apriAspetto: () -> Unit) {
         }
         c?.consigliati?.takeIf { it.isNotEmpty() }?.let { l ->
             item { Titolo("Consigliati per te", "In base a ciò che ascolti") { r?.suona(l, 0) } }
-            itemsIndexed(l.take(6), key = { _, b -> "c" + b.id }) { i, b ->
+            // Dove c'è spazio i consigliati stanno in più colonne (ognuna con i suoi 16 dp di margine, così fra l'una e l'altra ne restano 32).
+            val consigliati = l.take(6).withIndex().toList()
+            elementiInColonne(consigliati, colonne, { "c" + it.value.id }, spazio = 0.dp) { (i, b) ->
                 Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(l, i) } }
             }
         }
@@ -169,8 +174,9 @@ private fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit
 @Composable
 private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
     val tema = LocalTema.current
-    Column(Modifier.width(128.dp).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco)) {
-        Copertina(b.copertina, 128.dp)
+    val lato = LocalMisureElenco.current.cartaBrano
+    Column(Modifier.width(lato).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco)) {
+        Copertina(b.copertina, lato)
         Text(b.titolo, style = tema.stileTesto(13.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(b.artisti.joinToString(", "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -180,10 +186,11 @@ private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
 @Composable
 private fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
     val tema = LocalTema.current
-    Column(Modifier.width(164.dp).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco)) {
-        Box(Modifier.size(164.dp).clip(tema.forme.pannello).border(1.dp, Brush.linearGradient(tema.materiale), tema.forme.pannello)) {
+    val lato = LocalMisureElenco.current.cartaRaccolta
+    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco)) {
+        Box(Modifier.size(lato).clip(tema.forme.pannello).border(1.dp, Brush.linearGradient(tema.materiale), tema.forme.pannello)) {
             Column {
-                rc.brani.take(4).chunked(2).forEach { riga -> Row { riga.forEach { Copertina(it.copertina, 82.dp, androidx.compose.ui.graphics.RectangleShape) } } }
+                rc.brani.take(4).chunked(2).forEach { riga -> Row { riga.forEach { Copertina(it.copertina, lato / 2, androidx.compose.ui.graphics.RectangleShape) } } }
             }
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, tema.colori.fondo.copy(alpha = 0.85f)))))
             Text(rc.titolo, style = tema.stileTitolo(17.sp), maxLines = 2, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))

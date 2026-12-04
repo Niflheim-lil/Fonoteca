@@ -30,9 +30,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import it.fonoteca.LocalServizi
 import it.fonoteca.Registro
 import it.fonoteca.sorgenti.*
+import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.Testata
+import it.fonoteca.ui.elementiInColonne
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -478,6 +480,7 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
     }
     // Sotto i brani di YouTube Music, solo quelli di SoundCloud che YouTube Music non ha (P1b); nessuno, nessuna intestazione.
     val soloSc = remember(r, s.sezione) { if (s.sezione == SezioneRicerca.BRANI) RilevanzaSoundCloud.soloSuSoundCloud(r) else emptyList() }
+    val colonne = LocalMisureElenco.current.colonne
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClickLabel = "Cambia ordinamento") { vm.cambiaOrdine(s.sezione) },
@@ -488,7 +491,10 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
             }
         }
         if (elementi.isEmpty() && soloSc.isEmpty()) item { Text("Nessun risultato in questa sezione.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
-        items(elementi, key = { it.chiave }) { e -> RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano) } } }
+        // Artisti, album e playlist si affiancano in più colonne dove c'è spazio; i brani restano righe intere.
+        elementiInColonne(elementi, if (s.sezione == SezioneRicerca.BRANI) 1 else colonne, { it.chiave }) { e ->
+            RigaElemento(e) { (e as? Elemento.DiBrano)?.let { suonaTrovato(it.brano) } }
+        }
         if (soloSc.isNotEmpty()) {
             item(key = "tsc") { IntestazioneSezione("Solo su SoundCloud") }
             items(soloSc, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suonaTrovato(b, soloSc) } }
@@ -523,8 +529,9 @@ private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
 private fun CartaAlbum(a: Album) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
-    Column(Modifier.width(132.dp).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }) {
-        Copertina(a.copertina, 132.dp)
+    val lato = LocalMisureElenco.current.cartaAlbum
+    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }) {
+        Copertina(a.copertina, lato)
         Spacer(Modifier.height(6.dp))
         Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(a.tipo, a.anno).joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
@@ -536,11 +543,12 @@ private fun CartaAlbum(a: Album) {
 fun RigaElemento(e: Elemento, conTipo: Boolean = false, etichetta: String? = null, alTocco: (() -> Unit)? = null) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
+    val misure = LocalMisureElenco.current
     when (e) {
         is Elemento.DiBrano -> RigaBrano(null, e.brano.titolo, dettagliDi(e), e.brano.durataSecondi, e.brano.copertina,
             etichetta = etichetta ?: if (e.video) "VIDEO" else if (conTipo) "BRANO" else null, brano = e.brano, alTocco = alTocco)
-        else -> Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }, verticalAlignment = Alignment.CenterVertically) {
-            if (e is Elemento.DiArtista) CopertinaArtista(e.artista.copertina, 48.dp) else Copertina(copertinaDi(e), 48.dp)
+        else -> Row(Modifier.fillMaxWidth().height(misure.altezzaRiga).clickable(onClickLabel = "Apri ${e.nome}") { nav.apri(destinazione(e)) }, verticalAlignment = Alignment.CenterVertically) {
+            if (e is Elemento.DiArtista) CopertinaArtista(e.artista.copertina, misure.copertinaRiga) else Copertina(copertinaDi(e), misure.copertinaRiga)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(e.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)

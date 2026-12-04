@@ -21,7 +21,9 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.*
+import it.fonoteca.ui.IntestazioneTabella
 import it.fonoteca.ui.LocalAvvisi
+import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
@@ -47,15 +49,18 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
 internal fun PaginaAlbumVista(p: PaginaAlbum) {
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
+    val tabella = LocalMisureElenco.current.tabella
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(p.album.copertina, false, p.album.tipo ?: "Album", p.album.titolo,
             listOfNotNull(p.album.artista, p.album.anno, p.dettagli).joinToString(" · "), alPlay = { r?.suona(p.brani, 0) }) }
         item { AzioniAlbum(p) }
         item { AvanzamentoScaricamento(p.brani) }
         item { Spacer(Modifier.height(8.dp)) }
+        // In tabella l'album è lo stesso per tutte le righe: niente colonna Album.
+        if (tabella) item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conAlbum = false) } }
         itemsIndexed(p.brani, key = { i, b -> "$i${b.id}" }) { i, b ->
             Box(Modifier.padding(horizontal = 16.dp)) {
-                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, copertina = null, numero = i + 1, brano = b) { r?.suona(p.brani, i) }
+                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, copertina = null, numero = i + 1, brano = b, inTabella = tabella) { r?.suona(p.brani, i) }
             }
         }
         p.album.idArtista?.let { id -> item {
@@ -108,10 +113,11 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
 @Composable
 fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit) {
     val tema = LocalTema.current
+    val lato = LocalMisureElenco.current.cartaAlbum
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(l, key = { it.id }) { a ->
-            Column(Modifier.width(132.dp).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }) {
-                Copertina(a.copertina, 132.dp)
+            Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }) {
+                Copertina(a.copertina, lato)
                 Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
             }
@@ -123,6 +129,7 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
 @Composable
 internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina: String?) {
     val r = LocalRiproduzione.current
+    val tabella = LocalMisureElenco.current.tabella
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
@@ -134,8 +141,12 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina:
             }
         }
         item { AvanzamentoScaricamento(brani) }
+        if (tabella) item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conCopertina = true) } }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->
-            Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(brani, i) } }
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                    numero = if (tabella) i + 1 else null, album = if (tabella) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+            }
         }
     }
 }
