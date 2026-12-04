@@ -63,6 +63,18 @@ fun azioneDel(t: Tasto): AzioneTasto? {
     }
 }
 
+/**
+ * Le azioni che si ripetono tenendo premuto il tasto (volume, salti di 10 s, riordino della Coda). Tutte le altre
+ * scattano una volta sola: su Windows un tasto tenuto giù manda una trentina di KeyDown al secondo, e Ctrl+→ in
+ * ripetizione aprirebbe a raffica la risoluzione di brani di YouTube (il blocco della rete di casa del 26/11).
+ */
+val AZIONI_RIPETIBILI: Set<AzioneTasto> = setOf(
+    AzioneTasto.VOLUME_SU, AzioneTasto.VOLUME_GIU, AzioneTasto.INDIETRO_10, AzioneTasto.AVANTI_10, AzioneTasto.SPOSTA_SU, AzioneTasto.SPOSTA_GIU,
+)
+
+/** Fra due KeyDown dello stesso tasto senza KeyUp (la ripetizione) passa meno di questo; oltre, il rilascio è andato perso. */
+private const val RIPETIZIONE_MASSIMA_NS = 1_500_000_000L
+
 /** L'azione della finestra per [t]: null se non c'è o se, mentre si [scrive], il tasto è del campo di testo. */
 fun azionePerLaFinestra(t: Tasto, scrive: Boolean): AzioneTasto? = azioneDel(t)?.takeUnless { scrive && it.delCampo }
 
@@ -83,11 +95,29 @@ class TastieraPc(
     private val lettore: () -> Lettore?,
     private val volume: () -> VolumePc?,
     private val allarga: () -> Unit = {},
+    private val oraNs: () -> Long = System::nanoTime,
 ) {
+    /** I tasti giù: l'istante dell'ultimo KeyDown e se la prima pressione è stata presa (la ripetizione fa lo stesso). */
+    private class Giu(var ultimoNs: Long, val preso: Boolean)
+
+    private val giu = HashMap<Key, Giu>()
+
     fun premuto(e: KeyEvent): Boolean {
+        if (e.type == KeyEventType.KeyUp) { giu.remove(e.key); return false }
         if (e.type != KeyEventType.KeyDown || e.isMetaPressed) return false
-        val azione = azionePerLaFinestra(Tasto(e.key, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed), guscio.scrive) ?: return false
-        return esegui(azione)
+        val ora = oraNs()
+        val prima = giu[e.key]?.takeIf { ora - it.ultimoNs < RIPETIZIONE_MASSIMA_NS }
+        val scrive = guscio.scrive || guscio.livelloAperto
+        val azione = azionePerLaFinestra(Tasto(e.key, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed), scrive) ?: return false
+        if (prima != null) {
+            prima.ultimoNs = ora
+            if (azione !in AZIONI_RIPETIBILI) return prima.preso
+        }
+        // Invio è di chi ha il fuoco da tastiera (un tasto raggiunto con Tab, il suo menu): la riga selezionata suona solo senza.
+        if (azione == AzioneTasto.SUONA_SELEZIONATO && guscio.fuocoSuElemento) return false
+        val preso = esegui(azione)
+        giu[e.key] = Giu(ora, preso)
+        return preso
     }
 
     fun esegui(a: AzioneTasto): Boolean {

@@ -176,6 +176,65 @@ class MouseTastieraTest {
         }
     }
 
+    /** Se la riga sparisce a metà trascinamento (la scheda cambia) il trascinamento finisce: niente etichetta appesa né disposizione bloccata. */
+    @Test fun unTrascinamentoInterrottoNonResta() {
+        val guscio = album()
+        conFinestra(guscio, conBrano = false) { s, suono, _ ->
+            s.trascina(s.centroDi("Statico"), s.centroDi("Coda vuota"), lascia = false)
+            s.assesta()
+            assertTrue(guscio.trascinamento.inCorso)
+            suSwing { guscio.scegliScheda(Scheda.CERCA) }
+            s.assesta()
+            assertFalse("la riga non è più composta", "Statico" in s.testi())
+            assertFalse("la riga è uscita: il trascinamento è chiuso", guscio.trascinamento.inCorso)
+            assertTrue("e non accoda niente", suono.lettore.coda.value.brani.isEmpty())
+        }
+    }
+
+    /** La riga selezionata che esce dalla vista (Coda chiusa) non sposta un brano a caso quando la coda cambia. */
+    @Test fun altGiuUsaLaCodaVivaNonQuellaDellUltimaComposizione() {
+        val guscio = StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
+        conFinestra(guscio, conBrano = true) { s, suono, tastiera ->
+            fun ordine() = suono.lettore.coda.value.brani.map { it.titolo }
+            s.clicIn(s.centroDi("Statico"))
+            s.assesta()
+            assertEquals(4, ordine().indexOf("Statico"))
+            // Il pannello si chiude: la riga non è più composta ma resta selezionata; un brano esce dalla coda.
+            assertTrue(s.premi(Key.Q, ctrl = true, finestra = tastiera::premuto))
+            s.assesta()
+            suSwing { suono.lettore.togli(1) }
+            s.assesta()
+            assertEquals(3, ordine().indexOf("Statico"))
+            assertTrue(s.premi(Key.DirectionDown, alt = true, finestra = tastiera::premuto))
+            s.assesta()
+            assertEquals("si sposta il brano selezionato, non quello che ha preso il suo posto", 4, ordine().indexOf("Statico"))
+        }
+    }
+
+    /** Con il menu ⋯ aperto Spazio e Invio non toccano la musica né la riga selezionata. */
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun conIlMenuApertoSpazioEInvioRestanoAlMenu() {
+        val guscio = album()
+        conFinestra(guscio, conBrano = true) { s, suono, tastiera ->
+            s.clicDestroSu("Statico")
+            s.assesta()
+            assertTrue("Suona dopo" in s.testi())
+            assertTrue(guscio.livelloAperto)
+            val comandi = suono.motore.comandi.size
+            assertFalse(tastiera.premuto(spazio()))
+            assertFalse(tastiera.premuto(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+            assertEquals(comandi, suono.motore.comandi.size)
+            s.clicSu("Aggiungi a playlist")
+            s.assesta()
+            assertTrue("Nuova playlist" in s.testi())
+            assertTrue("anche la finestra delle playlist", guscio.livelloAperto)
+            assertFalse(tastiera.premuto(spazio()))
+            s.premi(Key.Escape)
+            s.assesta()
+            assertFalse(guscio.livelloAperto)
+        }
+    }
+
     @Test fun trascinareFuoriDallaCodaNonAccoda() {
         val guscio = album()
         conFinestra(guscio, conBrano = false) { s, suono, _ ->

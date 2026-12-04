@@ -70,13 +70,13 @@ enum class SchermataScatto(val nome: String) {
     TIMER_LINGUETTA("timer linguetta"),
     /** La pagina Audio aperta dal player: equalizzatore, compressione, volume uniforme e dissolvenza. */
     AUDIO("audio"),
-    /** L'album con "Statico" selezionato da un clic e il mouse sopra "Cromo e ruggine" (il play al passaggio). */
+    /** L'album (le scene del mouse usano la prima riga, visibile anche a 1000 x 460) con "Accensione" selezionato da un clic e il mouse sopra "Frequenza notturna" (il play al passaggio). */
     RIGA_SELEZIONATA("riga selezionata"),
-    /** L'album con il menu della riga "Statico" aperto dal tasto destro. */
+    /** L'album con il menu della riga "Accensione" aperto dal tasto destro. */
     MENU_DESTRO("menu tasto destro"),
     /** La Home con il mouse sulla fila "Ascoltati di recente", scorsa di una pagina: le frecce ‹ ›. */
     FRECCE_FILA("frecce fila"),
-    /** L'album con "Statico" trascinato sopra la Coda, il mouse ancora premuto. */
+    /** L'album con "Accensione" trascinato sopra la Coda, il mouse ancora premuto. */
     TRASCINAMENTO("trascinamento");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
@@ -134,12 +134,12 @@ enum class SchermataScatto(val nome: String) {
     /** Il clic, il passaggio del mouse, il tasto destro o il trascinamento della foto. */
     private fun gestiDelMouse(scena: ScenaSenzaSchermo) {
         when (this) {
-            RIGA_SELEZIONATA -> if ("Statico" in scena.testi()) {
-                scena.clicIn(scena.centroDi("Statico"))
+            RIGA_SELEZIONATA -> if ("Accensione" in scena.testi()) {
+                scena.clicIn(scena.centroDi("Accensione"))
                 scena.assesta()
-                scena.passaSopra("Cromo e ruggine")
+                if ("Frequenza notturna" in scena.testi()) scena.passaSopra("Frequenza notturna")
             }
-            MENU_DESTRO -> if ("Statico" in scena.testi()) scena.clicDestroSu("Statico")
+            MENU_DESTRO -> if ("Accensione" in scena.testi()) scena.clicDestroSu("Accensione")
             FRECCE_FILA -> {
                 // La prima carta della fila è il testo che segue il titolo della sezione (in Segnale in maiuscolo).
                 val t = scena.testi()
@@ -152,9 +152,9 @@ enum class SchermataScatto(val nome: String) {
                     scena.assesta()
                 }
             }
-            TRASCINAMENTO -> if ("Statico" in scena.testi()) {
+            TRASCINAMENTO -> if ("Accensione" in scena.testi()) {
                 val bersaglio = listOf("Coda vuota", "Coda").firstOrNull { it in scena.testi() || it in scena.descrizioni() }
-                if (bersaglio != null) scena.trascina(scena.centroDi("Statico"), scena.centroDi(bersaglio), lascia = false)
+                if (bersaglio != null) scena.trascina(scena.centroDi("Accensione"), scena.centroDi(bersaglio), lascia = false)
             }
             else -> {}
         }

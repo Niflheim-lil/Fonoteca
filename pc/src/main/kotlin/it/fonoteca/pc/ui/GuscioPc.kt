@@ -45,6 +45,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -213,6 +214,14 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     private var sessioniTesto by mutableIntStateOf(0)
     val scrive: Boolean get() = sessioniTesto > 0
 
+    /** Il menu ⋯ o la finestra delle playlist è aperto: i suoi tasti (Spazio, Invio, frecce) sono suoi, come in un campo di testo. */
+    var livelloAperto = false
+        internal set
+
+    /** Un tasto, un interruttore o una casella ha il fuoco da tastiera (Tab): Invio è suo, non della riga selezionata. */
+    var fuocoSuElemento = false
+        internal set
+
     internal fun iniziaScrittura() { sessioniTesto++ }
 
     internal fun finisciScrittura() { sessioniTesto = (sessioniTesto - 1).coerceAtLeast(0) }
@@ -319,7 +328,7 @@ fun GuscioPc(
     }
     val scrittura = remember(stato) { SessioniDiScrittura(stato) }
 
-    InterceptPlatformTextInput(scrittura) { BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo).osservaTrascinamento(stato)) {
+    InterceptPlatformTextInput(scrittura) { BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo).osservaTrascinamento(stato).onFocusChanged { stato.fuocoSuElemento = it.hasFocus }) {
         val larghezza = maxWidth
         val d = stato.misura(larghezza.value, maxHeight.value)
         val gesti = remember(stato, d.layout == LayoutFinestra.COLONNA) { GestiPc(stato, d.layout == LayoutFinestra.COLONNA) }
@@ -328,7 +337,7 @@ fun GuscioPc(
         val misurePannello = remember(d.fascia) { misureElencoPc(d.fascia, MisureFinestra.PANNELLO) }
         val apriInAscolto = stato::apriInAscolto
         CompositionLocalProvider(LocalNavigazione provides stato.navigazione, LocalGestiScrivania provides gesti, LocalTrascinamentoPc provides stato.trascinamento) {
-            OspiteAzioniBrano {
+            OspiteAzioniBrano(alCambioLivello = { stato.livelloAperto = it }) {
                 Box(Modifier.fillMaxSize()) {
                     SfondoTema(tema, Modifier.matchParentSize())
                     Box(Modifier.matchParentSize().background(tema.colori.fondo.copy(alpha = 0.85f)))
@@ -405,8 +414,11 @@ private fun Modifier.osservaTrascinamento(stato: StatoGuscioPc): Modifier = poin
     awaitPointerEventScope {
         var partenza: Offset? = null
         while (true) {
-            val cambio = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+            val evento = awaitPointerEvent(PointerEventPass.Initial)
+            val cambio = evento.changes.firstOrNull() ?: continue
             when {
+                // La rotella a tasto premuto (scorrere durante un trascinamento) non è un rilascio.
+                !cambio.pressed && evento.type == PointerEventType.Scroll -> Unit
                 !cambio.pressed -> { partenza = null; stato.trascinando = false }
                 !cambio.previousPressed -> partenza = cambio.position
                 partenza != null && (cambio.position - partenza).getDistance() > viewConfiguration.touchSlop -> stato.trascinando = true

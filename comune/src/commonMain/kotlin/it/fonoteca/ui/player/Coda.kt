@@ -75,6 +75,12 @@ private fun TitoloCoda(testo: String, azione: (@Composable () -> Unit)? = null) 
 /** Una voce della coda con un'identità stabile anche se lo stesso brano compare due volte. */
 private data class VoceVista(val uid: String, val brano: Brano)
 
+/** Le voci della coda con il loro uid (`chiave#n`, n = quante volte la chiave è già comparsa). */
+private fun vociDi(brani: List<Brano>): List<VoceVista> {
+    val visti = HashMap<String, Int>()
+    return brani.map { b -> val k = b.chiave(); val n = visti.merge(k, 1, Int::plus)!!; VoceVista("$k#$n", b) }
+}
+
 /**
  * La coda (compito 7): brano in ascolto evidenziato, tocco per saltare, maniglia per riordinare, togli, mescola, svuota.
  * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli).
@@ -90,10 +96,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
     val azioniPc = if (gesti != null) it.fonoteca.ui.libreria.LocalAzioniBrano.current else null
     GestoIndietro(indietroAttivo, chiudi)
 
-    val voci = remember(coda) {
-        val visti = HashMap<String, Int>()
-        coda.brani.map { b -> val k = b.chiave(); val n = visti.merge(k, 1, Int::plus)!!; VoceVista("$k#$n", b) }
-    }
+    val voci = remember(coda) { vociDi(coda.brani) }
     // Mentre la radio si rifà, i suoi brani dopo quello in ascolto non si mostrano: la ricerca parte prima che la coda
     // del lettore arrivi senza quelli vecchi, e per un attimo si vedevano i brani tolti, due "Dalla radio" e la riga
     // "Cerco…" insieme. Così la riga prende subito il loro posto, e i brani nuovi compaiono insieme alla sua uscita
@@ -143,9 +146,13 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                 )) { trascinato ->
                     val inAscolto = voci.getOrNull(coda.indice)?.uid == v.uid
                     // Sul PC: clic seleziona, doppio clic suona, tasto destro apre il menu del brano, Alt+su e giù spostano.
-                    val pc = gesti?.riga(v.brano, { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }, { azioniPc?.apriMenu(v.brano) }, { passo ->
-                        val da = voci.indexOfFirst { it.uid == v.uid }
-                        if (da >= 0 && da + passo in voci.indices) r?.sposta(da, da + passo)
+                    // Le azioni della riga selezionata sopravvivono alla riga (uscita dalla vista, pannello chiuso): Invio e
+                    // Alt+su/giù cercano quindi il brano nella coda viva di quel momento, e se non c'è più non fanno niente.
+                    val posizioneViva = { r?.coda?.value?.let { c -> vociDi(c.brani).indexOfFirst { it.uid == v.uid } } ?: -1 }
+                    val pc = gesti?.riga(v.brano, { posizioneViva().takeIf { it >= 0 }?.let { r?.vaiAlBrano(it) } }, { azioniPc?.apriMenu(v.brano) }, { passo ->
+                        val da = posizioneViva()
+                        val quanti = r?.coda?.value?.brani?.size ?: 0
+                        if (da >= 0 && da + passo in 0 until quanti) r?.sposta(da, da + passo)
                     }, false)
                     Column {
                     if (inizioTrascinamento < 0) when (v.uid) {
@@ -164,7 +171,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
                     ) {
                         if (inAscolto) Box(Modifier.width(3.dp).height(40.dp).background(tema.colori.accento)) else Spacer(Modifier.width(3.dp))
                         Spacer(Modifier.width(8.dp))
-                        if (pc?.play == PlayRiga.SOPRA) CopertinaConPlay(v.brano.copertina, misure.copertinaCoda, v.brano.titolo) { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }
+                        if (pc?.play == PlayRiga.SOPRA && !inAscolto) CopertinaConPlay(v.brano.copertina, misure.copertinaCoda, v.brano.titolo) { r?.vaiAlBrano(voci.indexOfFirst { it.uid == v.uid }) }
                         else Copertina(v.brano.copertina, misure.copertinaCoda)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

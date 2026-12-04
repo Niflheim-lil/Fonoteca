@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,10 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.sorgenti.Brano
@@ -100,7 +99,16 @@ fun FantasmaTrascinamento(t: TrascinamentoPc) {
     val tema = LocalTema.current
     val pronto = t.sopraLaCoda
     Row(
-        Modifier.offset { IntOffset(t.punto.x.roundToInt() + 14, t.punto.y.roundToInt() + 10) }
+        Modifier.layout { misurabile, vincoli ->
+            // Vicino ai bordi l'etichetta resta dentro la finestra invece di uscirne tagliata.
+            val m = misurabile.measure(vincoli.copy(minWidth = 0, minHeight = 0))
+            layout(vincoli.maxWidth, vincoli.maxHeight) {
+                m.place(
+                    (t.punto.x.roundToInt() + 14).coerceAtMost(vincoli.maxWidth - m.width).coerceAtLeast(0),
+                    (t.punto.y.roundToInt() + 10).coerceAtMost(vincoli.maxHeight - m.height).coerceAtLeast(0),
+                )
+            }
+        }
             .widthIn(max = 280.dp).clip(tema.forme.piccola).background(tema.colori.pannello)
             .border(1.dp, if (pronto) tema.colori.accento else tema.colori.bordo, tema.forme.piccola)
             .padding(horizontal = 12.dp, vertical = 8.dp),

@@ -38,13 +38,21 @@ import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
 
-/** Ospita il menu ⋯ e le finestre delle playlist sopra tutta l'app. */
+/**
+ * Ospita il menu ⋯ e le finestre delle playlist sopra tutta l'app. [alCambioLivello] dice quando se ne apre o chiude
+ * uno (il PC lascia ai suoi tasti Spazio e Invio); il telefono non passa niente.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OspiteAzioniBrano(contenuto: @Composable () -> Unit) {
+fun OspiteAzioniBrano(alCambioLivello: (Boolean) -> Unit = {}, contenuto: @Composable () -> Unit) {
     var menuPer by remember { mutableStateOf<Brano?>(null) }
     var perPlaylist by remember { mutableStateOf<List<Brano>?>(null) }
     val azioni = remember { AzioniBrano(apriMenu = { menuPer = it }, aggiungiAPlaylist = { perPlaylist = it }) }
+    val aperto = menuPer != null || perPlaylist != null
+    DisposableEffect(aperto) {
+        alCambioLivello(aperto)
+        onDispose { if (aperto) alCambioLivello(false) }
+    }
     CompositionLocalProvider(LocalAzioniBrano provides azioni) {
         contenuto()
         menuPer?.let { b -> MenuBrano(b, chiudi = { menuPer = null }, aPlaylist = { menuPer = null; perPlaylist = listOf(b) }) }

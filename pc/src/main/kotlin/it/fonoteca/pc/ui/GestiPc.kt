@@ -109,16 +109,18 @@ class GestiPc(private val guscio: StatoGuscioPc, private val stretta: Boolean) :
                 }
             },
         )
+        // Il gesto in corso non riparte se arriva un Brano aggiornato o un lettore nuovo: guarda sempre quelli di adesso.
+        val trascinaAttuale = rememberUpdatedState(trascina)
         val modificatore = Modifier
             .then(if (sfondo != null) Modifier.background(sfondo, tema.forme.piccola) else Modifier)
             .hoverable(passaggio)
             .then(cliccabile)
             .onGloballyPositioned { posizione.coordinate = it }
-            .pointerInput(numero, brano, accodabile, lettore) {
+            .pointerInput(numero, accodabile) {
                 mouseSullaRiga(
                     seleziona = { fuoco.clearFocus(); selezione.seleziona(numero, attuali.value) },
                     azioni = { attuali.value },
-                    trascina = trascina,
+                    trascina = { trascinaAttuale.value },
                 )
             }
         val play = when {
@@ -162,7 +164,7 @@ class GestiPc(private val guscio: StatoGuscioPc, private val stretta: Boolean) :
      * trascinamento, se la riga si può accodare, parte il trascinamento verso la Coda. Le pressioni già prese da un
      * tasto della riga (menu ⋯, play, togli) restano a lui.
      */
-    private suspend fun PointerInputScope.mouseSullaRiga(seleziona: () -> Unit, azioni: () -> AzioniRiga, trascina: Trascina?) {
+    private suspend fun PointerInputScope.mouseSullaRiga(seleziona: () -> Unit, azioni: () -> AzioniRiga, trascina: () -> Trascina?) {
         var ultima = 0L
         var punto = Offset.Zero
         awaitEachGesture {
@@ -190,12 +192,20 @@ class GestiPc(private val guscio: StatoGuscioPc, private val stretta: Boolean) :
             }
             ultima = giu.uptimeMillis
             punto = giu.position
-            if (trascina == null) return@awaitEachGesture
+            val vaCoda = trascina() ?: return@awaitEachGesture
             val oltre = awaitTouchSlopOrCancellation(giu.id) { cambio, _ -> cambio.consume() } ?: return@awaitEachGesture
             ultima = 0
-            trascina.inizia(oltre.position)
-            val lasciato = drag(oltre.id) { cambio -> trascina.muovi(cambio.position); cambio.consume() }
-            trascina.fine(lasciato)
+            vaCoda.inizia(oltre.position)
+            // Se il gesto viene annullato a metà (la riga esce dalla lista, la scheda cambia) il trascinamento finisce lo
+            // stesso: altrimenti l'etichetta resterebbe a schermo e la disposizione della finestra bloccata.
+            var chiuso = false
+            try {
+                val lasciato = drag(oltre.id) { cambio -> vaCoda.muovi(cambio.position); cambio.consume() }
+                chiuso = true
+                vaCoda.fine(lasciato)
+            } finally {
+                if (!chiuso) vaCoda.fine(false)
+            }
         }
     }
 }

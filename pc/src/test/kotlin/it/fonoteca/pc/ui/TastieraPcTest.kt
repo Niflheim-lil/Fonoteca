@@ -1,6 +1,9 @@
 package it.fonoteca.pc.ui
 
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,6 +63,59 @@ class TastieraPcTest {
         assertEquals(AzioneTasto.PLAY_PAUSA, azionePerLaFinestra(Tasto(Key.Spacebar), scrive = false))
         val delCampo = AzioneTasto.entries.filter { it.delCampo }.toSet()
         assertEquals(AzioneTasto.entries.toSet() - setOf(AzioneTasto.CERCA, AzioneTasto.CODA, AzioneTasto.TESTO, AzioneTasto.IN_ASCOLTO), delCampo)
+    }
+
+    /**
+     * Tenere premuto un tasto manda un KeyDown dopo l'altro senza KeyUp: le azioni che aprono brani (successivo,
+     * precedente, play, ricerca...) scattano una volta sola; volume e salti si ripetono. Dopo il rilascio il tasto vale di nuovo.
+     */
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun tenendoPremutoUnTastoLeAzioniPesantiNonSiRipetono() {
+        val guscio = StatoGuscioPc(it.fonoteca.ui.Scheda.HOME)
+        val volume = VolumePc(40)
+        var ora = 0L
+        val tastiera = TastieraPc(guscio, { null }, { volume }, oraNs = { ora })
+        fun giu(k: Key, ctrl: Boolean = true) = KeyEvent(k, KeyEventType.KeyDown, isCtrlPressed = ctrl)
+        fun su(k: Key, ctrl: Boolean = true) = KeyEvent(k, KeyEventType.KeyUp, isCtrlPressed = ctrl)
+        assertTrue(tastiera.premuto(giu(Key.K)))
+        ora += 33_000_000
+        assertTrue("la ripetizione è presa ma non fa niente", tastiera.premuto(giu(Key.K)))
+        assertTrue(tastiera.premuto(giu(Key.K)))
+        assertEquals(1, guscio.richiesteRicerca)
+        assertFalse(tastiera.premuto(su(Key.K)))
+        assertTrue(tastiera.premuto(giu(Key.K)))
+        assertEquals("dopo il rilascio vale di nuovo", 2, guscio.richiesteRicerca)
+        // Un rilascio andato perso (finestra uscita dal fuoco col tasto giù) non blocca il tasto per sempre.
+        ora += 5_000_000_000
+        assertTrue(tastiera.premuto(giu(Key.K)))
+        assertEquals(3, guscio.richiesteRicerca)
+        // Il volume si ripete.
+        assertTrue(tastiera.premuto(giu(Key.DirectionUp)))
+        assertTrue(tastiera.premuto(giu(Key.DirectionUp)))
+        assertEquals(50, volume.percento)
+        // Senza riga selezionata Invio non è preso, né la prima volta né ripetuto: resta a chi ha il fuoco.
+        assertFalse(tastiera.premuto(giu(Key.Enter, ctrl = false)))
+        assertFalse(tastiera.premuto(giu(Key.Enter, ctrl = false)))
+    }
+
+    /** Con il menu ⋯ aperto o un tasto raggiunto con Tab, Spazio e Invio sono di chi sta sopra. */
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun conUnLivelloApertoOUnElementoColFuocoInvioESpazioRestanoLoro() {
+        val guscio = StatoGuscioPc(it.fonoteca.ui.Scheda.HOME)
+        var suonata = 0
+        guscio.selezione.seleziona(1, AzioniRiga({ suonata++ }, {}, null))
+        val tastiera = TastieraPc(guscio, { null }, { null })
+        fun invio() = KeyEvent(Key.Enter, KeyEventType.KeyDown)
+        guscio.livelloAperto = true
+        assertFalse(tastiera.premuto(invio()))
+        assertEquals(0, suonata)
+        guscio.livelloAperto = false
+        guscio.fuocoSuElemento = true
+        assertFalse(tastiera.premuto(invio()))
+        assertEquals(0, suonata)
+        guscio.fuocoSuElemento = false
+        assertTrue(tastiera.premuto(invio()))
+        assertEquals(1, suonata)
     }
 
     @Test fun ilSaltoDiDieciSecondiRestaNelBrano() {
