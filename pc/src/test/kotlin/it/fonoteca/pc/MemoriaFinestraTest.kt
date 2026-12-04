@@ -61,6 +61,13 @@ class MemoriaFinestraTest {
         assertEquals(Riquadro(43, 0, 1280, 728), posizioneDiPartenza(null, listOf(piccolo), piccolo))
     }
 
+    @Test fun unaPosizioneRaggiungibileMaPiuGrandeDelloSchermoSiRestringeEResta() {
+        val schermo = Riquadro(0, 0, 1706, 928)
+        assertEquals(Riquadro(0, 0, 1706, 928), posizioneDiPartenza(Riquadro(100, 50, 2000, 1300), listOf(schermo), schermo))
+        assertEquals("solo la larghezza: si sposta solo x", Riquadro(0, 50, 1706, 600),
+            posizioneDiPartenza(Riquadro(100, 50, 2000, 600), listOf(schermo), schermo))
+    }
+
     @Test fun centrandoLaMisuraNonSuperaLoSchermoMaiSottoLaMinima() {
         val grande = Riquadro(-3800, 50, 3000, 1600)
         assertEquals(Riquadro(0, 0, 1920, 1032), posizioneDiPartenza(grande, listOf(principale), principale))

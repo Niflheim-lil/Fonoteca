@@ -79,7 +79,7 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
     fun mostra() { visibile = true }
 
     /** Annota la misura libera della finestra, se ora lo è (la chiama Main a ogni cambio di misura, posizione e stato). */
-    fun segui(s: WindowState) { riquadroLibero(s)?.let { riquadroLibero = it } }
+    fun segui(s: WindowState) { riquadroDaStato(s)?.let { riquadroLibero = it } }
 
     /** Tutto quello da ricordare, con scheda, pannello e Testo staccato del [guscio]. */
     fun salvata(guscio: StatoGuscioPc) = FinestraSalvata(
@@ -96,7 +96,7 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
 }
 
 /** Misura e posizione di [s] se la finestra è libera e la posizione è nota; null se ingrandita, a schermo intero o ridotta. */
-fun riquadroLibero(s: WindowState): Riquadro? {
+fun riquadroDaStato(s: WindowState): Riquadro? {
     if (s.placement != WindowPlacement.Floating || s.isMinimized || !s.position.isSpecified || !s.size.isSpecified) return null
     return Riquadro(s.position.x.value.roundToInt(), s.position.y.value.roundToInt(), s.size.width.value.roundToInt(), s.size.height.value.roundToInt())
 }

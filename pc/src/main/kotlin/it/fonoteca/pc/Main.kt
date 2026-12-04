@@ -49,6 +49,9 @@ import java.util.Timer
 import kotlin.concurrent.schedule
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -81,12 +84,16 @@ fun main() {
     // Una sola copia di sicurezza per la sezione delle Impostazioni e per il socket.
     val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
     val guscio = StatoGuscioPc().apply { ripristina(salvata) }
-    // Le scelte della finestra si scrivono appena cambiano; misura e posizione all'uscita.
-    lateinit var finestraPc: FinestraPc
-    finestraPc = FinestraPc(salvata) {
-        val adesso = finestraPc.salvata(guscio)
-        servizi.ambito.launch { servizi.impostazioniPc.salvaFinestra(adesso) }
+    // Le scelte della finestra si scrivono appena cambiano; misura, posizione, scheda e pannello poco dopo ogni cambio e
+    // di nuovo all'uscita (se Windows si spegne con l'app nell'area di notifica il blocco finally non gira). Le scritture
+    // vanno in fila: ognuna aspetta la precedente, così l'ultima è sempre quella che resta.
+    var ultimaScrittura: Job? = null
+    fun scriviFinestra(f: FinestraSalvata) {
+        val precedente = ultimaScrittura
+        ultimaScrittura = servizi.ambito.launch { precedente?.join(); servizi.impostazioniPc.salvaFinestra(f) }
     }
+    lateinit var finestraPc: FinestraPc
+    finestraPc = FinestraPc(salvata) { scriviFinestra(finestraPc.salvata(guscio)) }
     val partenza = posizioneDiPartenza(salvata.riquadro, schermiDelPc(), schermoPrincipale())
     val fotogrammi = ContatoreFotogrammi()
     val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
@@ -121,6 +128,16 @@ fun main() {
             LaunchedEffect(stato) {
                 snapshotFlow { listOf(stato.placement, stato.isMinimized, stato.position, stato.size) }.collect { finestraPc.segui(stato) }
             }
+            // La finestra com'è, scritta un secondo dopo l'ultimo cambio (misura, posizione, scheda, pannello, Testo).
+            LaunchedEffect(stato) {
+                snapshotFlow {
+                    listOf(stato.placement, stato.position, stato.size, guscio.nav.scheda, guscio.pannello.sceltaFatta,
+                        guscio.pannello.linguetta, guscio.pannello.testoStaccato)
+                }.collectLatest {
+                    delay(SALVATAGGIO_FINESTRA_MS)
+                    scriviFinestra(finestraPc.salvata(guscio))
+                }
+            }
             if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio)
             // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
             // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo. La X chiude, o nasconde
@@ -149,7 +166,7 @@ fun main() {
     } finally {
         istanza.smettiDiAscoltare()
         // La finestra com'era (misura, posizione, scheda, pannello, scelte), prima di chiudere il DataStore.
-        runCatching { runBlocking { servizi.impostazioniPc.salvaFinestra(finestraPc.salvata(guscio)) } }
+        runCatching { runBlocking { ultimaScrittura?.join(); servizi.impostazioniPc.salvaFinestra(finestraPc.salvata(guscio)) } }
             .onFailure { Registro.w("Brotify", "finestra non salvata", it) }
         // Prima il suono (coda e punto salvati, ascolto in corso nella cronologia, FFmpeg, thread audio, linea), poi i
         // servizi con il database: dopo l'uscita non resta niente di vivo.
@@ -160,6 +177,9 @@ fun main() {
     }
     exitProcess(0)
 }
+
+/** Quanto aspettare, dopo l'ultimo cambio, prima di scrivere la finestra nel DataStore. */
+private const val SALVATAGGIO_FINESTRA_MS = 1000L
 
 /** Sotto questa altezza esterna la finestra è (o sta per diventare) la striscia: non è la misura "grande" da rimettere. */
 private val MISURA_GRANDE_MINIMA = 400.dp

@@ -3,6 +3,7 @@ package it.fonoteca.pc.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,6 +19,8 @@ import androidx.compose.ui.window.Tray
 import it.fonoteca.Marchio
 import it.fonoteca.player.Lettore
 import it.fonoteca.player.StatoPlayer
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Le voci del menu dell'icona vicino all'orologio. */
 enum class VoceVassoio { APRI, PLAY_PAUSA, SUCCESSIVO, ESCI }
@@ -61,7 +64,10 @@ class AzioniVassoio(private val lettore: () -> Lettore?, private val apri: () ->
  */
 @Composable
 fun ApplicationScope.VassoioBrotify(lettore: Lettore, azioni: AzioniVassoio) {
-    val s by lettore.stato.collectAsState()
+    // Solo brano, riproduzione e successivo: la posizione cambia a ogni tick e non serve né al menu né al suggerimento.
+    val s by remember(lettore) {
+        lettore.stato.map { StatoPlayer(brano = it.brano, inRiproduzione = it.inRiproduzione, haSuccessivo = it.haSuccessivo) }.distinctUntilChanged()
+    }.collectAsState(StatoPlayer())
     Tray(IconaBrotify, tooltip = suggerimentoVassoio(s), onAction = { azioni.esegui(VoceVassoio.APRI) }) {
         vociVassoio(s).forEach { v ->
             if (v.voce == VoceVassoio.ESCI) Separator()

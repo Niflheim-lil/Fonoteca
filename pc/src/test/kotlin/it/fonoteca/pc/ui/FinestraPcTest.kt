@@ -38,13 +38,13 @@ class FinestraPcTest {
 
     @Test fun laMisuraLiberaSoloDaFinestraLibera() {
         val s = WindowState(WindowPlacement.Floating, false, WindowPosition(-1700.dp, 80.dp), DpSize(1280.dp, 800.dp))
-        assertEquals(Riquadro(-1700, 80, 1280, 800), riquadroLibero(s))
+        assertEquals(Riquadro(-1700, 80, 1280, 800), riquadroDaStato(s))
         s.placement = WindowPlacement.Maximized
-        assertNull("ingrandita: si ricorda la misura di prima", riquadroLibero(s))
+        assertNull("ingrandita: si ricorda la misura di prima", riquadroDaStato(s))
         s.placement = WindowPlacement.Floating
         s.isMinimized = true
-        assertNull("ridotta a icona Windows la porta a -32000", riquadroLibero(s))
-        assertNull(riquadroLibero(WindowState(position = WindowPosition.PlatformDefault)))
+        assertNull("ridotta a icona Windows la porta a -32000", riquadroDaStato(s))
+        assertNull(riquadroDaStato(WindowState(position = WindowPosition.PlatformDefault)))
     }
 
     @Test fun segueLaMisuraLiberaETieneQuellaDiPrimaDaIngrandita() {

@@ -70,10 +70,17 @@ fun posizioneDiPartenza(salvata: Riquadro?, schermi: List<Riquadro>, principale:
     val altezza = misura.second.coerceAtLeast(ALTEZZA_MINIMA)
     if (salvata != null) {
         val barra = Riquadro(salvata.x, salvata.y, larghezza, BARRA_DEL_TITOLO)
-        val raggiungibile = schermi.any { s ->
+        val schermo = schermi.firstOrNull { s ->
             barra.incontro(s)?.let { it.larghezza >= VISIBILE_IN_LARGHEZZA && it.altezza >= VISIBILE_IN_ALTEZZA } == true
         }
-        if (raggiungibile) return Riquadro(salvata.x, salvata.y, larghezza, altezza)
+        if (schermo != null) {
+            // Più grande dello schermo (zoom di Windows o risoluzione cambiati): si restringe e si riporta dentro.
+            val l = larghezza.coerceAtMost(schermo.larghezza).coerceAtLeast(LARGHEZZA_MINIMA)
+            val a = altezza.coerceAtMost(schermo.altezza).coerceAtLeast(ALTEZZA_MINIMA)
+            val x = if (l < larghezza) salvata.x.coerceIn(schermo.x, maxOf(schermo.x, schermo.x + schermo.larghezza - l)) else salvata.x
+            val y = if (a < altezza) salvata.y.coerceIn(schermo.y, maxOf(schermo.y, schermo.y + schermo.altezza - a)) else salvata.y
+            return Riquadro(x, y, l, a)
+        }
     }
     val l = larghezza.coerceAtMost(principale.larghezza).coerceAtLeast(LARGHEZZA_MINIMA)
     val a = altezza.coerceAtMost(principale.altezza).coerceAtLeast(ALTEZZA_MINIMA)
