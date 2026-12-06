@@ -9,7 +9,8 @@ import kotlin.random.Random
 // Le regole del lettore del telefono (Riproduzione, ServizioFonoteca e quello che fa Media3), scritte una volta sola
 // perché il lettore del PC si comporti allo stesso modo. Sono calcoli: prendono coda, indice, posizione e stato e
 // restituiscono una decisione, che applica chi comanda il suono. Niente thread, niente lavori che partono da soli. Il
-// telefono non le usa ancora: le prove in jvmTest fissano il suo comportamento di oggi, stranezze comprese.
+// telefono usa solo la cronologia (RegolaAscolto, tramite AscoltoSuonato dell'app): cambiarla cambia le due piattaforme.
+// Il resto non lo usa: le prove in jvmTest fissano il suo comportamento di oggi, stranezze comprese.
 
 // ---------------------------------------------------------------- Cronologia degli ascolti
 

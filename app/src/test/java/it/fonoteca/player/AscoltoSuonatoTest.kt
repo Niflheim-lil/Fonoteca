@@ -90,6 +90,26 @@ class AscoltoSuonatoTest {
         assertEquals(21, ascolto.chiudi(completato = false)?.riga?.secondi)
     }
 
+    @Test fun unSaltoIndietroRestandoSopraIlPuntoDiPartenzaNonChiudeIlTratto() {
+        ascolto.apri("yt:id1", brano, posizioneMs = 120_000, staSuonando = false)
+        ascolto.suona()
+        suonaDa(120_000, 130_000)
+        ascolto.salto(131_000, 125_000)
+        suonaDa(125_000, 128_000)
+        // Il tratto resta uno solo, da 2:00 al punto più avanti (2:10): 10 s.
+        assertEquals(10, ascolto.chiudi(completato = false)?.riga?.secondi)
+    }
+
+    @Test fun unSaltoAvantiDopoIlPlayContaFinoAlPuntoRaggiunto() {
+        ascolto.apri("yt:id1", brano, posizioneMs = 120_000, staSuonando = false)
+        ascolto.suona()
+        suonaDa(120_000, 130_000)
+        ascolto.salto(130_000, 160_000)
+        suonaDa(160_000, 170_000)
+        // Come sul PC (MemoriaLettoreTest): un salto in avanti non chiude il tratto, che arriva fino al punto più avanti.
+        assertEquals(50, ascolto.chiudi(completato = false)?.riga?.secondi)
+    }
+
     @Test fun iCampioniDiUnAltraVoceNonContano() {
         ascolto.apri("yt:id1", brano, posizioneMs = 0, staSuonando = true)
         suonaDa(0, 60_000, id = "yt:id2")

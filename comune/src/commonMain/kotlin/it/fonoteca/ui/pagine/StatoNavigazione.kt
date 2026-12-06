@@ -25,13 +25,13 @@ enum class PassoIndietro {
 
 /**
  * La navigazione del guscio del telefono (app/.../ui/Guscio.kt) come stato con le sue regole, senza Android: la scheda,
- * la [pagina] del player sopra le schede e la [pila] delle pagine aperte. La usa il PC dalla W2; il telefono la adotta
- * solo nella W14, se le prove di questo stato restano identiche sul suo codice.
+ * la [pagina] del player sopra le schede e la [pila] delle pagine aperte. La usano il PC (dalla W2) e il telefono
+ * (dalla W14).
  *
- * La scheda e la [pagina] si salvano con [SALVATAGGIO] (il telefono le tiene in rememberSaveable: la W14 deve creare la
- * classe con rememberSaveable(saver = ...), non con remember). La pila resta in memoria e riparte vuota: [Destinazione]
- * porta album e liste di brani che non entrano in un Bundle (sul telefono l'app si chiuderebbe alla rotazione). Le registrazioni dei gesti indietro restano nel guscio di ogni
- * piattaforma: qui ci sono le condizioni e le azioni.
+ * La scheda e la [pagina] si salvano con [SALVATAGGIO]: il telefono la crea con rememberSaveable(saver = SALVATAGGIO),
+ * non con remember. La pila resta in memoria e riparte vuota: [Destinazione] porta album e liste di brani che non
+ * entrano in un Bundle (sul telefono l'app si chiuderebbe alla rotazione). Le registrazioni dei gesti indietro restano
+ * nel guscio di ogni piattaforma: qui ci sono le condizioni e le azioni.
  */
 @Stable
 class StatoNavigazione(schedaIniziale: Scheda = Scheda.HOME) {
