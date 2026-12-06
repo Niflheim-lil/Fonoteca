@@ -1,0 +1,29 @@
+PROVA DI ACCESSO A YOUTUBE MUSIC SUL PC (circa 10 minuti)
+
+A cosa serve
+Prima di costruire la pagina di accesso di Brotify per Windows voglio sapere se Google ti lascia entrare nel tuo
+account in due modi diversi: A (una finestra di Edge, o di Chrome se Edge non c'è) e B (una finestra con dentro il
+motore di Edge di Windows). La prova NON salva niente: né la password (la vede solo Google) né la chiave di accesso.
+Alla fine in questa cartella resta solo prova-accesso.txt, con scritto per ogni prova: se la chiave è arrivata, i
+NOMI dei cookie (mai i valori), i tempi, le pagine attraversate (solo l'indirizzo, senza i dati) e il nome del tuo
+account letto con una sola richiesta a YouTube Music.
+
+Cosa fare
+1. Fai doppio clic su ProvaAccesso.bat. Si apre una finestra nera: lasciala aperta fino alla fine.
+2. PROVA A. Si apre una finestra di Edge sulla pagina di accesso di Google. È una finestra a parte, con un profilo
+   nuovo e vuoto: le tue schede, i preferiti e gli accessi di sempre non ci sono, è normale. Controlla che in alto ci
+   sia accounts.google.com, poi accedi come sempre (email, password, eventuale conferma sul telefono).
+3. Quando YouTube ha la chiave la finestra di Edge si chiude da sola. Nella finestra nera leggi
+   "chiave arrivata: sì" e il nome del tuo account. Se dopo l'accesso resta ferma su YouTube, aspetta: dopo pochi
+   secondi ripassa da sola dalla pagina di accesso di YouTube Music.
+4. Nella finestra nera premi Invio per la PROVA B. Si apre una finestra "Accedi a YouTube Music (prova B)" con la
+   pagina di Google: accedi di nuovo allo stesso modo. Anche questa si chiude da sola.
+5. Premi un tasto per chiudere la finestra nera e mandami il file prova-accesso.txt di questa cartella.
+
+Se qualcosa non va
+- Se Google scrive "Questo browser o questa app potrebbero non essere sicuri" o non ti fa andare avanti, chiudi
+  quella finestra con la X: la prova passa alla successiva. Anche questo è un risultato utile e resta nel file.
+- Ogni prova si ferma da sola dopo dieci minuti.
+- Sul telefono Google può avvisarti di un "nuovo accesso da Windows": è normale, sei tu.
+- Se vuoi, dopo la prova puoi togliere questi due accessi da myaccount.google.com, Sicurezza, I tuoi dispositivi:
+  Brotify non li ha salvati e non li userà.

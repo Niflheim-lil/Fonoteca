@@ -29,6 +29,21 @@ sourceSets.test {
 }
 configurations.testImplementation.get().extendsFrom(configurations[scatti.implementationConfigurationName])
 
+// La prova di accesso a YouTube Music (fase 3, X1): lo strumento ProvaAccesso e la strada B (finestra WebView2 con SWT).
+// Un insieme di sorgenti a parte, così SWT non entra nel pacchetto di Brotify (installDist) finché la prova non sceglie
+// la strada B. Le prove lo compilano e lo vedono: la lettura del canale della finestra B si prova lì.
+val provaAccesso: SourceSet = sourceSets.create("provaAccesso") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations[provaAccesso.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[provaAccesso.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+sourceSets.test {
+    compileClasspath += provaAccesso.output
+    runtimeClasspath += provaAccesso.output
+}
+configurations.testImplementation.get().extendsFrom(configurations[provaAccesso.implementationConfigurationName])
+
 dependencies {
     implementation(project(":sorgenti"))
     implementation(project(":suono"))
@@ -55,15 +70,21 @@ dependencies {
     add(scatti.implementationConfigurationName, libs.lifecycle.runtime.compose)
     add(scatti.implementationConfigurationName, libs.lifecycle.viewmodel.compose)
     add(scatti.implementationConfigurationName, libs.navigationevent.compose)
+    // Solo la strada B della prova di accesso: SWT con il suo browser Edge (WebView2 di Windows).
+    // Il jar per Windows ha già tutto; il modulo org.eclipse.swt che dichiara sceglie il jar del sistema con i profili
+    // di Maven, che Gradle non usa.
+    "provaAccessoImplementation"(libs.swt.win32) { isTransitive = false }
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // I gusci org.jetbrains.compose.runtime per desktop sono jar vuoti; con la 1.13.0 stabile hanno lo stesso nome dei jar
-// androidx che portano il codice (runtime-desktop-1.13.0.jar) e due file uguali in lib/ fanno fallire installDist.
-configurations.runtimeClasspath {
-    exclude(group = "org.jetbrains.compose.runtime", module = "runtime-desktop")
-    exclude(group = "org.jetbrains.compose.runtime", module = "runtime-saveable-desktop")
+// androidx che portano il codice (runtime-desktop-1.13.0.jar) e due file uguali in lib/ fanno fallire installDist (e il
+// pacchetto della prova di accesso).
+listOf(configurations.runtimeClasspath.get(), configurations[provaAccesso.runtimeClasspathConfigurationName]).forEach {
+    it.exclude(group = "org.jetbrains.compose.runtime", module = "runtime-desktop")
+    it.exclude(group = "org.jetbrains.compose.runtime", module = "runtime-saveable-desktop")
 }
 
 // La finestra di Brotify; gli strumenti si scelgono con -PprincipaleBrotify (per esempio
@@ -122,6 +143,27 @@ tasks.register<JavaExec>("scatti") {
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(foto.get()) + filtri.mapNotNull { (nome, valore) -> valore.orNull?.let { "$nome=$it" } }
     })
+}
+
+/**
+ * La cartella della prova di accesso per Claudio: `gradlew :pc:provaAccesso -Pcartella=<cartella>` (predefinita
+ * pc/build/prova-accesso). Dentro: ProvaAccesso.bat, il foglio della prova, lib/ con i jar (anche SWT) e le licenze
+ * (EPL 2.0 di SWT). Il resoconto prova-accesso.txt di una prova già fatta resta.
+ */
+val provaAccessoJar = tasks.register<Jar>("provaAccessoJar") {
+    archiveBaseName.set("prova-accesso")
+    from(provaAccesso.output)
+}
+tasks.register<Sync>("provaAccesso") {
+    group = "distribution"
+    description = "Prepara la cartella dello strumento ProvaAccesso (strade A e B dell'accesso a YouTube Music)."
+    into(providers.gradleProperty("cartella").orElse(layout.buildDirectory.dir("prova-accesso").map { it.asFile.absolutePath }))
+    from(provaAccessoJar) { into("lib") }
+    from(tasks.jar) { into("lib") }
+    from(configurations[provaAccesso.runtimeClasspathConfigurationName]) { into("lib") }
+    from("src/provaAccesso/pacchetto")
+    licenze()
+    preserve { include("prova-accesso.txt") }
 }
 
 tasks.test {
