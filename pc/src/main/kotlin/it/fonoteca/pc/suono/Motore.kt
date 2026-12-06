@@ -6,6 +6,7 @@ import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.player.audio.guadagnoUniforme
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Vigile
+import it.fonoteca.sorgenti.YouTubeInPausa
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -247,9 +248,11 @@ class Motore(
         @Volatile var errore: Throwable? = null; private set
         @Volatile private var finitaMs = 0L
         val finita: Boolean get() = fatto.count == 0L
+        /** Ha già cominciato a chiedere: una richiesta in coda, non ancora partita, si lascia abbandonare. */
+        var partita = false
 
         fun lavora() {
-            val abbandonata = synchronized(bloccoAnticipo) { anticipato !== this && !presa }
+            val abbandonata = synchronized(bloccoAnticipo) { (anticipato !== this && !presa).also { if (!it) partita = true } }
             if (abbandonata) { fatto.countDown(); return }
             try { sorgente = risolutore.risolvi(brano) } catch (e: Throwable) { errore = e }
             finitaMs = System.currentTimeMillis()
@@ -259,8 +262,17 @@ class Motore(
         }
 
         /** Ancora buona: in corso, o finita da poco (un errore vale meno di un indirizzo). */
-        fun valida(): Boolean = !finita ||
-            System.currentTimeMillis() - finitaMs < (if (errore != null) ERRORE_ANTICIPATO_VALE_MS else ANTICIPO_VALE_MS)
+        fun valida(): Boolean {
+            if (!finita) return true
+            val e = errore
+            val adesso = System.currentTimeMillis()
+            // Una pausa del Vigile vale solo finché dura: finita quella, l'apertura rifà il controllo e prova.
+            if (e is YouTubeInPausa) return e.finoA > adesso
+            return adesso - finitaMs < (if (e != null) ERRORE_ANTICIPATO_VALE_MS else ANTICIPO_VALE_MS)
+        }
+
+        /** Finito con un errore che non è una pausa del Vigile: per questo brano non si chiede più da soli. */
+        val fallito: Boolean get() = finita && errore.let { it != null && it !is YouTubeInPausa }
 
         fun aspetta(): Sorgente {
             fatto.await()
@@ -489,7 +501,7 @@ class Motore(
         var n = t.dec.leggi(campioni, 0, campioni.size)
         // Durante un incrocio il brano che entra può restare un attimo senza suono (rete lenta): per lui è silenzio, che
         // non fa avanzare la sua posizione, ma quello che esce continua a sfumare.
-        val entranteMuto = n == 0 && u != null && !t.dec.esaurito && cambioInAttesa == null && rampaVerso != 0f
+        val entranteMuto = n == 0 && u != null && !t.dec.esaurito
         if (n == 0 && !entranteMuto) {
             chiudiUscente()
             // Niente suono da sfumare: se si stava andando a zero, si è già a zero. Un comando in attesa vince sulla
@@ -724,7 +736,8 @@ class Motore(
         if (inArrivo?.let { chiave(it.brano) == chiave(b) } == true) return
         synchronized(bloccoAnticipo) {
             val a = anticipato
-            if (a != null && a.chiave == chiave(b) && a.valida()) return
+            // Un errore non si rinnova da solo per lo stesso brano: il secondo tentativo spetta a chi apre (niente ciclo di richieste).
+            if (a != null && a.chiave == chiave(b) && (a.valida() || a.fallito)) return
             if (a != null && !a.finita) diario("… abbandono l'indirizzo in anticipo di \"${a.brano.titolo}\"")
             val nuovo = Anticipo(b)
             anticipato = nuovo
@@ -737,6 +750,8 @@ class Motore(
         synchronized(bloccoAnticipo) {
             val a = anticipato?.takeIf { it.chiave == chiave(b) && it.valida() } ?: return null
             anticipato = null
+            // Non ancora partita: aspettare la coda dell'anticipatore costerebbe più di una richiesta diretta.
+            if (!a.partita) return null
             a.presa = true
             return a
         }

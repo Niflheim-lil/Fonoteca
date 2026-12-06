@@ -174,11 +174,11 @@ object Dissolvenza {
      */
     fun entrataDopoSpostamento(daMs: Long, entrataMs: Long): Long = if (daMs >= entrataMs) 0L else entrataMs
 
-    // ---- Sovrapposizione vera (P4b, scelta di Claudio del 01/12, solo telefono)
+    // ---- Sovrapposizione vera (P4b, scelta di Claudio del 01/12; dalla W13 anche sul PC)
     // Con uscita ed entrata una dopo l'altra il volume restava sotto -30 dB per circa 4,5 s attorno al giunto (6 s,
     // misura di P4): il vuoto che Claudio sentiva. Ora i due brani suonano insieme per tutta la durata scelta, con le
     // curve a potenza costante: coseno per chi esce, seno per chi entra. La somma resta allo stesso livello percepito
-    // (a metà ciascuno è a -3 dB), senza buco e senza gobba. Il PC per ora resta con uscita ed entrata in fila (curva).
+    // (a metà ciascuno è a -3 dB), senza buco e senza gobba.
 
     /** Volume del brano che finisce, a [restaMs] dalla fine di un incrocio lungo [incrocioMs]: da 1 a 0. */
     fun uscitaIncrociata(restaMs: Long, incrocioMs: Long): Float =
