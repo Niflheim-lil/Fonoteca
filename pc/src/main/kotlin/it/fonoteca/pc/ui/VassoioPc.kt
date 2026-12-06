@@ -17,11 +17,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
 import it.fonoteca.Marchio
+import it.fonoteca.pc.importa.ImportazionePc
+import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.pc.multimedia.premi
 import it.fonoteca.player.Lettore
 import it.fonoteca.player.StatoPlayer
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** Le voci del menu dell'icona vicino all'orologio. */
@@ -41,8 +44,15 @@ fun vociVassoio(s: StatoPlayer): List<StatoVoce> = listOf(
     StatoVoce(VoceVassoio.ESCI, "Esci", true),
 )
 
-/** Il suggerimento sull'icona: il nome dell'app e il brano in ascolto (Windows ne mostra al massimo 127 caratteri). */
-fun suggerimentoVassoio(s: StatoPlayer): String = s.brano?.let { "${Marchio.NOME}: ${it.titolo}".take(120) } ?: Marchio.NOME
+/**
+ * Il suggerimento sull'icona: il nome dell'app e il brano in ascolto e, sotto, l'avanzamento dell'importazione da
+ * Spotify ([importazione], dalla fase 3), che con la finestra nascosta si vede solo qui. Windows ne mostra al massimo
+ * 127 caratteri: il titolo si accorcia, la riga dell'importazione resta intera.
+ */
+fun suggerimentoVassoio(s: StatoPlayer, importazione: String? = null): String {
+    val riga = importazione?.let { "\n$it" }.orEmpty()
+    return s.brano?.let { "${Marchio.NOME}: ${it.titolo}".take(120 - riga.length) + riga } ?: (Marchio.NOME + riga)
+}
 
 /**
  * Le azioni del menu, separate dal menu di Windows per provarle una per una: [apri] porta su la finestra anche se è
@@ -63,15 +73,18 @@ class AzioniVassoio(private val lettore: () -> Lettore?, private val apri: () ->
 /**
  * L'icona di Brotify nell'area di notifica (Tray di Compose: un TrayIcon con il menu nativo di Windows, i clic arrivano
  * sul thread dell'interfaccia). Il doppio clic sull'icona apre la finestra. Il menu non si aggiorna mentre è aperto
- * (CMP-1679): Play e Pausa cambiano alla riapertura.
+ * (CMP-1679): Play e Pausa cambiano alla riapertura. Con [importazione] il suggerimento dice anche a che punto è.
  */
 @Composable
-fun ApplicationScope.VassoioBrotify(lettore: Lettore, azioni: AzioniVassoio) {
+fun ApplicationScope.VassoioBrotify(lettore: Lettore, azioni: AzioniVassoio, importazione: ImportazionePc? = null) {
     // Solo brano, riproduzione e successivo: la posizione cambia a ogni tick e non serve né al menu né al suggerimento.
     val s by remember(lettore) {
         lettore.stato.map { StatoPlayer(brano = it.brano, inRiproduzione = it.inRiproduzione, haSuccessivo = it.haSuccessivo) }.distinctUntilChanged()
     }.collectAsState(StatoPlayer())
-    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s), onAction = { azioni.esegui(VoceVassoio.APRI) }) {
+    val spotify by remember(importazione) {
+        importazione?.stato?.map(TestiImportaPc::suggerimento)?.distinctUntilChanged() ?: flowOf(null)
+    }.collectAsState(null)
+    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s, spotify), onAction = { azioni.esegui(VoceVassoio.APRI) }) {
         vociVassoio(s).forEach { v ->
             if (v.voce == VoceVassoio.ESCI) Separator()
             Item(v.testo, enabled = v.attiva, onClick = { azioni.esegui(v.voce) })

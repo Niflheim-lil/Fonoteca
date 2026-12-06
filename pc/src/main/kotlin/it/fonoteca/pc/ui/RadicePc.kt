@@ -36,15 +36,16 @@ import it.fonoteca.ui.tema.RadiceTema
 import kotlinx.coroutines.delay
 
 /**
- * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC la copia di sicurezza, nella sezione Libreria
+ * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC la pagina Importa da Spotify (fase 3), la copia
+ * di sicurezza con la riga dell'importazione, nella sezione Libreria
  * delle Impostazioni, le sezioni Finestra e Tasti multimediali ([tasti]) prima delle Informazioni e le licenze dei
  * caratteri nelle Informazioni
- * (niente Importa da Spotify, accesso a YouTube Music, scaricamenti, aggiornamenti, schermo spento, galleria). [vassoio]:
+ * (niente accesso a YouTube Music, scaricamenti, aggiornamenti, schermo spento, galleria). [vassoio]:
  * Windows ha l'area di notifica. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
  * ricomporre tutto l'albero.
  */
 fun partiPc(copia: CopiaFinestra, finestra: FinestraPc, vassoio: Boolean, tasti: TastiMultimediali) = PartiPiattaforma(
-    importaSpotify = null, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
+    importaSpotify = { SchermataImportaPc() }, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
     sezioneAggiornamenti = null, sezioneSchermoSpento = null, sceltaImmagine = null,
     sezioneFinestra = { SezioneFinestraPc(finestra, vassoio); SezioneTastiPc(finestra, tasti) },
     informazioniPiattaforma = { InformazioniPc() },

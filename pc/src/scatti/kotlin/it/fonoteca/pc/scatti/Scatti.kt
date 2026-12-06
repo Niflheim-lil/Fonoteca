@@ -98,6 +98,7 @@ fun main(args: Array<String>) {
             println("${tema.nome}: fatto (${fatte} foto, ${(System.nanoTime() - inizio) / 1_000_000_000} s)")
         }
     } finally {
+        ImportaDiScena.chiudi()
         servizi.close()
         cartella.deleteRecursively()
     }

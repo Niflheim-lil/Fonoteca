@@ -240,6 +240,11 @@ class FinestraPcTest {
         assertEquals("Brotify", suggerimentoVassoio(StatoPlayer()))
         assertEquals("Brotify: Onde corte", suggerimentoVassoio(StatoPlayer(brano)))
         assertTrue(suggerimentoVassoio(StatoPlayer(brano.copy(titolo = "x".repeat(300)))).length <= 127)
+        // Fase 3: sotto, l'importazione da Spotify in corso; con un titolo lunghissimo la sua riga resta intera.
+        assertEquals("Brotify\nSpotify: 10 di 20", suggerimentoVassoio(StatoPlayer(), "Spotify: 10 di 20"))
+        assertEquals("Brotify: Onde corte\nSpotify: 10 di 20", suggerimentoVassoio(StatoPlayer(brano), "Spotify: 10 di 20"))
+        val lungo = suggerimentoVassoio(StatoPlayer(brano.copy(titolo = "x".repeat(300))), "Spotify: 1500 di 2000")
+        assertTrue(lungo.length <= 127 && lungo.endsWith("\nSpotify: 1500 di 2000"))
     }
 
     @Test fun leAzioniDelMenu() {

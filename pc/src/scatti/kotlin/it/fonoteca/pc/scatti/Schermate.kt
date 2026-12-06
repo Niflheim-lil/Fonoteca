@@ -20,6 +20,9 @@ import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.Linguetta
+import it.fonoteca.pc.ui.PaginaImportaPc
+import it.fonoteca.pc.importa.TestiImportaPc
+import androidx.compose.ui.geometry.Offset
 import it.fonoteca.pc.ui.FinestraPc
 import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.pc.ui.TestiFinestraPc
@@ -105,7 +108,37 @@ enum class SchermataScatto(val nome: String) {
     /** Il pannello SoundCloud collegato a un profilo di prova (soundcloud.json nella cartella delle foto). */
     IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO("impostazioni soundcloud collegato"),
     /** La Libreria con la scorciatoia di SoundCloud collegato al profilo di prova (non collegato è la foto "libreria"). */
-    LIBRERIA_SOUNDCLOUD_COLLEGATO("libreria soundcloud collegato");
+    LIBRERIA_SOUNDCLOUD_COLLEGATO("libreria soundcloud collegato"),
+    /** Fase 3: le Impostazioni scorse fino alla riga Importa da Spotify, sotto la copia di sicurezza. */
+    IMPOSTAZIONI_IMPORTA("impostazioni importa"),
+    /** La pagina Importa da Spotify (ImportaDiScena) prima di ogni importazione: istruzioni e "Scegli il file zip". */
+    IMPORTA("importa"),
+    /** In attesa della rete. */
+    IMPORTA_RETE("importa attesa rete"),
+    /** Mentre cerca (120 di 300, la barra) con un ricontrollo in fila e gli elenchi sotto. */
+    IMPORTA_IN_CORSO("importa in corso"),
+    /** YouTube Music ha rifiutato una ricerca: il minuto di pausa del motore. */
+    IMPORTA_PAUSA("importa pausa"),
+    /** Sospesa dopo quattro rifiuti: riprende da sola all'ora scritta. */
+    IMPORTA_SOSPESA("importa sospesa"),
+    /** Finita, con gli elenchi chiusi: da controllare, su SoundCloud, non trovati con Ricontrolla. */
+    IMPORTA_FATTA("importa fatta"),
+    /** Come sopra con gli elenchi su SoundCloud e dei non trovati aperti da un clic. */
+    IMPORTA_ELENCHI("importa elenchi aperti"),
+    /** Finita l'importazione di una playlist da un link. */
+    IMPORTA_LINK("importa link"),
+    /** Finito il ricontrollo dei non trovati. */
+    IMPORTA_RICONTROLLATA("importa ricontrollata"),
+    /** Non riuscita dopo tutti i tentativi. */
+    IMPORTA_NON_RIUSCITA("importa non riuscita"),
+    /** Interrotta con Interrompi. */
+    IMPORTA_INTERROTTA("importa interrotta");
+
+    /** Le scene della pagina Importa, con il loro lavoro dell'importazione (ImportaDiScena). */
+    val importa: Boolean get() = name.startsWith("IMPORTA")
+
+    /** Le scene della pagina Importa con gli elenchi nel database; le altre senza righe. */
+    val conElenchi: Boolean get() = this == IMPORTA_IN_CORSO || this == IMPORTA_FATTA || this == IMPORTA_ELENCHI || this == IMPORTA_RICONTROLLATA
 
     /** Con il profilo SoundCloud di prova collegato; le altre senza. */
     val soundCloudCollegato: Boolean get() = this == IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO || this == LIBRERIA_SOUNDCLOUD_COLLEGATO
@@ -125,8 +158,11 @@ enum class SchermataScatto(val nome: String) {
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
-        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO ->
+        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        IMPORTA, IMPORTA_RETE, IMPORTA_IN_CORSO, IMPORTA_PAUSA, IMPORTA_SOSPESA, IMPORTA_FATTA, IMPORTA_ELENCHI, IMPORTA_LINK,
+        IMPORTA_RICONTROLLATA, IMPORTA_NON_RIUSCITA, IMPORTA_INTERROTTA ->
+            StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.ImportaSpotify) }
         TESTO_ACCANTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO); pannello.staccaTesto() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
         TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
@@ -142,9 +178,12 @@ enum class SchermataScatto(val nome: String) {
      * scelte di partenza (la puntina nella colonna si vede come nella finestra vera). Con [misuraFinestra] la finestra
      * ha quella misura esterna, da cui si decidono pannello accanto e tabella; senza, li decide il contenuto.
      */
-    fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio(), misuraFinestra: DpSize? = null): @Composable () -> Unit = {
-        val finestra = remember { FinestraPc().apply { if (misuraFinestra != null) stato = WindowState(size = misuraFinestra) } }
-        GuscioPc(guscio, avvisi, finestra = finestra, pagina = { d -> PaginaSenzaRete(d) })
+    fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio(), misuraFinestra: DpSize? = null): @Composable () -> Unit {
+        if (importa) ImportaDiScena.prepara(this)
+        return {
+            val finestra = remember { FinestraPc().apply { if (misuraFinestra != null) stato = WindowState(size = misuraFinestra) } }
+            GuscioPc(guscio, avvisi, finestra = finestra, pagina = { d -> PaginaSenzaRete(d) })
+        }
     }
 
     /** La finestra delle Impostazioni del PC: le scelte di partenza, con i tasti presi solo nella foto che li mostra. */
@@ -176,6 +215,24 @@ enum class SchermataScatto(val nome: String) {
             IMPOSTAZIONI_FINESTRA -> scena.scorriFinoA(TestiFinestraPc.PRIMO_PIANO)
             IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI -> scena.scorriFinoA(TestiTastiPc.stato(true))
             IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO -> scena.scorriFinoA("SOUNDCLOUD")
+            IMPOSTAZIONI_IMPORTA -> scena.scorriFinoA("Importa da Spotify")
+            IMPORTA_ELENCHI -> {
+                ImportaDiScena.attesa(this)
+                scena.assesta()
+                // Gli elenchi stanno in fondo alla pagina: rotella fino in fondo (sopra il riquadro delle istruzioni), poi un
+                // clic sui due titoli, prima quello più in basso, e di nuovo in fondo. Nella striscia la pagina non c'è.
+                if (TestiImportaPc.COME_AVERE in scena.testi()) {
+                    val punto = scena.centroDi(TestiImportaPc.COME_AVERE)
+                    fun inFondo() { repeat(8) { scena.rotella(punto, Offset(0f, 4f)) }; scena.assesta() }
+                    inFondo()
+                    for (titolo in listOf("Non trovati", "Trovati su SoundCloud")) {
+                        scena.testi().firstOrNull { it.equals(titolo, ignoreCase = true) }?.let { scena.clicSu(it); scena.assesta() }
+                    }
+                    inFondo()
+                }
+            }
+            IMPORTA, IMPORTA_RETE, IMPORTA_IN_CORSO, IMPORTA_PAUSA, IMPORTA_SOSPESA, IMPORTA_FATTA, IMPORTA_LINK, IMPORTA_RICONTROLLATA,
+            IMPORTA_NON_RIUSCITA, IMPORTA_INTERROTTA -> { ImportaDiScena.attesa(this); scena.assesta() }
             INFORMAZIONI -> {
                 scena.scorriFinoA(TestiFinestraPc.LICENZE)
                 // Nella striscia le Impostazioni non si vedono: niente da aprire.
@@ -272,6 +329,12 @@ private fun PaginaSenzaRete(d: Destinazione) {
                 simili = listOf(Artista("UCfinto2", "Ruggine", "finto://copertina/simile1"), Artista("UCfinto3", "Le Antenne", "finto://copertina/simile2")),
                 playlist = emptyList(),
             ))
+        }
+        // La pagina Importa con il lavoro e il database della scena, senza la finestra di scelta del file.
+        Destinazione.ImportaSpotify -> PaginaFinta {
+            val importazione = ImportaDiScena.importazione
+            val db = ImportaDiScena.db
+            if (importazione != null && db != null) PaginaImportaPc(importazione, db, scegliZip = { null })
         }
         else -> PaginaDestinazione(d)
     }

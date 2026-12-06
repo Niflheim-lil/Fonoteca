@@ -55,7 +55,8 @@ class ServiziPcTest {
             assertSame(s.home, s.home)
             assertEquals(cartella, s.cartellaDati)
             assertNull(s.scaricamenti)
-            assertNull(s.importatoreSpotify)
+            // Dalla fase 3 l'importatore dei link è il lavoro dell'importazione del PC.
+            assertSame(s.importazione, s.importatoreSpotify)
             assertFalse(s.account.stato.value.collegato)
             assertEquals(VERSIONE_PC, s.versione)
 

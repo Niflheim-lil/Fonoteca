@@ -11,6 +11,10 @@ import it.fonoteca.dati.archivioPreferenzePc
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.importa.ImportatoreSpotify
+import it.fonoteca.importa.MotoreImportaSpotify
+import it.fonoteca.importa.RicercheImportazione
+import it.fonoteca.importa.RicercheInRete
+import it.fonoteca.pc.importa.ImportazionePc
 import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,12 +29,14 @@ const val VERSIONE_PC = "0.10.0-pc"
 /**
  * I servizi delle schermate comuni sul PC, come FonotecaApp sul telefono: un solo database e un solo DataStore per
  * processo nella [cartella] dei dati (due DataStore sullo stesso file si rompono a vicenda), creati la prima volta che
- * servono. Niente scaricamenti né importazione da Spotify.
+ * servono. Niente scaricamenti. L'account di YouTube Music e' [AccountPc] (fase 3); l'importazione da Spotify (fase 3)
+ * usa il motore comune con le [ricercheImportazione] (finte solo nelle prove).
  */
 class ServiziPc(
     cartella: File,
     override val versione: String = VERSIONE_PC,
     override val rete: OsservatoreRete = OsservatoreRetePc(),
+    private val ricercheImportazione: RicercheImportazione = RicercheInRete,
 ) : ServiziApp, AutoCloseable {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val cartellaDati: File = cartella
@@ -50,13 +56,30 @@ class ServiziPc(
     override val scaricamenti: Scaricamenti? = null
     /** SoundCloud come sul telefono, con la stessa logica del comune; il profilo in soundcloud.json, letto la prima volta che serve. */
     override val soundCloud by lazy { CollegamentoSoundCloud(ArchivioSoundCloudPc(File(cartella, "soundcloud.json")), { db }, ambito).apply { inizializza() } }
-    override val importatoreSpotify: ImportatoreSpotify? = null
+    /**
+     * Il motore comune come lo usa il PC: salta gli ascolti già presenti, perché la copia di sicurezza del telefono li
+     * porta senza l'ora fino a cui la cronologia di Spotify è già entrata (lo stesso zip li rimetterebbe tutti).
+     */
+    private val motoreImporta by lazy {
+        MotoreImportaSpotify(db, preferenze, { home.aggiorna() }, File(cartella, "importa/spotify.zip"), ricercheImportazione, saltaAscoltiPresenti = true)
+    }
+    private val lavoroImporta = lazy {
+        ImportazionePc(File(cartella, "importa"), { lavoro, tentativo, avanzamento, fermato -> motoreImporta.esegui(lavoro, tentativo, avanzamento, fermato) }, rete)
+    }
+    /** Il lavoro dell'importazione da Spotify, uno per processo: la pagina Importa, la ricerca (link) e l'area di notifica. */
+    val importazione: ImportazionePc by lavoroImporta
+    override val importatoreSpotify: ImportatoreSpotify get() = importazione
 
-    /** Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro). */
-    fun avvia() { ambito.launch { temi.avvia() } }
+    /** Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro) e l'importazione lasciata a metà. */
+    fun avvia() {
+        ambito.launch { temi.avvia() }
+        importazione.riprendi()
+    }
 
     override fun close() {
         if (impostazioni.isInitialized()) impostazioni.value.scriviOra()
+        // Prima l'importazione (si ferma e lascia il database), poi il resto: il suo file resta per la ripresa.
+        if (lavoroImporta.isInitialized()) lavoroImporta.value.close()
         ambito.cancel()
         (rete as? AutoCloseable)?.close()
         if (database.isInitialized()) database.value.close()

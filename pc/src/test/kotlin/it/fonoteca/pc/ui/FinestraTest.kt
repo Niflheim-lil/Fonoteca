@@ -14,6 +14,7 @@ import it.fonoteca.pc.MotoreGrafico
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.ArchivioSoundCloudPc
 import it.fonoteca.pc.TestiCopiaPc
+import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.pc.multimedia.EsitoTasti
 import it.fonoteca.pc.multimedia.TastiMultimediali
 import it.fonoteca.pc.multimedia.TastoMedia
@@ -212,8 +213,8 @@ class FinestraTest {
             assertEquals("Libreria", testi[i - 1])
             assertEquals(listOf(TestiCopiaPc.NOTA, "Salva una copia", "Ripristina"), testi.subList(i + 1, i + 4))
             assertTrue(testi.indexOf("Account") > i)
-            // Spotify sul PC arriva nella fase 3.
-            assertFalse("Importa da Spotify" in testi)
+            // Dalla fase 3, sotto la copia, la riga che apre l'importazione da Spotify, come sul telefono.
+            assertEquals(listOf("Importa da Spotify", TestiImportaPc.RIGA_IMPOSTAZIONI), testi.subList(i + 4, i + 6))
 
             // Lo stesso lavoro del tasto (senza la finestra di Windows): il messaggio sta nella sezione, senza avviso.
             val esito = runBlocking { copia.salva(file) }

@@ -166,7 +166,7 @@ fun main() {
             }
             // I tasti multimediali presi alle altre app seguono la scelta delle Impostazioni (e PRENDI_TASTI).
             LaunchedEffect(Unit) { snapshotFlow { finestraPc.prendiTasti }.collect { tasti.prendiTasti(it) } }
-            if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio)
+            if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio, servizi.importazione)
             // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
             // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo. La X chiude, o nasconde
             // nell'area di notifica se lo si è scelto (e l'area c'è: senza, la X deve poter chiudere).

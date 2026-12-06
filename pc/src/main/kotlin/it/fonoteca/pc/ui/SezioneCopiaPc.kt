@@ -17,9 +17,13 @@ import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.EsitoCopia
 import it.fonoteca.pc.NumeriLibreria
 import it.fonoteca.pc.TestiCopiaPc
+import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.ui.Avvisatore
 import it.fonoteca.ui.impostazioni.Nota
+import it.fonoteca.ui.impostazioni.RigaApri
 import it.fonoteca.ui.impostazioni.Sezione
+import it.fonoteca.ui.pagine.Destinazione
+import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.tema.LocalTema
 import kotlinx.coroutines.CoroutineScope
@@ -43,8 +47,8 @@ interface SceltaFile {
 /**
  * La finestra di scelta dei file di Windows (java.awt.FileDialog, quella nativa), sopra la finestra di Brotify. È
  * modale: si apre dal thread dell'interfaccia, che intanto continua a disegnare. Su Windows il filtro dei nomi non
- * vale: per aprire si propone "*.json", che Windows usa come filtro; per salvare il nome del telefono, con .json in
- * fondo anche se chi salva lo toglie.
+ * vale: per aprire si propone "*.json" (o "*.zip" per Spotify), che Windows usa come filtro; per salvare il nome del
+ * telefono, con .json in fondo anche se chi salva lo toglie.
  */
 object DialogoFileWindows : SceltaFile {
     override fun daAprire(): File? = mostra("Ripristina una copia", FileDialog.LOAD, "*.json", cartellaUtente("Downloads"))
@@ -65,10 +69,13 @@ object DialogoFileWindows : SceltaFile {
         }
     }
 
-    private fun mostra(titolo: String, modo: Int, nome: String, cartella: File?): File? {
+    /** Lo zip di Spotify da importare: filtro *.zip, nella cartella Download dove il browser lo scarica. */
+    fun zipDiSpotify(): File? = mostra("Scegli il file zip di Spotify", FileDialog.LOAD, "*.zip", cartellaUtente("Downloads"), ".zip")
+
+    private fun mostra(titolo: String, modo: Int, nome: String, cartella: File?, estensione: String = ".json"): File? {
         val padre = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? Frame
         val dialogo = FileDialog(padre, titolo, modo).apply {
-            filenameFilter = FilenameFilter { _, n -> n.endsWith(".json", ignoreCase = true) }
+            filenameFilter = FilenameFilter { _, n -> n.endsWith(estensione, ignoreCase = true) }
             cartella?.let { directory = it.absolutePath }
             file = nome
         }
@@ -147,10 +154,11 @@ class CopiaFinestra(
 
 /**
  * La sezione Libreria delle Impostazioni del PC, nello stesso punto e con lo stesso aspetto di quella del telefono:
- * la copia di sicurezza. Niente riga "Importa da Spotify": sul PC arriva nella fase 3.
+ * la copia di sicurezza e, sotto, la riga che apre la pagina Importa da Spotify (fase 3), come sul telefono.
  */
 @Composable
 fun SezioneCopiaPc(copia: CopiaFinestra) {
+    val nav = LocalNavigazione.current
     DisposableEffect(copia) {
         copia.paginaAperta(true)
         onDispose { copia.paginaAperta(false); copia.dimentica() }
@@ -164,4 +172,5 @@ fun SezioneCopiaPc(copia: CopiaFinestra) {
     }
     if (copia.inCorso) Nota("Un momento…")
     copia.messaggio?.let { Nota(it, accento = true) }
+    RigaApri("Importa da Spotify", TestiImportaPc.RIGA_IMPOSTAZIONI) { nav.apri(Destinazione.ImportaSpotify) }
 }
