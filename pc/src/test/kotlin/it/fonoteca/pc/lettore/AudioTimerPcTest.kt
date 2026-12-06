@@ -182,22 +182,33 @@ class AudioTimerPcTest {
         // accenderla su un tono forte è un piccolo scalino di livello per com'è fatta CatenaEffetti, uguale sul telefono.
     }
 
-    @Test fun dopoUnPassaggioDaSoloIlBranoEntraConLaDissolvenzaScelta() {
+    /** W13: la dissolvenza scelta a metà brano vale già per il passaggio, che dal lettore diventa un incrocio vero. */
+    @Test fun conLaDissolvenzaSceltaAMetaBranoIDueBraniSiIncrociano() {
         val a = tono("a", 440, 7); val b = tono("b", 660, 7)
         val s = suono()
         sulPrincipale { s.lettore.suona(listOf(a, b), 0) }
         aspetta("a oltre 1 s") { posizione(s) > 1000 }
-        // Scelta a metà brano: vale già per l'uscita di a e l'entrata di b (2 s, meno di un terzo di 7 s).
+        // 2 s, meno di un terzo di 7 s: l'incrocio dura quanto scelto.
         audio.value = audio.value.copy(dissolvenzaSecondi = 2)
         aspetta("b oltre 3 s") { sulPrincipale { s.lettore.stato.value.let { it.brano?.id == "b" && it.posizioneMs > 3000 } } }
         val x = chiudiERegistrazione(s)
-        val giunto = fotogramma(s, "inizio di \"b\"")
-        val pienoA = dbFra(x, -5.5, -4.5, giunto)
-        assertTrue("a si abbassa nell'ultimo secondo: ${dbFra(x, -1.1, -0.9, giunto)}", dbFra(x, -1.1, -0.9, giunto) < pienoA - 15)
-        val pieno = dbFra(x, 2.5, 3.0, giunto)
-        // A 1 dB dal pieno la curva arriva al 91 % dell'entrata: circa 1820 ms con 2 s (a mano sarebbero 320).
-        val salita = banco.salitaMs(x, giunto, pieno)
-        assertTrue("b entra lunga quanto la dissolvenza: $salita ms", salita in 1600..2150)
+        val inizio = fotogramma(s, "incrocio di 2000 ms")
+        val fine = fotogramma(s, "fine dell'incrocio")
+        assertEquals("l'incrocio dura 2 s", 2.0, (fine - inizio).toDouble() / f, 0.03)
+        assertEquals("a esce 2 s prima della sua fine", 5.0, inizio.toDouble() / f, 0.05)
+        val pieno = dbFra(x, -2.0, -1.0, inizio)
+        // Ogni 50 ms (11 periodi della differenza fra i due toni) i due insieme restano al livello di uno solo.
+        for (k in 0 until 40) {
+            val l = dbFra(x, k * 0.05, (k + 1) * 0.05, inizio)
+            assertTrue("a ${k * 50} ms dall'inizio dell'incrocio: ${l - pieno} dB", l > pieno - 3 && l < pieno + 1)
+        }
+        // A metà tutti e due a -3 dB (0,5 · cos 45°): si sentono insieme.
+        val meta = inizio + f
+        assertEquals("a a metà incrocio", 0.354, ampiezza(x, meta - f / 20, meta + f / 20, 440), 0.03)
+        assertEquals("b a metà incrocio", 0.354, ampiezza(x, meta - f / 20, meta + f / 20, 660), 0.03)
+        assertEquals("dopo l'incrocio resta solo b", 0.0, ampiezza(x, fine + f / 2, fine + f, 440), 0.01)
+        val esito = AnalisiWav.analizza(wav, s.motore.misure.eventi.toList())
+        assertEquals(esito.testo, 0, esito.clic)
     }
 
     @Test fun ilTimerAMinutiSfumaGliUltimiDieciSecondiEPoiMetteInPausa() {

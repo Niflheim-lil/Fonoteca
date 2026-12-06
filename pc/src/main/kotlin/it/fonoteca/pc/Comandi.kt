@@ -32,6 +32,10 @@ interface AzioniFinestra {
      * sono brani della libreria). Risponde "OK" o "ERRORE <motivo>".
      */
     fun suona(cosa: String): String
+    /** Mette [cosa] (come per [suona], vuoto escluso) in fondo alla coda, come "In coda" del menu di un brano. */
+    fun inCoda(cosa: String): String
+    /** I secondi di "Passaggio tra i brani" (Impostazioni, Audio; 0 = senza pause), salvati come li salva la pagina. */
+    fun dissolvenza(secondi: Int)
     /** Mette in pausa (se suona). */
     fun pausa()
     /** Riduce la finestra a icona (come il tasto della barra del titolo); MOSTRA la riporta su. */
@@ -57,7 +61,10 @@ interface AzioniFinestra {
  * non ne disegna. Dalla W11: finestra visibile o nascosta nell'area di notifica, puntina "sempre in primo piano",
  * "Chiudi nell'area di notifica", posizione [x], [y] in dp, [posizione] (libera, ingrandita, schermo intero) e Testo
  * staccato accanto al pannello. Dalla W12a i tasti multimediali: [smtc] (Windows ha la sessione di Brotify),
- * [tastiPresi] (la scelta è accesa e almeno un tasto è registrato) e [ultimoTasto] ("successivo (windows)").
+ * [tastiPresi] (la scelta è accesa e almeno un tasto è registrato) e [ultimoTasto] ("successivo (windows)"). Dalla W13
+ * il suono fra un brano e l'altro: [successivoPronto] (l'indirizzo del successivo è già pronto, Successivo costa solo
+ * l'apertura di FFmpeg), [incrocio] (due brani suonano insieme) e [aperturaMs] (ms dall'ultimo play, Successivo o tocco
+ * al primo suono del brano).
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -86,6 +93,9 @@ data class StatoFinestra(
     val smtc: Boolean? = null,
     val tastiPresi: Boolean? = null,
     val ultimoTasto: String? = null,
+    val successivoPronto: Boolean? = null,
+    val incrocio: Boolean? = null,
+    val aperturaMs: Long? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -113,6 +123,9 @@ data class StatoFinestra(
         append(",\"smtc\":").append(smtc ?: "null")
         append(",\"tastiPresi\":").append(tastiPresi ?: "null")
         append(",\"ultimoTasto\":").append(ultimoTasto?.let { testoJson(it) } ?: "null")
+        append(",\"successivoPronto\":").append(successivoPronto ?: "null")
+        append(",\"incrocio\":").append(incrocio ?: "null")
+        append(",\"aperturaMs\":").append(aperturaMs ?: "null")
         append('}')
     }
 
@@ -138,7 +151,8 @@ data class StatoFinestra(
  * ferma non disegna), NASCONDI (nell'area di notifica, come la X con l'impostazione accesa: si prova il vassoio senza
  * clic), SCHERMO_INTERO apri|chiudi, PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta,
  * STATO ne dà il livello), TASTO_MEDIA play|pausa|playpausa|successivo|precedente|stop (un tasto multimediale per la
- * stessa strada di quelli veri, senza tastiera) e PRENDI_TASTI si|no (la scelta delle Impostazioni) solo nelle
+ * stessa strada di quelli veri, senza tastiera), PRENDI_TASTI si|no (la scelta delle Impostazioni), IN_CODA <chiave o
+ * file> e DISSOLVENZA <secondi da 0 a 10> (per provare incroci e Successivo senza clic, W13) solo nelle
  * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
  * provare uno per uno.
@@ -173,6 +187,15 @@ class Comandi(
                 tenta { azioni.inAscolto(apri); "OK" }
             }
             "SUONA" -> tenta { azioni.suona(argomento.removeSurrounding("\"").trim()) }
+            "IN_CODA" -> {
+                val cosa = argomento.removeSurrounding("\"").trim()
+                if (cosa.isEmpty()) return "ERRORE uso: IN_CODA <chiave o file>"
+                tenta { azioni.inCoda(cosa) }
+            }
+            "DISSOLVENZA" -> {
+                val secondi = argomento.toIntOrNull()?.takeIf { it in 0..10 } ?: return "ERRORE uso: DISSOLVENZA <secondi da 0 a 10>"
+                tenta { azioni.dissolvenza(secondi); "OK" }
+            }
             "PAUSA" -> tenta { azioni.pausa(); "OK" }
             "RIDUCI" -> tenta { azioni.riduci(); "OK" }
             "NASCONDI" -> tenta { azioni.nascondi(); "OK" }
@@ -209,7 +232,7 @@ class Comandi(
 
     private companion object {
         val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI",
-            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI")
+            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI", "IN_CODA", "DISSOLVENZA")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

@@ -108,8 +108,8 @@ class SuonoPc(
         /**
          * Le impostazioni Audio sul Motore, come le applica il servizio del telefono: equalizzatore (i guadagni prima
          * dell'interruttore, così il primo blocco acceso ha già i suoi), compressione, volume uniforme e durata della
-         * dissolvenza. Il Motore li legge a ogni blocco: valgono subito, anche a metà brano. La precarica sul PC non c'è
-         * ancora (W13).
+         * dissolvenza. Il Motore li legge a ogni blocco: valgono subito, anche a metà brano. La precarica (W13) decide se
+         * l'indirizzo del successivo si chiede in anticipo: sul PC non c'è la rete a consumo, quindi solo "Mai" la spegne.
          */
         fun applicaAudio(m: Motore, a: ImpostazioniAudio) {
             m.effetti.guadagni = a.guadagni.copyOf()
@@ -117,6 +117,7 @@ class SuonoPc(
             m.effetti.compressione = a.compressione
             m.volumeUniforme = a.volumeUniforme
             m.dissolvenzaSecondi = a.dissolvenzaSecondi
+            m.anticipo = a.precarica.permessa(aConsumo = false)
         }
 
         /**

@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -102,7 +103,9 @@ fun main() {
     val partenza = posizioneDiPartenza(salvata.riquadro, schermiDelPc(), schermoPrincipale())
     val fotogrammi = ContatoreFotogrammi()
     val tasti = tastiMultimediali(cartella, suono)
-    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc, tasti) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc, tasti,
+        cambiaDissolvenza = { s -> servizi.preferenze.salvaAudio(servizi.preferenze.audio.first().copy(dissolvenzaSecondi = s)) },
+    ) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
     val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
     val vassoio = isTraySupported
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)

@@ -14,7 +14,7 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * Il motore del PC con brani finti (toni in file WAV locali) e FFmpeg vero, senza rete né casse: passaggio senza
- * pause, dissolvenza che scende e risale liscia, pausa e salto senza clic. Chi comanda è finto ([ChiComanda]): a ogni
+ * pause, dissolvenza in fila che scende e risale liscia, pausa e salto senza clic (l'incrocio vero in MotoreIncrocioTest). Chi comanda è finto ([ChiComanda]): a ogni
  * cambio dice il brano dopo nella lista.
  */
 class MotoreTest {
@@ -49,15 +49,22 @@ class MotoreTest {
         assertEquals(esito.testo, 0, esito.clic)
     }
 
-    @Test fun laDissolvenzaScendeFinoAlSilenzioERisale() {
-        val coda = coda("a" to (banco.tono("a", 440, 3) to 3), "b" to (banco.tono("b", 660, 3) to 3))
+    /**
+     * Senza incrocio (qui "ripeti uno": il successivo è lo stesso brano, come sul telefono) la dissolvenza resta in fila:
+     * il brano scende fino al silenzio e quello dopo risale.
+     */
+    @Test fun senzaIncrocioLaDissolvenzaScendeFinoAlSilenzioERisale() {
+        val a = coda("a" to (banco.tono("a", 440, 3) to 3)).single()
         val wav = cartella.newFile("uscita.wav")
         val r = RegistratoreWav(wav)
-        val chi = ChiComanda(coda)
+        val chi = ChiComanda()
         val m = banco.motore(r, chi)
         m.dissolvenzaSecondi = 1 // un secondo di uscita e uno di entrata
-        chi.suona(0)
+        m.apri(a); m.impostaSuccessivo(a)
+        chi.aspetta("di nuovo a, da solo") { chi.cambi.size == 2 }
+        m.impostaSuccessivo(null)
         chi.aspettaFine(); m.close(); r.close()
+        assertEquals("nessun incrocio", 0, m.misure.eventi.count { it.first.startsWith("incrocio") })
         val x = banco.leggiWav(wav)
         val giunto = m.misure.eventi.last { it.first.startsWith("inizio") }.second.toInt()
         val pieno = banco.db(x, f / 2, f)                       // a metà del primo brano, prima della dissolvenza

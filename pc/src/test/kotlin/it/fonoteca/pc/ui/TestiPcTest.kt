@@ -38,7 +38,7 @@ class TestiPcTest {
     }
 
     @Test fun precaricaNascostaEYouTubeMusicInArrivo() {
-        assertNull("la precarica del brano dopo sul PC non c'è ancora (W13)", TESTI_PC.precarica)
+        assertNull("la scelta della precarica sul PC resta nascosta (voci di Wi-Fi e dati)", TESTI_PC.precarica)
         assertEquals("L'accesso a YouTube Music arriva sul PC più avanti.", TESTI_PC.accessoYtmInArrivo)
         // I modi della radio che non parlano del telefono restano quelli di sempre.
         for (m in ModoRadio.entries - ModoRadio.PREFERITI) assertEquals(m.spiegazione, TESTI_PC.modoRadio(m))

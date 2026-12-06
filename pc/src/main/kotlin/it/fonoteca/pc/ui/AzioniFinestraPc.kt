@@ -43,6 +43,8 @@ class AzioniFinestraPc(
     private val finestraPc: FinestraPc? = null,
     /** I tasti multimediali, dalla W12a: TASTO_MEDIA entra da qui come un tasto vero. */
     private val tasti: TastiMultimediali? = null,
+    /** DISSOLVENZA del socket (W13): i secondi del passaggio fra i brani nelle preferenze Audio del PC. */
+    private val cambiaDissolvenza: suspend (Int) -> Unit = {},
     private val trovaBrano: suspend (String) -> Brano? = { null },
 ) : AzioniFinestra {
     var stato: WindowState? = null
@@ -112,6 +114,9 @@ class AzioniFinestraPc(
             smtc = tasti?.smtcAttivo,
             tastiPresi = tasti?.let { t -> finestraPc?.prendiTasti == true && t.esitoTasti?.presi?.isNotEmpty() == true },
             ultimoTasto = tasti?.ultimo,
+            successivoPronto = suono?.motore?.successivoPronto,
+            incrocio = suono?.motore?.inIncrocio,
+            aperturaMs = suono?.motore?.misure?.aperture?.let { a -> synchronized(a) { a.lastOrNull() } },
         )
     }
 
@@ -146,6 +151,15 @@ class AzioniFinestraPc(
         suInterfaccia { s.lettore.suona(listOf(b)) }
         return "OK"
     }
+
+    override fun inCoda(cosa: String): String {
+        val s = suono ?: return "ERRORE nessun lettore"
+        val b = fuoriDallInterfaccia { BraniDiProva.brano(cosa, trovaBrano) } ?: return "ERRORE né una chiave (yt:, sc:) né un file: $cosa"
+        suInterfaccia { s.lettore.aggiungiInCoda(b) }
+        return "OK"
+    }
+
+    override fun dissolvenza(secondi: Int) { fuoriDallInterfaccia { cambiaDissolvenza(secondi) } }
 
     override fun pausa() { suInterfaccia { suono?.lettore?.let { if (it.stato.value.inRiproduzione) it.playPausa() } } }
 

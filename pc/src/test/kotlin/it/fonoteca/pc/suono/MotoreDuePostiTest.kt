@@ -325,7 +325,9 @@ class MotoreDuePostiTest {
     }
 
     @Test fun entrataDopoUnPassaggioDaSoloAncheConLaDurataIgnota() {
-        val a = tono("a", 440, 3)
+        // Senza la durata di a non si sa quando cominciare un incrocio (W13): b entra in fila, dopo la fine di a.
+        banco.suonabile("a", banco.senzaDurata(banco.tono("a", 440, 3)), durataMs = null)
+        val a = brano("a", null)
         banco.suonabile("b", banco.senzaDurata(banco.tono("b", 660, 4)), durataMs = null)
         val b = brano("b", null)
         val chi = ChiComanda(listOf(a, b))

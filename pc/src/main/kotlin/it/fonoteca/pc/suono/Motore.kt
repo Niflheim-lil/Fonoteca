@@ -9,6 +9,7 @@ import it.fonoteca.sorgenti.Vigile
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
@@ -70,6 +71,21 @@ class Misure {
  * ultimi 8 s del brano e al passaggio da solo il brano dopo diventa quello in ascolto ma resta fermo, senza chiedere
  * niente alla rete. In tutti e due i casi chi comanda lo sa da [AscoltatoreMotore.allaPausaDelTimer]. [orologio] dà
  * l'ora del timer (nelle prove una di prova).
+ *
+ * Incrocio vero (W13, come il telefono dalla 0.9): con la dissolvenza accesa, la durata nota, un successivo diverso dal
+ * brano in ascolto (con "ripeti uno" è lo stesso) e senza il timer "a fine brano", i due brani suonano insieme per
+ * [Dissolvenza.durataIncrocio]: quello che esce con [Dissolvenza.uscitaIncrociata] (coseno), quello che entra con
+ * [Dissolvenza.entrataIncrociata] (seno), ognuno con la sua catena di effetti come i due lettori del telefono, sommati
+ * prima del volume dell'app. Il successivo è già pronto (si prepara 15 s prima); se non lo è all'inizio dell'incrocio
+ * questo resta pieno e lo si aspetta fino a metà, poi l'incrocio si fa nel tempo che resta; se non arriva o non si apre,
+ * uscita ed entrata in fila come prima. Il cambio di brano ([AscoltatoreMotore.alCambio] automatico) avviene una volta
+ * sola, all'inizio dell'incrocio, come sul telefono: da lì il brano in ascolto, la posizione, la coda salvata, la
+ * cronologia e i controlli di Windows sono quelli del brano che entra; quello che esce finisce di sfumare da solo.
+ *
+ * Successivo rapido (W13): appena il brano in ascolto suona, l'indirizzo del successivo si chiede in anticipo (una sola
+ * richiesta alla volta, sul thread "brotify-anticipo": se intanto il successivo cambia, quella vecchia si abbandona e
+ * non ne parte un'altra finché non è finita), così il tasto Successivo costa solo l'apertura di FFmpeg. Mai prima del
+ * primo play, mai col timer "a fine brano" o con "ripeti uno", e mai con la precarica spenta ([anticipo]).
  */
 class Motore(
     private val apriUscita: () -> Linea,
@@ -107,10 +123,26 @@ class Motore(
          * può essere scaduto: si riapre con uno nuovo invece di scoprirlo con un errore.
          */
         const val PAUSA_LUNGA_MS = 30 * 60 * 1000L
+        /** Un indirizzo chiesto in anticipo vale un'ora (YouTube lo tiene circa 6), un errore chiesto in anticipo un minuto. */
+        private const val ANTICIPO_VALE_MS = 60 * 60 * 1000L
+        private const val ERRORE_ANTICIPATO_VALE_MS = 60 * 1000L
     }
 
-    val effetti = CatenaEffetti().apply { configura(F, C) }
+    /**
+     * Equalizzatore e compressione scelti (li scrive chi comanda): valgono per i due brani di un incrocio, che hanno
+     * ciascuno la sua catena di effetti e il suo volume uniforme, come i due lettori del telefono.
+     */
+    val effetti = CatenaEffetti()
     @Volatile var dissolvenzaSecondi = 0
+    /**
+     * Precarica delle Impostazioni (W13): l'indirizzo del successivo si chiede mentre suona il brano prima. Sul PC non
+     * c'è la rete a consumo: "Con il Wi-Fi" e "Anche con i dati" la accendono, "Mai" la spegne.
+     */
+    @Volatile var anticipo = true
+    /** Due brani suonano insieme (per STATO del socket). */
+    @Volatile var inIncrocio = false; private set
+    /** L'indirizzo del successivo è già pronto: Successivo parte subito (per STATO del socket). */
+    @Volatile var successivoPronto = false; private set
     /** Volume uniforme dei brani: vale subito, anche a metà brano (il guadagno cambia piano, in mezzo secondo). */
     @Volatile var volumeUniforme = true
     /** Volume dell'app, da 0 a 100 % (curva di [VolumeApp]). */
@@ -148,7 +180,7 @@ class Motore(
      */
     val livelloMusica: Float get() {
         val fermoMs = (System.nanoTime() - ultimoSuonoNs) / 1_000_000
-        val l = effetti.livello
+        val l = catena.livello
         return if (fermoMs <= 100) l else l * 0.8f.pow((fermoMs - 100) / 33f)
     }
 
@@ -185,8 +217,56 @@ class Motore(
         var misuraSalto = false
         var ultimoSuonoNs = System.nanoTime()
         var inSottoalimentazione = false
+        /** Entrato con un incrocio: l'entrata segue la curva a potenza costante ([Dissolvenza.entrataIncrociata]). */
+        var incrociata = false
+        /**
+         * L'uscita in fila, fissata quando comincia (null: non ancora). Se si stava aspettando un incrocio che poi non si
+         * fa, dura il tempo che resta, così parte da volume pieno senza scatti.
+         */
+        var filaMs: Long? = null
+        /** Nella zona dell'uscita si è tenuto il volume pieno aspettando l'incrocio. */
+        var incrocioAtteso = false
         val durata: Long? get() = sorgente.durataMs ?: dec.durataMs
         fun posizioneDecodificataMs() = inizioMs + fotogrammi * 1000 / F
+    }
+
+    /** Il brano che esce durante un incrocio, con la sua catena di effetti, la durata dell'incrocio e la sua durata. */
+    private class Uscente(val traccia: Traccia, val catena: CatenaEffetti, val incrocioMs: Long, val durataMs: Long)
+
+    /**
+     * L'indirizzo del successivo chiesto in anticipo sul thread "brotify-anticipo". Una sola alla volta: quella
+     * sostituita prima di partire non chiede niente; quella già partita finisce, ma nessuno la aspetta più.
+     * Un'apertura dello stesso brano la prende ([prendiAnticipo]) e ne aspetta l'esito invece di chiedere di nuovo.
+     */
+    private inner class Anticipo(val brano: Brano) {
+        val chiave = chiave(brano)
+        private val fatto = CountDownLatch(1)
+        /** Presa da un'apertura: deve finire anche se nel frattempo non è più quella voluta. */
+        var presa = false
+        @Volatile var sorgente: Sorgente? = null; private set
+        @Volatile var errore: Throwable? = null; private set
+        @Volatile private var finitaMs = 0L
+        val finita: Boolean get() = fatto.count == 0L
+
+        fun lavora() {
+            val abbandonata = synchronized(bloccoAnticipo) { anticipato !== this && !presa }
+            if (abbandonata) { fatto.countDown(); return }
+            try { sorgente = risolutore.risolvi(brano) } catch (e: Throwable) { errore = e }
+            finitaMs = System.currentTimeMillis()
+            fatto.countDown()
+            errore?.let { diario("Indirizzo in anticipo di \"${brano.titolo}\" non trovato: $it") }
+                ?: diario("… indirizzo del successivo pronto: ${brano.titolo}")
+        }
+
+        /** Ancora buona: in corso, o finita da poco (un errore vale meno di un indirizzo). */
+        fun valida(): Boolean = !finita ||
+            System.currentTimeMillis() - finitaMs < (if (errore != null) ERRORE_ANTICIPATO_VALE_MS else ANTICIPO_VALE_MS)
+
+        fun aspetta(): Sorgente {
+            fatto.await()
+            errore?.let { throw it }
+            return checkNotNull(sorgente)
+        }
     }
 
     /**
@@ -211,7 +291,9 @@ class Motore(
             try {
                 if (!annullataOra()) {
                     if (dimenticaPrima) risolutore.dimentica(brano)
-                    val s = risolutore.risolvi(brano)
+                    // L'indirizzo già chiesto in anticipo (o la richiesta ancora in corso) vale, salvo quando ne serve uno nuovo.
+                    val anticipata = if (dimenticaPrima) { scartaAnticipo(brano); null } else prendiAnticipo(brano)
+                    val s = anticipata?.aspetta() ?: risolutore.risolvi(brano)
                     if (!annullataOra()) {
                         val inizio = daMs.coerceIn(0, maxOf(0, (s.durataMs ?: Long.MAX_VALUE) - 1000))
                         t = Traccia(brano, s, nuovoDecodificatore(s.url, inizio))
@@ -230,6 +312,18 @@ class Motore(
 
     private val comandi = LinkedBlockingQueue<Comando>()
     private val preparatore: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "brotify-prepara").apply { isDaemon = true } }
+    /** Le richieste in anticipo, separate dalle aperture: un brano scelto a mano non aspetta il successivo di un altro. */
+    private val anticipatore: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "brotify-anticipo").apply { isDaemon = true } }
+    private val bloccoAnticipo = Any()
+    /** L'ultima richiesta in anticipo (una sola), finché un'apertura non la prende o un'altra non la sostituisce. */
+    private var anticipato: Anticipo? = null
+    /** La catena di effetti del brano in ascolto; la legge anche [livelloMusica] da altri thread. */
+    @Volatile private var catena = CatenaEffetti().apply { configura(F, C) }
+    /** L'altra catena, libera fuori dagli incroci (durante un incrocio è di chi esce). */
+    private var catenaLibera: CatenaEffetti? = CatenaEffetti().apply { configura(F, C) }
+    private var uscente: Uscente? = null
+    /** Quando è arrivato l'ultimo Successivo: l'apertura si misura da lì (Misure.aperture). */
+    private var prossimoChiestoNs = 0L
     private val ambitoEventi = CoroutineScope(SupervisorJob() + eventi +
         CoroutineExceptionHandler { _, e -> diario("ERRORE in chi ascolta il motore: $e") })
     @Volatile private var attivo = true
@@ -287,6 +381,7 @@ class Motore(
     private var ultimaPosizione: Pair<Long, Long?>? = null
 
     private val campioni = FloatArray(BLOCCO * C)
+    private val campioniUscente = FloatArray(BLOCCO * C)
     private val pcm = ByteArray(BLOCCO * C * 2)
     private val pcmRegistro = ByteArray(BLOCCO * C * 2)
     private val silenzio = ByteArray(BLOCCO * C * 2)
@@ -372,9 +467,12 @@ class Motore(
                     return
                 }
                 chiudi(t.dec)
+                // Un salto durante un incrocio lo chiude: con la rampa a zero quello che esce smette senza scatti.
+                chiudiUscente()
                 t.dec = nuovo; t.inizioMs = s.ms; t.avvioMs = s.ms; t.fotogrammi = 0; t.silenzi = 0
                 t.primoNellaLinea = scrittiTotali; t.entrataMs = 0; t.chiestoNs = s.chiestoNs; t.misuraSalto = true
                 t.ultimoSuonoNs = System.nanoTime()
+                t.filaMs = null; t.incrocioAtteso = false
                 salto = null; decSalto = null
                 misure.eventi += "salto a ${s.ms / 1000} s" to scrittiTotali
                 pubblica()
@@ -383,8 +481,17 @@ class Motore(
             if (inPausa) { completaPausa(); aspetta(); return }
         }
 
-        val n = t.dec.leggi(campioni, 0, campioni.size)
-        if (n == 0) {
+        // L'incrocio comincia fra un blocco e l'altro: al passo dopo il brano in ascolto è già quello che entra.
+        val incrocioMs = incrocioPer(t)
+        if (incrocioMs != null && controllaIncrocio(t, incrocioMs)) return
+
+        val u = uscente
+        var n = t.dec.leggi(campioni, 0, campioni.size)
+        // Durante un incrocio il brano che entra può restare un attimo senza suono (rete lenta): per lui è silenzio, che
+        // non fa avanzare la sua posizione, ma quello che esce continua a sfumare.
+        val entranteMuto = n == 0 && u != null && !t.dec.esaurito && cambioInAttesa == null && rampaVerso != 0f
+        if (n == 0 && !entranteMuto) {
+            chiudiUscente()
             // Niente suono da sfumare: se si stava andando a zero, si è già a zero. Un comando in attesa vince sulla
             // fine da sola: al passo dopo si esegue lui, e il brano dopo non lo eredita.
             if (cambioInAttesa != null) { rampa = 0f; return }
@@ -403,46 +510,65 @@ class Motore(
             }
             return
         }
-        t.inSottoalimentazione = false
-        t.ultimoSuonoNs = System.nanoTime()
+        if (entranteMuto) {
+            campioni.fill(0f); n = campioni.size
+        } else {
+            t.inSottoalimentazione = false
+            t.ultimoSuonoNs = System.nanoTime()
+        }
         val fotogrammi = n / C
         aggiornaGuadagni(t)
-        effetti.elabora(campioni, n)
+        catena.elabora(campioni, n)
+        val lettiUscente = u?.let { leggiUscente(it, n) } ?: 0
         val durata = t.durata
-        val uscitaMs = if (durata != null) Dissolvenza.durata(dissolvenzaSecondi, durata) else 0L
+        val uscitaMs = uscitaInFila(t, incrocioMs != null)
         val scadenza = TimerSpegnimento.scadenzaMs
         val aFineBrano = TimerSpegnimento.aFineBrano
         val adesso = orologio()
         for (k in 0 until fotogrammi) {
             val pos = t.inizioMs + (t.fotogrammi + k) * 1000 / F
-            var g = Dissolvenza.entrata(pos - t.avvioMs, t.entrataMs)
+            var g = if (t.incrociata) Dissolvenza.entrataIncrociata(pos - t.avvioMs, t.entrataMs) else Dissolvenza.entrata(pos - t.avvioMs, t.entrataMs)
             if (uscitaMs > 0 && durata != null) g *= Dissolvenza.uscita(durata - pos, uscitaMs)
             if (rampa != rampaVerso) rampa = if (rampaVerso > rampa) minOf(1f, rampa + RAMPA_PASSO) else maxOf(0f, rampa - RAMPA_PASSO)
             val timer = if (spentoDalTimer) 0f else RegolaTimer.fattore(scadenza, aFineBrano, adesso + k * 1000L / F, durata, pos)
             volumeAttuale += (volumeVoluto * timer - volumeAttuale) * PASSO_VOLUME
-            g *= rampa * volumeAttuale
-            campioni[C * k] *= g; campioni[C * k + 1] *= g
+            var sx = campioni[C * k] * g
+            var dx = campioni[C * k + 1] * g
+            if (u != null) {
+                // Quello che esce: coseno sul tempo che gli resta, così le due curve restano complementari.
+                val posUscente = u.traccia.inizioMs + (u.traccia.fotogrammi + k) * 1000 / F
+                val gu = Dissolvenza.uscitaIncrociata(u.durataMs - posUscente, u.incrocioMs)
+                sx += campioniUscente[C * k] * gu; dx += campioniUscente[C * k + 1] * gu
+            }
+            val comune = rampa * volumeAttuale
+            campioni[C * k] = sx * comune; campioni[C * k + 1] = dx * comune
         }
+        u?.let { finisciUscente(it, lettiUscente) }
         var energia = 0.0
         for (i in 0 until n) energia += campioni[i] * campioni[i]
         misuraUscita(energia / n)
         ultimoSuonoNs = System.nanoTime()
         val l = checkNotNull(linea)
-        // La linea può aver contato del silenzio suo mentre era vuota: la posizione parte da dove si è davvero.
-        if (t.fotogrammi == 0L) t.primoNellaLinea = maxOf(t.primoNellaLinea, l.suonati())
-        if (t.fotogrammi == 0L && t.chiestoNs > 0) {
-            (if (t.misuraSalto) misure.salti else misure.aperture) += (System.nanoTime() - t.chiestoNs) / 1_000_000
-            t.chiestoNs = 0; t.misuraSalto = false
+        if (entranteMuto) {
+            t.silenzi += fotogrammi
+        } else {
+            // La linea può aver contato del silenzio suo mentre era vuota: la posizione parte da dove si è davvero.
+            if (t.fotogrammi == 0L) t.primoNellaLinea = maxOf(t.primoNellaLinea, l.suonati())
+            if (t.fotogrammi == 0L && t.chiestoNs > 0) {
+                (if (t.misuraSalto) misure.salti else misure.aperture) += (System.nanoTime() - t.chiestoNs) / 1_000_000
+                t.chiestoNs = 0; t.misuraSalto = false
+            }
+            // Qualcosa suona: i brani rotti non sono più "di fila".
+            erroriDiFila = 0
+            t.fotogrammi += fotogrammi
+            if (silenzioDalPassaggio >= 0) { misure.passaggi += silenzioDalPassaggio * 1000 / F; silenzioDalPassaggio = -1 }
         }
-        // Qualcosa suona: i brani rotti non sono più "di fila".
-        erroriDiFila = 0
-        t.fotogrammi += fotogrammi
-        if (silenzioDalPassaggio >= 0) { misure.passaggi += silenzioDalPassaggio * 1000 / F; silenzioDalPassaggio = -1 }
         aPcm16(campioni, n, pcm, muto)
         registratore?.let { r -> if (muto) { aPcm16(campioni, n, pcmRegistro); r.scrivi(pcmRegistro, fotogrammi) } else r.scrivi(pcm, fotogrammi) }
         l.scrivi(pcm, fotogrammi); scrittiTotali += fotogrammi
         pubblica()
         preparaProssimo(t)
+        anticipaSuccessivo(t)
     }
 
     /**
@@ -451,7 +577,7 @@ class Motore(
      */
     private fun aggiornaGuadagni(t: Traccia) {
         val uniforme = volumeUniforme
-        effetti.guadagnoBranoDb = if (uniforme) guadagnoUniforme(t.sorgente.loudnessDb) else 0f
+        impostaCatena(catena, t.sorgente.loudnessDb)
         if (uniformeUsato != null && uniformeUsato != uniforme) misure.eventi += "volume uniforme ${if (uniforme) "acceso" else "spento"}" to scrittiTotali
         uniformeUsato = uniforme
         val eq = effetti.eqAttivo
@@ -466,6 +592,168 @@ class Motore(
         val v = volume
         val voluto = VolumeApp.ampiezza(v)
         if (voluto != volumeVoluto) { volumeVoluto = voluto; misure.eventi += "volume $v %" to scrittiTotali }
+    }
+
+    /** Le scelte di [effetti] e il volume uniforme di un brano (dal suo volume percepito) sulla catena [c]. */
+    private fun impostaCatena(c: CatenaEffetti, loudnessDb: Double?) {
+        c.guadagni = effetti.guadagni
+        c.eqAttivo = effetti.eqAttivo
+        c.compressione = effetti.compressione
+        c.guadagnoBranoDb = if (volumeUniforme) guadagnoUniforme(loudnessDb) else 0f
+    }
+
+    // ---- Incrocio (W13)
+
+    /**
+     * La durata dell'incrocio fra [t] e il successivo, se adesso si può fare (le condizioni del telefono, mappa
+     * lettore-pc 2.11), altrimenti null: dissolvenza accesa, niente timer "a fine brano", nessun incrocio già in corso,
+     * uscita in fila non ancora cominciata, durata nota, un successivo diverso da [t] (con "ripeti uno" chi comanda
+     * ridice lo stesso brano) che non sia già fallito due volte.
+     */
+    private fun incrocioPer(t: Traccia): Long? {
+        if (dissolvenzaSecondi <= 0 || TimerSpegnimento.aFineBrano || uscente != null || t.filaMs != null) return null
+        val durata = t.durata ?: return null
+        val b = successivo ?: return null
+        if (chiave(b) == chiave(t.brano) || successivoFallito(b)) return null
+        val entrante = b.durataSecondi?.takeIf { it > 0 }?.times(1000L) ?: 0L
+        return Dissolvenza.durataIncrocio(dissolvenzaSecondi, durata, entrante).takeIf { it > 0 }
+    }
+
+    /** Il successivo [b] preparato non si è aperto nemmeno riprovando (o YouTube rifiuta): niente incrocio. */
+    private fun successivoFallito(b: Brano): Boolean {
+        val p = inArrivo ?: return false
+        if (!p.finita || chiave(p.brano) != chiave(b)) return false
+        val dec = p.traccia?.dec
+        val fallito = dec == null || (dec.finito && dec.campioniPronti == 0)
+        return fallito && (inArrivoRifatto || p.errore?.let(Vigile::eRifiuto) == true)
+    }
+
+    /**
+     * Nella zona dell'incrocio (gli ultimi [incrocioMs] di [t]): parte se il successivo preparato ha già suono; se no si
+     * aspetta fino a metà incrocio, poi [t] esce in fila nel tempo che resta. Mai mentre si va verso una pausa, un salto o
+     * un comando. true se l'incrocio è partito.
+     */
+    private fun controllaIncrocio(t: Traccia, incrocioMs: Long): Boolean {
+        if (rampaVerso == 0f || inPausa) return false
+        val resta = checkNotNull(t.durata) - t.posizioneDecodificataMs()
+        if (resta > incrocioMs) return false
+        val b = checkNotNull(successivo)
+        val pronta = inArrivo?.takeIf { it.finita && chiave(it.brano) == chiave(b) }?.traccia?.takeIf { it.dec.campioniPronti > 0 }
+        if (pronta != null) { incrocia(t, pronta, minOf(incrocioMs, resta.coerceAtLeast(1))); return true }
+        if (resta <= incrocioMs / 2) {
+            t.filaMs = resta.coerceAtLeast(1)
+            misure.eventi += "incrocio mancato" to scrittiTotali
+            diario("⚠ il successivo non è pronto a metà dell'incrocio: \"${t.brano.titolo}\" esce da solo")
+        }
+        return false
+    }
+
+    /**
+     * L'incrocio comincia: [nuova] (il successivo preparato) diventa il brano in ascolto, con la catena libera azzerata, e
+     * [t] diventa quello che esce, con la sua catena. Il cambio di brano si annuncia adesso, una volta sola.
+     */
+    private fun incrocia(t: Traccia, nuova: Traccia, incrocioMs: Long) {
+        inArrivo = null
+        val libera = catenaLibera ?: CatenaEffetti().apply { configura(F, C) }
+        catenaLibera = null
+        libera.azzera()
+        uscente = Uscente(t, catena, incrocioMs, checkNotNull(t.durata))
+        catena = libera
+        inIncrocio = true
+        misure.eventi += "incrocio di $incrocioMs ms" to scrittiTotali
+        diario("⤫ incrocio di $incrocioMs ms: ${t.brano.titolo} → ${nuova.brano.titolo}")
+        cambiaPosto(nuova.brano, MotivoCambio.AUTO)
+        avvia(nuova, automatica = true)
+        nuova.incrociata = true
+        nuova.entrataMs = incrocioMs
+    }
+
+    /** Il suono di chi esce per questo blocco, già con i suoi effetti; zeri dove non ne ha più. Fotogrammi letti. */
+    private fun leggiUscente(u: Uscente, n: Int): Int {
+        val letti = u.traccia.dec.leggi(campioniUscente, 0, n)
+        if (letti < n) campioniUscente.fill(0f, letti, n)
+        impostaCatena(u.catena, u.traccia.sorgente.loudnessDb)
+        u.catena.elabora(campioniUscente, n)
+        return letti / C
+    }
+
+    /** Chi esce avanza di [letti] fotogrammi; arrivato alla fine (o senza più suono) l'incrocio è finito. */
+    private fun finisciUscente(u: Uscente, letti: Int) {
+        u.traccia.fotogrammi += letti
+        if (u.traccia.dec.esaurito || u.traccia.posizioneDecodificataMs() >= u.durataMs) chiudiUscente()
+    }
+
+    /** Chiude chi esce (fine dell'incrocio, o un comando che lo interrompe a rampa ferma) e libera la sua catena. */
+    private fun chiudiUscente() {
+        val u = uscente ?: return
+        uscente = null
+        inIncrocio = false
+        chiudi(u.traccia.dec)
+        catenaLibera = u.catena
+        misure.eventi += "fine dell'incrocio" to scrittiTotali
+    }
+
+    /**
+     * La durata dell'uscita in fila di [t] per questo blocco (0: nessuna). Finché si può fare l'incrocio resta pieno;
+     * quando comincia a sfumare la durata si fissa, così cambiare idea dopo non fa scatti: se si stava aspettando
+     * l'incrocio, sfuma nel tempo che resta.
+     */
+    private fun uscitaInFila(t: Traccia, incrocioPossibile: Boolean): Long {
+        t.filaMs?.let { return it }
+        val durata = t.durata ?: return 0L
+        val uscitaMs = Dissolvenza.durata(dissolvenzaSecondi, durata)
+        if (uscitaMs <= 0) return 0L
+        val resta = durata - t.posizioneDecodificataMs()
+        if (incrocioPossibile) { if (resta < uscitaMs) t.incrocioAtteso = true; return 0L }
+        if (resta >= uscitaMs) return uscitaMs
+        val fila = if (t.incrocioAtteso) resta.coerceIn(1, uscitaMs) else uscitaMs
+        t.filaMs = fila
+        return fila
+    }
+
+    // ---- Successivo rapido (W13)
+
+    /**
+     * Mentre [t] suona davvero, l'indirizzo del successivo si chiede in anticipo (vedi [Anticipo]), se la precarica è
+     * accesa e se il successivo potrà suonare: non col timer "a fine brano", non se è lo stesso brano ("ripeti uno"),
+     * non se è già in preparazione con FFmpeg.
+     */
+    private fun anticipaSuccessivo(t: Traccia) {
+        val b = successivo ?: return
+        if (!anticipo || t.fotogrammi == 0L || TimerSpegnimento.aFineBrano || chiave(b) == chiave(t.brano)) return
+        if (inArrivo?.let { chiave(it.brano) == chiave(b) } == true) return
+        synchronized(bloccoAnticipo) {
+            val a = anticipato
+            if (a != null && a.chiave == chiave(b) && a.valida()) return
+            if (a != null && !a.finita) diario("… abbandono l'indirizzo in anticipo di \"${a.brano.titolo}\"")
+            val nuovo = Anticipo(b)
+            anticipato = nuovo
+            try { anticipatore.execute(nuovo::lavora) } catch (e: Exception) { anticipato = null }
+        }
+    }
+
+    /** L'anticipo di [b], se c'è ed è ancora buono: chi lo prende ne aspetta l'esito, e nessun altro lo usa. */
+    private fun prendiAnticipo(b: Brano): Anticipo? {
+        synchronized(bloccoAnticipo) {
+            val a = anticipato?.takeIf { it.chiave == chiave(b) && it.valida() } ?: return null
+            anticipato = null
+            a.presa = true
+            return a
+        }
+    }
+
+    /** L'anticipo di [b] non serve più (serve un indirizzo nuovo): se non è ancora partito, non chiede niente. */
+    private fun scartaAnticipo(b: Brano) {
+        synchronized(bloccoAnticipo) { if (anticipato?.chiave == chiave(b)) anticipato = null }
+    }
+
+    /** L'indirizzo del successivo è pronto: preparato con FFmpeg o chiesto in anticipo (per STATO). */
+    private fun calcolaSuccessivoPronto(): Boolean {
+        val b = successivo ?: return false
+        val k = chiave(b)
+        if (inArrivo?.let { it.finita && it.traccia != null && chiave(it.brano) == k } == true) return true
+        val a = synchronized(bloccoAnticipo) { anticipato }
+        return a != null && a.chiave == k && a.finita && a.sorgente != null
     }
 
     /**
@@ -496,6 +784,7 @@ class Motore(
     private fun segnala() {
         val carica = calcolaCaricamento()
         if (carica != inCaricamento) { inCaricamento = carica; avvisa { alCaricamento(carica) } }
+        successivoPronto = calcolaSuccessivoPronto()
         val adesso = System.nanoTime()
         if (posto == null || adesso - ultimaPosizioneNs < POSIZIONE_OGNI_NS) return
         ultimaPosizioneNs = adesso
@@ -509,7 +798,8 @@ class Motore(
         if (posto == null) return false
         if (inApertura != null || rinnovo != null || decisione != null || salto != null) return true
         val t = corrente ?: return false
-        return !inPausa && (t.fotogrammi == 0L || t.inSottoalimentazione)
+        // Il brano entrato con un incrocio non è "in caricamento" nel blocco prima del suo primo suono: si sente già chi esce.
+        return !inPausa && ((t.fotogrammi == 0L && uscente == null) || t.inSottoalimentazione)
     }
 
     private fun avvisa(evento: AscoltatoreMotore.() -> Unit) {
@@ -523,8 +813,14 @@ class Motore(
     private fun pubblica() {
         val b = posto ?: run { istantanea = null; return }
         val t = corrente
-        istantanea = if (t != null) Istantanea(b, t.durata ?: durataPosto, t.inizioMs, t.fotogrammi, t.primoNellaLinea, t.silenzi, !inPausa, false)
-        else Istantanea(b, durataPosto, fermoMs, 0, 0, 0, !inPausa, true)
+        val s = salto
+        istantanea = when {
+            t == null -> Istantanea(b, durataPosto, fermoMs, 0, 0, 0, !inPausa, true)
+            // In attesa di un salto (anche il rinnovo dopo una pausa lunga) si mostra già il punto d'arrivo: il silenzio
+            // scritto nell'attesa, contato prima che suoni, farebbe tornare indietro la posizione.
+            s != null -> Istantanea(b, t.durata ?: durataPosto, s.ms, 0, 0, 0, !inPausa, false)
+            else -> Istantanea(b, t.durata ?: durataPosto, t.inizioMs, t.fotogrammi, t.primoNellaLinea, t.silenzi, !inPausa, false)
+        }
     }
 
     private fun scriviSilenzio(t: Traccia) {
@@ -608,16 +904,23 @@ class Motore(
             is Comando.Salta -> saltaOra(c)
             Comando.Prossimo -> when {
                 successivo == null -> diario("Successivo: nessuno, resto dove sono")
-                // In apertura, fermo o in attesa: si passa subito, non c'è niente da sfumare.
-                // Prossimo arriva solo da un lettore che vuole suonare: se il Motore si era appena fermato da solo, riparte.
-                corrente == null -> if (posto != null) {
-                    if (inPausa) { inPausa = false; ripartiLinea() }
-                    passa(MotivoCambio.COMANDO)
-                }
-                else -> {
-                    decSalto?.let(::chiudi); decSalto = null; salto = null
-                    if (cambioInAttesa == null) cambioInAttesa = Comando.Prossimo
-                }
+                // Da qui si misura quanto ci mette il successivo a suonare (con l'indirizzo pronto, solo FFmpeg).
+                else -> { prossimoChiestoNs = System.nanoTime(); prossimoOra() }
+            }
+        }
+    }
+
+    private fun prossimoOra() {
+        when {
+            // In apertura, fermo o in attesa: si passa subito, non c'è niente da sfumare.
+            // Prossimo arriva solo da un lettore che vuole suonare: se il Motore si era appena fermato da solo, riparte.
+            corrente == null -> if (posto != null) {
+                if (inPausa) { inPausa = false; ripartiLinea() }
+                passa(MotivoCambio.COMANDO)
+            }
+            else -> {
+                decSalto?.let(::chiudi); decSalto = null; salto = null
+                if (cambioInAttesa == null) cambioInAttesa = Comando.Prossimo
             }
         }
     }
@@ -871,13 +1174,17 @@ class Motore(
         inArrivo?.takeIf { it !== pronto }?.annulla(); inArrivo = null
         cambiaPosto(b, motivo)
         val automatica = motivo == MotivoCambio.AUTO
+        // Col tasto Successivo l'apertura si misura dal comando.
+        val chiestoNs = prossimoChiestoNs.takeIf { !automatica && it > 0 } ?: System.nanoTime()
+        prossimoChiestoNs = 0
         when {
             // In pausa (per esempio un brano rotto mentre si era in pausa): il nuovo resta fermo, niente rete.
             inPausa -> { pronto?.annulla(); fermo(0) }
-            pronto == null -> { aperturaChiestaNs = System.nanoTime(); apriPosto(0, automatica) }
-            !pronto.finita -> { aperturaChiestaNs = System.nanoTime(); aperturaAutomatica = automatica; inApertura = pronto; pubblica() }
+            pronto == null -> { aperturaChiestaNs = chiestoNs; apriPosto(0, automatica) }
+            !pronto.finita -> { aperturaChiestaNs = chiestoNs; aperturaAutomatica = automatica; inApertura = pronto; pubblica() }
             else -> {
                 val t = pronto.traccia ?: run { aperturaAutomatica = automatica; erroreBrano(b, pronto.errore, 0); return }
+                if (!automatica) aperturaChiestaNs = chiestoNs
                 avvia(t, automatica)
                 if (automatica) silenzioDalPassaggio = 0
             }
@@ -902,6 +1209,7 @@ class Motore(
         decSalto?.let(::chiudi); decSalto = null; salto = null
         rinnovo?.annulla(); rinnovo = null
         chiudiApertura()
+        chiudiUscente()
         decisione = null
         pubblica()
     }
@@ -922,6 +1230,7 @@ class Motore(
         filo.join(3000)
         vivi.toList().forEach(::chiudi)
         preparatore.shutdownNow()
+        anticipatore.shutdownNow()
         linea?.let { l -> runCatching { l.close() } }
         ambitoEventi.cancel()
     }

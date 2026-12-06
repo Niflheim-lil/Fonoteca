@@ -7,8 +7,9 @@ import it.fonoteca.ui.tema.ScalaSfondi
 
 /**
  * Le frasi delle schermate comuni sul PC: niente tocchi, batteria, auto, dati del telefono né scaricamenti, che qui non
- * ci sono. Quello che sul PC non funziona ancora si nasconde (la precarica del brano dopo, fino alla W13) o dice che
- * arriva (l'accesso a YouTube Music, fase 3). Le frasi che compaiono solo con l'account collegato o con il diario
+ * ci sono. Quello che sul PC non funziona ancora si nasconde o dice che arriva (l'accesso a YouTube Music, fase 3). La
+ * scelta della precarica resta nascosta anche dopo la W13: le sue tre voci (comuni) parlano di Wi-Fi e di dati, che sul
+ * PC non fanno differenza; il PC chiede comunque l'indirizzo del brano dopo in anticipo, salvo "Mai". Le frasi che compaiono solo con l'account collegato o con il diario
  * dell'accesso sono pronte per la fase 3. Una sola istanza: le schermate la leggono da [it.fonoteca.ui.LocalTestiPiattaforma].
  */
 val TESTI_PC = TestiPiattaforma(
