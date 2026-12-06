@@ -63,6 +63,8 @@ dependencies {
     // (dbus-java). JNA serve anche ai tasti presi con RegisterHotKey.
     implementation(libs.jmtc) { exclude(group = "com.github.hypfvieh") }
     implementation(libs.jna)
+    // La chiave dell'account di YouTube Music cifrata con DPAPI di Windows (Crypt32Util), solo sul PC: l'APK non la porta.
+    implementation(libs.jna.platform)
     // soundcloud.json, il profilo SoundCloud del PC, e la Home salvata rinfrescata dai servizi finti delle foto (lo
     // stesso kotlinx-serialization del comune, già fra i jar).
     implementation(libs.kotlinx.serialization.json)

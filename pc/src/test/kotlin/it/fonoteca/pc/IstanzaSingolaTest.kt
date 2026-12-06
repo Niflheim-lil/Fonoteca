@@ -1,6 +1,7 @@
 package it.fonoteca.pc
 
 import it.fonoteca.pc.multimedia.TastoMedia
+import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.ui.Scheda
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,7 +175,7 @@ class ComandiTest {
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
         for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "IN_ASCOLTO apri", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA", "RIDUCI",
-            "NASCONDI", "SCHERMO_INTERO apri", "TASTO_MEDIA play", "PRENDI_TASTI si", "IN_CODA yt:abc", "DISSOLVENZA 6")) {
+            "NASCONDI", "SCHERMO_INTERO apri", "TASTO_MEDIA play", "PRENDI_TASTI si", "IN_CODA yt:abc", "DISSOLVENZA 6", "RIFIUTO_YTM")) {
             assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
         }
         assertEquals("la coda e le impostazioni di Claudio non si toccano da fuori", emptyList<String>(), azioni.inCoda)
@@ -190,6 +191,25 @@ class ComandiTest {
         assertEquals(1280 to 800, azioni.misura)
         assertEquals("niente suono comandato da fuori", emptyList<String>(), azioni.suonati)
         assertEquals(0, azioni.pause)
+    }
+
+    /** X2: un rifiuto finto di YouTube Music, senza richieste, arriva a chi Main.kt ha messo in AccountYtm.alRifiuto. */
+    @Test fun rifiutoYtmSoloNelleCartelleDiProva() {
+        val prima = AccountYtm.alRifiuto
+        var rifiuti = 0
+        try {
+            AccountYtm.alRifiuto = { rifiuti++ }
+            val roaming = cartelle.newFolder("roaming")
+            assertTrue(Comandi(AzioniFinte(), File(roaming, "Brotify").apply { mkdirs() }, appData = roaming.path).esegui("RIFIUTO_YTM").startsWith("ERRORE"))
+            assertEquals("l'account vero non si tocca da fuori", 0, rifiuti)
+            assertEquals("OK", Comandi(AzioniFinte(), cartelle.newFolder("p"), appData = null).esegui("RIFIUTO_YTM"))
+            assertEquals(1, rifiuti)
+            // Senza account impostato il comando non fa niente e non si rompe.
+            AccountYtm.alRifiuto = null
+            assertEquals("OK", Comandi(AzioniFinte(), cartelle.root, appData = null).esegui("RIFIUTO_YTM"))
+        } finally {
+            AccountYtm.alRifiuto = prima
+        }
     }
 
     @Test fun suonaEPausaNellaCartellaDiProva() {

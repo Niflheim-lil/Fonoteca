@@ -2,6 +2,7 @@ package it.fonoteca.pc
 
 import it.fonoteca.Registro
 import it.fonoteca.pc.multimedia.TastoMedia
+import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.ui.Scheda
 import java.io.File
 
@@ -157,8 +158,9 @@ data class StatoFinestra(
  * clic), SCHERMO_INTERO apri|chiudi, PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta,
  * STATO ne dà il livello), TASTO_MEDIA play|pausa|playpausa|successivo|precedente|stop (un tasto multimediale per la
  * stessa strada di quelli veri, senza tastiera), PRENDI_TASTI si|no (la scelta delle Impostazioni), IN_CODA <chiave o
- * file> e DISSOLVENZA <secondi da 0 a 10> (per provare incroci e Successivo senza clic, W13) solo nelle
- * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
+ * file> e DISSOLVENZA <secondi da 0 a 10> (per provare incroci e Successivo senza clic, W13), RIFIUTO_YTM (come una
+ * risposta 401 di YouTube Music ai cookie dell'account, senza nessuna richiesta: l'account diventa da ricollegare)
+ * solo nelle cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
  * provare uno per uno.
  */
@@ -202,6 +204,7 @@ class Comandi(
                 tenta { azioni.dissolvenza(secondi); "OK" }
             }
             "PAUSA" -> tenta { azioni.pausa(); "OK" }
+            "RIFIUTO_YTM" -> tenta { AccountYtm.alRifiuto?.invoke(); "OK" }
             "RIDUCI" -> tenta { azioni.riduci(); "OK" }
             "NASCONDI" -> tenta { azioni.nascondi(); "OK" }
             "SCHERMO_INTERO" -> {
@@ -237,7 +240,7 @@ class Comandi(
 
     private companion object {
         val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI",
-            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI", "IN_CODA", "DISSOLVENZA")
+            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI", "IN_CODA", "DISSOLVENZA", "RIFIUTO_YTM")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

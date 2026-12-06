@@ -1,9 +1,7 @@
 package it.fonoteca.pc
 
 import it.fonoteca.ServiziApp
-import it.fonoteca.account.ServizioAccount
 import it.fonoteca.account.CollegamentoSoundCloud
-import it.fonoteca.account.StatoAccount
 import it.fonoteca.archivio.Scaricamenti
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
@@ -18,9 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -30,7 +25,7 @@ const val VERSIONE_PC = "0.10.0-pc"
 /**
  * I servizi delle schermate comuni sul PC, come FonotecaApp sul telefono: un solo database e un solo DataStore per
  * processo nella [cartella] dei dati (due DataStore sullo stesso file si rompono a vicenda), creati la prima volta che
- * servono. Niente scaricamenti né importazione da Spotify; l'account di YouTube Music arriva nella fase 3.
+ * servono. Niente scaricamenti né importazione da Spotify.
  */
 class ServiziPc(
     cartella: File,
@@ -47,8 +42,9 @@ class ServiziPc(
     private val impostazioni = lazy { ImpostazioniPc(datastore, ambito) }
     val impostazioniPc: ImpostazioniPc by impostazioni
     override val temi by lazy { MotoreTemi(preferenze, ambito) }
-    override val account: ServizioAccount = AccountNonCollegato
-    // Il parametro dell'account c'è già: quando l'account arriverà sul PC i mi piace partiranno da soli.
+    /** L'account di YouTube Music (fase 3), letto la prima volta che serve: Main.kt lo chiede prima della finestra. */
+    override val account: AccountPc by lazy { AccountPc(cartella) }
+    // Con l'account collegato il cuore del PC vale anche su music.youtube.com, come sul telefono.
     override val libreria by lazy { Libreria(db, ambito, cartella) { account.stato.value.collegato } }
     override val home by lazy { MotoreHome({ db }, File(cartella, "home.json")) }
     override val scaricamenti: Scaricamenti? = null
@@ -65,11 +61,4 @@ class ServiziPc(
         (rete as? AutoCloseable)?.close()
         if (database.isInitialized()) database.value.close()
     }
-}
-
-/** YouTube Music sul PC arriva nella fase 3: account sempre "non collegato", e nelle Impostazioni nessun tasto. */
-object AccountNonCollegato : ServizioAccount {
-    override val stato: StateFlow<StatoAccount> = MutableStateFlow(StatoAccount()).asStateFlow()
-    override val diario: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
-    override fun esci() {}
 }

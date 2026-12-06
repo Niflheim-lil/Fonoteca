@@ -49,6 +49,7 @@ import it.fonoteca.pc.ui.TastieraPc
 import it.fonoteca.pc.ui.VassoioBrotify
 import it.fonoteca.pc.ui.finestraFerma
 import it.fonoteca.pc.ui.ripristina
+import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.sorgenti.Rete
 import java.awt.Dimension
 import java.awt.EventQueue
@@ -87,6 +88,10 @@ fun main() {
     Rete.vigile.traccia = { Registro.d("Vigile", it) }
     Rete.inizializza()
     val servizi = ServiziPc(cartella).also { it.avvia() }
+    // L'account di YouTube Music prima di qualunque richiesta a YouTube (Home compresa), come Account.inizializza sul
+    // telefono: le richieste portano la sua chiave, e un rifiuto di YouTube lo segna da ricollegare.
+    AccountYtm.cookie = servizi.account::cookie
+    AccountYtm.alRifiuto = servizi.account::alRifiuto
     // La finestra di prima e il motore grafico, prima che Skiko crei la finestra.
     val salvata = runBlocking { servizi.impostazioniPc.finestra() }
     proprietaGrafiche(salvata.motoreGrafico).forEach { (nome, valore) -> System.setProperty(nome, valore) }
