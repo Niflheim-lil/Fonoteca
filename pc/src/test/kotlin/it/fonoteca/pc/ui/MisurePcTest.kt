@@ -77,16 +77,21 @@ class MisurePcTest {
         assertFalse(disposizione(560f, 800f).tabella)
     }
 
-    @Test fun laSogliaDellaTabellaHaLIsteresiDelleAltre() {
-        // Da sopra si torna alle righe solo sotto 868; da sotto si passa alla tabella solo da 892.
-        var d = disposizione(1000f, 800f)
-        d = disposizione(875f, 800f, d)
-        assertTrue("875 venendo da sopra: ancora tabella", d.tabella)
-        d = disposizione(867f, 800f, d)
-        assertFalse(d.tabella)
-        d = disposizione(885f, 800f, d)
-        assertFalse("885 venendo da sotto: ancora righe", d.tabella)
-        d = disposizione(892f, 800f, d)
-        assertTrue(d.tabella)
+    @Test fun laTabellaSiDecideSullaFinestraDa880SenzaIsteresi() {
+        // Decisione di Claudio: la finestra da 880 ha la tabella, quella da 860 no, scendendo da una finestra larga e
+        // salendo da una stretta. Il contenuto è più stretto della finestra (i bordi di Windows, circa 14 dp): non conta.
+        fun d(finestra: Float, prima: Disposizione?) = disposizione(finestra - 14f, 800f, prima, larghezzaFinestra = finestra)
+        var x = d(1280f, null)
+        x = d(880f, x)
+        assertTrue("880 scendendo", x.tabella)
+        x = d(860f, x)
+        assertFalse("860 scendendo", x.tabella)
+        x = d(500f, x)
+        x = d(860f, x)
+        assertFalse("860 salendo", x.tabella)
+        x = d(880f, x)
+        assertTrue("880 salendo", x.tabella)
+        assertFalse(d(879f, d(1280f, null)).tabella)
+        assertTrue(d(880f, d(500f, null)).tabella)
     }
 }

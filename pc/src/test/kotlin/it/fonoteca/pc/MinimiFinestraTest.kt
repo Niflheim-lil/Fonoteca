@@ -1,5 +1,7 @@
 package it.fonoteca.pc
 
+import it.fonoteca.pc.ui.LayoutFinestra
+import it.fonoteca.pc.ui.disposizione
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +40,22 @@ class MinimiFinestraTest {
         assertEquals(MinimiFinestra(360, 371, 339, 347), minimiFinestra(schermo(1920, 1080, 1.5), decorazioni))
         // 2560 x 1440 al 150 %: 1706 x 928 dp.
         assertEquals(MinimiFinestra(360, 464, 339, 347), minimiFinestra(schermo(2560, 1440, 1.5), decorazioni))
+    }
+
+    @Test fun sugliSchermiMoltoLarghiLaColonnaResta() {
+        // Un quinto di 3840 (4K al 100 %) o di 3440 (ultra largo) supera la soglia della colonna: il minimo si ferma a 627,
+        // sotto i 628 dp da cui le icone tornano alla colonna (il contenuto, senza i bordi, è ancora più stretto).
+        assertEquals(627, LARGHEZZA_MINIMA_MASSIMA)
+        for (s in listOf(schermo(3840, 2160), schermo(3440, 1440), schermo(5120, 1440), schermo(7680, 4320))) {
+            assertEquals("$s", LARGHEZZA_MINIMA_MASSIMA, minimiFinestra(s, decorazioni).larghezza)
+        }
+        // Al tetto la finestra più stretta è la colonna, anche venendo dalle icone; la striscia resta per l'altezza.
+        val icone = disposizione(1000f, 800f)
+        assertEquals(LayoutFinestra.COLONNA, disposizione(LARGHEZZA_MINIMA_MASSIMA.toFloat(), 800f, icone).layout)
+        assertTrue(disposizione(LARGHEZZA_MINIMA_MASSIMA.toFloat(), 300f, icone).striscia)
+        // Fino a 3135 dp di schermo vale ancora un quinto (2560 x 1440: 512).
+        assertEquals(512, larghezzaMinima(Riquadro(0, 0, 2560, 1392)))
+        assertEquals(627, larghezzaMinima(Riquadro(0, 0, 3135, 1392)))
     }
 
     @Test fun cambiandoSchermoIMinimiCambiano() {

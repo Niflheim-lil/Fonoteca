@@ -22,6 +22,9 @@ interface ComandiFinestra {
     fun cambiaSempreInPrimoPiano()
     val schermoIntero: Boolean
     fun impostaSchermoIntero(attivo: Boolean)
+
+    /** La larghezza esterna della finestra (dp, bordi compresi), da cui si decide la tabella dei brani; null se non è nota. */
+    val larghezzaFinestra: Float? get() = null
 }
 
 /**
@@ -54,6 +57,9 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
     private var primaDelloSchermoIntero = WindowPlacement.Floating
 
     override val schermoIntero: Boolean get() = stato?.placement == WindowPlacement.Fullscreen
+
+    /** Dallo stato della finestra, che Compose aggiorna a ogni cambio di misura (anche ingrandita e a schermo intero). */
+    override val larghezzaFinestra: Float? get() = stato?.size?.width?.takeIf { it.isSpecified }?.value
 
     override fun impostaSchermoIntero(attivo: Boolean) {
         val s = stato ?: return

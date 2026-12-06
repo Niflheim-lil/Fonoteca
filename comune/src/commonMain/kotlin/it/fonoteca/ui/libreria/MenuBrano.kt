@@ -31,6 +31,7 @@ import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.LocalAvvisi
+import it.fonoteca.ui.LocalGestiScrivania
 import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -72,7 +73,9 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     val voceArchivio by remember(b.id) { app.db.catalogo().voceFlusso(b.chiave()) }.collectAsState(initial = null)
     val archiviato = voceArchivio?.takeIf { it.rimossoIl == null }
     val spiegaModo = LocalTestiPiattaforma.current.modoRadio
-    ModalBottomSheet(onDismissRequest = chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    // Sul telefono il modificatore di sempre (nessun gesto della scrivania); sul PC quello del guscio.
+    ModalBottomSheet(onDismissRequest = chiudi, modifier = LocalGestiScrivania.current?.foglio ?: Modifier,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
         Column(Modifier.padding(16.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

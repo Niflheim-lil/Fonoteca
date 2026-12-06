@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -270,13 +271,14 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     internal fun finisciScrittura() { sessioniTesto = (sessioniTesto - 1).coerceAtLeast(0) }
 
     /**
-     * La disposizione per la misura del contenuto. Durante un trascinamento resta quella di prima: il cambio arriva
-     * quando il mouse si lascia (il guscio rilegge [trascinando], che è uno stato di Compose, e misura di nuovo).
+     * La disposizione per la misura del contenuto e la [larghezzaFinestra] esterna (la tabella dei brani). Durante un
+     * trascinamento resta quella di prima: il cambio arriva quando il mouse si lascia (il guscio rilegge [trascinando],
+     * che è uno stato di Compose, e misura di nuovo).
      */
-    fun misura(larghezza: Float, altezza: Float): Disposizione {
+    fun misura(larghezza: Float, altezza: Float, larghezzaFinestra: Float = larghezza): Disposizione {
         val prima = disposizione
         if (prima != null && (trascinando || trascinamento.inCorso)) return prima
-        return disposizione(larghezza, altezza, prima).also { disposizione = it }
+        return disposizione(larghezza, altezza, prima, larghezzaFinestra).also { disposizione = it }
     }
 
     /**
@@ -329,7 +331,8 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
 
     /**
      * Le Impostazioni aperte da "Collega" di SoundCloud nella Libreria vanno subito al pannello SoundCloud (W15: dall'alto
-     * il pannello è molto più in basso). La pagina, scorsa, lo spegne con [soundCloudMostrato].
+     * il pannello è molto più in basso). La pagina, scorsa, lo spegne con [soundCloudMostrato]; se esce prima, lo spegne
+     * il guscio.
      */
     var impostazioniSuSoundCloud by mutableStateOf(false)
         private set
@@ -391,7 +394,7 @@ fun GuscioPc(
 
     InterceptPlatformTextInput(scrittura) { BoxWithConstraints(Modifier.fillMaxSize().background(tema.colori.fondo).osservaTrascinamento(stato).onFocusChanged { stato.fuocoSuElemento = it.hasFocus }) {
         val larghezza = maxWidth
-        val d = stato.misura(larghezza.value, maxHeight.value)
+        val d = stato.misura(larghezza.value, maxHeight.value, finestra?.larghezzaFinestra ?: larghezza.value)
         val gesti = remember(stato, d.layout == LayoutFinestra.COLONNA) { GestiPc(stato, d.layout == LayoutFinestra.COLONNA) }
         GestoIndietro(!d.striscia && nav.indietroNellaPila) { nav.togliUltima() }
         // Registrato dopo la pila e prima del pannello e della vista: Esc li chiude prima, poi lascia lo schermo intero.
@@ -504,9 +507,13 @@ private fun CorpoGuscio(stato: StatoGuscioPc, custode: SaveableStateHolder, pagi
     val nav = stato.nav
     val inCima = nav.destinazione
     val chiave: Any = if (inCima == null) nav.scheda.name else ChiavePagina(nav.pila.lastIndex, inCima)
+    // La richiesta di "Collega" vale solo per le Impostazioni che ha aperto: se in cima c'è altro (Indietro prima che la
+    // pagina abbia finito di scorrere, che annulla il suo scorsa()) si spegne, e dall'ingranaggio si riparte dall'alto.
+    if (stato.impostazioniSuSoundCloud && inCima != Destinazione.Impostazioni) SideEffect { stato.soundCloudMostrato() }
     custode.SaveableStateProvider(chiave) {
         // Le Impostazioni sempre da qui (anche dopo lo scorrimento al pannello SoundCloud): cambiare chi le disegna
-        // farebbe ripartire la pagina dall'alto.
+        // farebbe ripartire la pagina dall'alto. Sono le stesse del telefono, che le disegna da PaginaDestinazione
+        // (Smistamento.kt): cambiandole qui, guardare anche là.
         if (inCima == Destinazione.Impostazioni) SchermataImpostazioni(stato.impostazioniSuSoundCloud, stato::soundCloudMostrato)
         else if (inCima != null) pagina(inCima)
         else when (nav.scheda) {

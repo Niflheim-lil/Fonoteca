@@ -263,6 +263,34 @@ class FinestraTest {
     }
 
     /**
+     * Correzione della W15: uscendo dalle Impostazioni aperte da "Collega" prima che abbiano finito di scorrere (il loro
+     * scorsa() viene annullato) la richiesta si spegne lo stesso, e l'ingranaggio le riapre dall'alto.
+     */
+    @Test fun laRichiestaDiSoundCloudSiSpegneAncheUscendoPrimaDelloScorrimento() {
+        val guscio = StatoGuscioPc(Scheda.LIBRERIA)
+        val nav = guscio.nav
+        scena(guscio, altezza = 1000).use { s ->
+            s.assesta()
+            // Un solo fotogramma con le Impostazioni (lo scorrimento aspetta 300 ms di fotogrammi), poi Indietro.
+            suSwing { guscio.collegaSoundCloud() }
+            s.assesta(tettoMs = 0)
+            assertEquals(Destinazione.Impostazioni, nav.pila.last())
+            assertTrue("ancora da scorrere", guscio.impostazioniSuSoundCloud)
+            suSwing { nav.togliUltima() }
+            s.assesta()
+            assertFalse("Indietro prima dello scorrimento", guscio.impostazioniSuSoundCloud)
+            // Anche se le Impostazioni non arrivano nemmeno a disegnarsi.
+            suSwing { guscio.collegaSoundCloud(); nav.togliUltima() }
+            s.assesta()
+            assertFalse("Indietro subito", guscio.impostazioniSuSoundCloud)
+            suSwing { nav.apriImpostazioni() }
+            s.assesta()
+            val aspetto = s.centroDi("Tema").y
+            assertTrue("dall'ingranaggio si parte dall'alto ($aspetto)", aspetto > 0f && aspetto < 1000 / 3f)
+        }
+    }
+
+    /**
      * W12b: con soundcloud.json nella cartella dei dati il pannello dice nome e conteggi con Aggiorna e Scollega, la
      * scorciatoia della Libreria il nome; Scollega (senza rete) riporta il campo. Nessuna richiesta esce.
      */

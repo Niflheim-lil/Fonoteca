@@ -31,7 +31,9 @@ object MisureFinestra {
     /**
      * I brani in tabella (numero, titolo e artista, album, durata) dalla finestra larga 880 dp, qualunque sia lo spazio
      * che navigazione e pannello lasciano al contenuto: "poco meno della metà dello schermo" (Claudio, 06/12), il 46 %
-     * di uno schermo Full HD, come il layout del 26/11.
+     * di uno schermo Full HD, come il layout del 26/11. Senza isteresi: la decide la misura esterna della finestra, che
+     * né la tabella né il pannello cambiano, quindi non c'è un avanti e indietro da evitare, e 880 resta tabella anche
+     * salendo da una finestra stretta.
      */
     const val LARGHEZZA_TABELLA = 880f
     const val LARGHEZZA_BARRA = 1160f
@@ -82,11 +84,13 @@ data class Disposizione(val fascia: LayoutFinestra, val striscia: Boolean, val p
 }
 
 /**
- * Il layout per [larghezza] x [altezza] dp, sapendo quello di [prima] (null = la prima misura, senza isteresi). Per
- * ogni soglia: chi stava sotto passa sopra solo da soglia + 12, chi stava sopra torna sotto solo sotto soglia - 12.
- * Esempio alla soglia 640: 645 resta colonna se veniva dalla colonna e resta icone se veniva dalle icone.
+ * Il layout per [larghezza] x [altezza] dp del contenuto, sapendo quello di [prima] (null = la prima misura, senza
+ * isteresi). Per ogni soglia: chi stava sotto passa sopra solo da soglia + 12, chi stava sopra torna sotto solo sotto
+ * soglia - 12. Esempio alla soglia 640: 645 resta colonna se veniva dalla colonna e resta icone se veniva dalle icone.
+ * La tabella invece guarda la [larghezzaFinestra] esterna, bordi compresi (decisione di Claudio del 06/12: la finestra
+ * da 880 ha la tabella, quella da 860 no); senza la finestra di Windows (foto e prove) è quella del contenuto.
  */
-fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null): Disposizione {
+fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null, larghezzaFinestra: Float = larghezza): Disposizione {
     val ordine = prima?.fascia?.ordinal ?: -1
     fun oltre(soglia: Float, livello: LayoutFinestra) = sopra(larghezza, soglia, prima?.let { ordine >= livello.ordinal })
     val fascia = when {
@@ -97,7 +101,7 @@ fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null):
     }
     val striscia = !sopra(altezza, MisureFinestra.ALTEZZA_STRISCIA, prima?.let { !it.striscia })
     val pannelloAccanto = sopra(larghezza, MisureFinestra.LARGHEZZA_PANNELLO, prima?.pannelloAccanto)
-    val tabella = sopra(larghezza, MisureFinestra.LARGHEZZA_TABELLA, prima?.tabella)
+    val tabella = larghezzaFinestra >= MisureFinestra.LARGHEZZA_TABELLA
     return Disposizione(fascia, striscia, pannelloAccanto, tabella)
 }
 

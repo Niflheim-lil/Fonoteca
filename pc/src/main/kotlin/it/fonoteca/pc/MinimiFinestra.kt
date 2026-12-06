@@ -6,7 +6,8 @@ import kotlin.math.roundToInt
 /**
  * La misura minima della finestra sullo schermo dove sta (decisione di Claudio del 06/12, "scelta B"), in dp esterni
  * (con barra del titolo e bordi). [larghezza]: un quinto della larghezza dell'area utile (Full HD: 384), mai sotto
- * [LARGHEZZA_MINIMA], la misura sotto cui colonna e striscia non stanno più in una riga. [altezza]: metà dell'altezza
+ * [LARGHEZZA_MINIMA], la misura sotto cui colonna e striscia non stanno più in una riga, e mai così larga da togliere la
+ * colonna ([LARGHEZZA_MINIMA_MASSIMA]). [altezza]: metà dell'altezza
  * dell'area utile (Full HD con la barra delle applicazioni: 516), mai così bassa da essere ancora la striscia.
  *
  * La striscia resta: Windows lascia scendere fino a [ALTEZZA_MINIMA] (il minimo del sistema), così sotto la soglia

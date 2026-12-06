@@ -78,6 +78,9 @@ fun passoFila(vista: Int, margine: Float): Float = maxOf(vista - margine, vista 
 class GestiPc(private val guscio: StatoGuscioPc, private val stretta: Boolean) : GestiScrivania {
     override val cliccabile: Modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
 
+    /** Il menu di un brano non tocca il bordo basso della finestra: un margine come intorno alle carte. */
+    override val foglio: Modifier = Modifier.padding(bottom = 16.dp)
+
     @Composable
     override fun riga(brano: Brano, suona: (() -> Unit)?, menu: () -> Unit, sposta: ((Int) -> Unit)?, accodabile: Boolean): GestiRiga {
         val selezione = guscio.selezione

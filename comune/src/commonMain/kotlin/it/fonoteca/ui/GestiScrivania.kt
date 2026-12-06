@@ -39,6 +39,9 @@ interface GestiScrivania {
     /** Il modificatore degli elementi cliccabili: il puntatore a mano. */
     val cliccabile: Modifier
 
+    /** Il modificatore del menu di un brano (il foglio che sale dal basso): il PC lo stacca dal bordo della finestra. */
+    val foglio: Modifier get() = Modifier
+
     /** Una fila orizzontale (Home, risultati): [contenuto] è la LazyRow con [stato]; il PC ci mette sopra le frecce. */
     @Composable
     fun Fila(stato: LazyListState, contenuto: @Composable () -> Unit)

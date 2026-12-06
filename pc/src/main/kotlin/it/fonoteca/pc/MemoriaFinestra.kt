@@ -1,5 +1,7 @@
 package it.fonoteca.pc
 
+import it.fonoteca.pc.ui.MisureFinestra
+
 /**
  * Un rettangolo in dp. Sul PC sono i pixel logici di AWT, che seguono lo zoom di Windows come le misure di Compose:
  * gli schermi letti da AWT e la finestra si confrontano nella stessa unità.
@@ -56,8 +58,18 @@ data class FinestraSalvata(
 const val LARGHEZZA_MINIMA = 360
 const val ALTEZZA_MINIMA = 150
 
-/** La larghezza minima della finestra su uno schermo con quest'area utile: un quinto, mai sotto [LARGHEZZA_MINIMA]. */
-fun larghezzaMinima(areaUtile: Riquadro): Int = maxOf(areaUtile.larghezza / 5, LARGHEZZA_MINIMA)
+/**
+ * La larghezza minima più grande, su qualunque schermo: sotto la soglia da cui le icone tornano alla colonna stretta
+ * (640 - 12 dp). È la misura esterna e il contenuto è ancora più stretto (i bordi), così la colonna, con la sua puntina,
+ * resta raggiungibile anche sugli schermi molto larghi, dove un quinto la toglierebbe.
+ */
+val LARGHEZZA_MINIMA_MASSIMA = (MisureFinestra.LARGHEZZA_ICONE - MisureFinestra.ISTERESI_PER_LATO).toInt() - 1
+
+/**
+ * La larghezza minima della finestra su uno schermo con quest'area utile: un quinto, mai sotto [LARGHEZZA_MINIMA] e
+ * mai sopra [LARGHEZZA_MINIMA_MASSIMA].
+ */
+fun larghezzaMinima(areaUtile: Riquadro): Int = (areaUtile.larghezza / 5).coerceIn(LARGHEZZA_MINIMA, LARGHEZZA_MINIMA_MASSIMA)
 
 /** La misura della prima apertura (dp), se lo schermo la contiene. */
 val MISURA_PREDEFINITA = 1280 to 800

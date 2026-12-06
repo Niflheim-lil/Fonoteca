@@ -41,6 +41,8 @@ fun PaginaDestinazione(d: Destinazione) {
     // Impostazioni, Aspetto e Audio hanno già la loro intestazione con "indietro".
     val nav = LocalNavigazione.current
     when (d) {
+        // Il PC disegna le Impostazioni da CorpoGuscio (GuscioPc.kt), con la richiesta di SoundCloud: cambiandole qui,
+        // guardare anche là.
         Destinazione.Impostazioni -> { it.fonoteca.ui.impostazioni.SchermataImpostazioni(); return }
         Destinazione.Audio -> { it.fonoteca.ui.player.SchermataAudio(chiudi = nav.indietro, daImpostazioni = true); return }
         Destinazione.Aspetto -> {

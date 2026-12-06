@@ -64,7 +64,7 @@ interface AzioniFinestra {
  * [tastiPresi] (la scelta è accesa e almeno un tasto è registrato) e [ultimoTasto] ("successivo (windows)"). Dalla W13
  * il suono fra un brano e l'altro: [successivoPronto] (l'indirizzo del successivo è già pronto, Successivo costa solo
  * l'apertura di FFmpeg), [incrocio] (due brani suonano insieme) e [aperturaMs] (ms dall'ultimo play, Successivo o tocco
- * al primo suono del brano).
+ * al primo suono del brano). Dalle correzioni della W15 [tabella]: i brani in tabella (la finestra è larga almeno 880 dp).
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -96,6 +96,7 @@ data class StatoFinestra(
     val successivoPronto: Boolean? = null,
     val incrocio: Boolean? = null,
     val aperturaMs: Long? = null,
+    val tabella: Boolean? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -126,6 +127,7 @@ data class StatoFinestra(
         append(",\"successivoPronto\":").append(successivoPronto ?: "null")
         append(",\"incrocio\":").append(incrocio ?: "null")
         append(",\"aperturaMs\":").append(aperturaMs ?: "null")
+        append(",\"tabella\":").append(tabella ?: "null")
         append('}')
     }
 

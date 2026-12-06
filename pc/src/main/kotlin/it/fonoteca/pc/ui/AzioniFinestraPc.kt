@@ -19,6 +19,7 @@ import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.Scheda
 import kotlinx.coroutines.runBlocking
+import java.awt.Component
 import java.awt.Frame
 import java.io.File
 import javax.swing.SwingUtilities
@@ -83,12 +84,12 @@ class AzioniFinestraPc(
     }
 
     private fun statoFinestra(): StatoFinestra {
-        val misura = stato?.size
+        val (larghezza, altezza) = misuraVera(finestra, stato)
         val disposizione = guscio.disposizione
         val lettore = suono?.lettore?.stato?.value
         return StatoFinestra(
-            larghezza = misura?.width?.value?.roundToInt() ?: 0,
-            altezza = misura?.height?.value?.roundToInt() ?: 0,
+            larghezza = larghezza,
+            altezza = altezza,
             scheda = guscio.nav.scheda.name,
             pagine = guscio.nav.pila.map { it.toString() },
             layout = disposizione?.layout?.nome,
@@ -117,6 +118,7 @@ class AzioniFinestraPc(
             successivoPronto = suono?.motore?.successivoPronto,
             incrocio = suono?.motore?.inIncrocio,
             aperturaMs = suono?.motore?.misure?.aperture?.let { a -> synchronized(a) { a.lastOrNull() } },
+            tabella = disposizione?.tabella,
         )
     }
 
@@ -196,11 +198,22 @@ class AzioniFinestraPc(
         return risultato!!.getOrThrow()
     }
 
-    private companion object {
-        /** SUONA <chiave> <file>: una chiave senza spazi, poi il percorso del file (spazi compresi). */
-        val CHIAVE_E_FILE = Regex("^((?:yt|sc):\\S+)\\s+(.+)$")
+    internal companion object {
+        /**
+         * La misura da riportare in STATO (dp): quella della [finestra] di AWT, la vera. Una MISURA sotto il minimo la
+         * lascia al minimo, e se c'era già Windows non la cambia: lo [stato] di Compose non riceve nessun cambio e resta
+         * alla misura chiesta. Senza la finestra (prove), quella dello [stato]. Le unità di AWT sono i dp di Compose.
+         */
+        fun misuraVera(finestra: Component?, stato: WindowState?): Pair<Int, Int> {
+            if (finestra != null && finestra.width > 0 && finestra.height > 0) return finestra.width to finestra.height
+            val misura = stato?.size
+            return (misura?.width?.value?.roundToInt() ?: 0) to (misura?.height?.value?.roundToInt() ?: 0)
+        }
 
-        val NOMI_POSIZIONE = mapOf(
+        /** SUONA <chiave> <file>: una chiave senza spazi, poi il percorso del file (spazi compresi). */
+        private val CHIAVE_E_FILE = Regex("^((?:yt|sc):\\S+)\\s+(.+)$")
+
+        private val NOMI_POSIZIONE = mapOf(
             WindowPlacement.Floating to "libera", WindowPlacement.Maximized to "ingrandita", WindowPlacement.Fullscreen to "schermo intero",
         )
     }

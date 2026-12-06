@@ -16,6 +16,7 @@ import it.fonoteca.player.StatoPlayer
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.ui.Scheda
+import java.awt.Canvas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +46,29 @@ class FinestraPcTest {
         s.isMinimized = true
         assertNull("ridotta a icona Windows la porta a -32000", riquadroDaStato(s))
         assertNull(riquadroDaStato(WindowState(position = WindowPosition.PlatformDefault)))
+    }
+
+    @Test fun statoRiportaLaMisuraVeraAncheSottoIlMinimo() {
+        // MISURA 250x700 con la finestra già al minimo: Windows la lascia a 360 dp e lo stato di Compose, senza nessun
+        // cambio di misura da ricevere, resta a 250. STATO deve dire 360.
+        val chiesta = WindowState(WindowPlacement.Floating, false, WindowPosition(100.dp, 50.dp), DpSize(250.dp, 700.dp))
+        val vera = Canvas().apply { setSize(360, 700) }
+        assertEquals(360 to 700, AzioniFinestraPc.misuraVera(vera, chiesta))
+        assertEquals("senza la finestra di AWT, quella dello stato", 250 to 700, AzioniFinestraPc.misuraVera(null, chiesta))
+        assertEquals(0 to 0, AzioniFinestraPc.misuraVera(null, null))
+    }
+
+    @Test fun laTabellaLaDecideLaLarghezzaDellaFinestra() {
+        // Lo stato della finestra dà la misura esterna; senza stato (foto e prove) decide il contenuto.
+        val f = FinestraPc()
+        assertNull(f.larghezzaFinestra)
+        f.stato = WindowState(WindowPlacement.Floating, false, WindowPosition(0.dp, 0.dp), DpSize(880.dp, 800.dp))
+        assertEquals(880f, f.larghezzaFinestra)
+        // Il guscio con la finestra da 880 (contenuto di circa 866 dp, bordi di Windows tolti): tabella; da 860 no.
+        val guscio = StatoGuscioPc()
+        assertTrue(guscio.misura(866f, 761f, f.larghezzaFinestra!!).tabella)
+        f.stato!!.size = DpSize(860.dp, 800.dp)
+        assertFalse(guscio.misura(846f, 761f, f.larghezzaFinestra!!).tabella)
     }
 
     @Test fun segueLaMisuraLiberaETieneQuellaDiPrimaDaIngrandita() {
