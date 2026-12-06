@@ -38,52 +38,50 @@ import it.fonoteca.ui.libreria.SchermataLibreria
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.tema.*
-import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
-import it.fonoteca.ui.pagine.Navigazione
 import it.fonoteca.ui.pagine.PaginaDestinazione
+import it.fonoteca.ui.pagine.StatoNavigazione
 
 /** Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede. */
 @Composable
 fun Guscio() {
     val tema = LocalTema.current
-    var scheda by rememberSaveable { mutableStateOf(Scheda.HOME) }
-    var pagina by rememberSaveable { mutableStateOf(Pagina.NESSUNA) }
-    // Pagine aperte sopra la scheda (album, artisti, playlist): indietro le chiude una alla volta.
-    val pila = remember { mutableStateListOf<Destinazione>() }
-    val navigazione = remember { Navigazione(apri = { pila.add(it); pagina = Pagina.NESSUNA }, indietro = { if (pila.isNotEmpty()) pila.removeAt(pila.lastIndex) }) }
+    // Scheda, player e pagine aperte sopra la scheda (album, artisti, playlist) con le regole del comune, le stesse del
+    // PC (W14). Scheda e player sopravvivono alla rotazione; la pila riparte vuota, come prima.
+    val nav = rememberSaveable(saver = StatoNavigazione.SALVATAGGIO) { StatoNavigazione() }
     // L'ingranaggio in alto apre le Impostazioni (una pagina sola, decisione di Claudio del 26/11).
-    val apriAspetto = { if (pila.lastOrNull() != Destinazione.Impostazioni) navigazione.apri(Destinazione.Impostazioni) }
-    BackHandler(enabled = pagina == Pagina.NESSUNA && scheda != Scheda.HOME) { scheda = Scheda.HOME }
-    BackHandler(enabled = pagina == Pagina.NESSUNA && pila.isNotEmpty()) { pila.removeAt(pila.lastIndex) }
+    val apriAspetto = nav.apriImpostazioni
+    // Nell'ordine di prima: il gesto della pila, registrato dopo, vince su quello verso Home.
+    BackHandler(enabled = nav.indietroAllaHome) { nav.tornaAllaHome() }
+    BackHandler(enabled = nav.indietroNellaPila) { nav.togliUltima() }
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    CompositionLocalProvider(LocalNavigazione provides navigazione) { OspiteAzioniBrano {
+    CompositionLocalProvider(LocalNavigazione provides nav.navigazione) { OspiteAzioniBrano {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
         // Velo sulle onde dove si legge (piano estetico del 26/11, deciso con ChatGPT): restano al 15% dietro liste,
         // titoli e controlli; nel player, dove c'è spazio libero, tornano piene.
-        val velo by androidx.compose.animation.core.animateFloatAsState(if (pagina == Pagina.PLAYER) 0f else 0.85f, label = "velo")
+        val velo by androidx.compose.animation.core.animateFloatAsState(if (nav.pagina == Pagina.PLAYER) 0f else 0.85f, label = "velo")
         Box(Modifier.matchParentSize().background(tema.colori.fondo.copy(alpha = velo)))
-        AnimatedContent(pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
+        AnimatedContent(nav.pagina, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "pagina") { p ->
             when (p) {
                 Pagina.PLAYER -> SchermataPlayer(
-                    chiudi = { pagina = Pagina.NESSUNA }, apriCoda = { pagina = Pagina.CODA },
-                    apriTesto = { pagina = Pagina.TESTO }, apriAudio = { pagina = Pagina.AUDIO }, apriTimer = { pagina = Pagina.TIMER },
+                    chiudi = { nav.pagina = Pagina.NESSUNA }, apriCoda = { nav.pagina = Pagina.CODA },
+                    apriTesto = { nav.pagina = Pagina.TESTO }, apriAudio = { nav.pagina = Pagina.AUDIO }, apriTimer = { nav.pagina = Pagina.TIMER },
                     cuore = { CuorePlayer() },
                     azioniExtra = { TarghettaFnt() },
                 )
                 Pagina.CODA -> {
                     val azioni = LocalAzioniBrano.current
-                    SchermataCoda(chiudi = { pagina = Pagina.PLAYER }) { brani -> it.fonoteca.ui.player.AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
+                    SchermataCoda(chiudi = { nav.pagina = Pagina.PLAYER }) { brani -> it.fonoteca.ui.player.AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                 }
-                Pagina.TESTO -> it.fonoteca.ui.player.SchermataTesto(chiudi = { pagina = Pagina.PLAYER })
-                Pagina.AUDIO -> it.fonoteca.ui.player.SchermataAudio(chiudi = { pagina = Pagina.PLAYER })
-                Pagina.TIMER -> it.fonoteca.ui.player.SchermataTimer(chiudi = { pagina = Pagina.PLAYER })
+                Pagina.TESTO -> it.fonoteca.ui.player.SchermataTesto(chiudi = { nav.pagina = Pagina.PLAYER })
+                Pagina.AUDIO -> it.fonoteca.ui.player.SchermataAudio(chiudi = { nav.pagina = Pagina.PLAYER })
+                Pagina.TIMER -> it.fonoteca.ui.player.SchermataTimer(chiudi = { nav.pagina = Pagina.PLAYER })
                 Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     AnimatedContent(
-                        targetState = scheda to pila.lastOrNull(), modifier = Modifier.weight(1f),
+                        targetState = nav.scheda to nav.destinazione, modifier = Modifier.weight(1f),
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
                     ) { (s, d) ->
                         if (d != null) PaginaDestinazione(d) else when (s) {
@@ -93,8 +91,8 @@ fun Guscio() {
                         }
                     }
                     if (!tastieraAperta) {
-                        MiniPlayerVuoto(apriCoda = { pagina = Pagina.CODA }, apriPlayer = { pagina = Pagina.PLAYER })
-                        BarraSchede(scheda) { scheda = it; pila.clear() }
+                        MiniPlayerVuoto(apriCoda = { nav.pagina = Pagina.CODA }, apriPlayer = { nav.pagina = Pagina.PLAYER })
+                        BarraSchede(nav.scheda) { nav.scegliScheda(it) }
                     }
                 }
             }
