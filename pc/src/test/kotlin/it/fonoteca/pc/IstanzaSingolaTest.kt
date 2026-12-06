@@ -1,5 +1,6 @@
 package it.fonoteca.pc
 
+import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.ui.Scheda
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +44,10 @@ private class AzioniFinte : AzioniFinestra {
     override fun nascondi() { nascosta = true }
     @Volatile var schermoIntero = false
     override fun schermoIntero(attivo: Boolean) { schermoIntero = attivo }
+    val tasti = mutableListOf<TastoMedia>()
+    override fun tastoMedia(t: TastoMedia) { tasti += t }
+    @Volatile var prendiTasti: Boolean? = null
+    override fun prendiTasti(acceso: Boolean) { prendiTasti = acceso }
 }
 
 class IstanzaSingolaTest {
@@ -139,7 +144,8 @@ class IstanzaSingolaTest {
             assertEquals(Scheda.CERCA, azioni.scheda)
             val stato = IstanzaSingola.invia(dati, "STATO")
             assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19,\"ascolti\":72},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null," +
-                "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null}", stato)
+                "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null," +
+                "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
@@ -164,9 +170,11 @@ class ComandiTest {
         val vera = File(roaming, "Brotify").apply { mkdirs() }
         val comandi = Comandi(azioni, vera, appData = roaming.path)
         for (c in listOf("STATO", "ESCI", "SCHEDA cerca", "IN_ASCOLTO apri", "MISURA 600 400", "SALVA C:\\copia.json", "RIPRISTINA C:\\copia.json", "SUONA yt:abc", "PAUSA", "RIDUCI",
-            "NASCONDI", "SCHERMO_INTERO apri")) {
+            "NASCONDI", "SCHERMO_INTERO apri", "TASTO_MEDIA play", "PRENDI_TASTI si")) {
             assertTrue(c, comandi.esegui(c).startsWith("ERRORE"))
         }
+        assertEquals("i tasti di Claudio non si premono da fuori", emptyList<TastoMedia>(), azioni.tasti)
+        assertNull("né si prendono alle altre app", azioni.prendiTasti)
         assertEquals(0, azioni.uscite)
         assertEquals("la finestra di Claudio non si riduce da fuori", 0, azioni.riduzioni)
         assertFalse("né si nasconde", azioni.nascosta)
@@ -216,6 +224,21 @@ class ComandiTest {
         assertEquals(1, azioni.uscite)
     }
 
+    /** W12a: i tasti multimediali dal socket, senza tastiera, e la scelta di prenderli alle altre app. */
+    @Test fun tastiMultimedialiDalSocket() {
+        val azioni = AzioniFinte()
+        val comandi = Comandi(azioni, cartelle.newFolder("p"), appData = null)
+        for (t in listOf("play", "PAUSA", "successivo", "precedente", "stop", "playpausa")) assertEquals(t, "OK", comandi.esegui("TASTO_MEDIA $t"))
+        assertEquals(listOf(TastoMedia.PLAY, TastoMedia.PAUSA, TastoMedia.SUCCESSIVO, TastoMedia.PRECEDENTE, TastoMedia.STOP, TastoMedia.PLAY_PAUSA), azioni.tasti)
+        assertTrue(comandi.esegui("TASTO_MEDIA avanti").startsWith("ERRORE uso: TASTO_MEDIA play|pausa|playpausa|successivo|precedente|stop"))
+        assertTrue(comandi.esegui("TASTO_MEDIA").startsWith("ERRORE uso"))
+        assertEquals("OK", comandi.esegui("PRENDI_TASTI si"))
+        assertEquals(true, azioni.prendiTasti)
+        assertEquals("OK", comandi.esegui("prendi_tasti NO"))
+        assertEquals(false, azioni.prendiTasti)
+        assertTrue(comandi.esegui("PRENDI_TASTI forse").startsWith("ERRORE uso"))
+    }
+
     @Test fun comandiSconosciutiESchedeSbagliate() {
         val azioni = AzioniFinte()
         val comandi = Comandi(azioni, cartelle.newFolder("p"), appData = null)
@@ -261,15 +284,18 @@ class ComandiTest {
         val json = StatoFinestra(1, 2, "HOME", listOf("a\"b\\c"), brano = "x", coda = listOf("y")).json()
         assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"inAscolto\":false,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null," +
             "\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null," +
-            "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null}", json)
+            "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null," +
+            "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null}", json)
         val conLettore = StatoFinestra(1, 2, "HOME", emptyList(), brano = "Tono", posizioneMs = 1250, inPausa = false, inCaricamento = false, livelloDb = -9.034).json()
         assertTrue(conLettore, conLettore.contains("\"posizioneMs\":1250,\"inPausa\":false,\"inCaricamento\":false,\"livelloDb\":-9.0,\"ferma\":null,\"fotogrammi\":null,"))
         val ferma = StatoFinestra(1, 2, "HOME", emptyList(), ferma = true, fotogrammi = 1234).json()
         assertTrue(ferma, ferma.contains(",\"ferma\":true,\"fotogrammi\":1234,"))
         val finestra = StatoFinestra(1, 2, "HOME", emptyList(), visibile = false, sempreInPrimoPiano = true, chiudiNelVassoio = true, x = -1910, y = 40,
             posizione = "ingrandita", testoAccanto = false).json()
-        assertTrue(finestra, finestra.endsWith(",\"visibile\":false,\"sempreInPrimoPiano\":true,\"chiudiNelVassoio\":true,\"x\":-1910,\"y\":40," +
-            "\"posizione\":\"ingrandita\",\"testoAccanto\":false}"))
+        assertTrue(finestra, finestra.contains(",\"visibile\":false,\"sempreInPrimoPiano\":true,\"chiudiNelVassoio\":true,\"x\":-1910,\"y\":40," +
+            "\"posizione\":\"ingrandita\",\"testoAccanto\":false,"))
+        val tasti = StatoFinestra(1, 2, "HOME", emptyList(), smtc = true, tastiPresi = false, ultimoTasto = "successivo (windows)").json()
+        assertTrue(tasti, tasti.endsWith(",\"smtc\":true,\"tastiPresi\":false,\"ultimoTasto\":\"successivo (windows)\"}"))
         val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto", inAscolto = true).json()
         assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\",\"inAscolto\":true,"))
     }

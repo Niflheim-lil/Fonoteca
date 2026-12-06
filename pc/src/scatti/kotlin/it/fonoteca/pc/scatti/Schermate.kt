@@ -21,6 +21,11 @@ import it.fonoteca.pc.ui.Linguetta
 import it.fonoteca.pc.ui.FinestraPc
 import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.pc.ui.TestiFinestraPc
+import it.fonoteca.pc.ui.TestiTastiPc
+import it.fonoteca.pc.FinestraSalvata
+import it.fonoteca.pc.multimedia.EsitoTasti
+import it.fonoteca.pc.multimedia.TastiMultimediali
+import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Artista
@@ -86,7 +91,11 @@ enum class SchermataScatto(val nome: String) {
     /** Le Impostazioni scorse fino alla sezione Finestra del PC (puntina, area di notifica, motore grafico). */
     IMPOSTAZIONI_FINESTRA("impostazioni finestra"),
     /** Le Impostazioni in fondo, con le licenze dei caratteri aperte nelle Informazioni. */
-    INFORMAZIONI("informazioni");
+    INFORMAZIONI("informazioni"),
+    /** Le Impostazioni scorse fino ai tasti multimediali, con i controlli di Windows attivi e la scelta spenta. */
+    IMPOSTAZIONI_TASTI("impostazioni tasti"),
+    /** Come sopra con "Prendi i tasti multimediali" accesa e Stop già preso da un'altra app. */
+    IMPOSTAZIONI_TASTI_PRESI("impostazioni tasti presi");
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
     val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
@@ -101,7 +110,8 @@ enum class SchermataScatto(val nome: String) {
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
-        IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI -> StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI ->
+            StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         TESTO_ACCANTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO); pannello.staccaTesto() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
         TESTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO) }
@@ -118,6 +128,16 @@ enum class SchermataScatto(val nome: String) {
      */
     fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio()): @Composable () -> Unit =
         { GuscioPc(guscio, avvisi, finestra = remember { FinestraPc() }, pagina = { d -> PaginaSenzaRete(d) }) }
+
+    /** La finestra delle Impostazioni del PC: le scelte di partenza, con i tasti presi solo nella foto che li mostra. */
+    fun finestraPc(): FinestraPc = FinestraPc(FinestraSalvata(prendiTasti = this == IMPOSTAZIONI_TASTI_PRESI))
+
+    /** I tasti multimediali come su Windows 11 con i controlli attivi; nella foto dei tasti presi Stop l'ha un'altra app. */
+    fun tasti(): TastiMultimediali = TastiMultimediali(
+        smtcAttivo = true,
+        esitoTasti = EsitoTasti(listOf(TastoMedia.PLAY_PAUSA, TastoMedia.SUCCESSIVO, TastoMedia.PRECEDENTE), listOf(TastoMedia.STOP))
+            .takeIf { this == IMPOSTAZIONI_TASTI_PRESI },
+    )
 
     /**
      * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la
@@ -136,6 +156,7 @@ enum class SchermataScatto(val nome: String) {
             }
             // La prima riga della sezione: il titolo sopra di lei in Segnale è in maiuscolo.
             IMPOSTAZIONI_FINESTRA -> scena.scorriFinoA(TestiFinestraPc.PRIMO_PIANO)
+            IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI -> scena.scorriFinoA(TestiTastiPc.stato(true))
             INFORMAZIONI -> {
                 scena.scorriFinoA(TestiFinestraPc.LICENZE)
                 // Nella striscia le Impostazioni non si vedono: niente da aprire.

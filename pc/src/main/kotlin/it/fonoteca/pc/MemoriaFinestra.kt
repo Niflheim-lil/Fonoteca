@@ -33,6 +33,7 @@ enum class MotoreGrafico(val proprieta: String?) {
  * della finestra libera (non ingrandita: ingrandendo e tornando indietro si ritrova quella), null la prima volta;
  * [massimizzata] se era ingrandita (lo schermo intero non si ricorda: si riapre com'era prima); scheda, pannello
  * (aperto o chiuso a mano, null = decide il layout; la linguetta) e Testo staccato del guscio; le scelte della finestra.
+ * Dalla W12a anche [prendiTasti]: i tasti multimediali presi alle altre app (spenta all'inizio).
  */
 data class FinestraSalvata(
     val riquadro: Riquadro? = null,
@@ -44,6 +45,7 @@ data class FinestraSalvata(
     val sempreInPrimoPiano: Boolean = false,
     val chiudiNelVassoio: Boolean = false,
     val motoreGrafico: MotoreGrafico = MotoreGrafico.AUTOMATICO,
+    val prendiTasti: Boolean = false,
 )
 
 /** La finestra non si stringe oltre (misura esterna, dp): la striscia del lettore in una riga e la colonna stretta. */

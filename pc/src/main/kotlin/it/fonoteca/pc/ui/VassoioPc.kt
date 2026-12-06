@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
 import it.fonoteca.Marchio
+import it.fonoteca.pc.multimedia.TastoMedia
+import it.fonoteca.pc.multimedia.premi
 import it.fonoteca.player.Lettore
 import it.fonoteca.player.StatoPlayer
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,14 +46,15 @@ fun suggerimentoVassoio(s: StatoPlayer): String = s.brano?.let { "${Marchio.NOME
 
 /**
  * Le azioni del menu, separate dal menu di Windows per provarle una per una: [apri] porta su la finestra anche se è
- * nascosta (la stessa di MOSTRA), [esci] è la chiusura ordinata (coda salvata, suono chiuso).
+ * nascosta (la stessa di MOSTRA), [esci] è la chiusura ordinata (coda salvata, suono chiuso). Play/Pausa e Successivo
+ * passano da [premi], come i tasti multimediali.
  */
 class AzioniVassoio(private val lettore: () -> Lettore?, private val apri: () -> Unit, private val esci: () -> Unit) {
     fun esegui(v: VoceVassoio) {
         when (v) {
             VoceVassoio.APRI -> apri()
-            VoceVassoio.PLAY_PAUSA -> lettore()?.playPausa()
-            VoceVassoio.SUCCESSIVO -> lettore()?.successivo()
+            VoceVassoio.PLAY_PAUSA -> lettore()?.premi(TastoMedia.PLAY_PAUSA)
+            VoceVassoio.SUCCESSIVO -> lettore()?.premi(TastoMedia.SUCCESSIVO)
             VoceVassoio.ESCI -> esci()
         }
     }

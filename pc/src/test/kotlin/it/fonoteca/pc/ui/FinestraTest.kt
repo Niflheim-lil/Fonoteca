@@ -14,6 +14,9 @@ import it.fonoteca.pc.MotoreGrafico
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.SoundCloudInArrivo
 import it.fonoteca.pc.TestiCopiaPc
+import it.fonoteca.pc.multimedia.EsitoTasti
+import it.fonoteca.pc.multimedia.TastiMultimediali
+import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.pc.scatti.PLAYLIST_DI_PROVA
 import it.fonoteca.pc.scatti.RICERCA_FINTA
 import it.fonoteca.pc.scatti.ReteBloccata
@@ -668,6 +671,34 @@ class FinestraTest {
             s.assesta()
             assertTrue(TestiFinestraPc.PRIMO_PIANO in s.testi())
             assertFalse(TestiFinestraPc.VASSOIO in s.testi())
+        }
+    }
+
+    /**
+     * W12a: la sezione dei tasti multimediali dopo la Finestra e prima delle Informazioni, con la scelta spenta
+     * all'inizio che segue l'interruttore, e l'esito della presa quando un tasto l'ha già un'altra app.
+     */
+    @Test fun leImpostazioniHannoITastiMultimediali() {
+        val finestra = FinestraPc()
+        val esito = EsitoTasti(listOf(TastoMedia.PLAY_PAUSA, TastoMedia.SUCCESSIVO, TastoMedia.PRECEDENTE), listOf(TastoMedia.STOP))
+        val tasti = TastiMultimediali(smtcAttivo = true, esitoTasti = esito)
+        val guscio = StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        ScenaSenzaSchermo(1000, 4000, 1f) { RadicePc(servizi, avvisi, finestra = finestra, tasti = tasti) { GuscioPc(guscio, avvisi) } }.use { s ->
+            s.assesta()
+            val t = s.testi()
+            val sezione = t.indexOf(TestiTastiPc.SEZIONE)
+            assertTrue("$t", sezione > t.indexOf(TestiFinestraPc.SEZIONE) && sezione < t.indexOf("Informazioni"))
+            assertTrue(t.containsAll(listOf(TestiTastiPc.stato(true), TestiTastiPc.PRENDI, TestiTastiPc.SPIEGAZIONE_PRENDI)))
+            assertFalse("spenta, l'esito non si vede", TestiTastiPc.esito(esito).first in t)
+            assertFalse(finestra.prendiTasti)
+            s.clicSu(TestiTastiPc.PRENDI)
+            s.assesta()
+            assertTrue(finestra.prendiTasti)
+            assertTrue(TestiTastiPc.esito(esito).first in s.testi())
+        }
+        ScenaSenzaSchermo(1000, 4000, 1f) { RadicePc(servizi, avvisi) { GuscioPc(StatoGuscioPc().apply { nav.apriImpostazioni() }, avvisi) } }.use { s ->
+            s.assesta()
+            assertTrue("senza controlli di Windows lo dice", TestiTastiPc.stato(false) in s.testi())
         }
     }
 

@@ -43,6 +43,9 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
         private set
     var motoreGrafico by mutableStateOf(salvata.motoreGrafico)
         private set
+    /** "Prendi i tasti multimediali anche se un'altra app li usa": Main la segue e prende o lascia i tasti. */
+    var prendiTasti by mutableStateOf(salvata.prendiTasti)
+        private set
 
     /** L'ultima misura e posizione della finestra libera (né ingrandita, né a schermo intero, né ridotta a icona). */
     var riquadroLibero: Riquadro? = salvata.riquadro
@@ -74,6 +77,8 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
 
     fun cambiaMotoreGrafico(m: MotoreGrafico) { motoreGrafico = m; alCambioScelta() }
 
+    fun cambiaPrendiTasti(acceso: Boolean) { prendiTasti = acceso; alCambioScelta() }
+
     fun nascondi() { visibile = false }
 
     fun mostra() { visibile = true }
@@ -92,6 +97,7 @@ class FinestraPc(salvata: FinestraSalvata = FinestraSalvata(), private val alCam
         sempreInPrimoPiano = sempreInPrimoPiano,
         chiudiNelVassoio = chiudiNelVassoio,
         motoreGrafico = motoreGrafico,
+        prendiTasti = prendiTasti,
     )
 }
 

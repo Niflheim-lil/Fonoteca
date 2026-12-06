@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
- * Le impostazioni che esistono solo sul PC (il volume dell'app e, dalla W11, la finestra ricordata), nello stesso DataStore delle Preferenze
+ * Le impostazioni che esistono solo sul PC (il volume dell'app e, dalla W11, la finestra ricordata con le sue scelte, dalla
+ * W12a anche i tasti multimediali presi), nello stesso DataStore delle Preferenze
  * comuni, con chiavi che il telefono non conosce: niente tabelle nuove, niente secondo file. Una copia di sicurezza del
  * telefono non le porta e non le tocca.
  */
@@ -51,6 +52,7 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
             sempreInPrimoPiano = p[kSempreInPrimoPiano] ?: false,
             chiudiNelVassoio = p[kChiudiNelVassoio] ?: false,
             motoreGrafico = MotoreGrafico.da(p[kMotoreGrafico]),
+            prendiTasti = p[kPrendiTasti] ?: false,
         )
     }
 
@@ -67,6 +69,7 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
             p[kSempreInPrimoPiano] = f.sempreInPrimoPiano
             p[kChiudiNelVassoio] = f.chiudiNelVassoio
             p[kMotoreGrafico] = f.motoreGrafico.name
+            p[kPrendiTasti] = f.prendiTasti
         }
     }
 
@@ -84,6 +87,7 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
     private val kSempreInPrimoPiano = booleanPreferencesKey("pc_sempre_in_primo_piano")
     private val kChiudiNelVassoio = booleanPreferencesKey("pc_chiudi_nel_vassoio")
     private val kMotoreGrafico = stringPreferencesKey("pc_motore_grafico")
+    private val kPrendiTasti = booleanPreferencesKey("pc_prendi_tasti_multimediali")
 
     /** Scrive subito quello che resta da scrivere (all'uscita, prima di chiudere l'ambito). */
     fun scriviOra() {

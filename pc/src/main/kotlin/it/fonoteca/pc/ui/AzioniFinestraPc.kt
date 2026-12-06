@@ -13,6 +13,9 @@ import it.fonoteca.pc.StatoFinestra
 import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.RisolutoreDiProva
 import it.fonoteca.pc.lettore.SuonoPc
+import it.fonoteca.pc.multimedia.Provenienza
+import it.fonoteca.pc.multimedia.TastiMultimediali
+import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.Scheda
 import kotlinx.coroutines.runBlocking
@@ -38,6 +41,8 @@ class AzioniFinestraPc(
     private val fotogrammi: ContatoreFotogrammi? = null,
     /** La finestra oltre il guscio (nascosta, puntina, schermo intero), dalla W11. */
     private val finestraPc: FinestraPc? = null,
+    /** I tasti multimediali, dalla W12a: TASTO_MEDIA entra da qui come un tasto vero. */
+    private val tasti: TastiMultimediali? = null,
     private val trovaBrano: suspend (String) -> Brano? = { null },
 ) : AzioniFinestra {
     var stato: WindowState? = null
@@ -104,8 +109,18 @@ class AzioniFinestraPc(
             y = stato?.position?.takeIf { it.isSpecified }?.y?.value?.roundToInt(),
             posizione = stato?.placement?.let { NOMI_POSIZIONE.getValue(it) },
             testoAccanto = disposizione?.let { guscio.pannello.testoAccanto(it) },
+            smtc = tasti?.smtcAttivo,
+            tastiPresi = tasti?.let { t -> finestraPc?.prendiTasti == true && t.esitoTasti?.presi?.isNotEmpty() == true },
+            ultimoTasto = tasti?.ultimo,
         )
     }
+
+    override fun tastoMedia(t: TastoMedia) {
+        val m = tasti ?: error("nessun tasto multimediale")
+        m.ricevi(t, Provenienza.SOCKET)
+    }
+
+    override fun prendiTasti(acceso: Boolean) { suInterfaccia { finestraPc?.cambiaPrendiTasti(acceso) } }
 
     override fun riduci() { suInterfaccia { stato?.isMinimized = true } }
 

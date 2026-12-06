@@ -104,7 +104,8 @@ class MemoriaFinestraTest {
             runBlocking {
                 assertEquals("la prima volta niente di salvato", FinestraSalvata(), impostazioni.finestra())
                 val tutta = FinestraSalvata(Riquadro(-1700, 80, 1280, 800), massimizzata = true, scheda = "LIBRERIA", pannelloAperto = false,
-                    linguetta = "TESTO", testoStaccato = true, sempreInPrimoPiano = true, chiudiNelVassoio = true, motoreGrafico = MotoreGrafico.OPENGL)
+                    linguetta = "TESTO", testoStaccato = true, sempreInPrimoPiano = true, chiudiNelVassoio = true, motoreGrafico = MotoreGrafico.OPENGL,
+                    prendiTasti = true)
                 impostazioni.salvaFinestra(tutta)
                 assertEquals(tutta, impostazioni.finestra())
                 // Il pannello tornato "decide il layout" e la misura mai vista si tolgono, non restano quelle di prima.

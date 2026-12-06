@@ -43,6 +43,11 @@ dependencies {
     implementation(libs.coil.compose)
     // Solo i file di Windows (ffmpeg.exe e le sue DLL), senza la parte Java di JavaCPP: si estraggono al primo avvio.
     runtimeOnly(variantOf(libs.ffmpeg.bytedeco) { classifier("windows-x86_64") }) { isTransitive = false }
+    // I controlli multimediali di Windows (riquadro del volume, tasti instradati da Windows): da JMTC si usa la sua DLL
+    // C++/WinRT (win32-x86-64/SMTCAdapter.dll nel jar), chiamata con JNA da ControlliSmtc; senza la parte Linux
+    // (dbus-java). JNA serve anche ai tasti presi con RegisterHotKey.
+    implementation(libs.jmtc) { exclude(group = "com.github.hypfvieh") }
+    implementation(libs.jna)
     // Ciclo di vita e ViewModel forniti a mano alla scena senza schermo (la finestra li ha già da sé).
     add(scatti.implementationConfigurationName, libs.lifecycle.runtime.compose)
     add(scatti.implementationConfigurationName, libs.lifecycle.viewmodel.compose)

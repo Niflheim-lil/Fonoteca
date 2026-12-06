@@ -22,6 +22,10 @@ import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.MemoriaLettore
 import it.fonoteca.pc.lettore.RadioPc
 import it.fonoteca.pc.lettore.SuonoPc
+import it.fonoteca.pc.multimedia.ControlliSmtc
+import it.fonoteca.pc.multimedia.CopertinePerWindows
+import it.fonoteca.pc.multimedia.TastiMultimediali
+import it.fonoteca.pc.multimedia.TastiPresi
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.suono.RisolutoreAudio
 import it.fonoteca.pc.suono.RisolutorePc
@@ -63,6 +67,7 @@ import kotlinx.coroutines.runBlocking
  * dice le richieste a YouTube di questa sessione. Dalla W11 la finestra riparte com'era (misura e posizione, se lo
  * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
  * notifica (Apri, Play/Pausa, Successivo, Esci); Esci chiude come la X, la X può invece nascondere la finestra.
+ * Dalla W12a i tasti multimediali: i controlli di Windows (riquadro del volume) e, se scelto, i tasti presi alle altre app.
  */
 fun main() {
     val cartella = cartellaDati().apply { mkdirs() }
@@ -96,7 +101,8 @@ fun main() {
     finestraPc = FinestraPc(salvata) { scriviFinestra(finestraPc.salvata(guscio)) }
     val partenza = posizioneDiPartenza(salvata.riquadro, schermiDelPc(), schermoPrincipale())
     val fotogrammi = ContatoreFotogrammi()
-    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    val tasti = tastiMultimediali(cartella, suono)
+    val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc, tasti) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
     val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
     val vassoio = isTraySupported
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
@@ -112,6 +118,7 @@ fun main() {
     }
 
     try {
+        tasti.avvia()
         application(exitProcessOnExit = false) {
             val stato = rememberWindowState(
                 placement = if (salvata.massimizzata) WindowPlacement.Maximized else WindowPlacement.Floating,
@@ -138,6 +145,8 @@ fun main() {
                     scriviFinestra(finestraPc.salvata(guscio))
                 }
             }
+            // I tasti multimediali presi alle altre app seguono la scelta delle Impostazioni (e PRENDI_TASTI).
+            LaunchedEffect(Unit) { snapshotFlow { finestraPc.prendiTasti }.collect { tasti.prendiTasti(it) } }
             if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio)
             // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
             // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo. La X chiude, o nasconde
@@ -157,7 +166,7 @@ fun main() {
                 val ferma = finestraFerma(stato, window)
                 SideEffect { azioni.ferma = ferma }
                 Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
-                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio) {
+                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti) {
                         GuscioPc(guscio, avvisi, allarga = azioni::allarga, finestra = finestraPc)
                     }
                 }
@@ -168,14 +177,36 @@ fun main() {
         // La finestra com'era (misura, posizione, scheda, pannello, scelte), prima di chiudere il DataStore.
         runCatching { runBlocking { ultimaScrittura?.join(); servizi.impostazioniPc.salvaFinestra(finestraPc.salvata(guscio)) } }
             .onFailure { Registro.w("Brotify", "finestra non salvata", it) }
-        // Prima il suono (coda e punto salvati, ascolto in corso nella cronologia, FFmpeg, thread audio, linea), poi i
-        // servizi con il database: dopo l'uscita non resta niente di vivo.
+        // Prima i tasti multimediali (sessione di Windows chiusa, tasti restituiti alle altre app), poi il suono (coda e
+        // punto salvati, ascolto in corso nella cronologia, FFmpeg, thread audio, linea), poi i servizi con il database:
+        // dopo l'uscita non resta niente di vivo.
+        tasti.close()
         suono.close()
+        // I thread di lavoro (suono, controlli di Windows, tasti presi) si chiamano brotify-*: nessuno deve restare vivo.
+        val vivi = Thread.getAllStackTraces().keys.filter { it.isAlive && it.name.startsWith("brotify-") }.map { it.name }
+        Registro.i("Brotify", if (vivi.isEmpty()) "nessun thread di lavoro vivo all'uscita" else "thread di lavoro ancora vivi all'uscita: $vivi")
         Registro.i("Vigile", "Richieste a YouTube in questa sessione: ${Rete.vigile.passate}")
         servizi.close()
         istanza.close()
     }
     exitProcess(0)
+}
+
+/**
+ * I tasti multimediali della finestra (W12a): i controlli di Windows con JMTC (se la DLL non va, senza), i tasti presi
+ * con RegisterHotKey quando la scelta è accesa, le copertine per Windows accanto a quelle di Coil (una cartella per i
+ * dati veri e una per le prove, come la cache di Coil). Tutto finisce nel registro con l'etichetta "Tasti".
+ */
+private fun tastiMultimediali(cartella: File, suono: SuonoPc): TastiMultimediali {
+    val copertine = cartellaCopertine(cartella).let { CopertinePerWindows(File(it.parentFile, it.name + "-windows")) }
+    val diario: (String) -> Unit = { Registro.i("Tasti", it) }
+    return TastiMultimediali(
+        lettore = { suono.finestra.lettore },
+        apriControlli = { premuto -> ControlliSmtc.apri(premuto, diario) },
+        apriPresa = { premuto, esito -> TastiPresi.prendi(premuto, esito, diario) },
+        copertina = copertine::file,
+        diario = diario,
+    )
 }
 
 /** Quanto aspettare, dopo l'ultimo cambio, prima di scrivere la finestra nel DataStore. */

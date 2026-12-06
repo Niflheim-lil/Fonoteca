@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.ServiziApp
 import it.fonoteca.pc.CopiaPc
+import it.fonoteca.pc.multimedia.TastiMultimediali
 import it.fonoteca.player.Lettore
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.Avvisatore
@@ -36,15 +37,17 @@ import kotlinx.coroutines.delay
 
 /**
  * Le pagine e le sezioni che esistono su una sola piattaforma: sul PC la copia di sicurezza, nella sezione Libreria
- * delle Impostazioni, la sezione Finestra prima delle Informazioni e le licenze dei caratteri nelle Informazioni
+ * delle Impostazioni, le sezioni Finestra e Tasti multimediali ([tasti]) prima delle Informazioni e le licenze dei
+ * caratteri nelle Informazioni
  * (niente Importa da Spotify, accesso a YouTube Music, scaricamenti, aggiornamenti, schermo spento, galleria). [vassoio]:
  * Windows ha l'area di notifica. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
  * ricomporre tutto l'albero.
  */
-fun partiPc(copia: CopiaFinestra, finestra: FinestraPc, vassoio: Boolean) = PartiPiattaforma(
+fun partiPc(copia: CopiaFinestra, finestra: FinestraPc, vassoio: Boolean, tasti: TastiMultimediali) = PartiPiattaforma(
     importaSpotify = null, accessoYtm = null, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
     sezioneAggiornamenti = null, sezioneSchermoSpento = null, sceltaImmagine = null,
-    sezioneFinestra = { SezioneFinestraPc(finestra, vassoio) }, informazioniPiattaforma = { InformazioniPc() },
+    sezioneFinestra = { SezioneFinestraPc(finestra, vassoio); SezioneTastiPc(finestra, tasti) },
+    informazioniPiattaforma = { InformazioniPc() },
 )
 
 /** Senza lettore la musica non muove gli sfondi; una funzione sola per lo stesso motivo di [partiPc]. */
@@ -65,7 +68,8 @@ class SuonoFinestra(val lettore: Lettore, val volume: VolumePc, val livello: () 
  * dà anche al socket; le prove e le foto che non la toccano usano quella predefinita. [ferma] (finestra ridotta a icona
  * o nascosta, [finestraFerma]) ferma sfondi e animazioni come "Riduci animazioni". [finestra] e [vassoio] servono
  * alla sezione Finestra delle Impostazioni: le foto e le prove usano una finestra con le scelte di partenza e
- * mostrano anche "Chiudi nell'area di notifica".
+ * mostrano anche "Chiudi nell'area di notifica". [tasti] (dalla W12a) alla sezione dei tasti multimediali: nelle foto e
+ * nelle prove senza controlli di Windows né tasti presi, salvo quelli dati a mano.
  */
 @Composable
 fun RadicePc(
@@ -76,9 +80,10 @@ fun RadicePc(
     ferma: Boolean = false,
     finestra: FinestraPc = remember { FinestraPc() },
     vassoio: Boolean = true,
+    tasti: TastiMultimediali = remember { TastiMultimediali() },
     contenuto: @Composable () -> Unit,
 ) {
-    val parti = remember(copia, finestra, vassoio) { partiPc(copia, finestra, vassoio) }
+    val parti = remember(copia, finestra, vassoio, tasti) { partiPc(copia, finestra, vassoio, tasti) }
     val densita = LocalDensity.current.density
     val scala = remember(densita) { scalaSfondiPc(densita) }
     RadiceTema(servizi.temi, animazioniDiSistemaSpente = ferma, livello = suono?.livello ?: SENZA_LIVELLO) {

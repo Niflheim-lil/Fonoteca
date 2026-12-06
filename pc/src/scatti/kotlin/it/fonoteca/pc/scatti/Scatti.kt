@@ -55,7 +55,9 @@ fun main(args: Array<String>) {
                 val file = File(uscita, "${tema.nome}/${l}x$a@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi)
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
-                    ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, copia, suono.finestra, contenuto = contenuto) }.use { scena ->
+                    val finestra = s.finestraPc()
+                    val tasti = s.tasti()
+                    ScenaSenzaSchermo(l, a, d) { RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, contenuto = contenuto) }.use { scena ->
                         s.prepara(scena, copia, cartella)
                         scena.fotogrammaAssestato().use { it.salvaPng(file) }
                     }

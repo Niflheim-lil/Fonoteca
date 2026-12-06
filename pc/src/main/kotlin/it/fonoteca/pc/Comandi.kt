@@ -1,6 +1,7 @@
 package it.fonoteca.pc
 
 import it.fonoteca.Registro
+import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.ui.Scheda
 import java.io.File
 
@@ -39,6 +40,10 @@ interface AzioniFinestra {
     fun nascondi()
     /** Porta la finestra a schermo intero o la riporta com'era (F11 lo fa insieme alla vista In ascolto). */
     fun schermoIntero(attivo: Boolean)
+    /** Un tasto multimediale, per la stessa strada di quelli veri (si annota come ultimo tasto ricevuto). */
+    fun tastoMedia(t: TastoMedia)
+    /** Come la scelta "Prendi i tasti multimediali" delle Impostazioni. */
+    fun prendiTasti(acceso: Boolean)
 }
 
 /**
@@ -51,7 +56,8 @@ interface AzioniFinestra {
  * (ridotta a icona o nascosta, sfondi e animazioni fermi) e i fotogrammi disegnati dall'avvio, per provare che ferma
  * non ne disegna. Dalla W11: finestra visibile o nascosta nell'area di notifica, puntina "sempre in primo piano",
  * "Chiudi nell'area di notifica", posizione [x], [y] in dp, [posizione] (libera, ingrandita, schermo intero) e Testo
- * staccato accanto al pannello.
+ * staccato accanto al pannello. Dalla W12a i tasti multimediali: [smtc] (Windows ha la sessione di Brotify),
+ * [tastiPresi] (la scelta è accesa e almeno un tasto è registrato) e [ultimoTasto] ("successivo (windows)").
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -77,6 +83,9 @@ data class StatoFinestra(
     val y: Int? = null,
     val posizione: String? = null,
     val testoAccanto: Boolean? = null,
+    val smtc: Boolean? = null,
+    val tastiPresi: Boolean? = null,
+    val ultimoTasto: String? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -101,6 +110,9 @@ data class StatoFinestra(
         append(",\"y\":").append(y ?: "null")
         append(",\"posizione\":").append(posizione?.let { testoJson(it) } ?: "null")
         append(",\"testoAccanto\":").append(testoAccanto ?: "null")
+        append(",\"smtc\":").append(smtc ?: "null")
+        append(",\"tastiPresi\":").append(tastiPresi ?: "null")
+        append(",\"ultimoTasto\":").append(ultimoTasto?.let { testoJson(it) } ?: "null")
         append('}')
     }
 
@@ -124,7 +136,9 @@ data class StatoFinestra(
  * senza la finestra di scelta; risposta "OK <esito>" o "ERRORE <esito>"), SUONA <chiave o file> (vuoto: riprende;
  * "SUONA <chiave> <file>": il brano della chiave servito dal file), RIDUCI (la finestra a icona, per provare che
  * ferma non disegna), NASCONDI (nell'area di notifica, come la X con l'impostazione accesa: si prova il vassoio senza
- * clic), SCHERMO_INTERO apri|chiudi e PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta, STATO ne dà il livello) solo nelle
+ * clic), SCHERMO_INTERO apri|chiudi, PAUSA (ascolto senza casse: nelle cartelle di prova il suono va all'uscita finta,
+ * STATO ne dà il livello), TASTO_MEDIA play|pausa|playpausa|successivo|precedente|stop (un tasto multimediale per la
+ * stessa strada di quelli veri, senza tastiera) e PRENDI_TASTI si|no (la scelta delle Impostazioni) solo nelle
  * cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
  * provare uno per uno.
@@ -166,6 +180,14 @@ class Comandi(
                 val attivo = when (argomento.lowercase()) { "apri" -> true; "chiudi" -> false; else -> return "ERRORE uso: SCHERMO_INTERO apri|chiudi" }
                 tenta { azioni.schermoIntero(attivo); "OK" }
             }
+            "TASTO_MEDIA" -> {
+                val tasto = TastoMedia.da(argomento) ?: return "ERRORE uso: TASTO_MEDIA ${TastoMedia.entries.joinToString("|") { it.parola }}"
+                tenta { azioni.tastoMedia(tasto); "OK" }
+            }
+            "PRENDI_TASTI" -> {
+                val acceso = when (argomento.lowercase()) { "si", "sì" -> true; "no" -> false; else -> return "ERRORE uso: PRENDI_TASTI si|no" }
+                tenta { azioni.prendiTasti(acceso); "OK" }
+            }
             "SALVA", "RIPRISTINA" -> {
                 // Il percorso è il resto della riga, spazi compresi; le virgolette intorno si tolgono.
                 val percorso = argomento.removeSurrounding("\"").trim()
@@ -186,7 +208,8 @@ class Comandi(
     private fun tenta(azione: () -> String) = try { azione() } catch (e: Exception) { "ERRORE ${e::class.simpleName}: ${e.message}" }
 
     private companion object {
-        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI", "SCHERMO_INTERO")
+        val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI",
+            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000
