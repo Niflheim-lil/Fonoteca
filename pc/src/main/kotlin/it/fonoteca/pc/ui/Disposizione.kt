@@ -23,10 +23,16 @@ enum class LayoutFinestra(val nome: String) {
 /**
  * Le soglie e le misure del layout, in dp: seguono lo zoom di Windows, una finestra conta per lo spazio vero. Vicino a
  * una soglia la finestra non salta avanti e indietro: si cambia solo [ISTERESI_PER_LATO] dp oltre (24 dp in tutto).
+ * Pannello accanto e tabella no: li decide la misura esterna della finestra (vedi [LARGHEZZA_TABELLA]).
  */
 object MisureFinestra {
     const val ALTEZZA_STRISCIA = 320f
     const val LARGHEZZA_ICONE = 640f
+    /**
+     * Coda, Testo e In ascolto accanto al contenuto dalla finestra larga 880 dp, come la tabella ("pannello sulla
+     * finestra anche lui", Claudio, 07/12): la finestra da 880 ha il pannello accanto, quella da 860 a tutta pagina.
+     * Senza isteresi per la stessa ragione della tabella: aprire o chiudere il pannello non cambia la finestra.
+     */
     const val LARGHEZZA_PANNELLO = 880f
     /**
      * I brani in tabella (numero, titolo e artista, album, durata) dalla finestra larga 880 dp, qualunque sia lo spazio
@@ -68,9 +74,9 @@ object MisureFinestra {
 
 /**
  * Il layout scelto per una misura: [fascia] in larghezza (da COLONNA a LARGO, ricordata anche nella striscia, così
- * uscendone l'isteresi vale ancora), [striscia] per l'altezza, [pannelloAccanto] (da 880 Coda, Testo e In ascolto
- * stanno a destra del contenuto; sotto, a tutta pagina una alla volta) e [tabella] (i brani in tabella, dalla finestra
- * di [MisureFinestra.LARGHEZZA_TABELLA]).
+ * uscendone l'isteresi vale ancora), [striscia] per l'altezza, [pannelloAccanto] (dalla finestra di 880 Coda, Testo e
+ * In ascolto stanno a destra del contenuto; sotto, a tutta pagina una alla volta) e [tabella] (i brani in tabella,
+ * dalla finestra di [MisureFinestra.LARGHEZZA_TABELLA]).
  */
 data class Disposizione(val fascia: LayoutFinestra, val striscia: Boolean, val pannelloAccanto: Boolean, val tabella: Boolean) {
     val layout: LayoutFinestra get() = if (striscia) LayoutFinestra.STRISCIA else fascia
@@ -87,8 +93,9 @@ data class Disposizione(val fascia: LayoutFinestra, val striscia: Boolean, val p
  * Il layout per [larghezza] x [altezza] dp del contenuto, sapendo quello di [prima] (null = la prima misura, senza
  * isteresi). Per ogni soglia: chi stava sotto passa sopra solo da soglia + 12, chi stava sopra torna sotto solo sotto
  * soglia - 12. Esempio alla soglia 640: 645 resta colonna se veniva dalla colonna e resta icone se veniva dalle icone.
- * La tabella invece guarda la [larghezzaFinestra] esterna, bordi compresi (decisione di Claudio del 06/12: la finestra
- * da 880 ha la tabella, quella da 860 no); senza la finestra di Windows (foto e prove) è quella del contenuto.
+ * Pannello accanto e tabella invece guardano la [larghezzaFinestra] esterna, bordi compresi (decisioni di Claudio del
+ * 06/12 e del 07/12: la finestra da 880 ha la tabella e il pannello accanto, quella da 860 no); senza la finestra di
+ * Windows (foto e prove) è quella del contenuto.
  */
 fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null, larghezzaFinestra: Float = larghezza): Disposizione {
     val ordine = prima?.fascia?.ordinal ?: -1
@@ -100,7 +107,7 @@ fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null, 
         else -> LayoutFinestra.COLONNA
     }
     val striscia = !sopra(altezza, MisureFinestra.ALTEZZA_STRISCIA, prima?.let { !it.striscia })
-    val pannelloAccanto = sopra(larghezza, MisureFinestra.LARGHEZZA_PANNELLO, prima?.pannelloAccanto)
+    val pannelloAccanto = larghezzaFinestra >= MisureFinestra.LARGHEZZA_PANNELLO
     val tabella = larghezzaFinestra >= MisureFinestra.LARGHEZZA_TABELLA
     return Disposizione(fascia, striscia, pannelloAccanto, tabella)
 }

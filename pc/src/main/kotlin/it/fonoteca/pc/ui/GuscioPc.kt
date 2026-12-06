@@ -145,7 +145,7 @@ class StatoPannello(private val allaScelta: () -> Unit = {}) {
         return if (testoAccanto(d)) setOf(l, Linguetta.TESTO) else setOf(l)
     }
 
-    /** Il pannello copre il contenuto (sotto 880 dp): Esc lo chiude prima delle pagine della pila. */
+    /** Il pannello copre il contenuto (finestra sotto 880 dp): Esc lo chiude prima delle pagine della pila. */
     fun aPaginaIntera(d: Disposizione): Boolean = !d.pannelloAccanto && visibile(d) != null
 
     /** I tasti Coda e Testo della navigazione: aprono quella linguetta, o chiudono il pannello se è già lei in vista. */
@@ -271,9 +271,9 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     internal fun finisciScrittura() { sessioniTesto = (sessioniTesto - 1).coerceAtLeast(0) }
 
     /**
-     * La disposizione per la misura del contenuto e la [larghezzaFinestra] esterna (la tabella dei brani). Durante un
-     * trascinamento resta quella di prima: il cambio arriva quando il mouse si lascia (il guscio rilegge [trascinando],
-     * che è uno stato di Compose, e misura di nuovo).
+     * La disposizione per la misura del contenuto e la [larghezzaFinestra] esterna (pannello accanto e tabella).
+     * Durante un trascinamento resta quella di prima: il cambio arriva quando il mouse si lascia (il guscio rilegge
+     * [trascinando], che è uno stato di Compose, e misura di nuovo).
      */
     fun misura(larghezza: Float, altezza: Float, larghezzaFinestra: Float = larghezza): Disposizione {
         val prima = disposizione

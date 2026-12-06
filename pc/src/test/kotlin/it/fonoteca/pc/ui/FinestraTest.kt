@@ -490,6 +490,26 @@ class FinestraTest {
         }
     }
 
+    /**
+     * W15b: il pannello accanto lo decide la finestra di Windows, come la tabella. Da 880 (contenuto di 866) la Coda sta
+     * accanto all'album in tabella; da 860 (contenuto di 846) copre la pagina, che ha le righe.
+     */
+    @Test fun ilPannelloAccantoLoDecideLaFinestra() {
+        for ((finestra, accanto) in listOf(880 to true, 860 to false)) {
+            val guscio = SchermataScatto.ALBUM_CODA.guscio()
+            val contenuto = SchermataScatto.ALBUM_CODA.contenuto(avvisi, guscio, DpSize(finestra.dp, 800.dp))
+            ScenaSenzaSchermo(finestra - 14, 761, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
+                s.assesta()
+                val d = guscio.disposizione!!
+                assertEquals("finestra $finestra", accanto, d.pannelloAccanto)
+                assertEquals("finestra $finestra", accanto, d.tabella)
+                assertEquals("finestra $finestra", Linguetta.CODA, guscio.pannello.visibile(d))
+                assertEquals("finestra $finestra", !accanto, guscio.pannello.aPaginaIntera(d))
+                assertTrue(s.testi().containsAll(listOf("Coda vuota", "Accensione")))
+            }
+        }
+    }
+
     @Test fun leLinguetteEITastiDelPannello() {
         val guscio = StatoGuscioPc(Scheda.HOME)
         scena(guscio).use { s ->

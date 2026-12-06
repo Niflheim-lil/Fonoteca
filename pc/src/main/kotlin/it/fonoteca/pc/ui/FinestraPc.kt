@@ -23,7 +23,10 @@ interface ComandiFinestra {
     val schermoIntero: Boolean
     fun impostaSchermoIntero(attivo: Boolean)
 
-    /** La larghezza esterna della finestra (dp, bordi compresi), da cui si decide la tabella dei brani; null se non è nota. */
+    /**
+     * La larghezza esterna della finestra (dp, bordi compresi), da cui si decidono il pannello accanto e la tabella dei
+     * brani; null se non è nota.
+     */
     val larghezzaFinestra: Float? get() = null
 }
 

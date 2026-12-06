@@ -58,11 +58,27 @@ class DisposizioneTest {
         assertEquals(LARGO, dopo(500f, 1920f).layout)
     }
 
-    @Test fun pannelloAccantoDa880ConIsteresi() {
-        assertFalse(dopo(800f, 890f).pannelloAccanto)
-        assertTrue(dopo(800f, 892f).pannelloAccanto)
-        assertTrue(dopo(1000f, 868f).pannelloAccanto)
-        assertFalse(dopo(1000f, 867f).pannelloAccanto)
+    /**
+     * W15b, "pannello sulla finestra anche lui" (Claudio, 07/12): come la tabella, il pannello accanto lo decide la
+     * finestra da 880, scendendo e salendo, senza isteresi. Il contenuto (circa 14 dp in meno per i bordi) non conta.
+     */
+    @Test fun pannelloAccantoDallaFinestraDa880SenzaIsteresi() {
+        fun d(finestra: Float, prima: Disposizione?) = disposizione(finestra - 14f, 800f, prima, larghezzaFinestra = finestra)
+        var x = d(1280f, null)
+        x = d(880f, x)
+        assertTrue("880 scendendo", x.pannelloAccanto)
+        x = d(860f, x)
+        assertFalse("860 scendendo", x.pannelloAccanto)
+        x = d(500f, x)
+        x = d(860f, x)
+        assertFalse("860 salendo", x.pannelloAccanto)
+        x = d(880f, x)
+        assertTrue("880 salendo", x.pannelloAccanto)
+        assertFalse(d(879f, d(1280f, null)).pannelloAccanto)
+        assertTrue(d(880f, d(500f, null)).pannelloAccanto)
+        // Senza la finestra di Windows (foto e prove) decide il contenuto, ora anche lui senza isteresi.
+        assertTrue(dopo(800f, 880f).pannelloAccanto)
+        assertFalse(dopo(1000f, 879f).pannelloAccanto)
     }
 
     @Test fun strisciaSotto320DiAltezzaConIsteresi() {

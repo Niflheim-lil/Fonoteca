@@ -119,6 +119,7 @@ class AzioniFinestraPc(
             incrocio = suono?.motore?.inIncrocio,
             aperturaMs = suono?.motore?.misure?.aperture?.let { a -> synchronized(a) { a.lastOrNull() } },
             tabella = disposizione?.tabella,
+            pannelloAccanto = disposizione?.pannelloAccanto,
         )
     }
 

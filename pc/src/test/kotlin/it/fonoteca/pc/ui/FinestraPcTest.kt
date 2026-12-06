@@ -58,17 +58,22 @@ class FinestraPcTest {
         assertEquals(0 to 0, AzioniFinestraPc.misuraVera(null, null))
     }
 
-    @Test fun laTabellaLaDecideLaLarghezzaDellaFinestra() {
+    @Test fun tabellaEPannelloLiDecideLaLarghezzaDellaFinestra() {
         // Lo stato della finestra dà la misura esterna; senza stato (foto e prove) decide il contenuto.
         val f = FinestraPc()
         assertNull(f.larghezzaFinestra)
         f.stato = WindowState(WindowPlacement.Floating, false, WindowPosition(0.dp, 0.dp), DpSize(880.dp, 800.dp))
         assertEquals(880f, f.larghezzaFinestra)
-        // Il guscio con la finestra da 880 (contenuto di circa 866 dp, bordi di Windows tolti): tabella; da 860 no.
+        // Il guscio con la finestra da 880 (contenuto di circa 866 dp, bordi di Windows tolti): tabella e pannello
+        // accanto; da 860 né l'una né l'altro (W15b).
         val guscio = StatoGuscioPc()
-        assertTrue(guscio.misura(866f, 761f, f.larghezzaFinestra!!).tabella)
+        val a880 = guscio.misura(866f, 761f, f.larghezzaFinestra!!)
+        assertTrue(a880.tabella)
+        assertTrue(a880.pannelloAccanto)
         f.stato!!.size = DpSize(860.dp, 800.dp)
-        assertFalse(guscio.misura(846f, 761f, f.larghezzaFinestra!!).tabella)
+        val a860 = guscio.misura(846f, 761f, f.larghezzaFinestra!!)
+        assertFalse(a860.tabella)
+        assertFalse(a860.pannelloAccanto)
     }
 
     @Test fun segueLaMisuraLiberaETieneQuellaDiPrimaDaIngrandita() {

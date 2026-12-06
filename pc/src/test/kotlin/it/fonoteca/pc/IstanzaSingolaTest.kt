@@ -149,7 +149,7 @@ class IstanzaSingolaTest {
             val stato = IstanzaSingola.invia(dati, "STATO")
             assertEquals("{\"larghezza\":1280,\"altezza\":800,\"layout\":\"barra\",\"pannello\":\"coda\",\"inAscolto\":false,\"scheda\":\"CERCA\",\"pagine\":[\"Impostazioni\"],\"brano\":null,\"coda\":[],\"libreria\":{\"brani\":1939,\"playlist\":19,\"ascolti\":72},\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null," +
                 "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null," +
-                "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null,\"successivoPronto\":null,\"incrocio\":null,\"aperturaMs\":null,\"tabella\":null}", stato)
+                "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null,\"successivoPronto\":null,\"incrocio\":null,\"aperturaMs\":null,\"tabella\":null,\"pannelloAccanto\":null}", stato)
             assertEquals("OK", IstanzaSingola.invia(dati, "MISURA 600 400"))
             assertTrue(IstanzaSingola.invia(dati, "STATO")!!.startsWith("{\"larghezza\":600,\"altezza\":400,"))
             assertEquals("OK", IstanzaSingola.invia(dati, "ESCI"))
@@ -307,7 +307,7 @@ class ComandiTest {
         assertEquals("{\"larghezza\":1,\"altezza\":2,\"layout\":null,\"pannello\":null,\"inAscolto\":false,\"scheda\":\"HOME\",\"pagine\":[\"a\\\"b\\\\c\"],\"brano\":\"x\",\"coda\":[\"y\"],\"libreria\":null," +
             "\"posizioneMs\":null,\"inPausa\":null,\"inCaricamento\":null,\"livelloDb\":null,\"ferma\":null,\"fotogrammi\":null," +
             "\"visibile\":null,\"sempreInPrimoPiano\":null,\"chiudiNelVassoio\":null,\"x\":null,\"y\":null,\"posizione\":null,\"testoAccanto\":null," +
-            "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null,\"successivoPronto\":null,\"incrocio\":null,\"aperturaMs\":null,\"tabella\":null}", json)
+            "\"smtc\":null,\"tastiPresi\":null,\"ultimoTasto\":null,\"successivoPronto\":null,\"incrocio\":null,\"aperturaMs\":null,\"tabella\":null,\"pannelloAccanto\":null}", json)
         val conLettore = StatoFinestra(1, 2, "HOME", emptyList(), brano = "Tono", posizioneMs = 1250, inPausa = false, inCaricamento = false, livelloDb = -9.034).json()
         assertTrue(conLettore, conLettore.contains("\"posizioneMs\":1250,\"inPausa\":false,\"inCaricamento\":false,\"livelloDb\":-9.0,\"ferma\":null,\"fotogrammi\":null,"))
         val ferma = StatoFinestra(1, 2, "HOME", emptyList(), ferma = true, fotogrammi = 1234).json()
@@ -320,8 +320,8 @@ class ComandiTest {
         assertTrue(tasti, tasti.contains(",\"smtc\":true,\"tastiPresi\":false,\"ultimoTasto\":\"successivo (windows)\","))
         val suono = StatoFinestra(1, 2, "HOME", emptyList(), successivoPronto = true, incrocio = false, aperturaMs = 412).json()
         assertTrue(suono, suono.contains(",\"successivoPronto\":true,\"incrocio\":false,\"aperturaMs\":412,"))
-        val tabella = StatoFinestra(1, 2, "HOME", emptyList(), tabella = true).json()
-        assertTrue(tabella, tabella.endsWith(",\"tabella\":true}"))
+        val tabella = StatoFinestra(1, 2, "HOME", emptyList(), tabella = true, pannelloAccanto = false).json()
+        assertTrue(tabella, tabella.endsWith(",\"tabella\":true,\"pannelloAccanto\":false}"))
         val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto", inAscolto = true).json()
         assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\",\"inAscolto\":true,"))
     }
