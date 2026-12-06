@@ -8,6 +8,7 @@ import it.fonoteca.importa.LavoroSpotify
 import it.fonoteca.importa.StatoImportazione
 import it.fonoteca.pc.interfacceAttive
 import it.fonoteca.pc.scriviSicuro
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,12 +58,17 @@ data class StatoImportazionePc(
     val riprendeAlle: Long = 0,
     val inCoda: Int = 0,
 ) {
-    enum class Fase { NESSUNA, ATTESA_RETE, IN_PAUSA, IN_CORSO, FATTA, NON_RIUSCITA, INTERROTTA }
+    enum class Fase {
+        NESSUNA, ATTESA_RETE, IN_PAUSA, IN_CORSO, FATTA, NON_RIUSCITA, INTERROTTA;
+
+        /** Avviata e non ancora finita. */
+        val attiva: Boolean get() = this == ATTESA_RETE || this == IN_PAUSA || this == IN_CORSO
+    }
 
     val ricontrollo: Boolean get() = lavoro is LavoroSpotify.Ricontrollo
 
     /** Avviata e non ancora finita: nella pagina al posto di "Scegli il file zip" c'è Interrompi. */
-    val inCorso: Boolean get() = fase == Fase.ATTESA_RETE || fase == Fase.IN_PAUSA || fase == Fase.IN_CORSO
+    val inCorso: Boolean get() = fase.attiva
 }
 
 /**
@@ -79,7 +85,8 @@ data class StatoImportazionePc(
  *   spotify.zip) e il lavoro riprende al prossimo avvio con [riprendi]: il motore salva ogni 50 brani, quindi non
  *   ricerca quelli già fatti; il ricontrollo tiene la sua ora di partenza.
  *
- * Lo stato e la fila cambiano solo sul thread dell'[interfaccia]; i file su [io], il motore sul suo. [orologio] e
+ * Lo stato e la fila cambiano solo sul thread dell'[interfaccia]; il controllo delle interfacce di rete e la copia dello zip su [io], il motore sul suo. Il file lavoro.json (pochi byte) si scrive
+ * dal thread dell'[interfaccia]: una fsync breve a ogni cambio della fila. [orologio] e
  * [controlloReteMs] si cambiano nelle prove (tempo virtuale); [attesaChiusuraMs] è quanto [close] aspetta che il
  * lavoro si fermi prima che il database si chiuda.
  */
@@ -124,11 +131,31 @@ class ImportazionePc(
      * file non si legge l'errore arriva a chi chiama, che lo mostra.
      */
     suspend fun daZip(scelto: File) {
-        withContext(io) {
-            cartella.mkdirs()
-            scriviSicuro(zip) { uscita -> scelto.inputStream().use { it.copyTo(uscita) } }
-        }
+        copiaZip(scelto)
         withContext(interfaccia) { accoda(LavoroSpotify.Zip(zip)) }
+    }
+
+    /**
+     * Come [daZip] ma nell'ambito del lavoro e non in quello di chi chiama: se la pagina si chiude durante la copia,
+     * l'importazione parte lo stesso. Un errore di lettura va a [errore], sul thread dell'interfaccia.
+     */
+    fun importaZip(scelto: File, errore: (Throwable) -> Unit) {
+        ambito.launch {
+            try {
+                copiaZip(scelto)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errore(e)
+                return@launch
+            }
+            accoda(LavoroSpotify.Zip(zip))
+        }
+    }
+
+    private suspend fun copiaZip(scelto: File) = withContext(io) {
+        cartella.mkdirs()
+        scriviSicuro(zip) { uscita -> scelto.inputStream().use { it.copyTo(uscita) } }
     }
 
     /** Riapplica l'ultimo zip (dopo aver tolto un abbinamento sbagliato): veloce, le ricerche sono già fatte. */
@@ -205,7 +232,7 @@ class ImportazionePc(
                 mostra(StatoImportazionePc.Fase.IN_PAUSA, lavoro, motivo = pausaPer)
                 delay(attesa)
             }
-            if (!reteAttiva()) {
+            if (!withContext(io) { reteAttiva() }) {
                 mostra(StatoImportazionePc.Fase.ATTESA_RETE, lavoro)
                 Registro.i(ETICHETTA, "In attesa della rete")
                 aspettaRete()
@@ -250,17 +277,16 @@ class ImportazionePc(
         val tornata = Channel<Unit>(Channel.CONFLATED)
         val osservazione = rete.allaRiconnessione { tornata.trySend(Unit) }
         try {
-            while (!reteAttiva()) withTimeoutOrNull(controlloReteMs) { tornata.receive() }
+            while (!withContext(io) { reteAttiva() }) withTimeoutOrNull(controlloReteMs) { tornata.receive() }
         } finally {
             osservazione.close()
         }
     }
 
     private fun mostra(fase: StatoImportazionePc.Fase, lavoro: LavoroSpotify, avanzamento: StatoImportazione? = null, motivo: String? = null) {
-        val attivo = fase == StatoImportazionePc.Fase.ATTESA_RETE || fase == StatoImportazionePc.Fase.IN_PAUSA || fase == StatoImportazionePc.Fase.IN_CORSO
         _stato.value = StatoImportazionePc(fase, lavoro, avanzamento, motivo,
             riprendeAlle = if (fase == StatoImportazionePc.Fase.IN_PAUSA) riprendiDopo else 0,
-            inCoda = if (attivo) (fila.size - 1).coerceAtLeast(0) else 0)
+            inCoda = if (fase.attiva) (fila.size - 1).coerceAtLeast(0) else 0)
     }
 
     private fun azzera() {

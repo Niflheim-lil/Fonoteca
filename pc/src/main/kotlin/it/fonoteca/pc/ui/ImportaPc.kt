@@ -92,10 +92,8 @@ fun PaginaImportaPc(importazione: ImportazionePc, db: FonotecaDb, scegliZip: () 
     }
     val scegli = {
         scegliZip()?.let { file ->
-            ambito.launch {
-                errore = null
-                runCatching { importazione.daZip(file) }.onFailure { errore = TestiImportaPc.fileNonLeggibile(it.message) }
-            }
+            errore = null
+            importazione.importaZip(file) { errore = TestiImportaPc.fileNonLeggibile(it.message) }
         }
     }
 

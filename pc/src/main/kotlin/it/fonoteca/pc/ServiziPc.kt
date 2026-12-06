@@ -61,7 +61,7 @@ class ServiziPc(
      * porta senza l'ora fino a cui la cronologia di Spotify è già entrata (lo stesso zip li rimetterebbe tutti).
      */
     private val motoreImporta by lazy {
-        MotoreImportaSpotify(db, preferenze, { home.aggiorna() }, File(cartella, "importa/spotify.zip"), ricercheImportazione, saltaAscoltiPresenti = true)
+        MotoreImportaSpotify(db, preferenze, { home.aggiorna() }, importazione.zip, ricercheImportazione, saltaAscoltiPresenti = true)
     }
     private val lavoroImporta = lazy {
         ImportazionePc(File(cartella, "importa"), { lavoro, tentativo, avanzamento, fermato -> motoreImporta.esegui(lavoro, tentativo, avanzamento, fermato) }, rete)
