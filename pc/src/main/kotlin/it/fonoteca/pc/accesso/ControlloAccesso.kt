@@ -119,7 +119,7 @@ suspend fun attendiChiave(
                 null
             }
             RegolaControllo.Mossa.FERMO -> EsitoAccesso.FermoSuYouTube.also { diario("fermo su YouTube senza chiave") }
-            RegolaControllo.Mossa.ASPETTA -> { if (suYouTube) tappa("su YouTube senza chiave"); null }
+            RegolaControllo.Mossa.ASPETTA -> null
         }
     }
 

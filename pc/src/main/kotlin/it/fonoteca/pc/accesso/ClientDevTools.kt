@@ -47,7 +47,7 @@ class CookieDevTools(
  * `Rete`: queste non sono richieste a YouTube e il Vigile non le deve contare. Nei messaggi di errore mai il testo
  * delle risposte, dove ci sono i cookie.
  */
-class ClientDevTools private constructor(client: OkHttpClient, indirizzo: String) : AutoCloseable {
+class ClientDevTools private constructor(private val client: OkHttpClient, indirizzo: String) : AutoCloseable {
     private val prossimo = AtomicInteger(1)
     private val attese = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
     private val pronto = CompletableDeferred<Unit>()
@@ -132,6 +132,9 @@ class ClientDevTools private constructor(client: OkHttpClient, indirizzo: String
     override fun close() {
         presa.close(1000, null)
         chiuso()
+        // I thread del client non sono daemon: senza questo la JVM resta viva circa un minuto dopo l'uso.
+        client.dispatcher.executorService.shutdown()
+        client.connectionPool.evictAll()
     }
 
     companion object {

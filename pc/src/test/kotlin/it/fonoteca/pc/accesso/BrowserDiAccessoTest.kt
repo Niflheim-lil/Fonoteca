@@ -98,7 +98,7 @@ class BrowserDiAccessoTest {
             assertEquals(listOf(AccountYtm.INDIRIZZO_ACCESSO), finto.navigazioni)
             assertTrue("ripasso dall'accesso di YouTube Music" in diario)
             assertTrue("www.youtube.com/ (chiave: no)" in diario)
-            assertTrue("su YouTube senza chiave" in diario)
+            assertEquals("una sola riga per controllo, senza doppioni", 1, diario.count { it == "www.youtube.com/ (chiave: no)" })
             nessunSegreto(diario)
         }
     }
