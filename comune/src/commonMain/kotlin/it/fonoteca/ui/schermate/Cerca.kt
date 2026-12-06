@@ -360,7 +360,7 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
             }
             s.risultati == null -> Text("Cerco…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
             else -> {
-                SelettoreSezioni(SezioneRicerca.entries, s.sezione, { it.nome }, vm::sezione)
+                SelettoreSezioni(SezioneRicerca.entries, s.sezione, { it.nome }, scegli = vm::sezione)
                 if (s.sezione == SezioneRicerca.GENERALE) Generale(s) else Sezione(s, vm)
             }
         }

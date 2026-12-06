@@ -240,11 +240,25 @@ class FinestraTest {
             s.clicSu("Collega")
             s.assesta()
             assertEquals(Destinazione.Impostazioni, nav.pila.last())
-            s.scorriFinoA("nome o link del profilo")
+            // W15: la pagina si apre già scorsa al pannello SoundCloud, in alto anche dopo che le scelte salvate hanno
+            // allungato le sezioni sopra (i nodi fuori vista hanno il centro a 0: Tema passato sopra è a 0).
+            val pannello = s.centroDi("SOUNDCLOUD").y
+            val temaScorso = s.centroDi("Tema").y
+            assertFalse("la richiesta si spegne dopo lo scorrimento", guscio.impostazioniSuSoundCloud)
             val impostazioni = s.testi()
             assertTrue(impostazioni.toString(), impostazioni.any { it.startsWith("Scrivi il nome del tuo profilo o incolla il suo link") })
             assertTrue("Collega" in impostazioni)
             assertFalse(impostazioni.any { it.startsWith("In arrivo") })
+            // Tornando indietro e riaprendo le Impostazioni dall'ingranaggio si riparte dall'alto.
+            nav.togliUltima()
+            s.assesta()
+            nav.apriImpostazioni()
+            s.assesta()
+            val aspetto = s.centroDi("Tema").y
+            val pannelloDallAlto = s.centroDi("SOUNDCLOUD").y
+            assertTrue("dall'alto: la prima riga è in vista ($aspetto)", aspetto > 0f && aspetto < 1000 / 3f)
+            assertTrue("scorsa: pannello a $pannello invece di $pannelloDallAlto, Tema a $temaScorso invece di $aspetto",
+                pannello > 0f && pannello < 1000 / 3f && (pannelloDallAlto == 0f || pannelloDallAlto > pannello) && temaScorso < aspetto)
         }
     }
 

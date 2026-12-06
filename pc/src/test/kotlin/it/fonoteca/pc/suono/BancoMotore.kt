@@ -143,9 +143,10 @@ class RisolutoreFinto : RisolutoreAudio {
 
 /**
  * Chi comanda, finto: con una [coda] risponde a ogni cambio col brano dopo (come farà LettorePc), senza coda non
- * risponde mai. Registra gli eventi e controlla che arrivino tutti sul thread di prova.
+ * risponde mai; con [ripetiUno] ridice lo stesso brano, come LettorePc con "ripeti uno". Registra gli eventi e
+ * controlla che arrivino tutti sul thread di prova.
  */
-class ChiComanda(private val coda: List<Brano>? = null) : AscoltatoreMotore {
+class ChiComanda(private val coda: List<Brano>? = null, private val ripetiUno: Boolean = false) : AscoltatoreMotore {
     lateinit var motore: Motore
     val cambi: MutableList<Pair<String, MotivoCambio>> = Collections.synchronizedList(mutableListOf())
     val errori: MutableList<Pair<String, Boolean>> = Collections.synchronizedList(mutableListOf())
@@ -158,7 +159,7 @@ class ChiComanda(private val coda: List<Brano>? = null) : AscoltatoreMotore {
     /** Suona la coda dal brano [i], come un tocco su una riga. */
     fun suona(i: Int, daMs: Long = 0) {
         val c = coda!!
-        motore.apri(c[i], daMs); motore.impostaSuccessivo(c.getOrNull(i + 1))
+        motore.apri(c[i], daMs); motore.impostaSuccessivo(if (ripetiUno) c[i] else c.getOrNull(i + 1))
     }
 
     // Con le asserzioni accese le coroutine aggiungono " @coroutine#n" al nome del thread.
@@ -166,7 +167,7 @@ class ChiComanda(private val coda: List<Brano>? = null) : AscoltatoreMotore {
 
     override fun alCambio(brano: Brano, motivo: MotivoCambio) {
         controlla(); cambi += brano.id to motivo
-        coda?.let { c -> motore.impostaSuccessivo(c.getOrNull(c.indexOfFirst { it.id == brano.id } + 1)) }
+        coda?.let { c -> motore.impostaSuccessivo(if (ripetiUno) brano else c.getOrNull(c.indexOfFirst { it.id == brano.id } + 1)) }
     }
     override fun allaFine() { controlla(); fini.incrementAndGet() }
     override fun alErrore(brano: Brano, rifiuto: Boolean) { controlla(); errori += brano.id to rifiuto }

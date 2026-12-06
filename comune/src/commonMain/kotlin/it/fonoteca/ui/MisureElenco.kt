@@ -50,12 +50,6 @@ data class MisureElenco(
 
 val LocalMisureElenco = staticCompositionLocalOf { MisureElenco() }
 
-/** Dalla larghezza del contenuto i brani delle pagine di album, playlist e libreria diventano una tabella. */
-val LARGHEZZA_TABELLA: Dp = 880.dp
-
-/** La tabella dei brani c'è se il contenuto è largo almeno [soglia]. */
-fun inTabella(larghezza: Dp, soglia: Dp = LARGHEZZA_TABELLA): Boolean = larghezza >= soglia
-
 /**
  * Quante colonne stanno in [larghezza], ognuna larga almeno [minima] con [spazio] fra l'una e l'altra, da 1 a
  * [massimo]. Con meno di una colonna e mezza di spazio ne esce una sola.

@@ -47,17 +47,18 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 /**
  * "Poi continua con": stesso genere, stesso artista o spenta (26/11), come selettore a tre segmenti (piano estetico:
  * prima era una riga di scritte schiacciata). Niente altre versioni dello stesso brano; cambiando, i brani della radio
- * dopo quello in ascolto si rifanno subito nel modo scelto (o spariscono, se la si spegne: compito 59).
+ * dopo quello in ascolto si rifanno subito nel modo scelto (o spariscono, se la si spegne: compito 59). Con [aCapo] le
+ * linguette vanno a capo invece di scorrere.
  */
 @Composable
-private fun SceltaRadio() {
+private fun SceltaRadio(aCapo: Boolean) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current ?: return
     val modo by r.modoRadio.collectAsState(initial = ModoRadio.GENERE)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text("Poi continua con", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(start = 16.dp))
         // Cinque modi (26/11 sera): linguette scorrevoli, sotto la spiegazione di quello scelto.
-        it.fonoteca.ui.schermate.SelettoreSezioni(ModoRadio.entries, modo, { m -> m.nome }) { m -> if (m != modo) r.cambiaModoRadio(m) }
+        it.fonoteca.ui.schermate.SelettoreSezioni(ModoRadio.entries, modo, { m -> m.nome }, aCapo) { m -> if (m != modo) r.cambiaModoRadio(m) }
         Text(LocalTestiPiattaforma.current.modoRadio(modo), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
@@ -83,10 +84,13 @@ private fun vociDi(brani: List<Brano>): List<VoceVista> {
 
 /**
  * La coda (compito 7): brano in ascolto evidenziato, tocco per saltare, maniglia per riordinare, togli, mescola, svuota.
- * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli).
+ * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli). Con `aCapo` (il pannello del PC,
+ * largo 340 dp) il numero dei brani non va mai a capo, le azioni accanto e le linguette di "Poi continua con" sì,
+ * invece di uscire dal bordo.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtra: @Composable RowScope.(List<Brano>) -> Unit = {}) {
+fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boolean = false, azioniExtra: @Composable RowScope.(List<Brano>) -> Unit = {}) {
     val tema = LocalTema.current
     val misure = it.fonoteca.ui.LocalMisureElenco.current
     val r = LocalRiproduzione.current
@@ -120,13 +124,22 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, azioniExtr
             StatoVuoto("La coda è vuota", LocalTestiPiattaforma.current.codaVuota)
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (aCapo) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(conNumero(lista.size, "brano", "brani"), style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(8.dp))
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                AzioneTesto("Mescola", icona = Icone.casuale) { r?.mescolaIlResto() }
+                AzioneTesto("Svuota", icona = Icone.chiudi) { r?.svuota() }
+                azioniExtra(coda.brani)
+            }
+        }
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(conNumero(lista.size, "brano", "brani"), style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.weight(1f))
             AzioneTesto("Mescola", icona = Icone.casuale) { r?.mescolaIlResto() }
             AzioneTesto("Svuota", icona = Icone.chiudi) { r?.svuota() }
             azioniExtra(coda.brani)
         }
-        SceltaRadio()
+        SceltaRadio(aCapo)
         // Dove mettere le intestazioni: sopra il brano in ascolto, sopra il primo dei prossimi scelti da te e sopra il
         // primo della radio fra quelli mostrati (con quelli nascosti la riga dell'attesa ha la sua intestazione).
         val primaDellaRadio = remember(coda, voci, mostrate) {

@@ -38,29 +38,38 @@ import it.fonoteca.ui.tema.*
 
 /**
  * Linguette (ricerca, Libreria): chip scorrevoli con l'etichetta intera, la scelta piena nel colore d'accento
- * (piano estetico del 26/11: prima erano scritte minuscole spaziate e l'ultima usciva dallo schermo).
+ * (piano estetico del 26/11: prima erano scritte minuscole spaziate e l'ultima usciva dallo schermo). Con [aCapo] (il
+ * pannello stretto del PC, dove col mouse una fila non si scorre) i chip vanno a capo su più righe invece di scorrere.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> SelettoreSezioni(voci: List<T>, attiva: T, nome: (T) -> String, scegli: (T) -> Unit) {
+fun <T> SelettoreSezioni(voci: List<T>, attiva: T, nome: (T) -> String, aCapo: Boolean = false, scegli: (T) -> Unit) {
+    if (aCapo) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        voci.forEach { v -> ChipSezione(nome(v), v == attiva) { scegli(v) } }
+    }
+    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        voci.forEach { v -> ChipSezione(nome(v), v == attiva) { scegli(v) } }
+    }
+}
+
+/** Un chip di [SelettoreSezioni]: pieno nel colore d'accento se è la [scelta]. */
+@Composable
+private fun ChipSezione(nome: String, scelta: Boolean, scegli: () -> Unit) {
     val tema = LocalTema.current
     val forma = tema.forme.tasto
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        voci.forEach { v ->
-            val scelta = v == attiva
-            Box(
-                Modifier.height(36.dp).clip(forma)
-                    .background(if (scelta) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
-                    .border(1.dp, if (scelta) Color.Transparent else tema.colori.bordo, forma)
-                    .clickable(role = Role.Tab, onClickLabel = nome(v)) { scegli(v) }.manoDelPc()
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val colore = if (scelta) tema.colori.suChiaro else tema.colori.testo
-                if (tema.id == IdTema.SEGNALE) Text(nome(v).uppercase(), style = tema.stileEtichetta(12.sp, colore))
-                else Text(nome(v), style = tema.stileTesto(13.sp, FontWeight.SemiBold, colore))
-            }
-        }
+    Box(
+        Modifier.height(36.dp).clip(forma)
+            .background(if (scelta) tema.colori.accento else tema.colori.pannello.copy(alpha = 0.92f))
+            .border(1.dp, if (scelta) Color.Transparent else tema.colori.bordo, forma)
+            .clickable(role = Role.Tab, onClickLabel = nome, onClick = scegli).manoDelPc()
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val colore = if (scelta) tema.colori.suChiaro else tema.colori.testo
+        if (tema.id == IdTema.SEGNALE) Text(nome.uppercase(), style = tema.stileEtichetta(12.sp, colore))
+        else Text(nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, colore))
     }
 }
 

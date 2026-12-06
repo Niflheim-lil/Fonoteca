@@ -1,8 +1,12 @@
 package it.fonoteca.pc.suono
 
+import it.fonoteca.dati.ImpostazioniAudio
+import it.fonoteca.dati.Precarica
+import it.fonoteca.pc.lettore.SuonoPc
 import it.fonoteca.pc.suono.BancoMotore.Companion.brano
 import it.fonoteca.pc.suono.MotivoCambio.AUTO
 import it.fonoteca.pc.suono.MotivoCambio.COMANDO
+import it.fonoteca.player.audio.TimerSpegnimento
 import it.fonoteca.sorgenti.Brano
 import java.io.File
 import java.io.IOException
@@ -247,5 +251,137 @@ class MotoreIncrocioTest {
         assertTrue("solo i brani toccati e il successivo dell'ultimo: $chiesti", chiesti.all { it in listOf("a", "b", "c", "d", "e", "f") })
         assertTrue("quello in ascolto e il suo successivo: $chiesti", chiesti.containsAll(listOf("a", "b", "e", "f")))
         chiudiERegistrazione(m, chi)
+    }
+
+    // ---- W15: i casi della W13 senza prova
+
+    /** Un evento delle misure mentre il Motore gira (la lista è sincronizzata: si legge col suo lucchetto). */
+    private fun haEvento(m: Motore, inizio: String): Boolean = synchronized(m.misure.eventi) { m.misure.eventi.any { it.first.startsWith(inizio) } }
+
+    @Test fun conRipetiUnoNienteIncrocioNeAnticipo() {
+        // "Ripeti uno": chi comanda ridice lo stesso brano. Lo stesso brano non si incrocia con sé stesso (telefono).
+        val coda = listOf(tono("a", 440, 5), tono("b", 660, 5))
+        val chi = ChiComanda(coda, ripetiUno = true)
+        val m = banco.motore(registro, chi)
+        m.dissolvenzaSecondi = 2
+        chi.suona(0)
+        chi.aspetta("a ricomincia da capo", 20_000) { chi.cambi.size >= 2 && m.posizioneMs in 300..3000 }
+        assertEquals(listOf("a" to COMANDO, "a" to AUTO), chi.cambi.toList().take(2))
+        chiudiERegistrazione(m, chi)
+        assertFalse("nessun incrocio", m.misure.eventi.any { it.first.startsWith("incrocio") })
+        assertTrue("b mai chiesto: ${banco.risolutore.chiesti}", banco.risolutore.chiesti.none { it == "b" })
+        nessunClic(m)
+    }
+
+    @Test fun colTimerAFineBranoNienteIncrocioEIlSuccessivoNonSiChiede() {
+        TimerSpegnimento.fineBrano()
+        try {
+            val coda = listOf(tono("a", 440, 5), tono("b", 660, 5))
+            val chi = ChiComanda(coda)
+            val m = banco.motore(registro, chi)
+            m.dissolvenzaSecondi = 2
+            chi.suona(0)
+            chi.aspetta("pausa del timer alla fine di a", 20_000) { haEvento(m, "pausa del timer a fine brano") }
+            Thread.sleep(800)
+            assertEquals("b in ascolto, fermo", listOf("a" to COMANDO, "b" to AUTO), chi.cambi.toList())
+            assertFalse(m.suona)
+            assertFalse("il timer si annulla", TimerSpegnimento.attivo)
+            chiudiERegistrazione(m, chi)
+            assertFalse("nessun incrocio", m.misure.eventi.any { it.first.startsWith("incrocio") })
+            assertEquals("né in anticipo né preparato: solo a", listOf("a"), banco.risolutore.chiesti.toList())
+        } finally {
+            TimerSpegnimento.annulla()
+        }
+    }
+
+    @Test fun successivoDuranteLIncrocioChiudeQuelloCheEsceSenzaClic() {
+        val coda = listOf(tono("a", 440, 8), tono("b", 660, 8), tono("c", 550, 4))
+        val chi = ChiComanda(coda)
+        val m = banco.motore(registro, chi)
+        m.dissolvenzaSecondi = 2
+        chi.suona(0)
+        chi.aspetta("incrocio in corso") { m.inIncrocio && m.branoCorrente?.id == "b" }
+        Thread.sleep(500)
+        m.prossimo()
+        chi.aspetta("c suona") { m.branoCorrente?.id == "c" && m.suona && m.posizioneMs > 300 }
+        assertFalse("l'incrocio è finito", m.inIncrocio)
+        assertEquals(listOf("a" to COMANDO, "b" to AUTO, "c" to COMANDO), chi.cambi.toList())
+        chi.aspettaFine()
+        chiudiERegistrazione(m, chi)
+        val eventi = m.misure.eventi.toList()
+        assertEquals("un solo incrocio", 1, eventi.count { it.first.startsWith("incrocio di") })
+        assertTrue("chi esce si chiude col comando", eventi.any { it.first == "fine dell'incrocio" })
+        assertEquals("ogni brano chiesto una volta", listOf("a", "b", "c"), banco.risolutore.chiesti.toList())
+        nessunClic(m)
+    }
+
+    @Test fun pausaDuranteLIncrocioLoFermaELoRiprende() {
+        val coda = listOf(tono("a", 440, 8), tono("b", 660, 8))
+        val chi = ChiComanda(coda)
+        val m = banco.motore(registro, chi)
+        m.dissolvenzaSecondi = 2
+        chi.suona(0)
+        chi.aspetta("incrocio in corso") { m.inIncrocio }
+        Thread.sleep(500)
+        m.pausa()
+        chi.aspetta("in pausa") { haEvento(m, "pausa") }
+        Thread.sleep(600)
+        assertTrue("in pausa l'incrocio aspetta", m.inIncrocio)
+        m.riprendi()
+        chi.aspettaFine()
+        assertEquals("un solo cambio", listOf("a" to COMANDO, "b" to AUTO), chi.cambi.toList())
+        val x = chiudiERegistrazione(m, chi)
+        val eventi = m.misure.eventi.toList()
+        val inizio = evento(m, "incrocio di").second
+        val fine = evento(m, "fine dell'incrocio").second
+        val pausa = evento(m, "pausa").second
+        val ripresa = evento(m, "ripresa").second
+        assertTrue("pausa e ripresa dentro l'incrocio: $eventi", pausa in inizio..fine && ripresa in pausa..fine)
+        // La registrazione non contiene la pausa: dalla rampa giù e su l'incrocio dura i suoi 2 s di suono.
+        assertEquals("dura 2 s di suono", 2.0, (fine - inizio).toDouble() / f, 0.1)
+        assertEquals("dopo, solo b", 0.0, ampiezza(x, fine.toInt() + f / 2, fine.toInt() + f, 440), 0.01)
+        nessunClic(m)
+    }
+
+    @Test fun unSaltoDuranteLIncrocioChiudeQuelloCheEsce() {
+        val coda = listOf(tono("a", 440, 8), tono("b", 660, 8))
+        val chi = ChiComanda(coda)
+        val m = banco.motore(registro, chi)
+        m.dissolvenzaSecondi = 2
+        chi.suona(0)
+        chi.aspetta("incrocio in corso") { m.inIncrocio }
+        Thread.sleep(500)
+        m.salta(4000)
+        chi.aspetta("b da 4 s") { !m.inIncrocio && m.branoCorrente?.id == "b" && m.posizioneMs >= 4000 }
+        assertEquals(listOf("a" to COMANDO, "b" to AUTO), chi.cambi.toList())
+        chi.aspettaFine()
+        val x = chiudiERegistrazione(m, chi)
+        val salto = evento(m, "salto a 4 s").second
+        assertTrue("l'incrocio finisce col salto", evento(m, "fine dell'incrocio").second <= salto)
+        assertEquals("dopo il salto, niente di a", 0.0, ampiezza(x, salto.toInt() + f / 2, salto.toInt() + f, 440), 0.01)
+        nessunClic(m)
+    }
+
+    @Test fun conLaPrecaricaMaiNessunAnticipoNemmenoDopoUnSuccessivo() {
+        // La scelta delle Impostazioni come la applica la finestra: sul PC solo "Mai" spegne l'anticipo.
+        val audio = ImpostazioniAudio(precarica = Precarica.MAI)
+        val coda = listOf(tono("a", 440, 30, ritardoMs = 300), tono("b", 660, 30, ritardoMs = 300), tono("c", 550, 30, ritardoMs = 300))
+        val chi = ChiComanda(coda)
+        val m = banco.motore(registro, chi)
+        SuonoPc.applicaAudio(m, audio)
+        assertFalse(m.anticipo)
+        chi.suona(0)
+        chi.aspetta("a suona da 1,5 s") { m.posizioneMs > 1500 }
+        assertEquals("niente in anticipo", listOf("a"), banco.risolutore.chiesti.toList())
+        m.prossimo()
+        chi.aspetta("b suona da 1,5 s") { m.branoCorrente?.id == "b" && m.suona && m.posizioneMs > 1500 }
+        assertEquals("nemmeno il successivo di b", listOf("a", "b"), banco.risolutore.chiesti.toList())
+        assertFalse(m.successivoPronto)
+        chiudiERegistrazione(m, chi)
+        // Con il Wi-Fi o anche con i dati, sul PC l'anticipo c'è (niente rete a consumo).
+        for (p in listOf(Precarica.WIFI, Precarica.DATI)) {
+            SuonoPc.applicaAudio(m, ImpostazioniAudio(precarica = p))
+            assertTrue("$p", m.anticipo)
+        }
     }
 }

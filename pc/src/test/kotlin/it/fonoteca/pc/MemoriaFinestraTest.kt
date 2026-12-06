@@ -72,7 +72,8 @@ class MemoriaFinestraTest {
         val grande = Riquadro(-3800, 50, 3000, 1600)
         assertEquals(Riquadro(0, 0, 1920, 1032), posizioneDiPartenza(grande, listOf(principale), principale))
         val minuscola = Riquadro(100, 100, 50, 40)
-        assertEquals(Riquadro(100, 100, LARGHEZZA_MINIMA, ALTEZZA_MINIMA), posizioneDiPartenza(minuscola, listOf(principale), principale))
+        // Dalla W15 la larghezza minima è un quinto dello schermo: 384 dp su un Full HD.
+        assertEquals(Riquadro(100, 100, 384, ALTEZZA_MINIMA), posizioneDiPartenza(minuscola, listOf(principale), principale))
     }
 
     @Test fun loSchermoPrincipaleNonParteDaZero() {

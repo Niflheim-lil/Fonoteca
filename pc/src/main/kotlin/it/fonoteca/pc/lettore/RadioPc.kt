@@ -92,6 +92,12 @@ class RadioPc(
 
     private suspend fun cerca(seme: Brano, presenti: List<Brano>, modo: ModoRadio): List<Brano> {
         if (modo == ModoRadio.SPENTA) return emptyList()
+        // Un brano fatto da un file delle cartelle di prova (id "file:...") non è di YouTube: chiedergli la radio
+        // sarebbe una richiesta inutile con un id non valido. "Dai preferiti" non usa la rete e vale lo stesso.
+        if (modo != ModoRadio.PREFERITI && BraniDiProva.daFile(seme)) {
+            Registro.d("Radio", "Brano da un file: niente radio da YouTube")
+            return emptyList()
+        }
         if (modo != ModoRadio.PREFERITI && vigileInPausa()) {
             Registro.d("Radio", "YouTube in pausa: niente radio da ${seme.id}")
             return emptyList()

@@ -22,9 +22,9 @@ class MisurePcTest {
         for (f in listOf(COLONNA, STRISCIA)) assertEquals("$f", 56.dp, misureElencoPc(f, 500.dp).altezzaRiga)
     }
 
-    @Test fun tabellaEColoneSecondoLaLarghezzaDelContenuto() {
-        assertFalse(misureElencoPc(BARRA, 879.dp).tabella)
-        assertTrue(misureElencoPc(BARRA, 880.dp).tabella)
+    @Test fun colonneSecondoLaLarghezzaDelContenutoETabellaDaChiLaDecide() {
+        assertFalse("la larghezza del contenuto da sola non fa la tabella", misureElencoPc(BARRA, 1400.dp).tabella)
+        assertTrue(misureElencoPc(BARRA, 500.dp, tabella = true).tabella)
         assertEquals(1, misureElencoPc(BARRA, 700.dp).colonne)
         assertEquals(2, misureElencoPc(BARRA, 1000.dp).colonne)
         assertEquals(3, misureElencoPc(LARGO, 1400.dp).colonne)
@@ -58,13 +58,35 @@ class MisurePcTest {
         assertEquals(1338.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = true))
     }
 
-    @Test fun laTabellaArrivaConIlPannelloChiusoOLaFinestraMoltoLarga() {
-        val d = disposizione(1500f, 800f)
-        assertEquals(BARRA, d.layout)
-        // 1500 con il pannello: 1500 - 241 - 341 = 918, già in tabella; a 1400 con il pannello sono 818, ancora righe.
-        assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(1500.dp, d, true)).tabella)
+    @Test fun laTabellaArrivaConLaFinestraDa880AncheConIlPannelloAperto() {
+        // Decisione di Claudio del 06/12: "poco meno della metà dello schermo", misurata sulla finestra (46 % di Full HD).
+        assertFalse(disposizione(879f, 800f).tabella)
+        assertTrue(disposizione(880f, 800f).tabella)
+        // A 880 con le icone e il pannello accanto il contenuto è largo 880 - 73 - 341 = 466 dp: tabella lo stesso.
+        val d = disposizione(880f, 800f)
+        assertEquals(ICONE, d.layout)
+        assertEquals(466.dp, larghezzaContenuto(880.dp, d, pannelloInVista = true))
+        assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true), d.tabella).tabella)
+        // A 1400 con il pannello (818 dp di contenuto) prima erano righe; ora è tabella, con o senza pannello.
         val e = disposizione(1400f, 800f)
-        assertFalse(misureElencoPc(e.fascia, larghezzaContenuto(1400.dp, e, true)).tabella)
-        assertTrue(misureElencoPc(e.fascia, larghezzaContenuto(1400.dp, e, false)).tabella)
+        assertTrue(misureElencoPc(e.fascia, larghezzaContenuto(1400.dp, e, true), e.tabella).tabella)
+        // Sotto: righe, anche a pannello chiuso.
+        val f = disposizione(860f, 800f)
+        assertFalse(misureElencoPc(f.fascia, larghezzaContenuto(860.dp, f, false), f.tabella).tabella)
+        // La colonna non ha tabella.
+        assertFalse(disposizione(560f, 800f).tabella)
+    }
+
+    @Test fun laSogliaDellaTabellaHaLIsteresiDelleAltre() {
+        // Da sopra si torna alle righe solo sotto 868; da sotto si passa alla tabella solo da 892.
+        var d = disposizione(1000f, 800f)
+        d = disposizione(875f, 800f, d)
+        assertTrue("875 venendo da sopra: ancora tabella", d.tabella)
+        d = disposizione(867f, 800f, d)
+        assertFalse(d.tabella)
+        d = disposizione(885f, 800f, d)
+        assertFalse("885 venendo da sotto: ancora righe", d.tabella)
+        d = disposizione(892f, 800f, d)
+        assertTrue(d.tabella)
     }
 }

@@ -9,8 +9,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Le parole del telefono che sul PC non devono comparire: tocchi, batteria, auto, dati del telefono, scaricamenti. */
-val PAROLE_DEL_TELEFONO = Regex("(?i)telefono|\\btocc|batteria|in auto|scaric|dati del|archivi|si importano")
+/**
+ * Le parole del telefono che sul PC non devono comparire: tocchi, batteria, auto, dati del telefono o mobili,
+ * scaricamenti e archivio, notifiche del telefono, le app con cui il telefono condivide (W15: WhatsApp, Drive).
+ */
+val PAROLE_DEL_TELEFONO = Regex("(?i)telefono|\\btocc|batteria|in auto|\\bauto\\b|scaric|dati del|dati mobili|archivi|si importano|notifica del|whatsapp|\\bdrive\\b")
 
 /** I testi del PC: nessuna parola del telefono, niente trattini lunghi, la precarica nascosta. */
 class TestiPcTest {

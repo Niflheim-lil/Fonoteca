@@ -4,13 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
@@ -45,12 +51,15 @@ import it.fonoteca.pc.ui.finestraFerma
 import it.fonoteca.pc.ui.ripristina
 import it.fonoteca.sorgenti.Rete
 import java.awt.Dimension
+import java.awt.EventQueue
 import java.awt.GraphicsConfiguration
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
+import java.beans.PropertyChangeListener
 import java.io.File
 import java.util.Timer
 import kotlin.concurrent.schedule
+import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -130,9 +139,11 @@ fun main() {
             )
             SideEffect { azioni.stato = stato; finestraPc.stato = stato }
             LaunchedEffect(azioni.uscitaRichiesta) { if (azioni.uscitaRichiesta) exitApplication() }
-            // La misura da rimettere quando dalla striscia si chiede la Coda o il Testo.
+            // I minimi dello schermo dove sta la finestra (li calcola la Window appena c'è).
+            var minimi by remember { mutableStateOf<MinimiFinestra?>(null) }
+            // La misura da rimettere quando dalla striscia si chiede la Coda o il Testo: solo una finestra normale.
             LaunchedEffect(stato) {
-                snapshotFlow { stato.size }.collect { if (it.height >= MISURA_GRANDE_MINIMA) azioni.misuraGrande = it }
+                snapshotFlow { stato.size }.collect { if (it.height >= (minimi?.altezza?.dp ?: MISURA_GRANDE_MINIMA)) azioni.misuraGrande = it }
             }
             // La misura libera da ricordare all'uscita.
             LaunchedEffect(stato) {
@@ -164,7 +175,7 @@ fun main() {
                 onPreviewKeyEvent = tastiera::premuto,
             ) {
                 SideEffect { azioni.finestra = window }
-                LaunchedEffect(window) { window.minimumSize = Dimension(LARGHEZZA_MINIMA, ALTEZZA_MINIMA) }
+                LaunchedEffect(window) { seguiMinimi(window, stato, { minimi }) { minimi = it } }
                 // Ridotta a icona o nascosta: sfondi e animazioni fermi, niente disegni in sottofondo.
                 val ferma = finestraFerma(stato, window)
                 SideEffect { azioni.ferma = ferma }
@@ -215,8 +226,48 @@ private fun tastiMultimediali(cartella: File, suono: SuonoPc): TastiMultimediali
 /** Quanto aspettare, dopo l'ultimo cambio, prima di scrivere la finestra nel DataStore. */
 private const val SALVATAGGIO_FINESTRA_MS = 1000L
 
-/** Sotto questa altezza esterna la finestra è (o sta per diventare) la striscia: non è la misura "grande" da rimettere. */
+/**
+ * Prima che la finestra abbia i suoi minimi: sotto questa altezza esterna la finestra è (o sta per diventare) la
+ * striscia, non è la misura "grande" da rimettere.
+ */
 private val MISURA_GRANDE_MINIMA = 400.dp
+
+/**
+ * La misura minima della [finestra] (W15, [MinimiFinestra]) sullo schermo dove sta: si ricalcola a ogni spostamento e
+ * cambio di misura e quando AWT dice che lo schermo è cambiato (un altro schermo, un altro zoom); Windows applica la
+ * larghezza e il minimo della striscia. Finito il ridimensionamento ([FINE_RIDIMENSIONAMENTO_MS] senza cambi) una
+ * finestra libera fra la striscia e metà schermo scatta alla più vicina. Gira finché c'è la finestra.
+ */
+private suspend fun seguiMinimi(finestra: ComposeWindow, stato: WindowState, attuali: () -> MinimiFinestra?, nuovi: (MinimiFinestra) -> Unit) {
+    fun ricalcola() {
+        val m = minimiFinestra(areaUtile(finestra.graphicsConfiguration), finestra.insets.let { it.top + it.bottom })
+        if (m == attuali()) return
+        nuovi(m)
+        finestra.minimumSize = Dimension(m.larghezza, ALTEZZA_MINIMA)
+        Registro.d("Finestra", "misura minima ${m.larghezza} x ${m.altezza} dp, striscia fino a ${m.daScattare - 1}")
+    }
+    ricalcola()
+    val schermoCambiato = PropertyChangeListener { EventQueue.invokeLater(::ricalcola) }
+    finestra.addPropertyChangeListener("graphicsConfiguration", schermoCambiato)
+    try {
+        snapshotFlow { listOf(stato.position, stato.size, stato.placement, stato.isMinimized) }.collectLatest {
+            ricalcola()
+            delay(FINE_RIDIMENSIONAMENTO_MS)
+            // Di nuovo: alla prima misura la barra del titolo poteva non esserci ancora (decorazioni a zero).
+            ricalcola()
+            val m = attuali() ?: return@collectLatest
+            if (stato.placement != WindowPlacement.Floating || stato.isMinimized) return@collectLatest
+            val altezza = stato.size.height.value.roundToInt()
+            val scatto = m.altezzaDopoIlRidimensionamento(altezza)
+            if (scatto != altezza) {
+                Registro.d("Finestra", "altezza $altezza dp fra la striscia e metà schermo: scatta a $scatto")
+                stato.size = DpSize(stato.size.width, scatto.dp)
+            }
+        }
+    } finally {
+        finestra.removePropertyChangeListener("graphicsConfiguration", schermoCambiato)
+    }
+}
 
 /** Le aree utili degli schermi attaccati (senza la barra delle applicazioni), nei pixel logici di AWT cioè in dp. */
 private fun schermiDelPc(): List<Riquadro> =

@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,24 +35,43 @@ import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.schermate.Interruttore
 import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Le impostazioni in un posto solo (piano del 26/11, punto 6; decisione di Claudio: una pagina sola divisa in sezioni).
  * Tutto quello che si sceglie con un tocco sta qui; il catalogo dei temi e l'equalizzatore, che hanno bisogno di
  * spazio, si aprono da qui con una riga. Le sezioni di una sola piattaforma (sul telefono scaricamenti, copia di
  * sicurezza, aggiornamenti e schermo spento) arrivano dalle parti di piattaforma e restano nei loro punti.
+ * Con [suSoundCloud] (sul PC, "Collega" di SoundCloud dalla Libreria) la pagina si apre già scorsa al pannello
+ * SoundCloud, poi lo dice a [scorsa]: chi l'ha chiesto spegne la richiesta, così tornando qui si riparte dall'alto.
  */
 @Composable
-fun SchermataImpostazioni() {
+fun SchermataImpostazioni(suSoundCloud: Boolean = false, scorsa: () -> Unit = {}) {
     val nav = LocalNavigazione.current
     val parti = LocalPartiPiattaforma.current
+    val scorrimento = rememberScrollState()
+    // Dove comincia il pannello SoundCloud nella colonna che scorre (solo se lo si è chiesto).
+    var cimaSoundCloud by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(suSoundCloud) {
+        if (!suSoundCloud) return@LaunchedEffect
+        // Le scelte salvate arrivano dopo il primo disegno e allungano le sezioni sopra: si segue il pannello finché
+        // resta fermo per [FERMO_MS] di fotogrammi, poi la richiesta si spegne.
+        snapshotFlow { cimaSoundCloud }.filterNotNull().collectLatest { cima ->
+            scorrimento.scrollTo(cima)
+            val inizio = withFrameMillis { it }
+            while (withFrameMillis { it } - inizio < FERMO_MS) Unit
+            scorsa()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             TastoIcona(Icone.indietro, "Indietro", alTocco = nav.indietro)
             TitoloSchermata("Impostazioni", pagina = "P900")
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scorrimento).padding(horizontal = 16.dp)) {
             SezioneAspetto()
             SezioneAudio()
             SezioneRadio()
@@ -59,6 +80,8 @@ fun SchermataImpostazioni() {
             Sezione("Account")
             it.fonoteca.ui.libreria.PannelloAccount()
             DiarioAccesso()
+            // Un segno alto zero subito sopra il pannello, solo quando serve: il telefono non ha niente in più.
+            if (suSoundCloud) Spacer(Modifier.onPlaced { cimaSoundCloud = it.positionInParent().y.roundToInt() })
             PannelloSoundCloud()
             parti.sezioneAggiornamenti?.invoke()
             parti.sezioneSchermoSpento?.invoke()
@@ -68,6 +91,9 @@ fun SchermataImpostazioni() {
         }
     }
 }
+
+/** Quanto il pannello SoundCloud resta fermo, aprendo la pagina scorsa, prima di lasciare lo scorrimento a chi la usa. */
+private const val FERMO_MS = 300L
 
 // ------------------------------------------------------------------ Mattoni della pagina
 // Pubblici: li usano anche le sezioni di una sola piattaforma (sul telefono ImpostazioniTelefono.kt).

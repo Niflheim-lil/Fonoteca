@@ -58,9 +58,12 @@ private fun corrisponde(testo: String, vararg campi: String?): Boolean {
 
 fun AlbumEntita.album() = Album(id, titolo, artista, anno, copertina, tipo, idArtista)
 
-/** Libreria a sezioni (compito 12, richiesta di Claudio del 25/11). */
+/**
+ * Libreria a sezioni (compito 12, richiesta di Claudio del 25/11). [collegaSoundCloud] è "Collega" di SoundCloud non
+ * collegato: null apre le Impostazioni (il telefono); il PC le apre già scorse al pannello SoundCloud.
+ */
 @Composable
-fun SchermataLibreria(apriAspetto: () -> Unit) {
+fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? = null) {
     val tema = LocalTema.current
     val app = LocalServizi.current
     val parti = LocalPartiPiattaforma.current
@@ -116,7 +119,10 @@ fun SchermataLibreria(apriAspetto: () -> Unit) {
                         }
                         val sc by app.soundCloud.stato.collectAsState()
                         if (sc.collegato) Scorciatoia(Icone.audio, "SoundCloud", sc.inCorso ?: sc.nome) { filtro = FiltroPlaylist.SEGUITE; sezione = SezioneLibreria.PLAYLIST }
-                        else Scorciatoia(Icone.audio, "SoundCloud", null, azione = { Pulsante("Collega") { nav.apri(Destinazione.Impostazioni) } }) { nav.apri(Destinazione.Impostazioni) }
+                        else {
+                            val collega = collegaSoundCloud ?: { nav.apri(Destinazione.Impostazioni) }
+                            Scorciatoia(Icone.audio, "SoundCloud", null, azione = { Pulsante("Collega", alTocco = collega) }, alTocco = collega)
+                        }
                     }
                 }
                 item { IntestazioneSezione("Brani preferiti", destra = if (testo.isBlank()) "${preferiti.size}" else "${preferitiVisti.size} di ${preferiti.size}") }

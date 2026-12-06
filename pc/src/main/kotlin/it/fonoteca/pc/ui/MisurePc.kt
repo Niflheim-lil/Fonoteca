@@ -3,7 +3,6 @@ package it.fonoteca.pc.ui
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import it.fonoteca.ui.MisureElenco
-import it.fonoteca.ui.inTabella
 import it.fonoteca.ui.numeroColonne
 
 /** Larghezza minima di una colonna degli elenchi che si affiancano (risultati, album, playlist, consigliati). */
@@ -32,11 +31,11 @@ fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista
 
 /**
  * Le misure delle schermate comuni sul PC (layout del 26/11), per un contenuto largo [larghezza] dp: righe dei brani da
- * 52 dp (56 nella colonna stretta) con la copertina da 40, brani in tabella dagli 880 dp, colonne affiancate dove c'è
- * posto, carte della Home e degli album più grandi dallo schermo largo. Il pannello ha la sua larghezza (340 dp):
- * righe da 52, mai tabella né colonne.
+ * 52 dp (56 nella colonna stretta) con la copertina da 40, colonne affiancate dove c'è posto, carte della Home e degli
+ * album più grandi dallo schermo largo. La [tabella] la decide la larghezza della finestra ([Disposizione.tabella]), non
+ * quella del contenuto. Il pannello ha la sua larghezza (340 dp): righe da 52, mai tabella né colonne.
  */
-fun misureElencoPc(fascia: LayoutFinestra, larghezza: Dp): MisureElenco {
+fun misureElencoPc(fascia: LayoutFinestra, larghezza: Dp, tabella: Boolean = false): MisureElenco {
     val stretta = fascia == LayoutFinestra.COLONNA || fascia == LayoutFinestra.STRISCIA
     val largo = fascia == LayoutFinestra.LARGO
     return MisureElenco(
@@ -44,7 +43,7 @@ fun misureElencoPc(fascia: LayoutFinestra, larghezza: Dp): MisureElenco {
         copertinaRiga = 40.dp,
         copertinaTabella = 36.dp,
         copertinaCoda = 40.dp,
-        tabella = inTabella(larghezza),
+        tabella = tabella,
         colonne = numeroColonne(larghezza, COLONNA_MINIMA, COLONNE_MASSIME),
         cartaBrano = if (largo) 152.dp else 128.dp,
         cartaAlbum = if (largo) 156.dp else 132.dp,

@@ -21,14 +21,6 @@ class MisureElencoTest {
         assertEquals(82.dp, m.cartaRaccolta / 2)
     }
 
-    @Test fun tabellaDagliOttocentottanta() {
-        assertFalse(inTabella(879.dp))
-        assertTrue(inTabella(880.dp))
-        assertTrue(inTabella(1400.dp))
-        assertFalse(inTabella(0.dp))
-        assertTrue(inTabella(500.dp, soglia = 400.dp))
-    }
-
     @Test fun colonneSecondoLaLarghezza() {
         // Colonne da almeno 440 dp con 24 dp fra l'una e l'altra: due da 904 dp, tre da 1368 dp.
         val casi = listOf(0f to 1, 360f to 1, 440f to 1, 903f to 1, 904f to 2, 1000f to 2, 1367f to 2, 1368f to 3, 1400f to 3, 3000f to 3)

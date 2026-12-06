@@ -177,6 +177,25 @@ class RadioPcTest {
         assertEquals(listOf(ModoRadio.PREFERITI), sorgente.chiamate.map { it.modo })
     }
 
+    @Test fun iBraniFattiDaUnFileNonChiedonoLaRadioAYouTube() {
+        // SUONA di un file nelle cartelle di prova (W15): id "file:<percorso>", che YouTube non conosce.
+        val file = Brano(Fonte.YOUTUBE_MUSIC, BraniDiProva.PREFISSO_FILE + "C:/prove/tono.wav", "tono", listOf("File locale"), null, 4, null)
+        suonaEConferma(listOf(file))
+        finisce()
+        l.cambiaModoRadio(ModoRadio.ARTISTA); eventi()
+        assertEquals("nessuna richiesta di \"next\"", 0, sorgente.chiamate.size)
+        assertEquals("la Coda non resta su \"Cerco…\"", false, l.ricercaRadio.value?.inCorso)
+        assertEquals(listOf(file.id), ids())
+        // "Dai preferiti" non usa la rete: per lui il seme non conta.
+        l.cambiaModoRadio(ModoRadio.PREFERITI); eventi()
+        assertEquals(listOf(ModoRadio.PREFERITI), sorgente.chiamate.map { it.modo })
+        // Un brano vero dopo il file chiede la sua radio come sempre.
+        l.cambiaModoRadio(ModoRadio.GENERE); eventi()
+        sorgente.chiamate.clear()
+        suonaEConferma(listOf(A))
+        assertEquals(listOf("a"), sorgente.semi())
+    }
+
     @Test fun nessunaRicercaSenzaPlay() {
         l.ripristina(listOf(A, B), 1, 30_000)
         l.aggiungiInCoda(C)

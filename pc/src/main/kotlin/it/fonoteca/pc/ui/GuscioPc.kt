@@ -74,6 +74,7 @@ import it.fonoteca.ui.home.SchermataHome
 import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.SchermataLibreria
+import it.fonoteca.ui.impostazioni.SchermataImpostazioni
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.player.SchermataCoda
 import it.fonoteca.ui.player.SchermataTesto
@@ -325,6 +326,20 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
         nav.scegliScheda(s)
         pannello.usato(Parte.CONTENUTO)
     }
+
+    /**
+     * Le Impostazioni aperte da "Collega" di SoundCloud nella Libreria vanno subito al pannello SoundCloud (W15: dall'alto
+     * il pannello è molto più in basso). La pagina, scorsa, lo spegne con [soundCloudMostrato].
+     */
+    var impostazioniSuSoundCloud by mutableStateOf(false)
+        private set
+
+    fun collegaSoundCloud() {
+        impostazioniSuSoundCloud = true
+        nav.apriImpostazioni()
+    }
+
+    fun soundCloudMostrato() { impostazioniSuSoundCloud = false }
 }
 
 /** La chiave dello stato salvato di una pagina della pila: la stessa pagina a un'altra altezza della pila è un'altra. */
@@ -361,7 +376,7 @@ fun GuscioPc(
     val pannello = stato.pannello
     val custode = rememberSaveableStateHolder()
     val paginaAttuale by rememberUpdatedState(pagina)
-    val corpo = remember(stato, custode) { movableContentOf { CorpoGuscio(nav, custode, stato.fuocoRicerca) { paginaAttuale(it) } } }
+    val corpo = remember(stato, custode) { movableContentOf { CorpoGuscio(stato, custode) { paginaAttuale(it) } } }
     PuliziaPagine(nav, custode)
     val brano = LocalRiproduzione.current?.stato?.collectAsState()?.value?.brano
     // La selezione vale per la pagina in cui si è fatta: cambiando pagina o scheda sparisce.
@@ -414,7 +429,7 @@ fun GuscioPc(
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
                                     val misure = remember(d, larghezza, visibile, testoAccanto) {
-                                        misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto))
+                                        misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto), d.tabella)
                                     }
                                     Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) {
                                         CompositionLocalProvider(LocalMisureElenco provides misure) { corpo() }
@@ -485,15 +500,19 @@ private fun Modifier.osservaTrascinamento(stato: StatoGuscioPc): Modifier = poin
 
 /** La scheda o la pagina in cima alla pila, ognuna con il suo stato salvato nel [custode]. */
 @Composable
-private fun CorpoGuscio(nav: StatoNavigazione, custode: SaveableStateHolder, fuocoRicerca: FocusRequester, pagina: @Composable (Destinazione) -> Unit) {
+private fun CorpoGuscio(stato: StatoGuscioPc, custode: SaveableStateHolder, pagina: @Composable (Destinazione) -> Unit) {
+    val nav = stato.nav
     val inCima = nav.destinazione
     val chiave: Any = if (inCima == null) nav.scheda.name else ChiavePagina(nav.pila.lastIndex, inCima)
     custode.SaveableStateProvider(chiave) {
-        if (inCima != null) pagina(inCima)
+        // Le Impostazioni sempre da qui (anche dopo lo scorrimento al pannello SoundCloud): cambiare chi le disegna
+        // farebbe ripartire la pagina dall'alto.
+        if (inCima == Destinazione.Impostazioni) SchermataImpostazioni(stato.impostazioniSuSoundCloud, stato::soundCloudMostrato)
+        else if (inCima != null) pagina(inCima)
         else when (nav.scheda) {
             Scheda.HOME -> SchermataHome(nav.apriImpostazioni)
-            Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni, fuoco = fuocoRicerca)
-            Scheda.LIBRERIA -> SchermataLibreria(nav.apriImpostazioni)
+            Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni, fuoco = stato.fuocoRicerca)
+            Scheda.LIBRERIA -> SchermataLibreria(nav.apriImpostazioni, collegaSoundCloud = stato::collegaSoundCloud)
         }
     }
 }
@@ -713,7 +732,7 @@ private fun PannelloLinguette(
                 else when (l) {
                     Linguetta.CODA -> {
                         val azioni = LocalAzioniBrano.current
-                        SchermataCoda(chiudi = pannello::chiudi, indietroAttivo = false) { brani -> AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
+                        SchermataCoda(chiudi = pannello::chiudi, indietroAttivo = false, aCapo = true) { brani -> AzioneTesto("Salva") { azioni.aggiungiAPlaylist(brani) } }
                     }
                     Linguetta.TESTO -> SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
                     Linguetta.IN_ASCOLTO -> PlayerNelPannello(stato)

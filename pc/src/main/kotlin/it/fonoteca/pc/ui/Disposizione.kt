@@ -28,6 +28,12 @@ object MisureFinestra {
     const val ALTEZZA_STRISCIA = 320f
     const val LARGHEZZA_ICONE = 640f
     const val LARGHEZZA_PANNELLO = 880f
+    /**
+     * I brani in tabella (numero, titolo e artista, album, durata) dalla finestra larga 880 dp, qualunque sia lo spazio
+     * che navigazione e pannello lasciano al contenuto: "poco meno della metà dello schermo" (Claudio, 06/12), il 46 %
+     * di uno schermo Full HD, come il layout del 26/11.
+     */
+    const val LARGHEZZA_TABELLA = 880f
     const val LARGHEZZA_BARRA = 1160f
     const val LARGHEZZA_LARGO = 1560f
     const val ISTERESI_PER_LATO = 12f
@@ -60,10 +66,11 @@ object MisureFinestra {
 
 /**
  * Il layout scelto per una misura: [fascia] in larghezza (da COLONNA a LARGO, ricordata anche nella striscia, così
- * uscendone l'isteresi vale ancora), [striscia] per l'altezza e [pannelloAccanto] (da 880 Coda, Testo e In ascolto
- * stanno a destra del contenuto; sotto, a tutta pagina una alla volta).
+ * uscendone l'isteresi vale ancora), [striscia] per l'altezza, [pannelloAccanto] (da 880 Coda, Testo e In ascolto
+ * stanno a destra del contenuto; sotto, a tutta pagina una alla volta) e [tabella] (i brani in tabella, dalla finestra
+ * di [MisureFinestra.LARGHEZZA_TABELLA]).
  */
-data class Disposizione(val fascia: LayoutFinestra, val striscia: Boolean, val pannelloAccanto: Boolean) {
+data class Disposizione(val fascia: LayoutFinestra, val striscia: Boolean, val pannelloAccanto: Boolean, val tabella: Boolean) {
     val layout: LayoutFinestra get() = if (striscia) LayoutFinestra.STRISCIA else fascia
 
     /** La barra del lettore: 64 dp nella colonna, 80 con le icone, 88 da 1160. */
@@ -90,7 +97,8 @@ fun disposizione(larghezza: Float, altezza: Float, prima: Disposizione? = null):
     }
     val striscia = !sopra(altezza, MisureFinestra.ALTEZZA_STRISCIA, prima?.let { !it.striscia })
     val pannelloAccanto = sopra(larghezza, MisureFinestra.LARGHEZZA_PANNELLO, prima?.pannelloAccanto)
-    return Disposizione(fascia, striscia, pannelloAccanto)
+    val tabella = sopra(larghezza, MisureFinestra.LARGHEZZA_TABELLA, prima?.tabella)
+    return Disposizione(fascia, striscia, pannelloAccanto, tabella)
 }
 
 /**

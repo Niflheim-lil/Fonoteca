@@ -48,9 +48,16 @@ data class FinestraSalvata(
     val prendiTasti: Boolean = false,
 )
 
-/** La finestra non si stringe oltre (misura esterna, dp): la striscia del lettore in una riga e la colonna stretta. */
+/**
+ * La finestra non si stringe oltre (misura esterna, dp) su nessuno schermo: la striscia del lettore in una riga e la
+ * colonna stretta. Sugli schermi grandi la larghezza minima è più grande ([larghezzaMinima]); [ALTEZZA_MINIMA] è il
+ * minimo che Windows applica, quello della barretta della striscia ([MinimiFinestra]).
+ */
 const val LARGHEZZA_MINIMA = 360
 const val ALTEZZA_MINIMA = 150
+
+/** La larghezza minima della finestra su uno schermo con quest'area utile: un quinto, mai sotto [LARGHEZZA_MINIMA]. */
+fun larghezzaMinima(areaUtile: Riquadro): Int = maxOf(areaUtile.larghezza / 5, LARGHEZZA_MINIMA)
 
 /** La misura della prima apertura (dp), se lo schermo la contiene. */
 val MISURA_PREDEFINITA = 1280 to 800
@@ -64,7 +71,8 @@ private const val VISIBILE_IN_ALTEZZA = 16
  * Dove e quanto grande riaprire la finestra. La posizione [salvata] resta se la sua barra del titolo cade su uno degli
  * [schermi] attaccati (almeno 120 x 16 dp, per poterla prendere col mouse); altrimenti (schermo staccato, risoluzione
  * cambiata, prima volta) la finestra torna centrata su [principale] con la sua misura, non più grande dello schermo.
- * Gli schermi sono le aree utili, senza la barra delle applicazioni. La misura non scende mai sotto la minima.
+ * Gli schermi sono le aree utili, senza la barra delle applicazioni. La misura non scende mai sotto la minima, e la
+ * larghezza non sotto quella dello schermo scelto ([larghezzaMinima]).
  */
 fun posizioneDiPartenza(salvata: Riquadro?, schermi: List<Riquadro>, principale: Riquadro): Riquadro {
     val misura = salvata?.let { it.larghezza to it.altezza } ?: MISURA_PREDEFINITA
@@ -77,14 +85,14 @@ fun posizioneDiPartenza(salvata: Riquadro?, schermi: List<Riquadro>, principale:
         }
         if (schermo != null) {
             // Più grande dello schermo (zoom di Windows o risoluzione cambiati): si restringe e si riporta dentro.
-            val l = larghezza.coerceAtMost(schermo.larghezza).coerceAtLeast(LARGHEZZA_MINIMA)
+            val l = larghezza.coerceAtMost(schermo.larghezza).coerceAtLeast(larghezzaMinima(schermo))
             val a = altezza.coerceAtMost(schermo.altezza).coerceAtLeast(ALTEZZA_MINIMA)
             val x = if (l < larghezza) salvata.x.coerceIn(schermo.x, maxOf(schermo.x, schermo.x + schermo.larghezza - l)) else salvata.x
             val y = if (a < altezza) salvata.y.coerceIn(schermo.y, maxOf(schermo.y, schermo.y + schermo.altezza - a)) else salvata.y
             return Riquadro(x, y, l, a)
         }
     }
-    val l = larghezza.coerceAtMost(principale.larghezza).coerceAtLeast(LARGHEZZA_MINIMA)
+    val l = larghezza.coerceAtMost(principale.larghezza).coerceAtLeast(larghezzaMinima(principale))
     val a = altezza.coerceAtMost(principale.altezza).coerceAtLeast(ALTEZZA_MINIMA)
     return Riquadro(principale.x + (principale.larghezza - l) / 2, principale.y + (principale.altezza - a) / 2, l, a)
 }
