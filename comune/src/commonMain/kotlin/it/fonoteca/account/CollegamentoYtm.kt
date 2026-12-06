@@ -84,9 +84,12 @@ class CollegamentoYtm(
     /** I cookie da mandare a YouTube Music, null senza account: è ciò che va in [AccountYtm.cookie]. */
     fun cookie(): String? = inUso
 
-    /** YouTube ha rifiutato i cookie (scaduti o revocati): è ciò che va in [AccountYtm.alRifiuto]. */
+    /**
+     * YouTube ha rifiutato i cookie (scaduti o revocati): è ciò che va in [AccountYtm.alRifiuto]. Senza un account in
+     * uso (per esempio dopo "Esci", con una richiesta ancora in volo) non c'è nulla da ricollegare.
+     */
     fun rifiutato() {
-        if (_stato.value.daRicollegare) return
+        if (inUso == null || _stato.value.daRicollegare) return
         senzaFermarsi("da ricollegare") { archivio.salva(archivio.leggi().copy(daRicollegare = true)) }
         _stato.value = _stato.value.copy(daRicollegare = true)
         Registro.w("Account", "YouTube Music ha rifiutato la chiave: account da ricollegare")

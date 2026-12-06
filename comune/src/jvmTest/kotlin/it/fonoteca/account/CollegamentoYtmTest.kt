@@ -163,6 +163,17 @@ class CollegamentoYtmTest {
         assertTrue(collegamento().stato.value.daRicollegare)
     }
 
+    @Test fun rifiutoDopoEsciNonFaTornareDaRicollegare() {
+        archivio.cookie = VECCHI
+        archivio.salvato = AccountYtmSalvato("Mario Rossi", daRicollegare = true)
+        val c = collegamento()
+        c.esci()
+        c.rifiutato()
+        assertEquals(StatoAccount(), c.stato.value)
+        assertNull(archivio.cookie)
+        assertEquals(AccountYtmSalvato(), archivio.salvato)
+    }
+
     @Test fun discoCheNonScriveNonFermaNienteENonCollega() = runBlocking {
         archivio.cookie = VECCHI
         archivio.salvato = AccountYtmSalvato("Mario Rossi")
