@@ -1,5 +1,6 @@
 package it.fonoteca.pc.multimedia
 
+import com.sun.jna.LastErrorException
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -43,9 +44,13 @@ class TastiPresi private constructor(
         try {
             try {
                 idFilo = KERNEL32.GetCurrentThreadId()
+                // Una prima occhiata ai messaggi crea la coda del thread: senza, un WM_QUIT mandato da close() prima del
+                // primo GetMessageW andrebbe perso.
+                USER32.PeekMessageW(MessaggioWindows(), null, 0, 0, PM_NOREMOVE)
                 TASTI_DI_WINDOWS.keys.forEach { vk ->
-                    if (USER32.RegisterHotKey(null, numeroDelTasto(vk), MOD_NOREPEAT, vk)) presi += vk
-                    else { nonPresi += vk; diario("tasto ${TASTI_DI_WINDOWS[vk]?.parola} non preso: errore ${Native.getLastError()}") }
+                    val errore = registra(vk, numeroDelTasto(vk))
+                    if (errore == null) presi += vk
+                    else { nonPresi += vk; diario("tasto ${TASTI_DI_WINDOWS[vk]?.parola} non preso: errore $errore") }
                 }
             } finally {
                 pronto.countDown()
@@ -84,6 +89,20 @@ class TastiPresi private constructor(
             }
         }
 
+        /**
+         * Registra il tasto [vk] col [numero] per questo thread: null se è preso, altrimenti il codice di errore di Windows (1409 se
+         * lo ha già un'altra app). JNA salva l'ultimo errore solo per le funzioni che dichiarano LastErrorException.
+         */
+        internal fun registra(vk: Int, numero: Int): Int? = try {
+            USER32.RegisterHotKey(null, numero, MOD_NOREPEAT, vk)
+            null
+        } catch (e: LastErrorException) {
+            e.errorCode
+        }
+
+        internal fun lascia(numero: Int) { USER32.UnregisterHotKey(null, numero) }
+
+        private const val PM_NOREMOVE = 0
         private const val MOD_NOREPEAT = 0x4000
         private const val WM_HOTKEY = 0x0312
         private const val WM_QUIT = 0x0012
@@ -95,9 +114,11 @@ class TastiPresi private constructor(
 /** Le funzioni di user32 che servono ai tasti presi (Windows a 64 bit: WPARAM e LPARAM sono di 8 byte). */
 @Suppress("FunctionName")
 internal interface User32Tasti : Library {
+    @Throws(LastErrorException::class)
     fun RegisterHotKey(hWnd: Pointer?, id: Int, fsModifiers: Int, vk: Int): Boolean
     fun UnregisterHotKey(hWnd: Pointer?, id: Int): Boolean
     fun GetMessageW(msg: MessaggioWindows, hWnd: Pointer?, min: Int, max: Int): Int
+    fun PeekMessageW(msg: MessaggioWindows, hWnd: Pointer?, min: Int, max: Int, rimuovi: Int): Boolean
     fun PostThreadMessageW(idThread: Int, msg: Int, wParam: Long, lParam: Long): Boolean
 }
 

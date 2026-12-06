@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
  * (brotify-smtc), che non ha COM già inizializzato in un altro modo (la DLL lo vuole multi-thread); [mostra] lascia lì
  * solo l'ultimo stato, così i 4 aggiornamenti al secondo del lettore non fanno coda.
  */
-class ControlliSmtc private constructor(
+class ControlliSmtc internal constructor(
     private val esecutore: ExecutorService,
     private val dll: AdattatoreSmtc,
     private val diario: (String) -> Unit,
@@ -57,7 +57,8 @@ class ControlliSmtc private constructor(
         }
         val adesso = System.nanoTime() / 1_000_000
         if (i.riproduzione != Riproduzione.NIENTE && lineaDaAggiornare(linea, i, adesso - lineaAlle)) {
-            dll.setTimelineProperties(0L, i.durataMs, 0L, i.durataMs)
+            // Il brano non si scorre dal riquadro di Windows (non c'è un setOnSeek): niente barra trascinabile.
+            dll.setTimelineProperties(0L, i.durataMs, 0L, 0L)
             dll.setPosition(i.posizioneMs.coerceIn(0L, i.durataMs.coerceAtLeast(0L)))
             linea = i; lineaAlle = adesso
         }

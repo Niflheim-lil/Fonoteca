@@ -86,6 +86,7 @@ class TastiMultimediali(
 
     private var controlli: ControlliMultimediali = ControlliVuoti
     private var presa: AutoCloseable? = null
+    private var generazionePresa = 0
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun ricevi(t: TastoMedia, da: Provenienza) {
@@ -121,14 +122,15 @@ class TastiMultimediali(
     fun prendiTasti(acceso: Boolean) {
         if (acceso == (presa != null)) return
         if (!acceso) {
-            presa?.close(); presa = null; esitoTasti = null
+            presa?.close(); presa = null; esitoTasti = null; generazionePresa++
             diario("tasti multimediali lasciati alle altre app")
             return
         }
+        val mia = ++generazionePresa
         presa = apriPresa({ ricevi(it, Provenienza.TASTI_PRESI) }) { e ->
             fun elenco(t: List<TastoMedia>) = t.joinToString { it.parola }.ifEmpty { "nessuno" }
             diario("tasti presi: ${elenco(e.presi)}; non presi: ${elenco(e.nonPresi)}")
-            suInterfaccia { if (presa != null) esitoTasti = e }
+            suInterfaccia { if (presa != null && mia == generazionePresa) esitoTasti = e }
         }
     }
 

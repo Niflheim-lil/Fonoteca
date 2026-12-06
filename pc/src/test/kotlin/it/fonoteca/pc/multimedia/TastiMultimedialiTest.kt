@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -212,6 +213,94 @@ class TastiMultimedialiTest {
         tasti.prendiTasti(true)
         tasti.close()
         assertEquals("all'uscita i tasti tornano alle altre app", 2, chiuse)
+    }
+
+    @Test fun unEsitoInRitardoDellaPresaVecchiaNonConta() {
+        val esiti = mutableListOf<(EsitoTasti) -> Unit>()
+        val tasti = TastiMultimediali(apriPresa = { _, e -> esiti += e; AutoCloseable {} }, suInterfaccia = { it() })
+        tasti.prendiTasti(true)
+        tasti.prendiTasti(false)
+        tasti.prendiTasti(true)
+        val vecchio = EsitoTasti(listOf(TastoMedia.PLAY_PAUSA), emptyList())
+        val nuovo = EsitoTasti(emptyList(), listOf(TastoMedia.STOP))
+        esiti[0](vecchio)
+        assertNull("l'esito della prima presa non è quello della seconda", tasti.esitoTasti)
+        esiti[1](nuovo)
+        assertEquals(nuovo, tasti.esitoTasti)
+        tasti.close()
+    }
+
+    @Test fun unTastoGiaPresoDaiIlCodiceDiErroreVero() {
+        Assume.assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        // F24 con un numero lontano da quelli di Brotify: nessun tasto multimediale viene tolto a nessuno.
+        val f24 = 0x87
+        val numero = 0x7F00
+        try {
+            assertNull(TastiPresi.registra(f24, numero))
+            assertEquals("HOTKEY_ALREADY_REGISTERED", 1409, TastiPresi.registra(f24, numero))
+        } finally {
+            TastiPresi.lascia(numero)
+        }
+        assertNull("restituito, si può riprendere", TastiPresi.registra(f24, numero).also { TastiPresi.lascia(numero) })
+    }
+
+    /** SMTCAdapter.dll finta: annota ogni chiamata come "nome(argomenti)". */
+    private class DllFinta {
+        val chiamate = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val dll: AdattatoreSmtc = java.lang.reflect.Proxy.newProxyInstance(
+            AdattatoreSmtc::class.java.classLoader, arrayOf(AdattatoreSmtc::class.java),
+        ) { _, m, a ->
+            chiamate += m.name + (a?.joinToString(prefix = "(", postfix = ")") ?: "()")
+            if (m.returnType == java.lang.Byte.TYPE) 1.toByte() else null
+        } as AdattatoreSmtc
+    }
+
+    @Test fun iControlliDiWindowsAggiornanoSoloQuelloCheCambia() {
+        val finta = DllFinta()
+        val esecutore = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val c = ControlliSmtc(esecutore, finta.dll, {})
+        fun mostra(i: InfoMultimediali) { c.mostra(i); esecutore.submit {}.get() }
+        fun nuove(da: Int) = finta.chiamate.drop(da)
+        val pausa = infoMultimediali(StatoPlayer(brano, haSuccessivo = true, durataMs = 200_000), null)
+
+        mostra(pausa)
+        val prima = finta.chiamate.toList()
+        assertEquals("reset prima del brano nuovo", "reset()", prima.first())
+        assertTrue("setMusicTitle(Onde corte)" in prima)
+        assertTrue("setMusicArtist(I Segnali Lontani, Mara)" in prima)
+        assertTrue("setMusicAlbumTitle(Notturni)" in prima)
+        assertTrue("pulsanti attivi, Successivo compreso", "setNextEnabled(true)" in prima && "setPlayEnabled(true)" in prima)
+        assertTrue("in pausa", "setPlaybackState(1)" in prima)
+        assertTrue("il brano non si scorre da Windows", "setTimelineProperties(0, 200000, 0, 0)" in prima)
+
+        val dopoPrima = finta.chiamate.size
+        mostra(pausa)
+        assertEquals("niente di nuovo: niente chiamate", emptyList<String>(), nuove(dopoPrima))
+
+        mostra(pausa.copy(riproduzione = Riproduzione.SUONA))
+        val suona = nuove(dopoPrima)
+        assertTrue("solo lo stato", "setPlaybackState(3)" in suona && suona.none { it.startsWith("reset") || it.startsWith("setMusic") })
+
+        val dopoSuona = finta.chiamate.size
+        mostra(pausa.copy(riproduzione = Riproduzione.SUONA, successivo = false))
+        assertEquals(listOf("setNextEnabled(false)"), nuove(dopoSuona).filter { it.startsWith("setNext") })
+
+        val dopoSenza = finta.chiamate.size
+        mostra(pausa.copy(riproduzione = Riproduzione.SUONA, successivo = false, chiave = "yt:y", titolo = "Altro", album = ""))
+        val altro = nuove(dopoSenza)
+        assertEquals("reset()", altro.first())
+        assertTrue("setMusicTitle(Altro)" in altro && altro.none { it.startsWith("setMusicAlbumTitle") })
+
+        val dopoAltro = finta.chiamate.size
+        mostra(infoMultimediali(StatoPlayer(), null))
+        val niente = nuove(dopoAltro)
+        assertTrue("sessione chiusa, pulsanti spenti", "setPlaybackState(0)" in niente && "setPlayEnabled(false)" in niente)
+        assertTrue("nessun titolo per il niente", niente.none { it.startsWith("setMusicTitle") })
+
+        c.close()
+        assertTrue("alla chiusura la sessione si toglie", finta.chiamate.takeLast(4) ==
+            listOf("setPlaybackState(0)", "reset()", "update()", "setEnabled(false)"))
+        assertTrue(esecutore.isShutdown)
     }
 
     @Test fun leInformazioniPerWindows() {
