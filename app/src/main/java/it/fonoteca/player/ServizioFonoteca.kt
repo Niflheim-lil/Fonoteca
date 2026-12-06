@@ -15,7 +15,6 @@ import it.fonoteca.MainActivity
 import it.fonoteca.R
 import it.fonoteca.player.audio.Dissolvenza
 import it.fonoteca.player.audio.TimerSpegnimento
-import it.fonoteca.dati.chiave
 import it.fonoteca.dati.entita
 import it.fonoteca.sorgenti.Rete
 import kotlinx.coroutines.CoroutineScope
@@ -137,11 +136,11 @@ class ServizioFonoteca : MediaLibraryService() {
                 giro()
             }
         }
-        // Ogni 2 secondi, mentre suona, si annota fin dove è arrivato l'ascolto (serve alla cronologia).
+        // Ogni 2 secondi si annota fin dove è arrivato l'ascolto (serve alla cronologia), dopo che il brano ha suonato.
         ambito.launch(Dispatchers.Main) {
             while (true) {
-                kotlinx.coroutines.delay(2000)
-                ascolto?.let { a -> if (attivo.exo.currentMediaItem?.mediaId == a.voce.mediaId) a.massimoMs = maxOf(a.massimoMs, attivo.exo.currentPosition) }
+                kotlinx.coroutines.delay(RegolaAscolto.CAMPIONE_MS)
+                ascolto.campiona(attivo.exo.currentMediaItem?.mediaId, attivo.exo.currentPosition)
             }
         }
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
@@ -151,7 +150,7 @@ class ServizioFonoteca : MediaLibraryService() {
     private fun ascoltatore(c: Canale) = object : Player.Listener {
         override fun onIsPlayingChanged(suona: Boolean) {
             if (c !== attivo) return
-            if (suona) { braniSaltatiDiFila = 0; registro.suona() }
+            if (suona) { braniSaltatiDiFila = 0; registro.suona(); ascolto.suona() }
             avvioMs = if (suona) android.os.SystemClock.elapsedRealtime() else 0L
         }
         // Pausa dalla sessione (tasto, chiamata, cuffie staccate): la coda del brano che esce si ferma con lei. La coda
@@ -178,7 +177,10 @@ class ServizioFonoteca : MediaLibraryService() {
         override fun onPositionDiscontinuity(vecchia: Player.PositionInfo, nuova: Player.PositionInfo, motivo: Int) {
             if (c !== attivo || motivo != Player.DISCONTINUITY_REASON_SEEK) return
             chiudiCoda()
-            if (vecchia.mediaItemIndex == nuova.mediaItemIndex) entrataMs = Dissolvenza.entrataDopoSpostamento(vecchia.positionMs, entrataMs)
+            if (vecchia.mediaItemIndex == nuova.mediaItemIndex) {
+                entrataMs = Dissolvenza.entrataDopoSpostamento(vecchia.positionMs, entrataMs)
+                ascolto.salto(vecchia.positionMs, nuova.positionMs)
+            }
         }
         override fun onPlayerError(errore: androidx.media3.common.PlaybackException) {
             if (c !== attivo) { erroreDellAltro(c, errore); return }
@@ -243,25 +245,26 @@ class ServizioFonoteca : MediaLibraryService() {
 
     // ---------------------------------------------------------------- Cronologia degli ascolti (compito 8b)
 
-    private data class AscoltoInCorso(val voce: MediaItem, val inizio: Long, var massimoMs: Long = 0)
-    private var ascolto: AscoltoInCorso? = null
+    /** Solo i secondi suonati davvero (W14, decisione di Claudio del 03/12): il punto salvato della coda non conta. */
+    private val ascolto = AscoltoSuonato()
 
-    private fun apriAscolto(voce: MediaItem?) { ascolto = voce?.let { AscoltoInCorso(it, System.currentTimeMillis()) } }
+    /**
+     * Il brano [voce] entra in ascolto. Se il lettore suona già (passaggio da solo, incrocio, brano dopo già pronto) è
+     * partito dall'inizio; altrimenti si parte dal punto in cui è fermo (la coda ripristinata riparte dal punto salvato).
+     */
+    private fun apriAscolto(voce: MediaItem?) {
+        val p = attivo.exo
+        ascolto.apri(voce?.mediaId, voce?.let(Riproducibile::brano), p.currentPosition, staSuonando = p.isPlaying)
+    }
 
-    /** Registra l'ascolto appena finito. Saltato = lasciato prima di 30 s e prima di metà brano. Sotto i 5 s non conta. */
+    /** Registra l'ascolto appena finito. Saltato = lasciato prima di 30 s e prima di metà brano. Sotto i 5 s suonati non conta. */
     private fun chiudiAscolto(completato: Boolean) {
-        val a = ascolto ?: return
-        ascolto = null
-        val secondi = (a.massimoMs / 1000).toInt()
-        if (secondi < 5) return
-        val brano = Riproducibile.brano(a.voce) ?: return
-        val durata = brano.durataSecondi ?: 0
-        val saltato = !completato && secondi < 30 && (durata == 0 || secondi < durata / 2)
+        val (brano, riga) = ascolto.chiudi(completato) ?: return
         val app = application as it.fonoteca.FonotecaApp
         app.ambito.launch(Dispatchers.IO) {
             runCatching {
                 app.db.brani().inserisciSeMancano(listOf(brano.entita()))
-                app.db.ascolti().registra(it.fonoteca.dati.Ascolto(chiaveBrano = brano.chiave(), inizio = a.inizio, secondi = secondi, saltato = saltato))
+                app.db.ascolti().registra(riga)
             }.onFailure { android.util.Log.w("Servizio", "Ascolto non registrato", it) }
         }
     }
