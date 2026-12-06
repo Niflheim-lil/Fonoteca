@@ -29,7 +29,7 @@ const val VERSIONE_PC = "0.10.0-pc"
 /**
  * I servizi delle schermate comuni sul PC, come FonotecaApp sul telefono: un solo database e un solo DataStore per
  * processo nella [cartella] dei dati (due DataStore sullo stesso file si rompono a vicenda), creati la prima volta che
- * servono. Niente scaricamenti. L'account di YouTube Music e' [AccountPc] (fase 3); l'importazione da Spotify (fase 3)
+ * servono. Niente scaricamenti. L'account di YouTube Music è [AccountPc] (fase 3); l'importazione da Spotify (fase 3)
  * usa il motore comune con le [ricercheImportazione] (finte solo nelle prove).
  */
 class ServiziPc(
