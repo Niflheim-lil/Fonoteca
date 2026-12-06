@@ -1,5 +1,6 @@
 package it.fonoteca.pc
 
+import it.fonoteca.account.StatoSoundCloud
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.ui.AvvisiFinestra
@@ -73,11 +74,21 @@ class ServiziPcTest {
         }
     }
 
-    @Test fun soundCloudSenzaTastoCollega() {
-        // "Collegato" e "in corso": Impostazioni e Libreria mostrano la spiegazione, senza campo né Collega.
-        val stato = SoundCloudInArrivo.stato.value
-        assertTrue(stato.collegato)
-        assertEquals(SoundCloudInArrivo.SPIEGAZIONE, stato.inCorso)
+    /** W12b: SoundCloud del PC legge e scrive soundcloud.json nella cartella dei dati; Scollega lo toglie. */
+    @Test fun soundCloudDalFileDellaCartellaDeiDati() = runBlocking {
+        val cartella = cartelle.newFolder("dati")
+        ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
+            assertSame(s.soundCloud, s.soundCloud)
+            assertEquals(StatoSoundCloud(), s.soundCloud.stato.value)
+        }
+        val file = File(cartella, "soundcloud.json")
+        ArchivioSoundCloudPc(file).apply { salvaProfilo("SoundCloud", "https://soundcloud.com/soundcloud", 193L); salvaConteggi(870, 18) }
+        ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
+            assertEquals(StatoSoundCloud("SoundCloud", "https://soundcloud.com/soundcloud", 870, 18), s.soundCloud.stato.value)
+            s.soundCloud.scollega()
+            assertEquals(StatoSoundCloud(), s.soundCloud.stato.value)
+            assertFalse(file.exists())
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

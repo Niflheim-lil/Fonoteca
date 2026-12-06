@@ -2,7 +2,8 @@ package it.fonoteca
 
 import android.app.Application
 import it.fonoteca.account.ServizioAccountAndroid
-import it.fonoteca.account.ServizioSoundCloudAndroid
+import it.fonoteca.account.ArchivioSoundCloudAndroid
+import it.fonoteca.account.CollegamentoSoundCloud
 import it.fonoteca.archivio.ScaricamentiAndroid
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Preferenze
@@ -31,7 +32,8 @@ class FonotecaApp : Application(), ServiziApp {
     override val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
     override val scaricamenti by lazy { ScaricamentiAndroid(this) }
     override val account by lazy { ServizioAccountAndroid(this) }
-    override val soundCloud by lazy { ServizioSoundCloudAndroid(this) }
+    // La logica di SoundCloud è nel comune; il profilo resta nelle SharedPreferences "soundcloud" di sempre.
+    override val soundCloud by lazy { CollegamentoSoundCloud(ArchivioSoundCloudAndroid(getSharedPreferences("soundcloud", MODE_PRIVATE)), { db }, ambito) }
     override val rete by lazy { OsservatoreReteAndroid(this) }
     // Lo stesso lavoro WorkManager 'importa-spotify' di prima (WorkManager prende comunque il contesto dell'applicazione).
     override val importatoreSpotify = ImportatoreSpotify { tipo, id -> ImportaSpotify.daLink(this, tipo, id) }
@@ -50,7 +52,7 @@ class FonotecaApp : Application(), ServiziApp {
         // Il player chiede il file locale di un brano prima di andare in rete.
         // Account di YouTube Music (se collegato): i cookie cifrati si leggono prima di qualunque richiesta.
         it.fonoteca.account.Account.inizializza(this)
-        it.fonoteca.account.SoundCloudProfilo.inizializza(this)
+        soundCloud.inizializza()
         it.fonoteca.player.Risolutore.fileArchiviato = { chiave ->
             kotlinx.coroutines.runBlocking { it.fonoteca.archivio.Archivio.fileDi(this@FonotecaApp, chiave) }
         }

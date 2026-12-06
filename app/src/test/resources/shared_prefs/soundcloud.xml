@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="mi_piace" value="870" />
+    <int name="playlist" value="18" />
+    <string name="link">https://soundcloud.com/soundcloud</string>
+    <string name="nome">SoundCloud</string>
+    <long name="id" value="193" />
+</map>

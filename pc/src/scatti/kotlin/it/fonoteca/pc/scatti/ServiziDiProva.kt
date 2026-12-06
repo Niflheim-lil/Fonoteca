@@ -8,6 +8,7 @@ import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
+import it.fonoteca.pc.ArchivioSoundCloudPc
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.ui.tema.IdTema
@@ -42,6 +43,19 @@ fun serviziDiProva(cartella: File): ServiziPc {
 }
 
 private val SENZA_RETE = OsservatoreRete { AutoCloseable {} }
+
+/**
+ * Il profilo SoundCloud delle foto: con [collegato] scritto in soundcloud.json (nome e conteggi del profilo pubblico
+ * "soundcloud"), senza tolto; poi riletto come a un nuovo avvio. Nessuna richiesta e nessuna playlist toccata.
+ */
+fun ServiziPc.soundCloudDiProva(collegato: Boolean) {
+    val archivio = ArchivioSoundCloudPc(File(cartellaDati, "soundcloud.json"))
+    if (collegato) {
+        archivio.salvaProfilo("SoundCloud", "https://soundcloud.com/soundcloud", 193L)
+        archivio.salvaConteggi(870, 18)
+    } else archivio.cancella()
+    soundCloud.inizializza()
+}
 
 /** Il tema [id] fisso e "Riduci animazioni" acceso, poi la scelta del tema dell'apertura come all'avvio. */
 suspend fun ServiziPc.preparaTema(id: IdTema) {

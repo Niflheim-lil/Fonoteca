@@ -48,12 +48,13 @@ dependencies {
     // (dbus-java). JNA serve anche ai tasti presi con RegisterHotKey.
     implementation(libs.jmtc) { exclude(group = "com.github.hypfvieh") }
     implementation(libs.jna)
+    // soundcloud.json, il profilo SoundCloud del PC, e la Home salvata rinfrescata dai servizi finti delle foto (lo
+    // stesso kotlinx-serialization del comune, già fra i jar).
+    implementation(libs.kotlinx.serialization.json)
     // Ciclo di vita e ViewModel forniti a mano alla scena senza schermo (la finestra li ha già da sé).
     add(scatti.implementationConfigurationName, libs.lifecycle.runtime.compose)
     add(scatti.implementationConfigurationName, libs.lifecycle.viewmodel.compose)
     add(scatti.implementationConfigurationName, libs.navigationevent.compose)
-    // La Home salvata rinfrescata dai servizi finti (lo stesso kotlinx-serialization del comune).
-    add(scatti.implementationConfigurationName, libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

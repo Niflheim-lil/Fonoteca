@@ -95,7 +95,16 @@ enum class SchermataScatto(val nome: String) {
     /** Le Impostazioni scorse fino ai tasti multimediali, con i controlli di Windows attivi e la scelta spenta. */
     IMPOSTAZIONI_TASTI("impostazioni tasti"),
     /** Come sopra con "Prendi i tasti multimediali" accesa e Stop già preso da un'altra app. */
-    IMPOSTAZIONI_TASTI_PRESI("impostazioni tasti presi");
+    IMPOSTAZIONI_TASTI_PRESI("impostazioni tasti presi"),
+    /** Le Impostazioni scorse fino al pannello SoundCloud, non collegato: il campo e Collega. */
+    IMPOSTAZIONI_SOUNDCLOUD("impostazioni soundcloud"),
+    /** Il pannello SoundCloud collegato a un profilo di prova (soundcloud.json nella cartella delle foto). */
+    IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO("impostazioni soundcloud collegato"),
+    /** La Libreria con la scorciatoia di SoundCloud collegato al profilo di prova (non collegato è la foto "libreria"). */
+    LIBRERIA_SOUNDCLOUD_COLLEGATO("libreria soundcloud collegato");
+
+    /** Con il profilo SoundCloud di prova collegato; le altre senza. */
+    val soundCloudCollegato: Boolean get() = this == IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO || this == LIBRERIA_SOUNDCLOUD_COLLEGATO
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
     val conBrano: Boolean get() = this == CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
@@ -106,11 +115,12 @@ enum class SchermataScatto(val nome: String) {
         HOME, LETTORE, FRECCE_FILA -> StatoGuscioPc(Scheda.HOME)
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
-        LIBRERIA -> StatoGuscioPc(Scheda.LIBRERIA)
+        LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
-        IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI ->
+        IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
+        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         TESTO_ACCANTO -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.TESTO); pannello.staccaTesto() }
         CODA -> StatoGuscioPc(Scheda.CERCA).apply { pannello.scegli(Linguetta.CODA) }
@@ -157,6 +167,7 @@ enum class SchermataScatto(val nome: String) {
             // La prima riga della sezione: il titolo sopra di lei in Segnale è in maiuscolo.
             IMPOSTAZIONI_FINESTRA -> scena.scorriFinoA(TestiFinestraPc.PRIMO_PIANO)
             IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI -> scena.scorriFinoA(TestiTastiPc.stato(true))
+            IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO -> scena.scorriFinoA("SOUNDCLOUD")
             INFORMAZIONI -> {
                 scena.scorriFinoA(TestiFinestraPc.LICENZE)
                 // Nella striscia le Impostazioni non si vedono: niente da aprire.

@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.MotoreGrafico
 import it.fonoteca.pc.ServiziPc
-import it.fonoteca.pc.SoundCloudInArrivo
+import it.fonoteca.pc.ArchivioSoundCloudPc
 import it.fonoteca.pc.TestiCopiaPc
 import it.fonoteca.pc.multimedia.EsitoTasti
 import it.fonoteca.pc.multimedia.TastiMultimediali
@@ -228,27 +228,51 @@ class FinestraTest {
         assertNull(copia.messaggio)
     }
 
-    @Test fun soundCloudSenzaCollegaNeImpostazioniNeLibreria() {
-        val guscio = StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+    /** W12b: dalla Libreria "Collega" porta alle Impostazioni, dove c'è il campo con Collega, come sul telefono. */
+    @Test fun soundCloudDaCollegareDallaLibreriaAlleImpostazioni() {
+        val guscio = StatoGuscioPc(Scheda.LIBRERIA)
         val nav = guscio.nav
-        scena(guscio, altezza = 3000).use { s ->
+        scena(guscio, altezza = 1000).use { s ->
             s.assesta()
             val testi = s.testi()
-            assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
-            assertFalse("Collega" in testi)
-            assertFalse(testi.any { it.startsWith("Scrivi il nome del tuo profilo") })
-            assertFalse("nome o link del profilo" in testi)
+            assertTrue("SoundCloud" in testi)
+            assertEquals(1, testi.count { it == "Collega" })
+            s.clicSu("Collega")
+            s.assesta()
             assertEquals(Destinazione.Impostazioni, nav.pila.last())
-            suSwing { nav.apriImpostazioni() }
-            assertEquals(1, nav.pila.size)
+            s.scorriFinoA("nome o link del profilo")
+            val impostazioni = s.testi()
+            assertTrue(impostazioni.toString(), impostazioni.any { it.startsWith("Scrivi il nome del tuo profilo o incolla il suo link") })
+            assertTrue("Collega" in impostazioni)
+            assertFalse(impostazioni.any { it.startsWith("In arrivo") })
+        }
+    }
+
+    /**
+     * W12b: con soundcloud.json nella cartella dei dati il pannello dice nome e conteggi con Aggiorna e Scollega, la
+     * scorciatoia della Libreria il nome; Scollega (senza rete) riporta il campo. Nessuna richiesta esce.
+     */
+    @Test fun soundCloudCollegatoSuUnaCartellaDiProva() {
+        ArchivioSoundCloudPc(File(servizi.cartellaDati, "soundcloud.json")).apply {
+            salvaProfilo("SoundCloud", "https://soundcloud.com/soundcloud", 193L)
+            salvaConteggi(870, 18)
         }
         scena(StatoGuscioPc(Scheda.LIBRERIA)).use { s ->
             s.assesta()
             val testi = s.testi()
-            assertTrue("SoundCloud" in testi)
-            assertTrue(SoundCloudInArrivo.SPIEGAZIONE in testi)
+            assertEquals(testi.toString(), 2, testi.count { it == "SoundCloud" })
             assertFalse("Collega" in testi)
         }
+        scena(StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }, altezza = 3000).use { s ->
+            s.assesta()
+            val testi = s.testi()
+            assertTrue(testi.toString(), "Collegato a SoundCloud: 870 Mi piace e 18 playlist in Libreria, tra le seguite." in testi)
+            assertTrue("Aggiorna" in testi)
+            s.clicSu("Scollega")
+            s.assesta()
+            assertTrue("nome o link del profilo" in s.testi())
+        }
+        assertFalse(File(servizi.cartellaDati, "soundcloud.json").exists())
     }
 
     /**

@@ -2,9 +2,8 @@ package it.fonoteca.pc
 
 import it.fonoteca.ServiziApp
 import it.fonoteca.account.ServizioAccount
-import it.fonoteca.account.ServizioSoundCloud
+import it.fonoteca.account.CollegamentoSoundCloud
 import it.fonoteca.account.StatoAccount
-import it.fonoteca.account.StatoSoundCloud
 import it.fonoteca.archivio.Scaricamenti
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
@@ -53,7 +52,8 @@ class ServiziPc(
     override val libreria by lazy { Libreria(db, ambito, cartella) { account.stato.value.collegato } }
     override val home by lazy { MotoreHome({ db }, File(cartella, "home.json")) }
     override val scaricamenti: Scaricamenti? = null
-    override val soundCloud: ServizioSoundCloud = SoundCloudInArrivo
+    /** SoundCloud come sul telefono, con la stessa logica del comune; il profilo in soundcloud.json, letto la prima volta che serve. */
+    override val soundCloud by lazy { CollegamentoSoundCloud(ArchivioSoundCloudPc(File(cartella, "soundcloud.json")), { db }, ambito).apply { inizializza() } }
     override val importatoreSpotify: ImportatoreSpotify? = null
 
     /** Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro). */
@@ -72,20 +72,4 @@ object AccountNonCollegato : ServizioAccount {
     override val stato: StateFlow<StatoAccount> = MutableStateFlow(StatoAccount()).asStateFlow()
     override val diario: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
     override fun esci() {}
-}
-
-/**
- * SoundCloud provvisorio, finché la logica non passa nel comune (W12b). ServiziApp.soundCloud non è nullable e
- * renderlo nullable cambierebbe la firma anche per il telefono. Si usa invece uno stato "collegato" (link vuoto) e
- * "in corso" con la spiegazione: le schermate comuni lo mostrano già come un lavoro in corso, cioè la spiegazione al
- * posto del profilo, senza campo, senza Collega né Aggiorna e Scollega, sia nelle Impostazioni sia nella Libreria
- * (dove la riga apre le playlist seguite). Il telefono non cambia. La spiegazione è corta perché nella Libreria sta
- * sulla stessa riga del nome, che altrimenti si schiaccia nelle finestre strette.
- */
-object SoundCloudInArrivo : ServizioSoundCloud {
-    const val SPIEGAZIONE = "In arrivo sul PC"
-    override val stato: StateFlow<StatoSoundCloud> = MutableStateFlow(StatoSoundCloud(link = "", inCorso = SPIEGAZIONE)).asStateFlow()
-    override fun collega(testo: String) {}
-    override fun aggiorna() {}
-    override fun scollega() {}
 }

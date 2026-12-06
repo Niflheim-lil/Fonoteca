@@ -54,6 +54,7 @@ fun main(args: Array<String>) {
             for ((l, a) in misure) for (d in densita) for (s in schermate) {
                 val file = File(uscita, "${tema.nome}/${l}x$a@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi)
+                servizi.soundCloudDiProva(s.soundCloudCollegato)
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()
