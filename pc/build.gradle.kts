@@ -66,12 +66,12 @@ dependencies {
     implementation(libs.coil.compose)
     // Solo i file di Windows (ffmpeg.exe e le sue DLL), senza la parte Java di JavaCPP: si estraggono al primo avvio.
     runtimeOnly(variantOf(libs.ffmpeg.bytedeco) { classifier("windows-x86_64") }) { isTransitive = false }
-    // I controlli multimediali di Windows (riquadro del volume, tasti instradati da Windows): da JMTC si usa la sua DLL
-    // C++/WinRT (win32-x86-64/SMTCAdapter.dll nel jar), chiamata con JNA da ControlliSmtc; senza la parte Linux
-    // (dbus-java). JNA serve anche ai tasti presi con RegisterHotKey.
-    implementation(libs.jmtc) { exclude(group = "com.github.hypfvieh") }
+    // I controlli multimediali di Windows (riquadro del volume, tasti instradati da Windows): SMTCAdapter.dll costruita
+    // dal sorgente di JMTC in nativo/smtc (workflow dll-smtc.yml) e messa nelle risorse con la sua impronta, chiamata
+    // con JNA da ControlliSmtc. JNA serve anche ai tasti presi con RegisterHotKey.
     implementation(libs.jna)
-    // La chiave dell'account di YouTube Music cifrata con DPAPI di Windows (Crypt32Util), solo sul PC: l'APK non la porta.
+    // La chiave dell'account di YouTube Music cifrata con DPAPI di Windows (Crypt32Util) e l'AppUserModelID di Brotify
+    // (Shell32), solo sul PC: l'APK non porta JNA.
     implementation(libs.jna.platform)
     // soundcloud.json, il profilo SoundCloud del PC, e la Home salvata rinfrescata dai servizi finti delle foto (lo
     // stesso kotlinx-serialization del comune, già fra i jar).

@@ -10,7 +10,7 @@ enum class Riproduzione { SUONA, PAUSA, NIENTE }
 
 /**
  * Quello che i controlli multimediali di Windows mostrano del lettore: titolo, artista, album, copertina (un file: la
- * DLL di JMTC legge solo file), stato, posizione e durata, e quali pulsanti si possono premere. [chiave] distingue due
+ * DLL dei controlli legge solo file), stato, posizione e durata, e quali pulsanti si possono premere. [chiave] distingue due
  * brani con lo stesso titolo.
  */
 data class InfoMultimediali(

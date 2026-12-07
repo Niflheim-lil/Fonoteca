@@ -12,9 +12,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * I controlli multimediali di Windows (SMTC) con la SMTCAdapter.dll di JMTC 0.0.3: la DLL crea un MediaPlayer di WinRT
- * e ne usa i controlli, così Windows mostra Brotify nel riquadro del volume e le manda i tasti multimediali quando è
- * l'ultima app che ha suonato, senza toglierli alle altre. Tutte le chiamate alla DLL passano da un thread solo
+ * I controlli multimediali di Windows (SMTC) con SMTCAdapter.dll (il sorgente di JMTC 0.0.3 ricompilato per Brotify,
+ * [DllSmtc]): la DLL crea un MediaPlayer di WinRT e ne usa i controlli, così Windows mostra Brotify nel riquadro del
+ * volume e le manda i tasti multimediali quando è l'ultima app che ha suonato, senza toglierli alle altre. Tutte le chiamate alla DLL passano da un thread solo
  * (brotify-smtc), che non ha COM già inizializzato in un altro modo (la DLL lo vuole multi-thread); [mostra] lascia lì
  * solo l'ultimo stato, così i 4 aggiornamenti al secondo del lettore non fanno coda.
  */
@@ -101,14 +101,20 @@ class ControlliSmtc internal constructor(
         private val pulsanti = mutableListOf<Pulsante>()
 
         /**
-         * I controlli di Windows con i pulsanti mandati a [premuto]; [ControlliVuoti] fuori da Windows o se la DLL non si
-         * carica (in quel caso lo dice il [diario] e Brotify va avanti senza). Si apre una volta per processo.
+         * I controlli di Windows con i pulsanti mandati a [premuto]; [ControlliVuoti] fuori da Windows, se la DLL non si
+         * carica o se il suo init non riesce (in quel caso lo dice il [diario] e Brotify va avanti senza). Si apre una
+         * volta per processo. [carica] e [windows] servono alle prove (DLL finta).
          */
-        fun apri(premuto: (TastoMedia) -> Unit, diario: (String) -> Unit = {}): ControlliMultimediali {
-            if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return ControlliVuoti
+        internal fun apri(
+            premuto: (TastoMedia) -> Unit,
+            diario: (String) -> Unit = {},
+            carica: () -> AdattatoreSmtc = ::caricaDll,
+            windows: Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows"),
+        ): ControlliMultimediali {
+            if (!windows) return ControlliVuoti
             val esecutore = Executors.newSingleThreadExecutor { Thread(it, "brotify-smtc").apply { isDaemon = true } }
             return try {
-                val dll = esecutore.submit(Callable { prepara(premuto) }).get(5, TimeUnit.SECONDS)
+                val dll = esecutore.submit(Callable { prepara(premuto, carica) }).get(5, TimeUnit.SECONDS)
                 ControlliSmtc(esecutore, dll, diario)
             } catch (e: Throwable) {
                 diario("controlli multimediali di Windows non disponibili: ${e.cause ?: e}")
@@ -117,10 +123,14 @@ class ControlliSmtc internal constructor(
             }
         }
 
-        /** Carica la DLL (JNA la prende da win32-x86-64 nel jar di JMTC), crea la sessione e collega i pulsanti. */
-        private fun prepara(premuto: (TastoMedia) -> Unit): AdattatoreSmtc {
-            val dll = Native.load("SMTCAdapter", AdattatoreSmtc::class.java)
-            dll.init()
+        /** La DLL delle risorse, estratta e controllata da [DllSmtc], caricata dal suo percorso. */
+        private fun caricaDll(): AdattatoreSmtc = Native.load(DllSmtc.estrai().absolutePath, AdattatoreSmtc::class.java)
+
+        /** Carica la DLL, crea la sessione (init, che dice se è riuscito) e collega i pulsanti. */
+        private fun prepara(premuto: (TastoMedia) -> Unit, carica: () -> AdattatoreSmtc): AdattatoreSmtc {
+            val dll = carica()
+            val esito = dll.init()
+            check(esito == 0) { "init della DLL non riuscito (HRESULT 0x%08X)".format(esito) }
             // Una classe vera per ogni pulsante (non una lambda): JNA ne legge il metodo con la riflessione.
             fun pulsante(t: TastoMedia): Pulsante = object : Pulsante { override fun invoke() = premuto(t) }
                 .also { synchronized(pulsanti) { pulsanti += it } }
@@ -142,12 +152,11 @@ interface Pulsante : Callback {
 }
 
 /**
- * Le funzioni di SMTCAdapter.dll che usa Brotify (dal sorgente SMTCAdapter.cpp di JMTC 0.0.3), dichiarate qui invece
- * di passare dalle classi Java di JMTC: quelle caricano anche la parte Linux (dbus-java, tolta dalle dipendenze) e si
- * fermano con NoClassDefFoundError. Un bool C++ di ritorno è un byte.
+ * Le funzioni di SMTCAdapter.dll che usa Brotify (pc/nativo/smtc/SMTCAdapter.h). Un bool C++ di ritorno è un byte;
+ * init restituisce 0 se riuscito, altrimenti il codice HRESULT dell'errore.
  */
 internal interface AdattatoreSmtc : Library {
-    fun init()
+    fun init(): Int
     fun setOnPlay(c: Pulsante)
     fun setOnPause(c: Pulsante)
     fun setOnStop(c: Pulsante)

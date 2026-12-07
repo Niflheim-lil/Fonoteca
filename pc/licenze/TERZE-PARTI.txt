@@ -11,9 +11,11 @@ FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 (testo: LGPL-3.0.
 NewPipe Extractor, licenza GPL versione 3 (testo: GPL-3.0.txt)
   Trova i brani e i loro indirizzi su YouTube e SoundCloud. Sorgente: https://github.com/TeamNewPipe/NewPipeExtractor
 
-JavaMediaTransportControls (JMTC, di Selemba) e la sua libreria SMTCAdapter.dll, licenza MIT (testo: MIT.txt)
-  Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera).
-  Sorgente: https://github.com/Selemba1000/JavaMediaTransportControls
+SMTCAdapter.dll ricompilata da sorgente MIT: SMTCAdapter.cpp di JavaMediaTransportControls (JMTC 0.0.3, di Selemba),
+licenza MIT (testo: MIT.txt)
+  Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera). Brotify la
+  costruisce dal sorgente con piccole modifiche (errori catturati, esito dell'avvio), nella cartella pc/nativo/smtc
+  del suo repository. Sorgente originale: https://github.com/Selemba1000/JavaMediaTransportControls
 
 JNA (Java Native Access), licenza Apache 2.0 (testo: Apache-2.0.txt)
   Chiama le funzioni di Windows dal programma. Sorgente: https://github.com/java-native-access/jna
