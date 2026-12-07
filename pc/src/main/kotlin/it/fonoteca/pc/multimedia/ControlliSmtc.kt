@@ -14,9 +14,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * I controlli multimediali di Windows (SMTC) con SMTCAdapter.dll (il sorgente di JMTC 0.0.3 ricompilato per Brotify,
  * [DllSmtc]): la DLL crea un MediaPlayer di WinRT e ne usa i controlli, così Windows mostra Brotify nel riquadro del
- * volume e le manda i tasti multimediali quando è l'ultima app che ha suonato, senza toglierli alle altre. Tutte le chiamate alla DLL passano da un thread solo
- * (brotify-smtc), che non ha COM già inizializzato in un altro modo (la DLL lo vuole multi-thread); [mostra] lascia lì
- * solo l'ultimo stato, così i 4 aggiornamenti al secondo del lettore non fanno coda.
+ * volume e le manda i tasti multimediali quando è l'ultima app che ha suonato, senza toglierli alle altre.
+ * Tutte le chiamate alla DLL passano da un thread solo (brotify-smtc), che non ha COM già inizializzato in un altro
+ * modo (la DLL lo vuole multi-thread); [mostra] lascia lì solo l'ultimo stato, così i 4 aggiornamenti al secondo del
+ * lettore non fanno coda.
  */
 class ControlliSmtc internal constructor(
     private val esecutore: ExecutorService,
