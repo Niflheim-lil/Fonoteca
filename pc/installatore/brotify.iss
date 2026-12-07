@@ -34,7 +34,7 @@ DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows chiude Brotify (anche negli aggiornamenti silenziosi) prima di sovrascrivere i file e non lo riapre da solo:
-; lo riapre la riga [Run] sotto.
+; lo riapre la riga [Run] sotto, ma solo se chi installa in silenzio lo chiede con /RIAPRI=1.
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\Brotify.exe
@@ -60,6 +60,13 @@ Name: "italiano"; MessagesFile: "compiler:Languages\Italian.isl"
 [Tasks]
 Name: "icondesktop"; Description: "Crea un collegamento sul desktop"; Flags: unchecked
 
+[InstallDelete]
+; createDistributable mette l'impronta del contenuto nei nomi dei jar: senza questo, a ogni aggiornamento i jar della
+; versione prima resterebbero in app\. Gira dopo la chiusura di Brotify e prima della copia. Solo la cartella del
+; programma: i dati (%APPDATA%\Brotify) e la cache (%LOCALAPPDATA%\Brotify) non si toccano.
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\runtime"
+
 [Files]
 Source: "{#CartellaApp}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
@@ -70,17 +77,24 @@ Name: "{autoprograms}\Brotify"; Filename: "{app}\Brotify.exe"; AppUserModelID: "
 Name: "{autodesktop}\Brotify"; Filename: "{app}\Brotify.exe"; AppUserModelID: "Brotify"; Tasks: icondesktop
 
 [Run]
-; Alla fine dell'installazione normale: casella "Avvia Brotify". Negli aggiornamenti silenziosi (/SILENT, lanciati
-; da Brotify stesso) la casella non c'è e Brotify si riapre da solo.
+; Alla fine dell'installazione normale: casella "Avvia Brotify". Negli aggiornamenti silenziosi la casella non c'è e
+; Brotify si riapre solo se l'aggiornatore (Y5) passa /RIAPRI=1: un'installazione silenziosa qualunque (la prova in
+; Windows Sandbox, Y7) non deve avviare Brotify, che rifarebbe la Home da YouTube sulla cartella dati vera.
 Filename: "{app}\Brotify.exe"; Description: "Avvia Brotify"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Brotify.exe"; Flags: nowait; Check: WizardSilent
+Filename: "{app}\Brotify.exe"; Flags: nowait; Check: WizardSilent and RiapriDopo
 
 [UninstallDelete]
-; Solo ciò che si può rifare (FFmpeg estratto, copertine, profili temporanei dell'accesso, aggiornamenti scaricati).
+; Solo ciò che si può rifare (FFmpeg estratto, copertine, profili temporanei dell'accesso, aggiornamenti scaricati dalla Y5).
 ; I dati di Brotify (%APPDATA%\Brotify: coda, libreria, impostazioni) restano.
 Type: filesandordirs; Name: "{localappdata}\Brotify\ffmpeg"
 Type: filesandordirs; Name: "{localappdata}\Brotify\copertine"
-Type: filesandordirs; Name: "{localappdata}\Brotify\copertine-prova"
 Type: filesandordirs; Name: "{localappdata}\Brotify\accesso"
 Type: filesandordirs; Name: "{localappdata}\Brotify\aggiornamenti"
 Type: dirifempty; Name: "{localappdata}\Brotify"
+
+[Code]
+// Vero solo con /RIAPRI=1 nella riga di comando (lo passa l'aggiornatore del programma).
+function RiapriDopo: Boolean;
+begin
+  Result := ExpandConstant('{param:RIAPRI|0}') = '1';
+end;

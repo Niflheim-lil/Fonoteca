@@ -364,6 +364,8 @@ tasks.register<Exec>("installatore") {
             ?: throw GradleException("ISCC.exe non trovato: installa Inno Setup (winget install -e --id JRSoftware.InnoSetup --scope user) o passa -Piscc=<percorso>")
         val numerica = Regex("""^\d+\.\d+\.\d+""").find(versione.get())?.value ?: "0.0.0"
         uscita.get().asFile.mkdirs()
+        // Un solo installatore nella cartella: le versioni finte della prova di aggiornamento non si accumulano.
+        uscita.get().asFile.listFiles { f -> f.extension == "exe" }?.forEach { it.delete() }
         commandLine(
             eseguibile.absolutePath, "/Qp",
             "/DVersione=${versione.get()}", "/DVersioneNumerica=$numerica.0",
