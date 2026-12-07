@@ -335,3 +335,40 @@ tasks.test {
     if (!project.hasProperty("dalvivo")) exclude("**/*DalVivo*")
     testLogging { events("passed", "failed", "skipped"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+/**
+ * L'installatore (fase 4, Y4): `gradlew :pc:installatore` costruisce con Inno Setup
+ * pc/build/installatore/Brotify-Setup-<versione>.exe dalla cartella di createDistributable. ISCC.exe si cerca nella
+ * proprietà -Piscc=<percorso>, nella variabile ISCC e nelle cartelle solite (anche quella per utente di winget).
+ * Non lo lancia nessuno su questo PC: l'installazione vera si prova in Windows Sandbox.
+ */
+tasks.register<Exec>("installatore") {
+    group = "distribution"
+    description = "Costruisce Brotify-Setup-<versione>.exe con Inno Setup dalla cartella di createDistributable."
+    dependsOn("createDistributable")
+    val versione = versioneBrotify
+    val script = layout.projectDirectory.file("installatore/brotify.iss")
+    val cartellaApp = layout.buildDirectory.dir("compose/binaries/main/app/Brotify")
+    val uscita = layout.buildDirectory.dir("installatore")
+    inputs.file(script)
+    inputs.file(layout.projectDirectory.file("installatore/Brotify.ico"))
+    inputs.dir(cartellaApp)
+    inputs.property("versione", versione)
+    outputs.dir(uscita)
+    val indicata = providers.gradleProperty("iscc").orElse(providers.environmentVariable("ISCC"))
+    val usuali = listOf("LOCALAPPDATA" to "Programs/Inno Setup 6", "ProgramFiles(x86)" to "Inno Setup 6", "ProgramFiles" to "Inno Setup 6")
+        .mapNotNull { (variabile, cartella) -> System.getenv(variabile)?.let { File(it, "$cartella/ISCC.exe") } }
+    val iscc = indicata.map(::File).orElse(providers.provider { usuali.firstOrNull { it.isFile } })
+    doFirst {
+        val eseguibile = iscc.orNull?.takeIf { it.isFile }
+            ?: throw GradleException("ISCC.exe non trovato: installa Inno Setup (winget install -e --id JRSoftware.InnoSetup --scope user) o passa -Piscc=<percorso>")
+        val numerica = Regex("""^\d+\.\d+\.\d+""").find(versione.get())?.value ?: "0.0.0"
+        uscita.get().asFile.mkdirs()
+        commandLine(
+            eseguibile.absolutePath, "/Qp",
+            "/DVersione=${versione.get()}", "/DVersioneNumerica=$numerica.0",
+            "/DCartellaApp=${cartellaApp.get().asFile.absolutePath}", "/DCartellaUscita=${uscita.get().asFile.absolutePath}",
+            script.asFile.absolutePath,
+        )
+    }
+}
