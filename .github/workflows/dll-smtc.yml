@@ -5,6 +5,9 @@
 # dipende (dumpbin), il registro della compilazione e il commit di partenza, e li carica anche come artifact. Così si
 # prendono con un semplice "git fetch origin dll-smtc-build", senza credenziali. Brotify usa la copia nelle risorse del
 # modulo pc (win32-x86-64/SMTCAdapter.dll con la sua impronta), messa lì a mano dopo averla controllata.
+# Due job: "costruisci" compila con il solo permesso di lettura (il codice del compilatore e delle azioni non può
+# scrivere nel repository), "pubblica-ramo" riceve gli esiti come artifact e solo lui scrive il ramo. Ogni azione è
+# agganciata al commit (SHA completo, il tag nel commento): un tag spostato non cambia quello che gira qui.
 name: DLL dei controlli multimediali
 
 on:
@@ -15,21 +18,24 @@ on:
       - ".github/workflows/dll-smtc.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: dll-smtc
   cancel-in-progress: false
 
 jobs:
-  dll:
+  costruisci:
     runs-on: windows-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
 
@@ -76,21 +82,38 @@ jobs:
 
       - name: Carica gli esiti come artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SMTCAdapter
           path: ${{ runner.temp }}/esiti
           if-no-files-found: warn
 
+  pubblica-ramo:
+    needs: costruisci
+    # Anche quando la costruzione fallisce: il registro nel ramo serve proprio allora.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Scarica gli esiti della costruzione
+        # Se la costruzione è caduta prima di scrivere qualcosa non c'è artifact: si pubblica almeno origine.txt.
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: SMTCAdapter
+          path: ${{ runner.temp }}/esiti
+
       - name: Scrivi gli esiti nel ramo dll-smtc-build
-        if: always()
         shell: bash
         env:
           TOKEN: ${{ github.token }}
+          ESITO: ${{ needs.costruisci.result }}
         run: |
           mkdir -p "$RUNNER_TEMP/esiti"
           cd "$RUNNER_TEMP/esiti"
-          printf 'commit %s\nramo %s\ngiro %s\nesito %s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "${{ job.status }}" > origine.txt
+          printf 'commit %s\nramo %s\ngiro %s\nesito %s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "$ESITO" > origine.txt
           git init -q -b dll-smtc-build
           git -c core.autocrlf=false add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
