@@ -137,3 +137,63 @@ jobs:
             fi
           fi
           rm -f keystore/fonoteca.jks
+
+  # Brotify per Windows (fase 4, Y6): dopo il telefono, con la stessa versione, lo stesso percorso di pc-windows.yml
+  # (windows-costruzione.yml: DLL controllata, prove, pacchetto, installatore, prova di fumo sull'exe). Qui e solo qui
+  # la versione del rilascio e l'indirizzo degli aggiornamenti entrano nel programma. Costruisce con il solo permesso di
+  # lettura; allegare l'installatore e segnalare i guasti sono lavori a parte, che soli possono scrivere.
+  windows:
+    needs: rilascio
+    uses: ./.github/workflows/windows-costruzione.yml
+    permissions:
+      contents: read
+    with:
+      rilascio: true
+      versione: ${{ inputs.versione }}
+      # Come per il telefono: dal controllo delle librerie si parte dal commit appena fatto su main.
+      ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+
+  windows-allega:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Scarica l'installatore
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Brotify-Setup
+          path: ${{ runner.temp }}/installatore
+
+      - name: Allega Brotify-Setup al rilascio del telefono
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.windows.outputs.versione }}
+          IMPRONTA: ${{ needs.windows.outputs.impronta }}
+        run: |
+          FILE="$RUNNER_TEMP/installatore/Brotify-Setup-$V.exe"
+          test -f "$FILE"
+          # Lo stesso file che il lavoro di costruzione ha provato: stessa impronta SHA-256.
+          echo "$IMPRONTA  $FILE" | sha256sum -c -
+          # Il rilascio l'ha creato il lavoro del telefono, che viene prima.
+          gh release upload "v$V" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
+
+  windows-segnala:
+    needs: [windows, windows-allega]
+    if: always() && (needs.windows.result == 'failure' || needs.windows-allega.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Segnala il problema
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Installatore di Brotify per Windows non allegato al rilascio" \
+            --body "Il rilascio del telefono è pubblicato, ma l'installatore per Windows non è stato costruito o allegato. Dettagli: $RUN. Chi ha Brotify per Windows resta alla versione di prima; il telefono non è toccato. Quando la causa è risolta si rilancia a mano il lavoro che è caduto."
