@@ -31,6 +31,7 @@ class ArgomentiExeTest {
         val a = ArgomentiExe.leggi(arrayOf("--dati=", "--dati", "-Dbrotify.dati=C:\\x", "--altro=1", "--esci-dopo=  "))
         assertTrue(a.proprieta.isEmpty())
         assertEquals(listOf("--dati=", "--dati", "-Dbrotify.dati=C:\\x", "--altro=1", "--esci-dopo=  "), a.sconosciuti)
+        assertEquals(listOf("--dati=", "--dati", "-Dbrotify.dati=C:\\x"), a.rifiutati)
     }
 
     @Test fun seSiRipeteVinceLUltimo() {

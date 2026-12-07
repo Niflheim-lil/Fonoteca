@@ -14,7 +14,9 @@ object Ffmpeg {
     private const val CARTELLA = "org/bytedeco/ffmpeg/$CLASSIFICATORE/"
     @Volatile private var trovato: String? = null
 
-    fun eseguibile(): String = trovato ?: synchronized(this) { trovato ?: cerca().also { trovato = it } }
+    /** Il percorso salvato vale solo se il file c'è ancora: un altro Brotify può aver tolto la cartella fra un brano e l'altro. */
+    fun eseguibile(): String =
+        trovato?.takeIf { File(it).isFile } ?: synchronized(this) { trovato?.takeIf { File(it).isFile } ?: cerca().also { trovato = it } }
 
     /**
      * Toglie da %LOCALAPPDATA%\Brotify\ffmpeg le cartelle delle versioni diverse da quella del jar (fase 4: dopo un
@@ -69,8 +71,9 @@ internal fun versioneDelJar(nome: String): String {
 }
 
 /**
- * Le cartelle accanto ad [attuale] (le altre versioni di FFmpeg) si cancellano; un file in uso da un FFmpeg ancora
- * aperto (un'anteprima vecchia che suona) resta, e la cartella si ritenta al prossimo avvio. Restituisce i nomi tolti.
+ * Le cartelle accanto ad [attuale] (le altre versioni di FFmpeg) si cancellano; un file in uso da un ffmpeg.exe in
+ * esecuzione resta, e la cartella si ritenta al prossimo avvio. Un altro Brotify fermo fra due brani la perde, ma
+ * [Ffmpeg.eseguibile] riestrae i file mancanti al brano successivo. Restituisce i nomi tolti.
  */
 internal fun togliVersioniVecchie(attuale: File): List<String> =
     attuale.parentFile?.listFiles().orEmpty()

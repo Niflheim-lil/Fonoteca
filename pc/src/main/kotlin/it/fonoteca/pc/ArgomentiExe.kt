@@ -5,9 +5,13 @@ package it.fonoteca.pc
  * quindi le proprietà che servono alle prove hanno un argomento gemello: `--dati=<cartella>` (brotify.dati),
  * `--esci-dopo=<secondi>` (brotify.esciDopo) e `--motore-grafico=<SOFTWARE_FAST|OPENGL|...>` (skiko.renderApi).
  * [proprieta] sono le proprietà di sistema da impostare prima di tutto il resto (se un argomento si ripete vince
- * l'ultimo); [sconosciuti] gli altri argomenti, che finiscono solo nel registro.
+ * l'ultimo); [sconosciuti] gli altri argomenti, che finiscono solo nel registro. [rifiutati] sono quelli che
+ * sembrano una cartella dei dati o una -D ma non valgono ("--dati=" vuoto, "--dati", "-Dbrotify.dati=..."): il
+ * programma non parte, altrimenti Brotify.exe ripiegherebbe in silenzio sui dati veri.
  */
 class ArgomentiExe(val proprieta: Map<String, String>, val sconosciuti: List<String>) {
+    val rifiutati: List<String> get() = sconosciuti.filter { it.startsWith("--dati") || it.startsWith("-D") }
+
     companion object {
         private val GEMELLI = mapOf(
             "--dati=" to "brotify.dati",

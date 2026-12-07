@@ -85,6 +85,10 @@ import kotlinx.coroutines.runBlocking
  */
 fun main(argomenti: Array<String>) {
     val exe = ArgomentiExe.leggi(argomenti)
+    if (exe.rifiutati.isNotEmpty()) {
+        System.err.println("Brotify: argomenti non validi ${exe.rifiutati} (usare --dati=<cartella> con la cartella scritta)")
+        exitProcess(2)
+    }
     exe.proprieta.forEach { (nome, valore) -> System.setProperty(nome, valore) }
     val cartella = cartellaDati().apply { mkdirs() }
     val istanza = IstanzaSingola.prova(cartella) ?: exitProcess(IstanzaSingola.avvioSecondario(cartella))
