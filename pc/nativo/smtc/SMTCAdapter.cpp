@@ -7,7 +7,8 @@
 //   nessun try/catch ferma;
 // - i gestori degli eventi di Windows catturano anche loro le eccezioni;
 // - i get* di testo restituiscono una stringa che resta viva fino alla chiamata dopo (prima, il puntatore di una
-//   stringa temporanea già distrutta); getMusicGenreAt non perde più memoria.
+//   stringa temporanea già distrutta); getMusicGenreAt non perde più memoria;
+// - la copertina di setThumbnail vale solo per la sua chiamata: una che arriva tardi non va sul brano successivo.
 // Nomi esportati, argomenti e numerazioni (stato, tipo, ripetizione) sono quelli di JMTC.
 #include "SMTCAdapter.h"
 
@@ -19,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <mutex>
 #include <new>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -62,6 +64,12 @@ static winrt::event_token shuffle_revoker;
 static winrt::event_token position_revoker;
 
 static std::atomic<bool> loaded = false;
+
+// Il giro della copertina: setThumbnail e reset ne aprono uno nuovo, il gestore di Completed applica solo il suo.
+// Il lucchetto tiene insieme il controllo del giro e la scrittura di immagine e loaded, così una chiamata nuova non
+// può infilarsi fra i due.
+static std::atomic<unsigned long long> giroCopertina = 0;
+static std::mutex lucchettoCopertina;
 
 // L'ultimo testo restituito da un get*: resta valido fino al get* di testo successivo.
 static hstring ultimoTesto;
@@ -458,9 +466,18 @@ SMTC_API void update()
 	protetta([] { aggiornatore().Update(); });
 }
 
+// Anche reset apre un giro nuovo: la copertina ancora in volo del brano di prima non ricompare dopo ClearAll.
 SMTC_API void reset()
 {
-	protetta([] { aggiornatore().ClearAll(); });
+	protetta([] {
+		auto& u = aggiornatore();
+		{
+			std::lock_guard<std::mutex> chiuso(lucchettoCopertina);
+			++giroCopertina;
+			loaded = false;
+		}
+		u.ClearAll();
+	});
 }
 
 SMTC_API int getMediaType()
@@ -510,16 +527,28 @@ SMTC_API bool thumbnailLoaded()
 }
 
 // La copertina si apre in un thread di Windows: anche il suo gestore cattura le eccezioni (file sparito, percorso
-// sbagliato), e in quel caso thumbnailLoaded resta falso.
+// sbagliato), e in quel caso thumbnailLoaded resta falso. Ogni chiamata prende il suo giro e il gestore applica solo
+// se è ancora il giro corrente: una copertina che arriva tardi (Brotify la aspetta al massimo 2 secondi) non finisce
+// sul brano dopo e non mette loaded a vero per lui. Il lucchetto non si tiene mentre parte GetFileFromPathAsync:
+// se l'operazione è già finita, Completed chiama il gestore subito, in questo stesso thread.
 SMTC_API void setThumbnail(const wchar_t* thumbnail)
 {
 	protetta([&] {
 		controlli();
-		loaded = false;
+		unsigned long long giro;
+		{
+			std::lock_guard<std::mutex> chiuso(lucchettoCopertina);
+			giro = ++giroCopertina;
+			loaded = false;
+		}
 		StorageFile::GetFileFromPathAsync(testo(thumbnail)).Completed(
-			[](IAsyncOperation<StorageFile> const& result, AsyncStatus) {
+			[giro](IAsyncOperation<StorageFile> const& result, AsyncStatus) {
 				protetta([&] {
-					controlli().DisplayUpdater().Thumbnail(RandomAccessStreamReference::CreateFromFile(result.GetResults()));
+					if (giro != giroCopertina.load()) return;
+					auto immagine = RandomAccessStreamReference::CreateFromFile(result.GetResults());
+					std::lock_guard<std::mutex> chiuso(lucchettoCopertina);
+					if (giro != giroCopertina.load()) return;
+					controlli().DisplayUpdater().Thumbnail(immagine);
 					loaded = true;
 				});
 			}
