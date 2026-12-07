@@ -1,6 +1,7 @@
 package it.fonoteca.pc
 
 import it.fonoteca.account.StatoSoundCloud
+import it.fonoteca.dati.PlaylistEntita
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.ui.AvvisiFinestra
@@ -8,10 +9,12 @@ import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,7 +95,11 @@ class ServiziPcTest {
         }
     }
 
-    /** W12b: SoundCloud del PC legge e scrive soundcloud.json nella cartella dei dati; Scollega lo toglie. */
+    /**
+     * W12b: SoundCloud del PC legge e scrive soundcloud.json nella cartella dei dati; Scollega lo toglie, e toglie le
+     * playlist arrivate da SoundCloud in un lavoro sul database. Quel lavoro si aspetta prima di chiudere i servizi:
+     * chiudendo il database mentre lavora, la sua eccezione arrivava come "non catturata" alla prova dopo (runTest).
+     */
     @Test fun soundCloudDalFileDellaCartellaDeiDati() = runBlocking {
         val cartella = cartelle.newFolder("dati")
         ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
@@ -103,9 +110,13 @@ class ServiziPcTest {
         ArchivioSoundCloudPc(file).apply { salvaProfilo("SoundCloud", "https://soundcloud.com/soundcloud", 193L); salvaConteggi(870, 18) }
         ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { s ->
             assertEquals(StatoSoundCloud("SoundCloud", "https://soundcloud.com/soundcloud", 870, 18), s.soundCloud.stato.value)
+            s.db.playlist().crea(PlaylistEntita(nome = "Mi piace su SoundCloud", origine = "soundcloud", creataIl = 1, modificataIl = 1,
+                seguita = true, idEsterno = "sc:mi_piace:193"))
             s.soundCloud.scollega()
             assertEquals(StatoSoundCloud(), s.soundCloud.stato.value)
             assertFalse(file.exists())
+            withTimeout(10_000) { s.ambito.coroutineContext.job.children.toList().forEach { it.join() } }
+            assertNull(s.db.playlist().perIdEsterno("sc:mi_piace:193"))
         }
     }
 
