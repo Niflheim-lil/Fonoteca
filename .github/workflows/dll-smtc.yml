@@ -1,0 +1,98 @@
+# La DLL dei controlli multimediali di Windows (fase 4, Y1): SMTCAdapter.dll costruita dal sorgente in pc/nativo/smtc
+# (SMTCAdapter.cpp di JMTC 0.0.3, licenza MIT) con MSVC e il C++/WinRT dell'SDK di Windows di windows-latest.
+# Non pubblica niente e non tocca il rilascio: a ogni giro, anche fallito, scrive nel ramo dll-smtc-build (orfano,
+# riscritto ogni volta, ci scrive solo questo workflow) la DLL, la sua impronta SHA-256, i nomi esportati e le DLL da cui
+# dipende (dumpbin), il registro della compilazione e il commit di partenza, e li carica anche come artifact. Così si
+# prendono con un semplice "git fetch origin dll-smtc-build", senza credenziali. Brotify usa la copia nelle risorse del
+# modulo pc (win32-x86-64/SMTCAdapter.dll con la sua impronta), messa lì a mano dopo averla controllata.
+name: DLL dei controlli multimediali
+
+on:
+  push:
+    branches-ignore: [dll-smtc-build]
+    paths:
+      - "pc/nativo/**"
+      - ".github/workflows/dll-smtc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dll-smtc
+  cancel-in-progress: false
+
+jobs:
+  dll:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Costruisci SMTCAdapter.dll
+        shell: pwsh
+        run: |
+          $esiti = Join-Path $env:RUNNER_TEMP "esiti"
+          New-Item -ItemType Directory -Force $esiti | Out-Null
+          $registro = Join-Path $esiti "compilazione.log"
+          try {
+            & pc/nativo/smtc/costruisci.ps1 -Uscita (Join-Path $env:RUNNER_TEMP "smtc-1") 2>&1 | Tee-Object -FilePath $registro
+            # Una seconda volta in un'altra cartella: con /Brepro i byte devono essere gli stessi.
+            & pc/nativo/smtc/costruisci.ps1 -Uscita (Join-Path $env:RUNNER_TEMP "smtc-2") 2>&1 | Out-Null
+          } catch {
+            "ERRORE: $_" | Tee-Object -FilePath $registro -Append
+            throw
+          }
+          $dll = Join-Path $env:RUNNER_TEMP "smtc-1/SMTCAdapter.dll"
+          $impronta = (Get-FileHash -Algorithm SHA256 $dll).Hash.ToLowerInvariant()
+          $seconda = (Get-FileHash -Algorithm SHA256 (Join-Path $env:RUNNER_TEMP "smtc-2/SMTCAdapter.dll")).Hash.ToLowerInvariant()
+          "impronta $impronta, seconda costruzione $seconda" | Tee-Object -FilePath $registro -Append
+          if ($impronta -ne $seconda) { "::warning::due costruzioni con byte diversi" | Tee-Object -FilePath $registro -Append }
+          Copy-Item $dll $esiti
+          Set-Content -Path (Join-Path $esiti "SMTCAdapter.dll.sha256") -Value $impronta -NoNewline
+          "impronta=$impronta" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Controlla i nomi esportati
+        shell: pwsh
+        run: |
+          $esiti = Join-Path $env:RUNNER_TEMP "esiti"
+          $dll = Join-Path $esiti "SMTCAdapter.dll"
+          dumpbin /nologo /exports $dll | Tee-Object -FilePath (Join-Path $esiti "esportati.txt")
+          dumpbin /nologo /dependents $dll | Tee-Object -FilePath (Join-Path $esiti "dipendenze.txt")
+          # Le righe "ordinale suggerimento RVA nome" di dumpbin: gli stessi nomi della DLL di JMTC 0.0.3.
+          $trovati = Get-Content (Join-Path $esiti "esportati.txt") |
+            Where-Object { $_ -match '^\s+\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]{8}\s+(\S+)' } | ForEach-Object { $Matches[1] } | Sort-Object
+          $attesi = Get-Content pc/nativo/smtc/esportati-attesi.txt | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() } | Sort-Object
+          $diversi = Compare-Object $attesi $trovati
+          if ($diversi) {
+            $diversi | Format-Table | Out-String | Tee-Object -FilePath (Join-Path $esiti "compilazione.log") -Append
+            throw "nomi esportati diversi da quelli di JMTC 0.0.3"
+          }
+          "nomi esportati: $($trovati.Count), uguali a quelli di JMTC 0.0.3" | Tee-Object -FilePath (Join-Path $esiti "compilazione.log") -Append
+
+      - name: Carica gli esiti come artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMTCAdapter
+          path: ${{ runner.temp }}/esiti
+          if-no-files-found: warn
+
+      - name: Scrivi gli esiti nel ramo dll-smtc-build
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/esiti"
+          cd "$RUNNER_TEMP/esiti"
+          printf 'commit %s\nramo %s\ngiro %s\nesito %s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "${{ job.status }}" > origine.txt
+          git init -q -b dll-smtc-build
+          git -c core.autocrlf=false add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "SMTCAdapter.dll dal commit $GITHUB_SHA (giro $GITHUB_RUN_ID)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/dll-smtc-build
