@@ -2,6 +2,7 @@ package it.fonoteca.pc.ui
 
 import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ServiziPc
+import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.pc.scatti.ALBUM_FINTO
 import it.fonoteca.pc.scatti.PLAYLIST_DI_PROVA
 import it.fonoteca.pc.scatti.ReteBloccata
@@ -49,8 +50,17 @@ class TestiVisibiliPcTest {
 
         @AfterClass @JvmStatic fun nessunaRichiesta() = assertEquals(emptyList<Any>(), ReteBloccata.tentativi.toList())
 
-        /** L'unico testo con una di quelle parole che sul PC va bene: l'archivio dei testi delle canzoni. */
-        val AMMESSI = setOf("Per questo brano non c'è un testo nell'archivio di lrclib.")
+        /**
+         * I testi con una di quelle parole che sul PC vanno bene: l'archivio dei testi delle canzoni e, nella pagina
+         * Importa (fase 3), i nomi delle voci della pagina di Spotify ("Scarica i tuoi dati", "Dati dell'account") e
+         * l'avviso di non importare insieme sul telefono e sul PC.
+         */
+        val AMMESSI = setOf(
+            "Per questo brano non c'è un testo nell'archivio di lrclib.",
+            TestiImportaPc.PASSI[0],
+            TestiImportaPc.PASSI[1],
+            TestiImportaPc.UNA_ALLA_VOLTA,
+        )
     }
 
     @Before fun prepara() {
