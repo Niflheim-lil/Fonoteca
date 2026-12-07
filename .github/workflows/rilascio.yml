@@ -51,18 +51,11 @@ jobs:
   rilascio:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    outputs:
-      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Dal controllo delle librerie si parte dal commit appena fatto su main, non da quello che ha avviato il controllo.
           ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
-
-      # Il commit da cui nasce il rilascio: l'installatore per Windows si costruisce da questo, anche se main nel frattempo si muove.
-      - name: Commit del rilascio
-        id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -150,8 +143,34 @@ jobs:
   # (windows-costruzione.yml: DLL controllata, prove, pacchetto, installatore, prova di fumo sull'exe). Qui e solo qui
   # la versione del rilascio e l'indirizzo degli aggiornamenti entrano nel programma. Costruisce con il solo permesso di
   # lettura; allegare l'installatore e segnalare i guasti sono lavori a parte, che soli possono scrivere.
-  windows:
+  # Il commit da cui nasce il rilascio, letto dall'etichetta v<versione> che il lavoro del telefono ha messo (o da cui e'
+  # partito): l'installatore si costruisce da li', anche se main nel frattempo si muove. Sta qui e non nel lavoro del
+  # telefono, che resta identico.
+  windows-commit:
     needs: rilascio
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.c.outputs.sha }}
+    steps:
+      - name: Commit dell'etichetta del rilascio
+        id: c
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONE: ${{ inputs.versione }}
+        run: |
+          V="${VERSIONE:-${GITHUB_REF_NAME#v}}"
+          V="${V#v}"
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$V" --jq .sha)
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::Etichetta v$V non trovata"; exit 1; fi
+          echo "Rilascio v$V dal commit $SHA"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: [rilascio, windows-commit]
     uses: ./.github/workflows/windows-costruzione.yml
     permissions:
       contents: read
@@ -159,7 +178,7 @@ jobs:
       rilascio: true
       versione: ${{ inputs.versione }}
       # Lo stesso commit del telefono (e dell'etichetta), non il main di adesso.
-      ref: ${{ needs.rilascio.outputs.commit }}
+      ref: ${{ needs.windows-commit.outputs.commit }}
 
   windows-allega:
     needs: windows
