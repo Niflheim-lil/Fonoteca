@@ -1,0 +1,24 @@
+# Brotify per Windows costruito e provato su GitHub (fase 4, Y6): DLL dei controlli multimediali da sorgente, prove del
+# modulo pc, pacchetto con Java ridotto, installatore Inno Setup, prova di fumo sull'exe e installatore come artifact
+# (visibile solo dalla pagina Actions, scade da solo). Non pubblica niente e non c'entra col rilascio: la versione resta
+# 0.0.0-sviluppo e il controllo degli aggiornamenti spento. Il percorso vero sta in windows-costruzione.yml, lo stesso che
+# usa il lavoro "windows" di rilascio.yml.
+name: Brotify per Windows
+
+on:
+  push:
+    branches: [app-pc, fase4-Y6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-costruzione.yml
+    permissions:
+      contents: read

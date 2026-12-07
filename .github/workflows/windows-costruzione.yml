@@ -1,0 +1,267 @@
+# La costruzione di Brotify per Windows (fase 4, Y6), scritta una volta sola e richiamata da due parti:
+#   - pc-windows.yml, a ogni push sul ramo del PC: prova tutto il percorso e lascia l'installatore come artifact;
+#   - rilascio.yml (lavoro "windows"): lo stesso percorso con la versione del rilascio, così il giro di prova di
+#     pc-windows.yml prova anche ciò che userà il rilascio.
+# Passi: DLL dei controlli multimediali da sorgente con confronto dell'impronta con quella nel repository, prove del
+# modulo pc, pacchetto (createDistributable: Brotify.exe con Java 21 ridotto), installatore Inno Setup, prova di fumo
+# sull'exe (cartella dei dati di prova, --esci-dopo), impronta SHA-256 dell'installatore, artifact.
+# Non pubblica niente: allegare l'installatore a un rilascio spetta a rilascio.yml, in un lavoro a parte.
+# Gli esiti si leggono anche senza accesso ai registri: ogni errore e l'elenco dei file escono come annotazioni
+# (::error:: e ::notice::), oltre che nel riepilogo. Ogni azione è agganciata al commit (SHA completo, tag nel commento).
+name: Costruzione di Brotify per Windows
+
+on:
+  workflow_call:
+    inputs:
+      rilascio:
+        description: "true solo nel rilascio: versione e indirizzo degli aggiornamenti entrano nel pacchetto"
+        required: false
+        type: boolean
+        default: false
+      versione:
+        description: "Versione del rilascio (vuota: si ricava dall'etichetta), usata solo con rilascio=true"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Commit o ramo da costruire (vuoto: quello che ha avviato il giro)"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      versione:
+        description: "Versione dell'installatore"
+        value: ${{ jobs.costruisci.outputs.versione }}
+      impronta:
+        description: "SHA-256 dell'installatore"
+        value: ${{ jobs.costruisci.outputs.impronta }}
+
+permissions: {}
+
+jobs:
+  costruisci:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      versione: ${{ steps.v.outputs.nome }}
+      impronta: ${{ steps.impronta.outputs.impronta }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      # Solo nel rilascio la versione e l'indirizzo degli aggiornamenti entrano nel pacchetto (variabili del lavoro per
+      # i passi dopo). Nelle costruzioni di prova restano 0.0.0-sviluppo e controllo degli aggiornamenti spento.
+      - name: Numero di versione
+        id: v
+        shell: bash
+        env:
+          RILASCIO: ${{ inputs.rilascio }}
+          VERSIONE: ${{ inputs.versione }}
+        run: |
+          if [ "$RILASCIO" != "true" ]; then
+            echo "nome=0.0.0-sviluppo" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Le stesse regole del lavoro del telefono in rilascio.yml: stessa etichetta vX.Y.Z per telefono e PC.
+          V="${VERSIONE:-${GITHUB_REF_NAME#v}}"
+          V="${V#v}"
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-anteprima[0-9]+)?$ ]]; then
+            echo "::error::Versione non valida: $V (serve 0.3.0 o 0.3.0-anteprima1)"
+            exit 1
+          fi
+          echo "nome=$V" >> "$GITHUB_OUTPUT"
+          echo "FONOTECA_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "FONOTECA_AGGIORNAMENTI_URL=https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" >> "$GITHUB_ENV"
+
+      # La DLL si costruisce dal sorgente (stessi passi di dll-smtc.yml) e deve avere gli stessi byte di quella nelle
+      # risorse del modulo pc: se l'impronta è diversa il sorgente e la DLL del repository non vanno più d'accordo.
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: DLL dei controlli multimediali, impronta contro quella nel repository
+        shell: pwsh
+        run: |
+          & pc/nativo/smtc/costruisci.ps1 -Uscita (Join-Path $env:RUNNER_TEMP "smtc")
+          $costruita = (Get-FileHash -Algorithm SHA256 (Join-Path $env:RUNNER_TEMP "smtc/SMTCAdapter.dll")).Hash.ToLowerInvariant()
+          $attesa = (Get-Content -Raw pc/src/main/resources/win32-x86-64/SMTCAdapter.dll.sha256).Trim().ToLowerInvariant()
+          "DLL costruita $costruita, nel repository $attesa"
+          "- DLL dei controlli multimediali: ``$costruita``" >> $env:GITHUB_STEP_SUMMARY
+          if ($costruita -ne $attesa) {
+            "::error::SMTCAdapter.dll costruita dal sorgente ha l'impronta $costruita, ma nel repository l'impronta è $attesa"
+            exit 1
+          }
+
+      # Un passo per compito, ognuno con il suo registro: se cade, le righe che dicono perché escono come errore.
+      - name: Prove del modulo pc
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --stacktrace --console=plain :pc:test 2>&1 | tee "$RUNNER_TEMP/gradle-test.log" && exit 0
+          { grep -E '(^e: |FAILED|^> |What went wrong|Exception|AssertionError)' "$RUNNER_TEMP/gradle-test.log" | head -40 | awk 'BEGIN{ORS="%0A"}{gsub(/%/,"%25");print}' | sed 's/^/::error title=Prove del modulo pc::/'; echo; } || true
+          exit 1
+
+      - name: Pacchetto (createDistributable)
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --stacktrace --console=plain :pc:createDistributable 2>&1 | tee "$RUNNER_TEMP/gradle-pacchetto.log" && exit 0
+          { grep -E '(^e: |FAILED|^> |What went wrong|Exception)' "$RUNNER_TEMP/gradle-pacchetto.log" | head -40 | awk 'BEGIN{ORS="%0A"}{gsub(/%/,"%25");print}' | sed 's/^/::error title=createDistributable::/'; echo; } || true
+          exit 1
+
+      - name: Programma di Inno Setup
+        shell: pwsh
+        run: |
+          $cerca = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+          $iscc = $cerca | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            "ISCC.exe non c'è nell'immagine: choco install innosetup"
+            choco install innosetup -y --no-progress
+            $iscc = $cerca | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { "::error::ISCC.exe non trovato né nell'immagine né dopo choco install innosetup"; exit 1 }
+          "ISCC: $iscc"
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Installatore (Inno Setup)
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --stacktrace --console=plain :pc:installatore 2>&1 | tee "$RUNNER_TEMP/gradle-installatore.log" && exit 0
+          { grep -E '(FAILED|^> |What went wrong|Error|Exception)' "$RUNNER_TEMP/gradle-installatore.log" | head -40 | awk 'BEGIN{ORS="%0A"}{gsub(/%/,"%25");print}' | sed 's/^/::error title=Inno Setup::/'; echo; } || true
+          exit 1
+
+      # Prova di fumo sull'exe: cartella dei dati di prova nella cartella temporanea del runner (mai la vera), Home già
+      # fatta (home.json e database di prova del repository, con la data di adesso) così non si va in rete per quella.
+      # Passa solo se il registro ha la riga "istanza principale", nessuna eccezione, e Brotify si chiude da solo.
+      - name: Prova di fumo sull'exe
+        shell: pwsh
+        run: |
+          $dati = Join-Path $env:RUNNER_TEMP "dati-fumo"
+          New-Item -ItemType Directory -Force $dati | Out-Null
+          $modello = "comune/src/jvmTest/resources"
+          Copy-Item "$modello/fonoteca.db" $dati
+          @'
+          import datetime, json, sys, time
+          modello, destinazione = sys.argv[1], sys.argv[2]
+          with open(modello, encoding="utf-8") as f:
+              home = json.load(f)
+          anno, settimana, _ = datetime.date.today().isocalendar()
+          home["generataIl"] = int(time.time() * 1000)
+          home["settimana"] = "%d-W%02d" % (anno, settimana)
+          with open(destinazione, "w", encoding="utf-8") as f:
+              json.dump(home, f, ensure_ascii=False, separators=(",", ":"))
+          '@ | Set-Content -Encoding utf8 (Join-Path $env:RUNNER_TEMP "prepara-home.py")
+          python (Join-Path $env:RUNNER_TEMP "prepara-home.py") "$modello/home.json" (Join-Path $dati "home.json")
+          if ($LASTEXITCODE -ne 0) { "::error::home.json di prova non preparata"; exit 1 }
+
+          $exe = (Resolve-Path "pc/build/compose/binaries/main/app/Brotify/Brotify.exe").Path
+          $uscita = Join-Path $env:RUNNER_TEMP "fumo-uscita.txt"
+          $errori = Join-Path $env:RUNNER_TEMP "fumo-errori.txt"
+          $processo = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $uscita -RedirectStandardError $errori `
+            -ArgumentList @("--dati=`"$dati`"", "--motore-grafico=SOFTWARE_FAST", "--esci-dopo=25")
+          $chiuso = $processo.WaitForExit(120000)
+          if (-not $chiuso) { Stop-Process -Id $processo.Id -Force }
+
+          $registro = Join-Path $dati "registro.txt"
+          $testo = if (Test-Path $registro) { @(Get-Content $registro -Encoding UTF8) } else { @() }
+          $principale = $testo | Where-Object { $_ -match 'istanza principale' } | Select-Object -First 1
+          $eccezioni = @($testo | Where-Object { $_ -match 'Exception|Eccezione|Caused by|^\s+at ' })
+          $vigile = $testo | Where-Object { $_ -match 'Richieste a YouTube in questa sessione' } | Select-Object -Last 1
+          "--- registro.txt ($($testo.Count) righe)"
+          $testo | Select-Object -First 60
+          "--- uscita del processo"
+          Get-Content $uscita, $errori -ErrorAction SilentlyContinue | Select-Object -First 30
+          "Codice di uscita: $($processo.ExitCode) ; chiuso da solo: $chiuso"
+          $riepilogo = @(
+            "Riga istanza principale: " + $(if ($principale) { "sì, $principale" } else { "NO" }),
+            "Eccezioni nel registro: $($eccezioni.Count)",
+            "Riga del Vigile: " + $(if ($vigile) { $vigile } else { "non trovata" }),
+            "Chiuso da solo: " + $(if ($chiuso) { "sì (codice $($processo.ExitCode))" } else { "NO, terminato a forza" })
+          )
+          "### Prova di fumo sull'exe" >> $env:GITHUB_STEP_SUMMARY
+          $riepilogo | ForEach-Object { "- $_" >> $env:GITHUB_STEP_SUMMARY }
+          $esito = 0
+          if (-not $principale) { $esito = 1 }
+          if ($eccezioni.Count -gt 0) { $esito = 1 }
+          if (-not $chiuso) { $esito = 1 }
+          if ($esito -ne 0) {
+            $righe = @($riepilogo) + @($eccezioni | Select-Object -First 8) + @($testo | Select-Object -First 15)
+            $messaggio = ($righe -join "%0A") -replace '\r', ''
+            "::error title=Prova di fumo sull'exe::$messaggio"
+            exit 1
+          }
+          "Prova di fumo: PASSATA"
+
+      - name: Impronta e confronto con il pacchetto locale
+        id: impronta
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem pc/build/installatore -Filter "Brotify-Setup-*.exe"
+          if ($exe.Count -ne 1) { "::error::Serve un solo installatore in pc/build/installatore, ce ne sono $($exe.Count)"; exit 1 }
+          $atteso = "Brotify-Setup-$env:VERSIONE.exe"
+          if ($exe.Name -ne $atteso) { "::error::L'installatore si chiama $($exe.Name), doveva chiamarsi $atteso"; exit 1 }
+          $impronta = (Get-FileHash -Algorithm SHA256 $exe.FullName).Hash.ToLowerInvariant()
+          "impronta=$impronta" >> $env:GITHUB_OUTPUT
+
+          # Elenco della cartella dell'app, per il confronto con :pc:createDistributable locale (stessi file, dimensioni
+          # simili): righe di primo livello, ogni sottocartella con numero di file e dimensione, e i jar.
+          $radice = (Resolve-Path "pc/build/compose/binaries/main/app/Brotify").Path
+          $righe = @()
+          foreach ($v in Get-ChildItem $radice) {
+            if ($v.PSIsContainer) {
+              $f = @(Get-ChildItem $v.FullName -Recurse -File)
+              $righe += ("{0}\ : {1} file, {2:N1} MB" -f $v.Name, $f.Count, (($f | Measure-Object Length -Sum).Sum / 1MB))
+            } else {
+              $righe += ("{0} : {1:N1} MB" -f $v.Name, ($v.Length / 1MB))
+            }
+          }
+          $tutti = @(Get-ChildItem $radice -Recurse -File)
+          $righe += ("TOTALE cartella: {0} file, {1:N1} MB" -f $tutti.Count, (($tutti | Measure-Object Length -Sum).Sum / 1MB))
+          $jar = @(Get-ChildItem (Join-Path $radice "app") -Filter *.jar | Sort-Object Length -Descending)
+          $righe += "jar in app\: $($jar.Count)"
+          $righe += ($jar | Select-Object -First 8 | ForEach-Object { "  {0} : {1:N1} MB" -f $_.Name, ($_.Length / 1MB) })
+          $stranieri = @($jar | Where-Object { $_.Name -match 'linux|macos|osx|arm64|awt-runtime-all' })
+          $righe += "jar di Linux o macOS: $($stranieri.Count)"
+          $righe += ("INSTALLATORE {0} : {1:N1} MB ({2} byte)" -f $exe.Name, ($exe.Length / 1MB), $exe.Length)
+          $righe += "SHA-256 $impronta"
+          $righe | ForEach-Object { $_ }
+          "### Pacchetto e installatore" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          $righe | ForEach-Object { $_ >> $env:GITHUB_STEP_SUMMARY }
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          "::notice title=Pacchetto e installatore::$($righe -join '%0A')"
+          $righe | Set-Content -Encoding utf8 (Join-Path $env:RUNNER_TEMP "elenco-pacchetto.txt")
+          if ($stranieri.Count -gt 0) { "::error::Nel pacchetto ci sono jar di altri sistemi"; exit 1 }
+        env:
+          VERSIONE: ${{ steps.v.outputs.nome }}
+
+      - name: Carica l'installatore come artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Brotify-Setup
+          path: pc/build/installatore/Brotify-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Carica l'elenco del pacchetto
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Brotify-esiti
+          path: |
+            ${{ runner.temp }}/elenco-pacchetto.txt
+            ${{ runner.temp }}/dati-fumo/registro.txt
+          if-no-files-found: ignore
+          retention-days: 7
