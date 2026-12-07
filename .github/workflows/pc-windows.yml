@@ -7,7 +7,7 @@ name: Brotify per Windows
 
 on:
   push:
-    branches: [app-pc, fase4-Y6]
+    branches: [app-pc]
   workflow_dispatch:
 
 permissions:

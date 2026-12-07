@@ -196,6 +196,8 @@ jobs:
           if (-not $principale) { $esito = 1 }
           if ($eccezioni.Count -gt 0) { $esito = 1 }
           if (-not $chiuso) { $esito = 1 }
+          if (-not $vigile) { $esito = 1 }
+          if ($chiuso -and $processo.ExitCode -ne 0) { $esito = 1 }
           if ($esito -ne 0) {
             $righe = @($riepilogo) + @($eccezioni | Select-Object -First 8) + @($testo | Select-Object -First 15)
             $messaggio = ($righe -join "%0A") -replace '\r', ''

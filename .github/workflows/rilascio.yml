@@ -1,7 +1,8 @@
 # Rilascio di Fonoteca (compito 24).
 # Parte da solo quando si pubblica un'etichetta "v0.3.0" (o a mano da Actions, o dal controllo delle librerie):
 # compila, prova, firma con la chiave nei segreti e pubblica l'APK su GitHub Releases. L'app installata lo vede
-# all'apertura (al massimo ogni 6 ore) e propone l'aggiornamento.
+# all'apertura (al massimo ogni 6 ore) e propone l'aggiornamento. Poi, con lo stesso commit, il lavoro windows costruisce
+# e allega Brotify-Setup-<versione>.exe (e la sua impronta .sha256) allo stesso rilascio.
 #
 # Segreti da creare una volta (Settings > Secrets and variables > Actions), vedi LEGGIMI.md:
 #   FONOTECA_KEYSTORE_B64      il file keystore/fonoteca.jks in base64
@@ -50,11 +51,18 @@ jobs:
   rilascio:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Dal controllo delle librerie si parte dal commit appena fatto su main, non da quello che ha avviato il controllo.
           ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+
+      # Il commit da cui nasce il rilascio: l'installatore per Windows si costruisce da questo, anche se main nel frattempo si muove.
+      - name: Commit del rilascio
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -150,8 +158,8 @@ jobs:
     with:
       rilascio: true
       versione: ${{ inputs.versione }}
-      # Come per il telefono: dal controllo delle librerie si parte dal commit appena fatto su main.
-      ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+      # Lo stesso commit del telefono (e dell'etichetta), non il main di adesso.
+      ref: ${{ needs.rilascio.outputs.commit }}
 
   windows-allega:
     needs: windows
@@ -178,7 +186,9 @@ jobs:
           # Lo stesso file che il lavoro di costruzione ha provato: stessa impronta SHA-256.
           echo "$IMPRONTA  $FILE" | sha256sum -c -
           # Il rilascio l'ha creato il lavoro del telefono, che viene prima.
-          gh release upload "v$V" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
+          # Copia dell'impronta per chi non trova il campo digest dell'allegato.
+          echo "$IMPRONTA  Brotify-Setup-$V.exe" > "$FILE.sha256"
+          gh release upload "v$V" "$FILE" "$FILE.sha256" --clobber --repo "$GITHUB_REPOSITORY"
 
   windows-segnala:
     needs: [windows, windows-allega]

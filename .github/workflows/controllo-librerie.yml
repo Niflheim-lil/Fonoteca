@@ -89,8 +89,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUOVA: ${{ needs.controlla.outputs.nuova }}
+          PROSSIMA: ${{ needs.controlla.outputs.prossima }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # Se l'APK è già pubblicato il guasto è del solo lavoro Windows, che ha già la sua segnalazione.
+          if gh release view "v$PROSSIMA" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -q '\.apk$'; then
+            echo "APK pubblicato: guasto del solo lavoro Windows, già segnalato"
+            exit 0
+          fi
           gh issue create --repo "${{ github.repository }}" \
             --title "Rilascio con NewPipe Extractor $NUOVA non riuscito" \
             --body "NewPipe Extractor $NUOVA ha passato le prove ed è già su main, ma il rilascio si è fermato (per esempio al controllo per i telefoni con Android vecchio), quindi ai telefoni non è arrivato niente. Dettagli: $RUN. Finché non si risolve, anche i rilasci fatti a mano si fermano nello stesso punto."
