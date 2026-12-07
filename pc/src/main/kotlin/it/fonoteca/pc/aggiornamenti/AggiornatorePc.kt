@@ -63,7 +63,13 @@ class AggiornatorePc(
         } catch (e: Exception) {
             Result.failure(e)
         }
-        if (esito.isSuccess) segnaUltimo(orologio())
+        if (esito.isSuccess) try {
+            segnaUltimo(orologio())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            diario("ora del controllo non salvata: ${e.message}")
+        }
         esito.map { r -> r?.takeIf { RegoleAggiornamenti.piuNuova(it.versione, versioneInstallata) } }.also { e ->
             diario(e.fold({ r -> if (r == null) "controllo: niente di più nuovo di $versioneInstallata" else "controllo: disponibile la ${r.versione}" },
                 { "controllo non riuscito: ${it.message}" }))
@@ -138,7 +144,7 @@ class AggiornatorePc(
 
     companion object {
         /** Un aggiornatore spento (le prove e le foto che non lo usano): nessuna richiesta, nessun file. */
-        fun spento(versione: String) = AggiornatorePc(versione, null, File(System.getProperty("java.io.tmpdir")), { 0L }, {})
+        fun spento(versione: String) = AggiornatorePc(versione, null, File(System.getProperty("java.io.tmpdir"), "brotify-aggiornamenti-spento"), { 0L }, {})
     }
 }
 

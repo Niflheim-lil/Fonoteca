@@ -210,7 +210,7 @@ enum class SchermataScatto(val nome: String) {
      * per l'avviso uno spento con una versione più nuova già trovata; per le altre uno spento.
      */
     fun aggiornatore(versione: String): AggiornatorePc = when (this) {
-        IMPOSTAZIONI_AGGIORNAMENTI -> AggiornatorePc(versione, GitHubFinto(versione), File(System.getProperty("java.io.tmpdir")), { 0L }, {})
+        IMPOSTAZIONI_AGGIORNAMENTI -> AggiornatorePc(versione, GitHubFinto(versione), File(System.getProperty("java.io.tmpdir"), "brotify-aggiornamenti-foto"), { 0L }, {})
         AGGIORNAMENTO -> AggiornatorePc.spento(versione).apply { trovato.value = RILASCIO_FINTO }
         else -> AggiornatorePc.spento(versione)
     }

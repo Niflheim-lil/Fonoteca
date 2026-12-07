@@ -86,7 +86,7 @@ class RegoleAggiornamentiTest {
 
     @Test fun comandoSilenziosoDiInnoSetup() {
         val f = File("C:/x/Brotify-Setup-0.11.0.exe")
-        assertEquals(listOf(f.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"), RegoleAggiornamenti.comando(f))
+        assertEquals(listOf(f.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RIAPRI=1"), RegoleAggiornamenti.comando(f))
     }
 
     @Test fun installatoSoloConLaProprieta() {

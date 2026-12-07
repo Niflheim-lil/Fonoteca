@@ -91,6 +91,15 @@ class AggiornatorePcTest {
         cartella, { ultimo }, { ultimo = it }, lancia = { lanciati += it }, chiudi = { chiusure++ }, orologio = { adesso },
     )
 
+    @Test fun oraDelControlloNonSalvataNonFaCadereIlControllo() = runBlocking {
+        pubblica("0.11.0")
+        val a = AggiornatorePc(
+            "0.10.0", SorgenteGitHub("$base/latest", client), cartella, { ultimo }, { throw java.io.IOException("disco pieno") },
+            lancia = { lanciati += it }, chiudi = { chiusure++ }, orologio = { adesso },
+        )
+        assertEquals("0.11.0", a.controlla()?.versione)
+    }
+
     @Test fun versionePiuNuovaArrivaSiControllaESiLancia() = runBlocking {
         pubblica("0.11.0")
         val a = aggiornatore()
@@ -109,6 +118,7 @@ class AggiornatorePcTest {
         assertTrue(avanzamenti.zipWithNext().all { (x, y) -> y >= x })
         a.installaERiavvia(f)
         assertEquals(listOf(RegoleAggiornamenti.comando(f)), lanciati)
+        assertTrue(lanciati.single().containsAll(listOf("/CLOSEAPPLICATIONS", "/RIAPRI=1")))
         assertEquals(1, chiusure)
         assertEquals(listOf("GET /latest", "GET /scarica/Brotify-Setup-0.11.0.exe"), richieste.toList())
     }

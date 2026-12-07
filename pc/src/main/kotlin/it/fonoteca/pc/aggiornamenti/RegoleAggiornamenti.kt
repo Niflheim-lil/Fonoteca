@@ -89,8 +89,9 @@ object RegoleAggiornamenti {
 
     /**
      * Il comando dell'installatore di Inno Setup per un aggiornamento: solo la finestra con la barra di avanzamento,
-     * nessuna domanda, nessun riavvio del PC, Brotify chiuso se è ancora aperto; alla fine Inno Setup lo riapre.
+     * nessuna domanda, nessun riavvio del PC, Brotify chiuso se è ancora aperto; alla fine Inno Setup lo riapre solo perché c'è /RIAPRI=1
+     * (lo script dell'installatore, nelle installazioni silenziose, altrimenti non avvia nulla).
      */
     fun comando(installatore: File): List<String> =
-        listOf(installatore.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS")
+        listOf(installatore.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RIAPRI=1")
 }
