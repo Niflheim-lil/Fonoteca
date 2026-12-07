@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import it.fonoteca.Registro
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +19,8 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * Le impostazioni che esistono solo sul PC (il volume dell'app e, dalla W11, la finestra ricordata con le sue scelte, dalla
- * W12a anche i tasti multimediali presi), nello stesso DataStore delle Preferenze
+ * W12a anche i tasti multimediali presi, dalla fase 4 l'ora dell'ultimo controllo degli aggiornamenti), nello stesso
+ * DataStore delle Preferenze
  * comuni, con chiavi che il telefono non conosce: niente tabelle nuove, niente secondo file. Una copia di sicurezza del
  * telefono non le porta e non le tocca.
  */
@@ -73,6 +75,12 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
         }
     }
 
+    /** L'ora (ms) dell'ultimo controllo degli aggiornamenti riuscito; 0 la prima volta o se il file è illeggibile. */
+    suspend fun ultimoControlloAggiornamenti(): Long =
+        try { ds.data.first()[kUltimoControllo] ?: 0L } catch (e: Exception) { Registro.w("Impostazioni", "ultimo controllo illeggibile", e); 0L }
+
+    suspend fun segnaControlloAggiornamenti(ms: Long) { ds.edit { it[kUltimoControllo] = ms } }
+
     private fun <T> MutablePreferences.metti(k: Preferences.Key<T>, v: T?) { if (v == null) remove(k) else set(k, v) }
 
     private val kX = intPreferencesKey("pc_finestra_x")
@@ -88,6 +96,7 @@ class ImpostazioniPc(private val ds: DataStore<Preferences>, ambito: CoroutineSc
     private val kChiudiNelVassoio = booleanPreferencesKey("pc_chiudi_nel_vassoio")
     private val kMotoreGrafico = stringPreferencesKey("pc_motore_grafico")
     private val kPrendiTasti = booleanPreferencesKey("pc_prendi_tasti_multimediali")
+    private val kUltimoControllo = longPreferencesKey("pc_aggiornamenti_ultimo_controllo")
 
     /** Scrive subito quello che resta da scrivere (all'uscita, prima di chiudere l'ambito). */
     fun scriviOra() {

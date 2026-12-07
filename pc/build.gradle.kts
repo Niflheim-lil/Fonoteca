@@ -259,6 +259,21 @@ compose.desktop {
     }
 }
 
+// L'indirizzo degli aggiornamenti del PC (fase 4), come AGGIORNAMENTI_URL dell'APK: dalla variabile
+// FONOTECA_AGGIORNAMENTI_URL del rilascio; in locale vuoto, cioè controllo spento. Una risorsa del jar del PC.
+val indirizzoAggiornamenti = providers.environmentVariable("FONOTECA_AGGIORNAMENTI_URL").orElse("")
+val risorseAggiornamenti = tasks.register("risorseAggiornamenti") {
+    val cartella = layout.buildDirectory.dir("generated/aggiornamenti")
+    inputs.property("indirizzo", indirizzoAggiornamenti)
+    outputs.dir(cartella)
+    doLast {
+        val file = cartella.get().file("brotify-aggiornamenti.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText("indirizzo=${indirizzoAggiornamenti.get()}\n")
+    }
+}
+sourceSets.main { resources.srcDir(risorseAggiornamenti) }
+
 // `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST`: le proprietà brotify.* e skiko.* della
 // riga di comando arrivano al programma. run e runRelease del plugin Compose sono prove come installDist: senza
 // brotify.installato (che il plugin passa anche a loro), così senza -Dbrotify.dati la cartella resta Brotify-prova.

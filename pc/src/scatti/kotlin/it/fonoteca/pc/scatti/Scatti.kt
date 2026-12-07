@@ -84,7 +84,10 @@ fun main(args: Array<String>) {
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()
-                    ScenaSenzaSchermo(m.l, m.a, d) { RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, contenuto = contenuto) }.use { scena ->
+                    val aggiornatore = s.aggiornatore(servizi.versione)
+                    ScenaSenzaSchermo(m.l, m.a, d) {
+                        RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, aggiornatore = aggiornatore, contenuto = contenuto)
+                    }.use { scena ->
                         s.prepara(scena, copia, cartella)
                         scena.fotogrammaAssestato().use { it.salvaPng(file) }
                     }

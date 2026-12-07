@@ -86,7 +86,8 @@ class TestiVisibiliPcTest {
             servizi.soundCloudDiProva(s.soundCloudCollegato)
             SuonoDiScena(cartella, s.conBrano).use { suono ->
                 ScenaSenzaSchermo(l, a, 1f) {
-                    RadicePc(servizi, avvisi, copia, suono.finestra, finestra = s.finestraPc(), tasti = s.tasti(), contenuto = s.contenuto(avvisi))
+                    RadicePc(servizi, avvisi, copia, suono.finestra, finestra = s.finestraPc(), tasti = s.tasti(),
+                        aggiornatore = s.aggiornatore(servizi.versione), contenuto = s.contenuto(avvisi))
                 }.use { scena ->
                     s.prepara(scena, copia, cartella)
                     scena.assesta()

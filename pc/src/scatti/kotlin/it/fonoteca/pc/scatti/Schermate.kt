@@ -28,6 +28,11 @@ import it.fonoteca.pc.ui.StatoGuscioPc
 import it.fonoteca.pc.ui.TestiFinestraPc
 import it.fonoteca.pc.ui.TestiTastiPc
 import it.fonoteca.pc.FinestraSalvata
+import it.fonoteca.pc.aggiornamenti.AggiornatorePc
+import it.fonoteca.pc.aggiornamenti.FlussoInstallatore
+import it.fonoteca.pc.aggiornamenti.RilascioPc
+import it.fonoteca.pc.aggiornamenti.SorgenteAggiornamenti
+import it.fonoteca.pc.aggiornamenti.TestiAggiornamentiPc
 import it.fonoteca.pc.multimedia.EsitoTasti
 import it.fonoteca.pc.multimedia.TastiMultimediali
 import it.fonoteca.pc.multimedia.TastoMedia
@@ -132,7 +137,11 @@ enum class SchermataScatto(val nome: String) {
     /** Non riuscita dopo tutti i tentativi. */
     IMPORTA_NON_RIUSCITA("importa non riuscita"),
     /** Interrotta con Interrompi. */
-    IMPORTA_INTERROTTA("importa interrotta");
+    IMPORTA_INTERROTTA("importa interrotta"),
+    /** Fase 4: le Impostazioni scorse fino alla sezione Aggiornamenti, dopo "Controlla adesso" (già l'ultima versione). */
+    IMPOSTAZIONI_AGGIORNAMENTI("impostazioni aggiornamenti"),
+    /** L'avviso all'apertura con una versione più nuova, sopra la Home. */
+    AGGIORNAMENTO("aggiornamento");
 
     /** Le scene della pagina Importa, con il loro lavoro dell'importazione (ImportaDiScena). */
     val importa: Boolean get() = name.startsWith("IMPORTA")
@@ -149,7 +158,7 @@ enum class SchermataScatto(val nome: String) {
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
-        HOME, LETTORE, FRECCE_FILA -> StatoGuscioPc(Scheda.HOME)
+        HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO -> StatoGuscioPc(Scheda.HOME)
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
         LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
@@ -158,7 +167,7 @@ enum class SchermataScatto(val nome: String) {
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
-        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA ->
+        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         IMPORTA, IMPORTA_RETE, IMPORTA_IN_CORSO, IMPORTA_PAUSA, IMPORTA_SOSPESA, IMPORTA_FATTA, IMPORTA_ELENCHI, IMPORTA_LINK,
         IMPORTA_RICONTROLLATA, IMPORTA_NON_RIUSCITA, IMPORTA_INTERROTTA ->
@@ -197,6 +206,16 @@ enum class SchermataScatto(val nome: String) {
     )
 
     /**
+     * Gli aggiornamenti della foto, senza rete: per la sezione un GitHub finto con la versione installata come ultima,
+     * per l'avviso uno spento con una versione più nuova già trovata; per le altre uno spento.
+     */
+    fun aggiornatore(versione: String): AggiornatorePc = when (this) {
+        IMPOSTAZIONI_AGGIORNAMENTI -> AggiornatorePc(versione, GitHubFinto(versione), File(System.getProperty("java.io.tmpdir")), { 0L }, {})
+        AGGIORNAMENTO -> AggiornatorePc.spento(versione).apply { trovato.value = RILASCIO_FINTO }
+        else -> AggiornatorePc.spento(versione)
+    }
+
+    /**
      * Dopo la prima composizione: per i risultati della ricerca, una ricerca già fatta nel ViewModel di Cerca (che la
      * prima composizione ha già creato vuoto); per la copia, un salvataggio vero di [copia] nella [cartella] (in
      * un file dal nome fisso, così la foto non cambia con la data) e la pagina scorsa fino alla sezione.
@@ -216,6 +235,14 @@ enum class SchermataScatto(val nome: String) {
             IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI -> scena.scorriFinoA(TestiTastiPc.stato(true))
             IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO -> scena.scorriFinoA("SOUNDCLOUD")
             IMPOSTAZIONI_IMPORTA -> scena.scorriFinoA("Importa da Spotify")
+            IMPOSTAZIONI_AGGIORNAMENTI -> {
+                scena.scorriFinoA(TestiAggiornamentiPc.SPIEGAZIONE)
+                // Nella striscia le Impostazioni non si vedono: niente da premere.
+                if (TestiAggiornamentiPc.CONTROLLA in scena.testi()) {
+                    scena.clicSu(TestiAggiornamentiPc.CONTROLLA)
+                    scena.assesta()
+                }
+            }
             IMPORTA_ELENCHI -> {
                 ImportaDiScena.attesa(this)
                 scena.assesta()
@@ -313,6 +340,16 @@ private val EP = Album("MPREbfinto2", "Lontano dal centro", "I Segnali Lontani",
 
 val ALBUM_FINTO = Destinazione.DiAlbum(ALBUM.id, ALBUM)
 val ARTISTA_FINTO = Destinazione.DiArtista(ARTISTA.id, ARTISTA.nome)
+
+/** La versione più nuova dell'avviso nelle foto: novità su due righe, installatore con dimensione e impronta. */
+val RILASCIO_FINTO = RilascioPc("0.11.0", "Novità: la finestra ricorda il volume di ogni brano.\nPiù veloce l'apertura della Libreria.",
+    "finto://Brotify-Setup-0.11.0.exe", 84_000_000, "0".repeat(64))
+
+/** GitHub finto della foto della sezione: l'ultimo rilascio è la versione installata. Nessun file da far arrivare. */
+private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti {
+    override fun ultimo() = """{"tag_name":"v$versione","assets":[{"name":"Brotify-Setup-$versione.exe","browser_download_url":"finto://x","size":1}]}"""
+    override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
+}
 
 /** "Prova riordinata", la playlist propria del database di prova del comune (quattro brani). */
 val PLAYLIST_DI_PROVA = Destinazione.DiPlaylistLocale(1)

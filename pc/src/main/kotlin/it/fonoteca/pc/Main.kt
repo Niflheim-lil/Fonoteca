@@ -24,6 +24,7 @@ import coil3.SingletonImageLoader
 import it.fonoteca.Marchio
 import it.fonoteca.Registro
 import it.fonoteca.dati.brano
+import it.fonoteca.pc.aggiornamenti.aggiornatoreDelPc
 import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.MemoriaLettore
 import it.fonoteca.pc.lettore.RadioPc
@@ -82,6 +83,7 @@ import kotlinx.coroutines.runBlocking
  * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
  * notifica (Apri, Play/Pausa, Successivo, Esci); Esci chiude come la X, la X può invece nascondere la finestra.
  * Dalla W12a i tasti multimediali: i controlli di Windows (riquadro del volume) e, se scelto, i tasti presi alle altre app.
+ * Dalla fase 4 gli aggiornamenti da GitHub, solo nel programma installato (brotify.installato).
  */
 fun main(argomenti: Array<String>) {
     val exe = ArgomentiExe.leggi(argomenti)
@@ -136,6 +138,9 @@ fun main(argomenti: Array<String>) {
     val azioni = AzioniFinestraPc(guscio, copia, suono, risolutoreDiProva, fotogrammi, finestraPc, tasti,
         cambiaDissolvenza = { s -> servizi.preferenze.salvaAudio(servizi.preferenze.audio.first().copy(dissolvenzaSecondi = s)) },
     ) { chiave -> servizi.db.brani().trova(chiave)?.brano() }
+    // Gli aggiornamenti (fase 4): accesi solo nel programma installato; "Aggiorna e riavvia" chiude come la X.
+    val aggiornatore = aggiornatoreDelPc(cartella, servizi.versione, servizi.impostazioniPc::ultimoControlloAggiornamenti,
+        servizi.impostazioniPc::segnaControlloAggiornamenti, chiudi = azioni::esci) { Registro.i("Aggiornamenti", it) }
     val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
     val vassoio = isTraySupported
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
@@ -201,7 +206,7 @@ fun main(argomenti: Array<String>) {
                 val ferma = finestraFerma(stato, window)
                 SideEffect { azioni.ferma = ferma }
                 Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
-                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti) {
+                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti, aggiornatore) {
                         GuscioPc(guscio, avvisi, allarga = azioni::allarga, finestra = finestraPc)
                     }
                 }
