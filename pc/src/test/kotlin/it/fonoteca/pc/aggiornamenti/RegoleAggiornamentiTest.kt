@@ -29,6 +29,19 @@ class RegoleAggiornamentiTest {
         assertTrue(piuNuova("0.9.0-anteprima1", "0.8.2"))
     }
 
+    /**
+     * La versione dei build locali (0.0.0-sviluppo, senza FONOTECA_VERSION_NAME): ogni rilascio vero è più nuovo, lei non
+     * lo è mai di niente. Non conta in pratica: in locale l'indirizzo è vuoto e il controllo resta spento.
+     */
+    @Test fun versioneDiSviluppo() {
+        assertTrue(piuNuova("0.10.0", "0.0.0-sviluppo"))
+        assertTrue(piuNuova("0.0.1-anteprima1", "0.0.0-sviluppo"))
+        assertFalse(piuNuova("0.0.0-sviluppo", "0.0.0-sviluppo"))
+        assertFalse(piuNuova("0.0.0-sviluppo", "0.10.0"))
+        assertFalse(piuNuova("0.0.0-sviluppo", "0.0.0"))
+        assertNull(sceltaSorgente(true, "", null, File("C:/Utenti/x/AppData/Roaming/Brotify")).sorgente)
+    }
+
     private val impronta = "a".repeat(64)
 
     @Test fun letturaRilascioGitHub() {

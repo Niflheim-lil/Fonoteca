@@ -43,4 +43,20 @@ class ArgomentiExeTest {
         val dati = ArgomentiExe.leggi(arrayOf("--dati=D:\\prova")).proprieta["brotify.dati"]
         assertEquals(java.io.File("D:\\prova"), cartellaDati(dati, "C:\\Utenti\\x\\AppData\\Roaming", installato = true))
     }
+
+    /**
+     * --aggiornamenti-prova= porta la sorgente di prova degli aggiornamenti a Brotify.exe (Windows Sandbox, Y7), ma vale
+     * solo insieme a --dati= di prova: senza, l'exe installato usa i dati veri e la cartella di prova si ignora.
+     */
+    @Test fun sorgenteDiProvaSoloConDatiDiProva() {
+        val appData = "C:\\Utenti\\x\\AppData\\Roaming"
+        val conDati = ArgomentiExe.leggi(arrayOf("--dati=$appData\\Brotify-prova\\Y7-1", "--aggiornamenti-prova=C:\\esiti\\aggiornamento"))
+        assertEquals("C:\\esiti\\aggiornamento", conDati.proprieta["brotify.aggiornamenti.prova"])
+        assertTrue(conDati.rifiutati.isEmpty())
+        fun sorgente(a: ArgomentiExe) = it.fonoteca.pc.aggiornamenti.sceltaSorgente(
+            true, "", a.proprieta["brotify.aggiornamenti.prova"], cartellaDati(a.proprieta["brotify.dati"], appData, installato = true),
+        ).sorgente
+        assertTrue(sorgente(conDati) is it.fonoteca.pc.aggiornamenti.SorgenteCartella)
+        assertEquals(null, sorgente(ArgomentiExe.leggi(arrayOf("--aggiornamenti-prova=C:\\esiti\\aggiornamento"))))
+    }
 }

@@ -3,7 +3,9 @@ package it.fonoteca.pc
 /**
  * Gli argomenti della riga di comando di Brotify (fase 4). Brotify.exe passa al programma gli argomenti ma non le -D,
  * quindi le proprietà che servono alle prove hanno un argomento gemello: `--dati=<cartella>` (brotify.dati),
- * `--esci-dopo=<secondi>` (brotify.esciDopo) e `--motore-grafico=<SOFTWARE_FAST|OPENGL|...>` (skiko.renderApi).
+ * `--esci-dopo=<secondi>` (brotify.esciDopo), `--motore-grafico=<SOFTWARE_FAST|OPENGL|...>` (skiko.renderApi) e
+ * `--aggiornamenti-prova=<cartella>` (brotify.aggiornamenti.prova: la sorgente di prova degli aggiornamenti per Windows
+ * Sandbox, che vale solo con i dati in una cartella di prova, sceltaSorgente).
  * [proprieta] sono le proprietà di sistema da impostare prima di tutto il resto (se un argomento si ripete vince
  * l'ultimo); [sconosciuti] gli altri argomenti, che finiscono solo nel registro. [rifiutati] sono quelli che
  * sembrano una cartella dei dati o una -D ma non valgono ("--dati=" vuoto, "--dati", "-Dbrotify.dati=..."): il
@@ -17,6 +19,7 @@ class ArgomentiExe(val proprieta: Map<String, String>, val sconosciuti: List<Str
             "--dati=" to "brotify.dati",
             "--esci-dopo=" to "brotify.esciDopo",
             "--motore-grafico=" to RENDER_API,
+            "--aggiornamenti-prova=" to "brotify.aggiornamenti.prova",
         )
 
         fun leggi(argomenti: Array<String>): ArgomentiExe {

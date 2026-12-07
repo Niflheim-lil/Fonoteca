@@ -112,13 +112,18 @@ configurations.configureEach {
 /**
  * Solo Windows anche dentro i jar (fase 4): JNA e lo SQLite incluso portano le librerie native di tutti i sistemi
  * (Linux, macOS, AIX, BSD, Solaris: circa 10 MB). Nei jar che ne hanno, le librerie che non sono DLL si tolgono; le
- * classi e le DLL restano uguali, il nome del jar anche (il Class-Path di pc.jar lo usa).
+ * classi e le DLL restano uguali, il nome del jar anche (il Class-Path di pc.jar lo usa). I gusci [vuoto] non entrano:
+ * quelli JetBrains di lifecycle-runtime-compose (2.9.6) e navigationevent-compose (1.1.0) per desktop hanno lo stesso
+ * nome dei jar androidx che portano il codice (2.11.1 e 1.1.1, le versioni che Gradle sceglie) e nel pacchetto
+ * sembravano due versioni della stessa libreria. Restano nel grafo (portano loro la dipendenza dai jar androidx):
+ * comune e APK non cambiano.
  */
 abstract class SoloLibrerieWindows : TransformAction<TransformParameters.None> {
     @get:InputArtifact abstract val jar: Provider<FileSystemLocation>
 
     override fun transform(uscite: TransformOutputs) {
         val entrata = jar.get().asFile
+        if (vuoto(entrata)) return
         val nativa = Regex("""\.(so|dylib|jnilib)$""")
         if (ZipFile(entrata).use { z -> z.entries().asSequence().none { nativa.containsMatchIn(it.name) } }) {
             uscite.file(jar)
@@ -134,6 +139,14 @@ abstract class SoloLibrerieWindows : TransformAction<TransformParameters.None> {
                 }
             }
         }
+    }
+
+    companion object {
+        private val INTESTAZIONE = Regex("""^META-INF/(MANIFEST\.MF|[^/]*\.kotlin_module|(.*/)?LICENSE[^/]*)$""")
+
+        /** Un guscio: un jar senza classi né risorse, con il solo manifest, il .kotlin_module e la licenza. */
+        fun vuoto(jar: File): Boolean =
+            ZipFile(jar).use { z -> z.entries().asSequence().filterNot { it.isDirectory }.all { INTESTAZIONE.matches(it.name) } }
     }
 }
 val soloWindows: Attribute<Boolean> = Attribute.of("it.fonoteca.soloWindows", Boolean::class.javaObjectType)
@@ -171,10 +184,11 @@ val principale: String = providers.gradleProperty("principaleBrotify").getOrElse
 
 // cmd di Windows non legge righe oltre 8191 caratteri: con 79 jar e una cartella lunga il CLASSPATH di pc.bat le
 // supera e il programma non parte. Lo script porta solo pc.jar, che elenca gli altri jar di lib nel suo manifest, nello
-// stesso ordine di prima. I nomi si leggono dai jar originali: SoloLibrerieWindows non li cambia, e così pc.jar non
-// aspetta di ripulire i jar.
+// stesso ordine di prima. I nomi si leggono dai jar originali: SoloLibrerieWindows non li cambia (e i gusci vuoti che
+// toglie non si elencano), e così pc.jar non aspetta di ripulire i jar.
 val percorsoClassi = configurations.runtimeClasspath.map { c ->
-    c.incoming.artifactView { attributes { attribute(soloWindows, false) } }.files.joinToString(" ") { it.name }
+    c.incoming.artifactView { attributes { attribute(soloWindows, false) } }.files
+        .filterNot(SoloLibrerieWindows::vuoto).joinToString(" ") { it.name }
 }
 tasks.jar {
     inputs.property("percorsoClassi", percorsoClassi)

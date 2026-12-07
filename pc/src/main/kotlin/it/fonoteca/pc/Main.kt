@@ -77,7 +77,8 @@ import kotlinx.coroutines.runBlocking
  * secondo avvio porta avanti la finestra della prima ed esce), cartella dei dati (-Dbrotify.dati, predefinita
  * %APPDATA%\Brotify-prova, %APPDATA%\Brotify per Brotify.exe installato), registro su file, NewPipe con il Vigile,
  * servizi, copertine e suono. -Dbrotify.esciDopo=<secondi> chiude da sola l'app (prova di fumo). Dalla fase 4 gli
- * [argomenti] --dati=, --esci-dopo= e --motore-grafico= valgono come le proprietà (Brotify.exe non passa le -D).
+ * [argomenti] --dati=, --esci-dopo=, --motore-grafico= e --aggiornamenti-prova= valgono come le proprietà (Brotify.exe
+ * non passa le -D).
  * All'uscita, comunque avvenga, la coda si salva, il suono si chiude e una riga dice le richieste a YouTube di questa
  * sessione. Dalla W11 la finestra riparte com'era (misura e posizione, se lo
  * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
