@@ -1,7 +1,7 @@
 Programmi di terzi che Brotify usa e distribuisce
 Questi sono i programmi e le librerie di altri autori che porta con sé, con la
 loro licenza. I testi completi delle licenze stanno in questa stessa cartella: LGPL-3.0.txt, GPL-3.0.txt,
-Apache-2.0.txt e MIT.txt. I caratteri hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt).
+MPL-2.0.txt, Apache-2.0.txt, MIT.txt e BSD-3-Clausole.txt. I caratteri hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt).
 
 FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 (testo: LGPL-3.0.txt)
   Decodifica e fa suonare i brani. Si usa la compilazione per Windows del progetto bytedeco (JavaCV), versione 8.1.2.
@@ -11,7 +11,7 @@ FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 (testo: LGPL-3.0.
 NewPipe Extractor, licenza GPL versione 3 (testo: GPL-3.0.txt)
   Trova i brani e i loro indirizzi su YouTube e SoundCloud. Sorgente: https://github.com/TeamNewPipe/NewPipeExtractor
 
-JavaMediaTransportControls (JMTC) e la sua libreria SMTCAdapter.dll, licenza MIT (testo: MIT.txt)
+JavaMediaTransportControls (JMTC, di Selemba) e la sua libreria SMTCAdapter.dll, licenza MIT (testo: MIT.txt)
   Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera).
   Sorgente: https://github.com/Selemba1000/JavaMediaTransportControls
 
@@ -23,9 +23,25 @@ Compose Multiplatform e Skiko (JetBrains), licenza Apache 2.0 (testo: Apache-2.0
 
 OkHttp (Square), Coil, kotlinx.coroutines e kotlinx.serialization, librerie AndroidX di Room, DataStore e ciclo di vita,
 licenza Apache 2.0 (testo: Apache-2.0.txt)
-  Rete, copertine, lavoro in parallelo, lettura dei dati e archivio dei brani.
+  Rete, copertine, lavoro in parallelo, lettura dei dati e raccolta dei brani.
 
 Kotlin e la sua libreria standard (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+
+Rhino (Mozilla), licenza Mozilla Public License 2.0 (testo: MPL-2.0.txt)
+  Esegue i piccoli programmi JavaScript che NewPipe Extractor usa per leggere YouTube. Brotify lo usa senza modificarlo.
+  Il codice sorgente di Rhino, che resta disponibile sotto la stessa licenza: https://github.com/mozilla/rhino
+
+Protocol Buffers (protobuf-javalite, Google), licenza BSD a 3 clausole (testo e copyright: BSD-3-Clausole.txt)
+  Lo usa DataStore per salvare le impostazioni. Sorgente: https://github.com/protocolbuffers/protobuf
+
+jsoup (Jonathan Hedley), licenza MIT (testo e copyright: MIT.txt)
+  Legge le pagine web per NewPipe Extractor. Sorgente: https://github.com/jhy/jsoup
+
+nanojson (Mike Mastracci, con la copia di TeamNewPipe), licenza MIT o Apache 2.0, a scelta (Apache-2.0.txt)
+  Legge i dati in formato JSON per NewPipe Extractor. Sorgente: https://github.com/mmastrac/nanojson
+
+JSR 305 (jsr305, annotazioni per Java), licenza BSD a 3 clausole (testo e copyright: BSD-3-Clausole.txt)
+  Annotazioni usate da alcune librerie; non fa nulla a programma acceso.
 
 SQLite, di pubblico dominio (nessuna licenza da riportare)
   Il database dei brani. Sito: https://www.sqlite.org

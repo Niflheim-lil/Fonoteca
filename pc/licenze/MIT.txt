@@ -1,6 +1,7 @@
 MIT License
 
-Copyright (c) gli autori di JavaMediaTransportControls (JMTC)
+Copyright (c) 2023 Selemba (JavaMediaTransportControls e SMTCAdapter.dll)
+Copyright (c) 2009-2026 Jonathan Hedley (jsoup)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

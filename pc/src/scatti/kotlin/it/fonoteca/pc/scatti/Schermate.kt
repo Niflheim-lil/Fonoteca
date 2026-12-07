@@ -97,7 +97,7 @@ enum class SchermataScatto(val nome: String) {
     TESTO_ACCANTO("testo accanto"),
     /** Le Impostazioni scorse fino alla sezione Finestra del PC (puntina, area di notifica, motore grafico). */
     IMPOSTAZIONI_FINESTRA("impostazioni finestra"),
-    /** Le Impostazioni in fondo, con le licenze dei caratteri aperte nelle Informazioni. */
+    /** Le Impostazioni in fondo, con aperte nelle Informazioni le licenze dei caratteri e i programmi di terzi. */
     INFORMAZIONI("informazioni"),
     /** Le Impostazioni scorse fino ai tasti multimediali, con i controlli di Windows attivi e la scelta spenta. */
     IMPOSTAZIONI_TASTI("impostazioni tasti"),
@@ -239,6 +239,9 @@ enum class SchermataScatto(val nome: String) {
                 if (TestiFinestraPc.LICENZE in scena.testi()) {
                     scena.clicSu(TestiFinestraPc.LICENZE)
                     scena.scorriFinoA(TestiFinestraPc.LICENZE)
+                    scena.scorriFinoA(TestiFinestraPc.TERZE_PARTI)
+                    scena.clicSu(TestiFinestraPc.TERZE_PARTI)
+                    scena.scorriFinoA(TestiFinestraPc.TERZE_PARTI)
                 }
             }
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta

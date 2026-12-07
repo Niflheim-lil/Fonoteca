@@ -52,12 +52,25 @@ class IconaTest {
 
     @Test fun leLicenzeDiTerziSonoNelPacchetto() {
         val cartella = File("licenze")
-        listOf("TERZE-PARTI.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "Apache-2.0.txt", "MIT.txt").forEach {
+        listOf("TERZE-PARTI.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "MPL-2.0.txt", "Apache-2.0.txt", "MIT.txt", "BSD-3-Clausole.txt").forEach {
             assertTrue("manca licenze/$it", File(cartella, it).length() > 500)
         }
         assertTrue("GNU LESSER GENERAL PUBLIC LICENSE" in File(cartella, "LGPL-3.0.txt").readText())
         assertTrue("GNU GENERAL PUBLIC LICENSE" in File(cartella, "GPL-3.0.txt").readText())
         assertTrue("Apache License" in File(cartella, "Apache-2.0.txt").readText())
         assertTrue("MIT License" in File(cartella, "MIT.txt").readText())
+        assertTrue("Mozilla Public License Version 2.0" in File(cartella, "MPL-2.0.txt").readText())
+        assertTrue("Redistributions in binary form" in File(cartella, "BSD-3-Clausole.txt").readText())
+        val elenco = File(cartella, "TERZE-PARTI.txt").readText()
+        listOf("Rhino", "protobuf-javalite", "jsoup", "nanojson", "jsr305").forEach { assertTrue("$it manca in TERZE-PARTI.txt", it in elenco) }
+    }
+
+    /** Le Informazioni leggono l'elenco dal jar del PC: se processResources non portasse più la cartella licenze la voce sparirebbe in silenzio. */
+    @Test fun leLicenzeDiTerziSonoNelJarDelPc() {
+        listOf("TERZE-PARTI.txt", "MPL-2.0.txt", "BSD-3-Clausole.txt").forEach {
+            val flusso = IconaTest::class.java.getResourceAsStream("/licenze/$it")
+            assertTrue("manca /licenze/$it nel classpath", flusso != null)
+            flusso?.close()
+        }
     }
 }
