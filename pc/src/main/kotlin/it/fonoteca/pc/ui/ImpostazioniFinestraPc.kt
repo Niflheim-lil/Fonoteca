@@ -73,8 +73,9 @@ object LicenzeCaratteri {
 }
 
 /**
- * L'elenco dei programmi di terzi con la loro licenza (FFmpeg, NewPipe Extractor, JMTC, JNA, Compose...), dal file
- * TERZE-PARTI.txt: i testi completi (LGPL v3, GPL v3, Apache 2.0, MIT) stanno nella cartella licenze del pacchetto.
+ * L'elenco dei programmi di terzi con la loro licenza (FFmpeg, NewPipe Extractor, SMTCAdapter.dll, JNA, Compose...),
+ * dal file TERZE-PARTI.txt: i testi completi (LGPL v3, GPL v3, Apache 2.0, MIT) stanno nella cartella licenze del
+ * pacchetto.
  */
 object LicenzeTerzeParti {
     val testo: String? by lazy { testoLicenza("TERZE-PARTI.txt") }
