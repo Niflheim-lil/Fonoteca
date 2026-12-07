@@ -105,9 +105,13 @@ tasks.startScripts { classpath = files(tasks.jar) }
 
 // Le licenze dei caratteri (SIL OFL 1.1, clausola 2: il testo va con ogni copia dei 20 TTF che il jar del comune porta):
 // gli stessi file dell'APK, nella cartella licenze del pacchetto e nel jar del PC, da cui le Informazioni le mostrano.
-// Nei testi il nome del programma è quello dell'interfaccia.
+// Nei testi il nome del programma è quello dell'interfaccia. Con loro vanno le licenze dei programmi di terzi
+// (licenze/TERZE-PARTI.txt e i testi LGPL v3, GPL v3, Apache 2.0, MIT): la cartella pc/licenze, che prende anche il
+// plugin del pacchetto con Java incluso.
 val licenzeCaratteri = project(":app").layout.projectDirectory.dir("src/main/assets/licenze")
+val licenzeTerzeParti = layout.projectDirectory.dir("licenze")
 fun CopySpec.licenze() {
+    from(licenzeTerzeParti) { into("licenze") }
     from(licenzeCaratteri) {
         into("licenze")
         filteringCharset = "UTF-8"
@@ -145,6 +149,19 @@ tasks.register<JavaExec>("scatti") {
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(foto.get()) + filtri.mapNotNull { (nome, valore) -> valore.orNull?.let { "$nome=$it" } }
     })
+}
+
+/**
+ * L'icona del programma: `gradlew :pc:icona` riscrive installatore/Brotify.ico dal disegno di IconaBrotify. Il file è
+ * nel repository (plugin del pacchetto, installatore e collegamenti lo prendono da lì): si rigenera solo se il disegno cambia.
+ */
+tasks.register<JavaExec>("icona") {
+    group = "distribution"
+    description = "Disegna IconaBrotify a 16, 20, 24, 32, 40, 48, 64 e 256 px e scrive pc/installatore/Brotify.ico."
+    classpath = scatti.runtimeClasspath
+    mainClass.set("it.fonoteca.pc.scatti.GeneraIconaKt")
+    jvmArgs("-Djava.awt.headless=true")
+    args(layout.projectDirectory.file("installatore/Brotify.ico").asFile.absolutePath)
 }
 
 /**

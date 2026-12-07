@@ -27,6 +27,7 @@ object TestiFinestraPc {
     const val PRIMO_PIANO = "Sempre in primo piano"
     const val VASSOIO = "Chiudi nell'area di notifica"
     const val LICENZE = "Licenze dei caratteri"
+    const val TERZE_PARTI = "Programmi di terzi"
 
     fun motore(m: MotoreGrafico): Pair<String, String> = when (m) {
         MotoreGrafico.AUTOMATICO -> "Automatico" to "Direct3D, il più veloce: va bene quasi sempre."
@@ -56,27 +57,43 @@ fun SezioneFinestraPc(finestra: FinestraPc, vassoio: Boolean) {
     }
 }
 
+/** Un testo del pacchetto (cartella licenze, dal jar del PC), letto una volta sola; null se manca. */
+private fun testoLicenza(nome: String): String? =
+    LicenzeCaratteri::class.java.getResourceAsStream("/licenze/$nome")?.use { it.readBytes().toString(Charsets.UTF_8).trim() }
+
 /**
  * I testi delle licenze dei caratteri (SIL Open Font License 1.1: il testo va con ogni copia), dal jar del PC: gli
  * stessi file della cartella licenze del pacchetto. null se mancano.
  */
 object LicenzeCaratteri {
     val testo: String? by lazy {
-        val parti = listOf("CARATTERI.txt", "OFL-Oxanium.txt").map { nome ->
-            LicenzeCaratteri::class.java.getResourceAsStream("/licenze/$nome")?.use { it.readBytes().toString(Charsets.UTF_8).trim() } ?: return@lazy null
-        }
+        val parti = listOf("CARATTERI.txt", "OFL-Oxanium.txt").map { testoLicenza(it) ?: return@lazy null }
         parti.joinToString("\n\n")
     }
 }
 
-/** In fondo alle Informazioni, solo sul PC: le licenze dei caratteri, aperte con un clic come il diario dell'accesso. */
+/**
+ * L'elenco dei programmi di terzi con la loro licenza (FFmpeg, NewPipe Extractor, JMTC, JNA, Compose...), dal file
+ * TERZE-PARTI.txt: i testi completi (LGPL v3, GPL v3, Apache 2.0, MIT) stanno nella cartella licenze del pacchetto.
+ */
+object LicenzeTerzeParti {
+    val testo: String? by lazy { testoLicenza("TERZE-PARTI.txt") }
+}
+
+/** Un testo lungo aperto con un clic sotto la sua riga, come il diario dell'accesso. */
 @Composable
-fun InformazioniPc() {
-    val testo = LicenzeCaratteri.testo ?: return
+private fun RigaLicenze(titolo: String, sottotitolo: String, testo: String) {
     var aperto by remember { mutableStateOf(false) }
-    RigaApri(TestiFinestraPc.LICENZE, if (aperto) TESTI_PC.chiudiDiario else "Tutti liberi, con licenza SIL Open Font License 1.1") { aperto = !aperto }
+    RigaApri(titolo, if (aperto) TESTI_PC.chiudiDiario else sottotitolo) { aperto = !aperto }
     if (aperto) {
         Text(testo, style = TextStyle(fontFamily = Caratteri.jetbrainsMono, fontSize = 11.sp, color = LocalTema.current.colori.testoTenue),
             modifier = Modifier.padding(bottom = 8.dp))
     }
+}
+
+/** In fondo alle Informazioni, solo sul PC: le licenze dei caratteri e quelle dei programmi di terzi. */
+@Composable
+fun InformazioniPc() {
+    LicenzeCaratteri.testo?.let { RigaLicenze(TestiFinestraPc.LICENZE, "Tutti liberi, con licenza SIL Open Font License 1.1", it) }
+    LicenzeTerzeParti.testo?.let { RigaLicenze(TestiFinestraPc.TERZE_PARTI, "FFmpeg, NewPipe Extractor e le altre librerie, con le loro licenze", it) }
 }

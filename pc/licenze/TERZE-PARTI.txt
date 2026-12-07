@@ -1,0 +1,35 @@
+Programmi di terzi che Brotify usa e distribuisce
+Questi sono i programmi e le librerie di altri autori che porta con sé, con la
+loro licenza. I testi completi delle licenze stanno in questa stessa cartella: LGPL-3.0.txt, GPL-3.0.txt,
+Apache-2.0.txt e MIT.txt. I caratteri hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt).
+
+FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 (testo: LGPL-3.0.txt)
+  Decodifica e fa suonare i brani. Si usa la compilazione per Windows del progetto bytedeco (JavaCV), versione 8.1.2.
+  Il codice sorgente e le istruzioni per ricostruirla: https://github.com/bytedeco/javacpp-presets (cartella ffmpeg)
+  e https://ffmpeg.org/download.html. Brotify lo avvia come programma separato e non lo modifica.
+
+NewPipe Extractor, licenza GPL versione 3 (testo: GPL-3.0.txt)
+  Trova i brani e i loro indirizzi su YouTube e SoundCloud. Sorgente: https://github.com/TeamNewPipe/NewPipeExtractor
+
+JavaMediaTransportControls (JMTC) e la sua libreria SMTCAdapter.dll, licenza MIT (testo: MIT.txt)
+  Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera).
+  Sorgente: https://github.com/Selemba1000/JavaMediaTransportControls
+
+JNA (Java Native Access), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Chiama le funzioni di Windows dal programma. Sorgente: https://github.com/java-native-access/jna
+
+Compose Multiplatform e Skiko (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Disegnano la finestra. Sorgente: https://github.com/JetBrains/compose-multiplatform e https://github.com/JetBrains/skiko
+
+OkHttp (Square), Coil, kotlinx.coroutines e kotlinx.serialization, librerie AndroidX di Room, DataStore e ciclo di vita,
+licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Rete, copertine, lavoro in parallelo, lettura dei dati e archivio dei brani.
+
+Kotlin e la sua libreria standard (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+
+SQLite, di pubblico dominio (nessuna licenza da riportare)
+  Il database dei brani. Sito: https://www.sqlite.org
+
+Java (OpenJDK, distribuzione Eclipse Temurin), licenza GPL versione 2 con eccezione Classpath
+  Il pacchetto per Windows include una copia ridotta di Java: i suoi avvisi di licenza stanno nella cartella legal
+  dentro la cartella runtime del programma.

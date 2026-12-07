@@ -752,6 +752,14 @@ class FinestraTest {
             val licenze = s.testi().single { "SIL OPEN FONT LICENSE" in it }
             assertTrue(licenze.startsWith("Caratteri incorporati in Brotify"))
             assertFalse("nel PC non compare il vecchio nome", "Fonoteca" in licenze)
+
+            // Y3: sotto i caratteri, l'elenco dei programmi di terzi con le loro licenze.
+            assertTrue(TestiFinestraPc.TERZE_PARTI in s.testi())
+            s.clicSu(TestiFinestraPc.TERZE_PARTI)
+            s.assesta()
+            val terze = s.testi().single { "NewPipe Extractor" in it && "LGPL" in it }
+            assertTrue("FFmpeg" in terze && "GPL versione 3" in terze && "MIT.txt" in terze)
+            assertFalse("niente trattini lunghi nei testi", "—" in terze || "–" in terze)
         }
         // Senza area di notifica (Windows senza vassoio) la X deve poter chiudere: la scelta non c'è.
         ScenaSenzaSchermo(1000, 4000, 1f) { RadicePc(servizi, avvisi, vassoio = false) { GuscioPc(StatoGuscioPc().apply { nav.apriImpostazioni() }, avvisi) } }.use { s ->
