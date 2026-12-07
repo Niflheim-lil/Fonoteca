@@ -3,13 +3,18 @@ package it.fonoteca.pc
 import java.io.File
 
 /**
- * La cartella dei dati di Brotify per il PC (database, impostazioni, Home, registro). Senza -Dbrotify.dati è
- * %APPDATA%\Brotify-prova, mai %APPDATA%\Brotify: quella vera la sceglie solo chi avvia le anteprime di Claudio,
- * così una prova dimenticata non tocca la libreria vera.
+ * La cartella dei dati di Brotify per il PC (database, impostazioni, Home, registro). -Dbrotify.dati (o --dati= di
+ * Brotify.exe) vince sempre; poi Brotify installato ([installato]: brotify.installato, scritta solo nella
+ * configurazione di Brotify.exe) usa quella vera, %APPDATA%\Brotify; tutto il resto (installDist, prove, run) usa
+ * %APPDATA%\Brotify-prova, così una prova dimenticata non tocca la libreria vera.
  */
-fun cartellaDati(proprieta: String? = System.getProperty("brotify.dati"), appData: String? = System.getenv("APPDATA")): File =
+fun cartellaDati(
+    proprieta: String? = System.getProperty("brotify.dati"),
+    appData: String? = System.getenv("APPDATA"),
+    installato: Boolean = System.getProperty("brotify.installato").toBoolean(),
+): File =
     proprieta?.takeIf { it.isNotBlank() }?.let(::File)
-        ?: File(appData?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"), "Brotify-prova")
+        ?: File(appData?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home"), if (installato) "Brotify" else "Brotify-prova")
 
 /**
  * La cartella dei dati veri di Claudio: %APPDATA%\Brotify, oppure qualunque cartella che si chiami Brotify (come per la

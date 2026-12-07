@@ -38,6 +38,23 @@ class ServiziPcTest {
         assertEquals("Brotify-prova", cartellaDati(null, null).name)
     }
 
+    /** Fase 4: Brotify.exe installato usa la cartella vera; -Dbrotify.dati (o --dati=) vince anche lì. */
+    @Test fun cartellaDiBrotifyInstallato() {
+        val roaming = "C:\\Utenti\\x\\AppData\\Roaming"
+        assertEquals(File(roaming, "Brotify"), cartellaDati(null, roaming, installato = true))
+        assertEquals(File(roaming, "Brotify"), cartellaDati(" ", roaming, installato = true))
+        assertEquals(File("D:\\prova"), cartellaDati("D:\\prova", roaming, installato = true))
+        assertEquals(File(roaming, "Brotify-prova"), cartellaDati(null, roaming, installato = false))
+        // Le prove non sono mai "installate": senza proprietà la cartella resta quella di prova.
+        assertEquals(File(roaming, "Brotify-prova"), cartellaDati(null, roaming))
+        assertTrue(eCartellaVera(cartellaDati(null, roaming, installato = true), roaming))
+    }
+
+    /** Fase 4: la versione arriva dal build (la stessa del rilascio del telefono), non più scritta a mano. */
+    @Test fun versioneDalBuild() {
+        assertEquals(System.getenv("FONOTECA_VERSION_NAME") ?: "0.0.0-sviluppo", VERSIONE_PC)
+    }
+
     @Test fun copertineDellaProvaSeparateDaQuelleVere() {
         val cache = File("C:\\Utenti\\x\\AppData\\Local\\Brotify")
         assertEquals(File(cache, "copertine"), cartellaCopertine(File("C:\\Utenti\\x\\AppData\\Roaming\\Brotify"), cache))

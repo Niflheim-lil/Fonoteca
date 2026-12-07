@@ -23,8 +23,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** La versione del programma per il PC, per le Informazioni (sul telefono è quella dell'APK). */
-const val VERSIONE_PC = "0.10.0-pc"
+/**
+ * La versione di Brotify per il PC, per le Informazioni e la copia di sicurezza: dalla fase 4 la stessa del telefono,
+ * scritta dal build in versione.txt (FONOTECA_VERSION_NAME del rilascio, in locale 0.0.0-sviluppo).
+ */
+val VERSIONE_PC: String =
+    ServiziPc::class.java.getResource("versione.txt")?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: "0.0.0-sviluppo"
 
 /**
  * I servizi delle schermate comuni sul PC, come FonotecaApp sul telefono: un solo database e un solo DataStore per

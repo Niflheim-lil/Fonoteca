@@ -1,8 +1,16 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     // Le funzioni @Composable della finestra: Compose per desktop arriva già da :comune (ui-desktop con Skiko).
     alias(libs.plugins.kotlin.compose)
-    application
+    // Il pacchetto per Windows (fase 4): createDistributable fa Brotify.exe con Java 21 ridotto. Le dipendenze di
+    // Compose restano quelle di :comune; installDist resta per le anteprime e le prove.
+    alias(libs.plugins.compose.multiplatform)
+    // installDist senza il plugin application, che vorrebbe anche lui il task run del plugin Compose.
+    distribution
 }
 
 // Brotify per il PC (Windows): la finestra con le schermate del modulo comune (fase 2) e il motore del suono (FFmpeg
@@ -89,19 +97,96 @@ listOf(configurations.runtimeClasspath.get(), configurations[provaAccesso.runtim
     it.exclude(group = "org.jetbrains.compose.runtime", module = "runtime-saveable-desktop")
 }
 
+// La grafica di sola Windows x64 (fase 4): al posto di skiko-awt-runtime-all, che porta anche le librerie di Linux,
+// macOS e Windows ARM (circa 36 MB compressi in più), il jar di Windows x64 alla stessa versione che chiede Compose.
+// In tutte le configurazioni del modulo: pacchetto, installDist, prove e foto usano la stessa grafica.
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.skiko" && requested.name == "skiko-awt-runtime-all") {
+            useTarget("${requested.group}:skiko-awt-runtime-windows-x64:${requested.version}")
+            because("Brotify per il PC gira solo su Windows x64")
+        }
+    }
+}
+
+/**
+ * Solo Windows anche dentro i jar (fase 4): JNA e lo SQLite incluso portano le librerie native di tutti i sistemi
+ * (Linux, macOS, AIX, BSD, Solaris: circa 10 MB). Nei jar che ne hanno, le librerie che non sono DLL si tolgono; le
+ * classi e le DLL restano uguali, il nome del jar anche (il Class-Path di pc.jar lo usa).
+ */
+abstract class SoloLibrerieWindows : TransformAction<TransformParameters.None> {
+    @get:InputArtifact abstract val jar: Provider<FileSystemLocation>
+
+    override fun transform(uscite: TransformOutputs) {
+        val entrata = jar.get().asFile
+        val nativa = Regex("""\.(so|dylib|jnilib)$""")
+        if (ZipFile(entrata).use { z -> z.entries().asSequence().none { nativa.containsMatchIn(it.name) } }) {
+            uscite.file(jar)
+            return
+        }
+        val daTogliere = Regex("""\.(so|dylib|jnilib|a)$""")
+        ZipFile(entrata).use { z ->
+            ZipOutputStream(uscite.file(entrata.name).outputStream()).use { uscita ->
+                z.entries().asSequence().filterNot { daTogliere.containsMatchIn(it.name) }.forEach { voce ->
+                    uscita.putNextEntry(ZipEntry(voce.name).apply { time = voce.time })
+                    z.getInputStream(voce).use { it.copyTo(uscita) }
+                    uscita.closeEntry()
+                }
+            }
+        }
+    }
+}
+val soloWindows: Attribute<Boolean> = Attribute.of("it.fonoteca.soloWindows", Boolean::class.javaObjectType)
+dependencies {
+    attributesSchema { attribute(soloWindows) }
+    artifactTypes.getByName("jar") { attributes.attribute(soloWindows, false) }
+    registerTransform(SoloLibrerieWindows::class) {
+        from.attribute(soloWindows, false).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+        to.attribute(soloWindows, true).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+    }
+}
+// Il pacchetto e installDist (le prove e le foto restano sui jar originali: girano sullo stesso Windows).
+configurations.runtimeClasspath { attributes { attribute(soloWindows, true) } }
+
+/** Scritta nella configurazione di Brotify.exe: l'app installata usa la cartella dei dati vera (Cartelle.kt). */
+val INSTALLATO = "-Dbrotify.installato=true"
+
+// Una sola versione per tutto Brotify (fase 4): quella del rilascio (FONOTECA_VERSION_NAME, come l'APK), in locale
+// 0.0.0-sviluppo. Il programma la legge da versione.txt nelle sue risorse; il pacchetto prende la parte numerica.
+val versioneBrotify: Provider<String> = providers.environmentVariable("FONOTECA_VERSION_NAME").orElse("0.0.0-sviluppo")
+val versionePc = tasks.register("versionePc") {
+    val cartella = layout.buildDirectory.dir("generated/versione")
+    val versione = versioneBrotify
+    inputs.property("versione", versione)
+    outputs.dir(cartella)
+    doLast {
+        cartella.get().file("it/fonoteca/pc/versione.txt").asFile.apply { parentFile.mkdirs(); writeText(versione.get()) }
+    }
+}
+sourceSets.main { resources.srcDir(versionePc) }
+
 // La finestra di Brotify; gli strumenti si scelgono con -PprincipaleBrotify (per esempio
-// -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt per la prova del suono).
-application { mainClass.set(providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.MainKt")) }
+// -PprincipaleBrotify=it.fonoteca.pc.suono.ProvaSuonoKt per la prova del suono), per run, installDist e il pacchetto.
+val principale: String = providers.gradleProperty("principaleBrotify").getOrElse("it.fonoteca.pc.MainKt")
 
 // cmd di Windows non legge righe oltre 8191 caratteri: con 79 jar e una cartella lunga il CLASSPATH di pc.bat le
 // supera e il programma non parte. Lo script porta solo pc.jar, che elenca gli altri jar di lib nel suo manifest, nello
-// stesso ordine di prima.
-val percorsoClassi = configurations.runtimeClasspath.map { c -> c.joinToString(" ") { it.name } }
+// stesso ordine di prima. I nomi si leggono dai jar originali: SoloLibrerieWindows non li cambia, e così pc.jar non
+// aspetta di ripulire i jar.
+val percorsoClassi = configurations.runtimeClasspath.map { c ->
+    c.incoming.artifactView { attributes { attribute(soloWindows, false) } }.files.joinToString(" ") { it.name }
+}
 tasks.jar {
     inputs.property("percorsoClassi", percorsoClassi)
     doFirst { manifest.attributes("Class-Path" to percorsoClassi.get()) }
 }
-tasks.startScripts { classpath = files(tasks.jar) }
+val startScripts = tasks.register<CreateStartScripts>("startScripts") {
+    description = "Prepara bin/pc.bat e bin/pc di installDist (PC_OPTS per le proprietà, come con il plugin application)."
+    applicationName = "pc"
+    mainClass.set(principale)
+    classpath = files(tasks.jar)
+    outputDir = layout.buildDirectory.dir("scripts").get().asFile
+}
 
 // Le licenze dei caratteri (SIL OFL 1.1, clausola 2: il testo va con ogni copia dei 20 TTF che il jar del comune porta):
 // gli stessi file dell'APK, nella cartella licenze del pacchetto e nel jar del PC, da cui le Informazioni le mostrano.
@@ -119,13 +204,73 @@ fun CopySpec.licenze() {
     }
 }
 tasks.processResources { licenze() }
-distributions.main { contents { licenze() } }
+// installDist (pc/build/install/pc) come con il plugin application: bin con gli script, lib con pc.jar e i jar,
+// licenze. È la cartella delle anteprime (Brotify.bat) e della prova di fumo.
+distributions.main {
+    contents {
+        into("bin") { from(startScripts) }
+        into("lib") { from(tasks.jar); from(configurations.runtimeClasspath) }
+        licenze()
+    }
+}
+
+// Le risorse del pacchetto per Windows (cartella app\resources accanto ai jar): le stesse licenze di installDist.
+val risorsePacchetto = tasks.register<Sync>("risorsePacchetto") {
+    into(layout.buildDirectory.dir("risorse-pacchetto"))
+    into("common") { licenze() }
+}
+
+/**
+ * Il pacchetto di Brotify per Windows (fase 4): `gradlew :pc:createDistributable` fa
+ * pc/build/compose/binaries/main/app/Brotify con Brotify.exe, i jar in app\ e Java 21 ridotto in runtime\ (la cartella
+ * che l'installatore della Y4 impacchetta). Brotify.exe usa la cartella dei dati vera (brotify.installato, Cartelle.kt);
+ * le prove la cambiano con --dati=. ProGuard spento: Room, NewPipe, kotlinx-serialization e JNA usano la riflessione.
+ */
+compose.desktop {
+    application {
+        mainClass = principale
+        // La memoria massima resta quella di oggi (nessun -Xmx: la sceglie Java dalla memoria del PC, come in pc.bat).
+        jvmArgs += INSTALLATO
+        buildTypes.release.proguard { isEnabled.set(false) }
+        nativeDistributions {
+            packageName = "Brotify"
+            // jpackage vuole solo numeri (MAJOR.MINOR.BUILD): l'anteprima resta nel nome dell'installatore.
+            packageVersion = Regex("""^\d+\.\d+\.\d+""").find(versioneBrotify.get())?.value ?: "0.0.0"
+            vendor = "Brotify"
+            // La descrizione del file Brotify.exe: è il nome che Gestione attività mostra per il processo.
+            description = "Brotify"
+            appResourcesRootDir.set(risorsePacchetto.map { layout.projectDirectory.dir(it.destinationDir.path) })
+            // Java ridotto: i moduli che suggestRuntimeModules trova nei jar (java.instrument, java.management,
+            // java.net.http, jdk.dynalink, jdk.unsupported per JNA e Skiko), più quelli che non si vedono dalle classi
+            // (un modulo che manca si vede solo eseguendo Brotify.exe: prova di fumo sull'exe): java.desktop e
+            // java.logging (li mette anche il plugin), jdk.crypto.ec per le connessioni HTTPS moderne (curve
+            // ellittiche), java.naming, jdk.localedata per date e numeri in italiano e jdk.accessibility per i lettori
+            // di schermo, come con il JDK intero di installDist. java.sql non serve (nessun jar lo usa).
+            modules(
+                "java.desktop", "java.logging", "java.instrument", "java.management", "java.net.http", "java.naming",
+                "jdk.dynalink", "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata", "jdk.accessibility",
+            )
+            windows {
+                // L'icona di Brotify.exe arriva con la fetta Y3 (pc/installatore/Brotify.ico): finché il file non c'è,
+                // resta quella di Java.
+                project.file("installatore/Brotify.ico").takeIf { it.isFile }?.let { iconFile.set(it) }
+            }
+        }
+    }
+}
 
 // `gradlew :pc:run -Dbrotify.dati=<cartella> -Dskiko.renderApi=SOFTWARE_FAST`: le proprietà brotify.* e skiko.* della
-// riga di comando arrivano al programma.
-tasks.named<JavaExec>("run") {
+// riga di comando arrivano al programma. run e runRelease del plugin Compose sono prove come installDist: senza
+// brotify.installato (che il plugin passa anche a loro), così senza -Dbrotify.dati la cartella resta Brotify-prova.
+tasks.withType<JavaExec>().configureEach {
+    if (name != "run" && name != "runRelease") return@configureEach
     systemProperties(providers.systemPropertiesPrefixedBy("brotify.").get())
     systemProperties(providers.systemPropertiesPrefixedBy("skiko.").get())
+    doFirst { jvmArgs = jvmArgs.orEmpty().filterNot { it == INSTALLATO } }
+}
+// runDistributable avvierebbe Brotify.exe sulla cartella dei dati vera: l'exe si prova a mano con --dati=<cartella>.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractRunDistributableTask>().configureEach {
+    doFirst { throw GradleException("Brotify.exe usa %APPDATA%\\Brotify: avvialo a mano con --dati=<cartella di prova>") }
 }
 
 // La scena senza schermo usa PaginaAlbumVista del comune, che è internal: lo strumento la vede come le prove del comune.

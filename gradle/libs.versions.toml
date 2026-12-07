@@ -103,3 +103,6 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+# Il pacchetto di Brotify per Windows (fase 4): createDistributable con Brotify.exe e Java 21 ridotto, solo nel modulo pc.
+# La stessa versione di Compose Multiplatform del comune.
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }

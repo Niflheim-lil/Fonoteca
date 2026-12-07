@@ -32,6 +32,7 @@ import it.fonoteca.pc.multimedia.ControlliSmtc
 import it.fonoteca.pc.multimedia.CopertinePerWindows
 import it.fonoteca.pc.multimedia.TastiMultimediali
 import it.fonoteca.pc.multimedia.TastiPresi
+import it.fonoteca.pc.suono.Ffmpeg
 import it.fonoteca.pc.suono.Motore
 import it.fonoteca.pc.suono.RisolutoreAudio
 import it.fonoteca.pc.suono.RisolutorePc
@@ -73,18 +74,29 @@ import kotlinx.coroutines.runBlocking
 /**
  * Brotify per Windows. Prima della finestra, come FonotecaApp.onCreate sul telefono: blocco di istanza singola (un
  * secondo avvio porta avanti la finestra della prima ed esce), cartella dei dati (-Dbrotify.dati, predefinita
- * %APPDATA%\Brotify-prova), registro su file, NewPipe con il Vigile, servizi, copertine e suono. -Dbrotify.esciDopo=<secondi>
- * chiude da sola l'app (prova di fumo). All'uscita, comunque avvenga, la coda si salva, il suono si chiude e una riga
- * dice le richieste a YouTube di questa sessione. Dalla W11 la finestra riparte com'era (misura e posizione, se lo
+ * %APPDATA%\Brotify-prova, %APPDATA%\Brotify per Brotify.exe installato), registro su file, NewPipe con il Vigile,
+ * servizi, copertine e suono. -Dbrotify.esciDopo=<secondi> chiude da sola l'app (prova di fumo). Dalla fase 4 gli
+ * [argomenti] --dati=, --esci-dopo= e --motore-grafico= valgono come le proprietà (Brotify.exe non passa le -D).
+ * All'uscita, comunque avvenga, la coda si salva, il suono si chiude e una riga dice le richieste a YouTube di questa
+ * sessione. Dalla W11 la finestra riparte com'era (misura e posizione, se lo
  * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
  * notifica (Apri, Play/Pausa, Successivo, Esci); Esci chiude come la X, la X può invece nascondere la finestra.
  * Dalla W12a i tasti multimediali: i controlli di Windows (riquadro del volume) e, se scelto, i tasti presi alle altre app.
  */
-fun main() {
+fun main(argomenti: Array<String>) {
+    val exe = ArgomentiExe.leggi(argomenti)
+    exe.proprieta.forEach { (nome, valore) -> System.setProperty(nome, valore) }
     val cartella = cartellaDati().apply { mkdirs() }
     val istanza = IstanzaSingola.prova(cartella) ?: exitProcess(IstanzaSingola.avvioSecondario(cartella))
     RegistroSuFile.apri(File(cartella, "registro.txt"))
     Registro.i("Brotify", "${Marchio.NOME} $VERSIONE_PC, dati in ${cartella.absolutePath}")
+    if (exe.sconosciuti.isNotEmpty()) Registro.w("Brotify", "argomenti non riconosciuti: ${exe.sconosciuti}")
+    // Le cartelle di FFmpeg delle versioni di prima (dopo un aggiornamento sarebbero 70 MB in più), senza fermare l'avvio.
+    Thread({
+        runCatching { Ffmpeg.togliVersioniVecchie() }
+            .onSuccess { if (it.isNotEmpty()) Registro.i("Suono", "FFmpeg: tolte le cartelle delle versioni vecchie $it") }
+            .onFailure { Registro.w("Suono", "FFmpeg: cartelle delle versioni vecchie non controllate", it) }
+    }, "Brotify-ffmpeg-vecchi").apply { isDaemon = true }.start()
     Rete.vigile.traccia = { Registro.d("Vigile", it) }
     Rete.inizializza()
     val servizi = ServiziPc(cartella).also { it.avvia() }
