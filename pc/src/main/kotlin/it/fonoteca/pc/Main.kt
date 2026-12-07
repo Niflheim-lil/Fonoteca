@@ -84,9 +84,11 @@ import kotlinx.coroutines.runBlocking
  * schermo c'è ancora; scheda, pannello, Testo staccato, puntina), con il motore grafico scelto e l'icona nell'area di
  * notifica (Apri, Play/Pausa, Successivo, Esci); Esci chiude come la X, la X può invece nascondere la finestra.
  * Dalla W12a i tasti multimediali: i controlli di Windows (riquadro del volume) e, se scelto, i tasti presi alle altre app.
- * Dalla fase 4 gli aggiornamenti da GitHub, solo nel programma installato (brotify.installato).
+ * Dalla fase 4 gli aggiornamenti da GitHub, solo nel programma installato (brotify.installato), e come prima cosa
+ * l'AppUserModelID di Brotify (sempre, anche nelle anteprime: il riquadro del volume non dice più java.exe).
  */
 fun main(argomenti: Array<String>) {
+    val identita = impostaIdentitaWindows()
     val exe = ArgomentiExe.leggi(argomenti)
     if (exe.rifiutati.isNotEmpty()) {
         System.err.println("Brotify: argomenti non validi ${exe.rifiutati} (usare --dati=<cartella> con la cartella scritta)")
@@ -98,6 +100,7 @@ fun main(argomenti: Array<String>) {
     RegistroSuFile.apri(File(cartella, "registro.txt"))
     Registro.i("Brotify", "${Marchio.NOME} $VERSIONE_PC, dati in ${cartella.absolutePath}")
     if (exe.sconosciuti.isNotEmpty()) Registro.w("Brotify", "argomenti non riconosciuti: ${exe.sconosciuti}")
+    identita?.let { Registro.w("Brotify", "AppUserModelID $ID_APP_WINDOWS non impostato: $it") }
     // Le cartelle di FFmpeg delle versioni di prima (dopo un aggiornamento sarebbero 70 MB in più), senza fermare l'avvio.
     Thread({
         runCatching { Ffmpeg.togliVersioniVecchie() }
@@ -234,9 +237,10 @@ fun main(argomenti: Array<String>) {
 }
 
 /**
- * I tasti multimediali della finestra (W12a): i controlli di Windows con JMTC (se la DLL non va, senza), i tasti presi
- * con RegisterHotKey quando la scelta è accesa, le copertine per Windows accanto a quelle di Coil (una cartella per i
- * dati veri e una per le prove, come la cache di Coil). Tutto finisce nel registro con l'etichetta "Tasti".
+ * I tasti multimediali della finestra (W12a): i controlli di Windows con SMTCAdapter.dll (se la DLL non va o il suo
+ * init non riesce, senza), i tasti presi con RegisterHotKey quando la scelta è accesa, le copertine per Windows accanto
+ * a quelle di Coil (una cartella per i dati veri e una per le prove, come la cache di Coil). Tutto finisce nel registro
+ * con l'etichetta "Tasti".
  */
 private fun tastiMultimediali(cartella: File, suono: SuonoPc): TastiMultimediali {
     val copertine = cartellaCopertine(cartella).let { CopertinePerWindows(File(it.parentFile, it.name + "-windows")) }
