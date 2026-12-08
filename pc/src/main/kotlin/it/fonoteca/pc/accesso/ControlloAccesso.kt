@@ -1,5 +1,7 @@
 package it.fonoteca.pc.accesso
 
+import it.fonoteca.account.ControlloAccessoYtm
+import it.fonoteca.account.tappaAccesso
 import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,43 +51,14 @@ fun rigaCookie(cookie: List<CookieDevTools>, host: String = HOST_MUSIC, oraSecon
 /** L'host dei cookie dell'account, quello di `AccountYtm.ORIGINE`. */
 val HOST_MUSIC: String = URI(AccountYtm.ORIGINE).host
 
-/** Una tappa del diario come sul telefono: solo host e percorso, mai i parametri (ci possono essere dati dell'accesso). */
-fun tappaDi(url: String?, chiave: Boolean? = null): String {
-    val u = url?.let { runCatching { URI(it) }.getOrNull() }?.takeIf { it.host != null } ?: return "pagina sconosciuta"
-    val segno = when (chiave) { true -> " (chiave: sì)"; false -> " (chiave: no)"; null -> "" }
-    return "${u.host}${u.path.orEmpty().take(40)}$segno"
-}
-
-/**
- * La regola del controllo a tempo del telefono (`Accesso.kt:83-106`): su YouTube con la chiave si collega; dopo tre
- * controlli su YouTube senza chiave si ripassa una volta dall'accesso di YouTube Music (che con la sessione di Google
- * già aperta si completa senza chiedere nulla); dopo il ripasso, al quarto controllo senza chiave ci si ferma.
- */
-class RegolaControllo {
-    enum class Mossa { ASPETTA, COLLEGA, RIPASSA, FERMO }
-
-    private var suYouTubeDa = 0
-    private var ripassato = false
-
-    fun passo(url: String?, chiave: Boolean): Mossa {
-        if (!AccountYtm.paginaYouTube(url)) { suYouTubeDa = 0; return Mossa.ASPETTA }
-        if (chiave) return Mossa.COLLEGA
-        suYouTubeDa++
-        if (suYouTubeDa >= 3) {
-            if (!ripassato) { ripassato = true; suYouTubeDa = 0; return Mossa.RIPASSA }
-            if (suYouTubeDa >= 4) return Mossa.FERMO
-        }
-        return Mossa.ASPETTA
-    }
-}
-
 const val INTERVALLO_CONTROLLO_MS = 1_500L
 const val TETTO_ACCESSO_MS = 10 * 60_000L
 
 /**
  * Il controllo dell'accesso su un browser già aperto, uguale per Edge o Chrome (strada A) e per la finestra WebView2
- * (strada B): ogni [intervalloMs] l'indirizzo della scheda e, su YouTube, i cookie di music.youtube.com; la regola del
- * telefono decide. Si ferma da solo dopo [tettoMs]. Non chiude il browser: lo fa chi lo ha aperto.
+ * (strada B): ogni [intervalloMs] l'indirizzo della scheda e, su YouTube, i cookie di music.youtube.com; decide la
+ * regola del telefono, la stessa macchina [ControlloAccessoYtm] del comune, con le sue righe del diario. Si ferma da
+ * solo dopo [tettoMs]. Non chiude il browser: lo fa chi lo ha aperto.
  * [finoA]: solo per la prova degli agenti, che vanno fino alla pagina di Google e non oltre.
  */
 suspend fun attendiChiave(
@@ -96,7 +69,7 @@ suspend fun attendiChiave(
     tettoMs: Long = TETTO_ACCESSO_MS,
     finoA: ((String) -> Boolean)? = null,
 ): EsitoAccesso {
-    val regola = RegolaControllo()
+    val controllo = ControlloAccessoYtm()
     var ultima: String? = null
     fun tappa(t: String) { if (t != ultima) { ultima = t; diario(t) } }
 
@@ -106,20 +79,21 @@ suspend fun attendiChiave(
         val pagine = devtools.pagine()
         if (pagine.isEmpty()) return EsitoAccesso.FinestraChiusa
         val pagina = pagine.firstOrNull { AccountYtm.paginaYouTube(it.url) } ?: pagine.first()
-        if (finoA?.invoke(pagina.url) == true) return EsitoAccesso.PaginaRaggiunta(tappaDi(pagina.url))
+        if (finoA?.invoke(pagina.url) == true) return EsitoAccesso.PaginaRaggiunta(tappaAccesso(pagina.url))
         val suYouTube = AccountYtm.paginaYouTube(pagina.url)
         val riga = if (suYouTube) rigaCookie(devtools.cookie()) else null
         val chiave = AccountYtm.valido(riga)
-        tappa(tappaDi(pagina.url, if (suYouTube) chiave else null))
-        return when (regola.passo(pagina.url, chiave)) {
-            RegolaControllo.Mossa.COLLEGA -> EsitoAccesso.ChiaveArrivata(riga!!).also { diario("chiave trovata") }
-            RegolaControllo.Mossa.RIPASSA -> {
-                diario("ripasso dall'accesso di YouTube Music")
+        tappa(tappaAccesso(pagina.url, if (suYouTube) chiave else null))
+        val mossa = controllo.passo(pagina.url, chiave)
+        mossa.tappa?.let(diario)
+        return when (mossa) {
+            ControlloAccessoYtm.Mossa.COLLEGA -> EsitoAccesso.ChiaveArrivata(riga!!)
+            ControlloAccessoYtm.Mossa.RIPASSA -> {
                 devtools.vaiA(pagina.id, AccountYtm.INDIRIZZO_ACCESSO)
                 null
             }
-            RegolaControllo.Mossa.FERMO -> EsitoAccesso.FermoSuYouTube.also { diario("fermo su YouTube senza chiave") }
-            RegolaControllo.Mossa.ASPETTA -> null
+            ControlloAccessoYtm.Mossa.FERMO -> EsitoAccesso.FermoSuYouTube
+            ControlloAccessoYtm.Mossa.ASPETTA -> null
         }
     }
 

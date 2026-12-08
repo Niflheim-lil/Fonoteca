@@ -20,6 +20,7 @@ import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.Linguetta
+import it.fonoteca.pc.ui.PaginaAccessoPc
 import it.fonoteca.pc.ui.PaginaImportaPc
 import it.fonoteca.pc.importa.TestiImportaPc
 import androidx.compose.ui.geometry.Offset
@@ -140,6 +141,26 @@ enum class SchermataScatto(val nome: String) {
     IMPORTA_NON_RIUSCITA("importa non riuscita"),
     /** Interrotta con Interrompi. */
     IMPORTA_INTERROTTA("importa interrotta"),
+    /** Fase 3 (X3): la pagina di accesso a YouTube Music prima di ogni tentativo (AccessoDiScena). */
+    ACCESSO("accesso"),
+    /** Mentre aspetta l'accesso nella finestra di Edge, con Annulla e le tappe. */
+    ACCESSO_ATTESA("accesso in attesa"),
+    /** La chiave è arrivata: "Collego l'account…". */
+    ACCESSO_COLLEGO("accesso collego"),
+    /** Il riquadro di errore dopo la strada A (fermo su YouTube), con la finestra di Brotify. */
+    ACCESSO_ERRORE("accesso errore"),
+    /** Il riquadro di errore della finestra di Brotify (né Edge né Chrome, WebView2 che manca). */
+    ACCESSO_ERRORE_FINESTRA("accesso errore finestra"),
+    /** La voce per incollare la chiave a mano, aperta. */
+    ACCESSO_INCOLLA("accesso incolla"),
+    /** Le Impostazioni scorse fino al pannello di YouTube Music, senza account. */
+    IMPOSTAZIONI_ACCOUNT("impostazioni account"),
+    /** Lo stesso con l'account finto collegato. */
+    IMPOSTAZIONI_ACCOUNT_COLLEGATO("impostazioni account collegato"),
+    /** Lo stesso con l'account finto da ricollegare e il diario dell'ultimo tentativo aperto. */
+    IMPOSTAZIONI_ACCOUNT_RICOLLEGARE("impostazioni account da ricollegare"),
+    /** La Libreria con la scorciatoia di YouTube Music collegato all'account finto (senza account è la foto "libreria"). */
+    LIBRERIA_ACCOUNT_COLLEGATO("libreria account collegato"),
     /** Fase 4: le Impostazioni scorse fino alla sezione Aggiornamenti, dopo "Controlla adesso" (già l'ultima versione). */
     IMPOSTAZIONI_AGGIORNAMENTI("impostazioni aggiornamenti"),
     /** L'avviso all'apertura con una versione più nuova, sopra la Home. */
@@ -150,6 +171,16 @@ enum class SchermataScatto(val nome: String) {
 
     /** Le scene della pagina Importa con gli elenchi nel database; le altre senza righe. */
     val conElenchi: Boolean get() = this == IMPORTA_IN_CORSO || this == IMPORTA_FATTA || this == IMPORTA_ELENCHI || this == IMPORTA_RICONTROLLATA
+
+    /** Le scene della pagina di accesso, con il loro giro (AccessoDiScena). */
+    val accesso: Boolean get() = name.startsWith("ACCESSO")
+
+    /** L'account di YouTube Music della foto; le altre senza. */
+    val account: AccountDiScena get() = when (this) {
+        IMPOSTAZIONI_ACCOUNT_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO -> AccountDiScena.COLLEGATO
+        IMPOSTAZIONI_ACCOUNT_RICOLLEGARE -> AccountDiScena.DA_RICOLLEGARE
+        else -> AccountDiScena.NESSUNO
+    }
 
     /** Con il profilo SoundCloud di prova collegato; le altre senza. */
     val soundCloudCollegato: Boolean get() = this == IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO || this == LIBRERIA_SOUNDCLOUD_COLLEGATO
@@ -163,15 +194,18 @@ enum class SchermataScatto(val nome: String) {
         HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO -> StatoGuscioPc(Scheda.HOME)
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
-        LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
+        LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ALBUM_CODA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO); pannello.scegli(Linguetta.CODA) }
         PLAYLIST_CODA -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA); pannello.scegli(Linguetta.CODA) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
-        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI ->
+        IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI,
+        IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
+        ACCESSO, ACCESSO_ATTESA, ACCESSO_COLLEGO, ACCESSO_ERRORE, ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA ->
+            StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.AccessoYtm) }
         IMPORTA, IMPORTA_RETE, IMPORTA_IN_CORSO, IMPORTA_PAUSA, IMPORTA_SOSPESA, IMPORTA_FATTA, IMPORTA_ELENCHI, IMPORTA_LINK,
         IMPORTA_RICONTROLLATA, IMPORTA_NON_RIUSCITA, IMPORTA_INTERROTTA ->
             StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.ImportaSpotify) }
@@ -192,6 +226,7 @@ enum class SchermataScatto(val nome: String) {
      */
     fun contenuto(avvisi: AvvisiFinestra, guscio: StatoGuscioPc = guscio(), misuraFinestra: DpSize? = null): @Composable () -> Unit {
         if (importa) ImportaDiScena.prepara(this)
+        if (accesso) AccessoDiScena.prepara(this)
         return {
             val finestra = remember { FinestraPc().apply { if (misuraFinestra != null) stato = WindowState(size = misuraFinestra) } }
             GuscioPc(guscio, avvisi, finestra = finestra, pagina = { d -> PaginaSenzaRete(d) })
@@ -238,6 +273,20 @@ enum class SchermataScatto(val nome: String) {
             IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI -> scena.scorriFinoA(TestiTastiPc.stato(true))
             IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO -> scena.scorriFinoA("SOUNDCLOUD")
             IMPOSTAZIONI_IMPORTA -> scena.scorriFinoA("Importa da Spotify")
+            IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO -> scena.scorriFinoA("YOUTUBE MUSIC")
+            IMPOSTAZIONI_ACCOUNT_RICOLLEGARE -> {
+                scena.scorriFinoA("YOUTUBE MUSIC")
+                // Nella striscia le Impostazioni non si vedono: niente da aprire.
+                if (DIARIO_ACCESSO in scena.testi()) {
+                    scena.clicSu(DIARIO_ACCESSO)
+                    scena.assesta()
+                    scena.scorriFinoA("YOUTUBE MUSIC")
+                }
+            }
+            ACCESSO, ACCESSO_ATTESA, ACCESSO_COLLEGO, ACCESSO_ERRORE, ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA -> {
+                AccessoDiScena.attesa(this)
+                scena.assesta()
+            }
             IMPOSTAZIONI_AGGIORNAMENTI -> {
                 scena.scorriFinoA(TestiAggiornamentiPc.SPIEGAZIONE)
                 // Nella striscia le Impostazioni non si vedono: niente da premere.
@@ -354,6 +403,9 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
     override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
 }
 
+/** La riga delle Impostazioni con il diario dell'ultimo accesso (DiarioAccesso del comune). */
+private const val DIARIO_ACCESSO = "Ultimo tentativo di accesso"
+
 /** "Prova riordinata", la playlist propria del database di prova del comune (quattro brani). */
 val PLAYLIST_DI_PROVA = Destinazione.DiPlaylistLocale(1)
 
@@ -373,6 +425,8 @@ private fun PaginaSenzaRete(d: Destinazione) {
                 playlist = emptyList(),
             ))
         }
+        // La pagina di accesso con il giro della scena: strade finte, nessun browser.
+        Destinazione.AccessoYtm -> PaginaFinta { AccessoDiScena.giro?.let { PaginaAccessoPc(it, incollaAperta = AccessoDiScena.incollaAperta) } }
         // La pagina Importa con il lavoro e il database della scena, senza la finestra di scelta del file.
         Destinazione.ImportaSpotify -> PaginaFinta {
             val importazione = ImportaDiScena.importazione

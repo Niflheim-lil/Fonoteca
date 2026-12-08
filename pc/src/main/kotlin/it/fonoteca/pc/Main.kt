@@ -24,6 +24,8 @@ import coil3.SingletonImageLoader
 import it.fonoteca.Marchio
 import it.fonoteca.Registro
 import it.fonoteca.dati.brano
+import it.fonoteca.pc.accesso.ARGOMENTO_FINESTRA_ACCESSO
+import it.fonoteca.pc.accesso.finestraDiAccesso
 import it.fonoteca.pc.aggiornamenti.aggiornatoreDelPc
 import it.fonoteca.pc.lettore.BraniDiProva
 import it.fonoteca.pc.lettore.MemoriaLettore
@@ -86,9 +88,13 @@ import kotlinx.coroutines.runBlocking
  * Dalla W12a i tasti multimediali: i controlli di Windows (riquadro del volume) e, se scelto, i tasti presi alle altre app.
  * Dalla fase 4 gli aggiornamenti da GitHub, solo nel programma installato (brotify.installato), e come prima cosa
  * l'AppUserModelID di Brotify (sempre, anche nelle anteprime: il riquadro del volume non dice più java.exe).
+ * Dalla fase 3 (X3) `--finestra-accesso <profilo>` apre soltanto la finestra di accesso a YouTube Music, nel processo a
+ * parte che la pagina di accesso avvia quando Edge e Chrome non si aprono (FinestraWebView2.kt).
  */
 fun main(argomenti: Array<String>) {
     val identita = impostaIdentitaWindows()
+    // Il processo a parte della finestra di accesso a YouTube Music (strada B, fase 3): nel pacchetto è Brotify.exe stesso.
+    if (argomenti.firstOrNull() == ARGOMENTO_FINESTRA_ACCESSO) finestraDiAccesso(argomenti.drop(1))
     val exe = ArgomentiExe.leggi(argomenti)
     if (exe.rifiutati.isNotEmpty()) {
         System.err.println("Brotify: argomenti non validi ${exe.rifiutati} (usare --dati=<cartella> con la cartella scritta)")

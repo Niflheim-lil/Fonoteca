@@ -3,21 +3,15 @@ package it.fonoteca.pc.accesso
 import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.sorgenti.Rete
 import it.fonoteca.sorgenti.YouTubeMusic
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
  * Prova di accesso a YouTube Music sul PC (fase 3, X1), per Claudio: prima la strada A (Edge o Chrome in una finestra
- * a parte), poi la strada B (finestra WebView2 di SWT, in un processo a parte). Serve a sapere se Google accetta
+ * a parte), poi la strada B (finestra WebView2 di SWT, in un processo a parte). Dalla X3 le due strade sono quelle del
+ * programma ([BrowserDiAccesso], [accediConFinestraB]). Serve a sapere se Google accetta
  * l'accesso così, prima di costruire la pagina vera. Non salva niente: a schermo e in prova-accesso.txt solo se la
  * chiave è arrivata, i nomi dei cookie (mai i valori), i tempi, le tappe (host e percorso, come il diario del
  * telefono) e il nome dell'account letto con una richiesta a YouTube Music.
@@ -52,7 +46,7 @@ fun main(args: Array<String>) {
             resoconto.riga("PROVA B: accedi a Google nella finestra che si apre adesso (motore di Edge dentro Windows).")
             val tappe = mutableListOf<String>()
             val inizio = System.nanoTime()
-            val esito = provaB(cartellaAccessi(), finoA != null) { tappe += it; println("  . $it") }
+            val esito = accediConFinestraB(diario = { tappe += it; println("  . $it") }, finoAGoogle = finoA != null)
             val secondi = (System.nanoTime() - inizio) / 1_000_000_000
             resoconto.righe(resocontoProva("B", "WebView2", esito, secondi, tappe, nomeSeServe(esito, finoA)))
         }
@@ -107,44 +101,5 @@ fun resocontoProva(strada: String, browser: String, esito: EsitoAccesso, secondi
         if (esito is EsitoAccesso.ChiaveArrivata) add("  cookie ricevuti (solo i nomi): ${esito.nomi.joinToString(", ")}")
         nome?.let { add("  account: $it") }
         add("  tappe: ${tappe.joinToString(" | ").ifEmpty { "nessuna" }}")
-    }
-}
-
-/**
- * La strada B: la finestra WebView2 in un processo Java a parte (SWT e la finestra di Brotify hanno due cicli di
- * messaggi di Windows), con la porta DevTools accesa solo per quel processo dalla variabile
- * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Il processo legge la chiave come la strada A e la consegna sul suo canale di
- * uscita ([CanaleB]); alla fine il profilo si cancella. Tetto: quello della strada A più un minuto.
- */
-suspend fun provaB(cartellaAccessi: File, finoAGoogle: Boolean, diario: (String) -> Unit): EsitoAccesso {
-    pulisciProfili(cartellaAccessi)
-    val profilo = nuovoProfilo(cartellaAccessi)
-    val java = ProcessHandle.current().info().command().orElse("java")
-    val comando = listOf(java, "-cp", System.getProperty("java.class.path"), "it.fonoteca.pc.accesso.FinestraWebView2Kt", profilo.path) +
-        listOfNotNull("--fino-a-google".takeIf { finoAGoogle })
-    val avvio = ProcessBuilder(comando).redirectError(ProcessBuilder.Redirect.DISCARD)
-    avvio.environment()["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=0"
-    val processo = try {
-        withContext(Dispatchers.IO) { avvio.start() }
-    } catch (e: IOException) {
-        cancellaConTentativi(profilo)
-        return EsitoAccesso.NonParte("la finestra B non parte").also { diario(it.motivo) }
-    }
-    val sistema = ProcessoDiSistema(processo)
-    try {
-        return coroutineScope {
-            var scaduto = false
-            val guardia = launch { delay(TETTO_ACCESSO_MS + 60_000); scaduto = true; processo.destroyForcibly() }
-            val esito = withContext(Dispatchers.IO) {
-                processo.inputStream.bufferedReader(Charsets.UTF_8).useLines { CanaleB.leggi(it, diario) }
-            }
-            guardia.cancel()
-            if (scaduto) EsitoAccesso.TempoScaduto else esito
-        }
-    } finally {
-        withContext(NonCancellable + Dispatchers.IO) {
-            sistema.chiudi(10_000)
-            if (!cancellaConTentativi(profilo)) diario("profilo temporaneo non cancellato: si riprova al prossimo avvio")
-        }
     }
 }

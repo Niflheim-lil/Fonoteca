@@ -35,8 +35,8 @@ ffmpegBytedeco = "8.1.2-1.5.14"
 # JNA sul PC: i controlli multimediali di Windows (SMTCAdapter.dll di Brotify, dal sorgente di JMTC in pc/nativo/smtc),
 # RegisterHotKey e l'AppUserModelID.
 jna = "5.14.0"
-# Solo lo strumento ProvaAccesso della fase 3 (X1, strada B: finestra WebView2): SWT per Windows (EPL 2.0), in un insieme
-# di sorgenti a parte, fuori dal pacchetto di Brotify.
+# Solo sul PC (fase 3, X3): la finestra di accesso a YouTube Music di Brotify (strada B, WebView2 di Windows) con SWT per
+# Windows (EPL 2.0), nel pacchetto con la sua licenza. L'APK non la porta.
 swt = "3.135.0"
 
 [libraries]

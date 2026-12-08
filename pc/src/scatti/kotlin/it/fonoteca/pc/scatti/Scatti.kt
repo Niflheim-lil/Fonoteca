@@ -81,6 +81,7 @@ fun main(args: Array<String>) {
                 val file = File(uscita, "${tema.nome}/${m.nome}@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi, misuraFinestra = m.finestra)
                 servizi.soundCloudDiProva(s.soundCloudCollegato)
+                servizi.accountDiProva(s.account)
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()
@@ -102,6 +103,7 @@ fun main(args: Array<String>) {
         }
     } finally {
         ImportaDiScena.chiudi()
+        AccessoDiScena.chiudi()
         servizi.close()
         cartella.deleteRecursively()
     }

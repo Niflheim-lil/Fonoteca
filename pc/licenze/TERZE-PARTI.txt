@@ -1,7 +1,7 @@
 Programmi di terzi che Brotify usa e distribuisce
 Questi sono i programmi e le librerie di altri autori che porta con sé, con la loro licenza e chi ne detiene i
 diritti. I testi completi delle licenze stanno in questa stessa cartella: LGPL-3.0.txt, GPL-3.0.txt, MPL-2.0.txt,
-Apache-2.0.txt, MIT.txt e BSD-3-Clausole.txt (gli ultimi due con le righe di copyright di ogni libreria). I caratteri
+EPL-2.0.txt, Apache-2.0.txt, MIT.txt e BSD-3-Clausole.txt (gli ultimi due con le righe di copyright di ogni libreria). I caratteri
 hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt) e le loro righe di copyright in fondo a questo elenco.
 
 FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 o successiva (testo: LGPL-3.0.txt)
@@ -50,6 +50,16 @@ licenza MIT (testo: MIT.txt)
   Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera). Brotify la
   costruisce dal sorgente con piccole modifiche (errori catturati, esito dell'avvio), nella cartella pc/nativo/smtc
   del suo repository. Sorgente originale: https://github.com/Selemba1000/JavaMediaTransportControls
+
+SWT (Standard Widget Toolkit per Windows x64, versione 3.135.0, del progetto Eclipse), licenza Eclipse Public License
+2.0 (testo: EPL-2.0.txt)
+  Copyright (c) IBM Corporation e altri (i collaboratori di Eclipse SWT)
+  Apre la finestra di accesso a YouTube Music di Brotify (con il motore WebView2 di Windows) quando Edge e Chrome non
+  si aprono. Brotify lo usa senza modificarlo; il codice sorgente resta disponibile sotto la stessa licenza:
+  https://github.com/eclipse-platform/eclipse.platform.swt
+  Il jar di SWT porta dentro anche WebView2Loader.dll di Microsoft, licenza BSD a 3 clausole (testo:
+  BSD-3-Clausole.txt), e codice basato in parte sul lavoro dell'Independent JPEG Group (software JPEG release 6b,
+  licenza IJG nel file about_files/IJG_README del jar).
 
 JNA e JNA Platform (Java Native Access, di Timothy Wall, Matthias Bläsing e collaboratori), licenza a scelta LGPL 2.1
 o successiva oppure Apache 2.0: Brotify sceglie la Apache 2.0 (testo: Apache-2.0.txt)

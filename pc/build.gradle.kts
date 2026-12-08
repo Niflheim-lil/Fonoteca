@@ -37,9 +37,9 @@ sourceSets.test {
 }
 configurations.testImplementation.get().extendsFrom(configurations[scatti.implementationConfigurationName])
 
-// La prova di accesso a YouTube Music (fase 3, X1): lo strumento ProvaAccesso e la strada B (finestra WebView2 con SWT).
-// Un insieme di sorgenti a parte, così SWT non entra nel pacchetto di Brotify (installDist) finché la prova non sceglie
-// la strada B. Le prove lo compilano e lo vedono: la lettura del canale della finestra B si prova lì.
+// La prova di accesso a YouTube Music (fase 3, X1): lo strumento ProvaAccesso, che usa le strade A e B del programma
+// (dalla X3 nel main, SWT compreso). Un insieme di sorgenti a parte, fuori dal pacchetto di Brotify. Le prove lo
+// compilano e lo vedono: il resoconto della prova si prova lì.
 val provaAccesso: SourceSet = sourceSets.create("provaAccesso") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
@@ -80,10 +80,11 @@ dependencies {
     add(scatti.implementationConfigurationName, libs.lifecycle.runtime.compose)
     add(scatti.implementationConfigurationName, libs.lifecycle.viewmodel.compose)
     add(scatti.implementationConfigurationName, libs.navigationevent.compose)
-    // Solo la strada B della prova di accesso: SWT con il suo browser Edge (WebView2 di Windows).
+    // La strada B dell'accesso a YouTube Music (fase 3, X3): la finestra di accesso di Brotify, SWT con il suo browser
+    // Edge (WebView2 di Windows), in un processo a parte (FinestraWebView2.kt). Licenza EPL 2.0 in licenze/EPL-2.0.txt.
     // Il jar per Windows ha già tutto; il modulo org.eclipse.swt che dichiara sceglie il jar del sistema con i profili
     // di Maven, che Gradle non usa.
-    "provaAccessoImplementation"(libs.swt.win32) { isTransitive = false }
+    implementation(libs.swt.win32) { isTransitive = false }
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
@@ -205,7 +206,7 @@ val startScripts = tasks.register<CreateStartScripts>("startScripts") {
 // Le licenze dei caratteri (SIL OFL 1.1, clausola 2: il testo va con ogni copia dei 20 TTF che il jar del comune porta):
 // gli stessi file dell'APK, nella cartella licenze del pacchetto e nel jar del PC, da cui le Informazioni le mostrano.
 // Nei testi il nome del programma è quello dell'interfaccia. Con loro vanno le licenze dei programmi di terzi
-// (licenze/TERZE-PARTI.txt e i testi LGPL v3, GPL v3, MPL 2.0, Apache 2.0, MIT, BSD): la cartella pc/licenze, che prende anche il
+// (licenze/TERZE-PARTI.txt e i testi LGPL v3, GPL v3, MPL 2.0, EPL 2.0, Apache 2.0, MIT, BSD): la cartella pc/licenze, che prende anche il
 // plugin del pacchetto con Java incluso.
 val licenzeCaratteri = project(":app").layout.projectDirectory.dir("src/main/assets/licenze")
 val licenzeTerzeParti = layout.projectDirectory.dir("licenze")
@@ -239,6 +240,8 @@ val risorsePacchetto = tasks.register<Sync>("risorsePacchetto") {
  * pc/build/compose/binaries/main/app/Brotify con Brotify.exe, i jar in app\ e Java 21 ridotto in runtime\ (la cartella
  * che l'installatore della Y4 impacchetta). Brotify.exe usa la cartella dei dati vera (brotify.installato, Cartelle.kt);
  * le prove la cambiano con --dati=. ProGuard spento: Room, NewPipe, kotlinx-serialization e JNA usano la riflessione.
+ * Il Java ridotto non ha java.exe: il processo a parte della finestra di accesso (strada B, X3) è Brotify.exe stesso
+ * con --finestra-accesso (FinestraWebView2.kt); SWT estrae le sue DLL in %LOCALAPPDATA%\Brotify\swt al primo uso.
  */
 compose.desktop {
     application {
@@ -341,7 +344,7 @@ tasks.register<JavaExec>("icona") {
 /**
  * La cartella della prova di accesso per Claudio: `gradlew :pc:provaAccesso -Pcartella=<cartella>` (predefinita
  * pc/build/prova-accesso). Dentro: ProvaAccesso.bat, il foglio della prova, lib/ con i jar (anche SWT) e le licenze
- * (EPL 2.0 di SWT). Il resoconto prova-accesso.txt di una prova già fatta resta.
+ * del pacchetto (con la EPL 2.0 di SWT). Il resoconto prova-accesso.txt di una prova già fatta resta.
  */
 val provaAccessoJar = tasks.register<Jar>("provaAccessoJar") {
     archiveBaseName.set("prova-accesso")

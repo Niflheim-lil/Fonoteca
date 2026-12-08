@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Il canale della finestra B (strada WebView2) verso ProvaAccesso, e il resoconto della prova. */
+/** Il canale della finestra B (strada WebView2) verso Brotify, e il resoconto della prova di ProvaAccesso. */
 class CanaleBTest {
     @Test
     fun `ogni esito passa dal canale e torna uguale`() {
@@ -22,7 +22,7 @@ class CanaleBTest {
     fun `tappe al diario, righe sconosciute ignorate, fine senza esito`() {
         val diario = mutableListOf<String>()
         val righe = sequenceOf("WebView2: avviso qualunque SAPISID=x", CanaleB.tappa("accounts.google.com/v3\nsignin"), "TAPPA music.youtube.com/")
-        assertEquals(EsitoAccesso.NonParte("la finestra B si è chiusa senza dire com'è andata"), CanaleB.leggi(righe) { diario += it })
+        assertEquals(EsitoAccesso.NonParte("la finestra di accesso si è chiusa senza dire com'è andata"), CanaleB.leggi(righe) { diario += it })
         assertEquals(listOf("accounts.google.com/v3 signin", "music.youtube.com/"), diario)
         assertEquals(EsitoAccesso.NonParte("chiave annunciata ma non arrivata"), CanaleB.leggi(sequenceOf("ESITO chiave")) {})
     }

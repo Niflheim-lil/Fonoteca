@@ -31,6 +31,20 @@ class TestiPcTest {
         }
     }
 
+    /** La pagina di accesso del PC (X3): nessuna parola del telefono, niente trattini lunghi, la chiave "su questo PC". */
+    @Test fun iTestiDellaPaginaDiAccesso() {
+        val t = TestiAccessoPc
+        val frasi = listOf(t.ETICHETTA, t.TITOLO, t.SPIEGAZIONE, t.APRI, t.ANNULLA, t.attesa(null), t.attesa("Edge"), t.IN_ATTESA, t.COLLEGO,
+            t.TAPPE, t.NON_COMPLETATO, t.RIPROVA, t.INDIETRO, t.FINESTRA_B, t.FINESTRA_CHIUSA, t.TEMPO_SCADUTO, t.FERMO_SU_YOUTUBE,
+            t.nonParte("WebView2 non disponibile"), t.INCOLLA, t.COME_INCOLLARE, t.CAMPO, t.COLLEGA, t.SENZA_CHIAVE)
+        for (f in frasi) {
+            assertFalse(f, PAROLE_DEL_TELEFONO.containsMatchIn(f))
+            assertFalse("niente trattini lunghi: $f", f.contains('—') || f.contains('–') || f.contains(" - "))
+        }
+        assertTrue("su questo PC resta una chiave cifrata" in t.SPIEGAZIONE)
+        assertEquals("Aspetto l'accesso nella finestra di Edge…", t.attesa("Edge"))
+    }
+
     @Test fun ilPcCambiaSoloLeFrasiDelTelefono() {
         val coppie = frasi(TestiPiattaforma()).zip(frasi(TESTI_PC))
         for ((telefono, pc) in coppie) {
@@ -40,9 +54,9 @@ class TestiPcTest {
         }
     }
 
-    @Test fun precaricaNascostaEYouTubeMusicInArrivo() {
+    @Test fun precaricaNascostaEAccessoAYouTubeMusic() {
         assertNull("la scelta della precarica sul PC resta nascosta (voci di Wi-Fi e dati)", TESTI_PC.precarica)
-        assertEquals("L'accesso a YouTube Music arriva sul PC più avanti.", TESTI_PC.accessoYtmInArrivo)
+        assertNull("dalla X3 l'accesso a YouTube Music c'è: niente riga \"arriva più avanti\"", TESTI_PC.accessoYtmInArrivo)
         // I modi della radio che non parlano del telefono restano quelli di sempre.
         for (m in ModoRadio.entries - ModoRadio.PREFERITI) assertEquals(m.spiegazione, TESTI_PC.modoRadio(m))
         assertNotEquals(ModoRadio.PREFERITI.spiegazione, TESTI_PC.modoRadio(ModoRadio.PREFERITI))

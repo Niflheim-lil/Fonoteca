@@ -52,9 +52,13 @@ class IconaTest {
 
     @Test fun leLicenzeDiTerziSonoNelPacchetto() {
         val cartella = File("licenze")
-        listOf("TERZE-PARTI.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "MPL-2.0.txt", "Apache-2.0.txt", "MIT.txt", "BSD-3-Clausole.txt").forEach {
+        listOf("TERZE-PARTI.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "MPL-2.0.txt", "EPL-2.0.txt", "Apache-2.0.txt", "MIT.txt", "BSD-3-Clausole.txt").forEach {
             assertTrue("manca licenze/$it", File(cartella, it).length() > 500)
         }
+        // SWT della finestra di accesso (X3), con la WebView2Loader.dll di Microsoft che porta dentro.
+        assertTrue("Eclipse Public License - v 2.0" in File(cartella, "EPL-2.0.txt").readText())
+        assertTrue("SWT" in File(cartella, "TERZE-PARTI.txt").readText() && "EPL-2.0.txt" in File(cartella, "TERZE-PARTI.txt").readText())
+        assertTrue("Copyright (C) Microsoft Corporation" in File(cartella, "BSD-3-Clausole.txt").readText())
         assertTrue("GNU LESSER GENERAL PUBLIC LICENSE" in File(cartella, "LGPL-3.0.txt").readText())
         assertTrue("GNU GENERAL PUBLIC LICENSE" in File(cartella, "GPL-3.0.txt").readText())
         assertTrue("Apache License" in File(cartella, "Apache-2.0.txt").readText())
@@ -89,7 +93,7 @@ class IconaTest {
 
     /** Le Informazioni leggono l'elenco dal jar del PC: se processResources non portasse più la cartella licenze la voce sparirebbe in silenzio. */
     @Test fun leLicenzeDiTerziSonoNelJarDelPc() {
-        listOf("TERZE-PARTI.txt", "MPL-2.0.txt", "BSD-3-Clausole.txt").forEach {
+        listOf("TERZE-PARTI.txt", "MPL-2.0.txt", "EPL-2.0.txt", "BSD-3-Clausole.txt").forEach {
             val flusso = IconaTest::class.java.getResourceAsStream("/licenze/$it")
             assertTrue("manca /licenze/$it nel classpath", flusso != null)
             flusso?.close()

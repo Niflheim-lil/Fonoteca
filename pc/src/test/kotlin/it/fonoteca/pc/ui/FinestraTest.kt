@@ -237,8 +237,9 @@ class FinestraTest {
             s.assesta()
             val testi = s.testi()
             assertTrue("SoundCloud" in testi)
-            assertEquals(1, testi.count { it == "Collega" })
-            s.clicSu("Collega")
+            // Dalla X3 anche YouTube Music ha il suo Collega (la pagina di accesso): uno per riga.
+            assertEquals(2, testi.count { it == "Collega" })
+            s.clicSu("SoundCloud")
             s.assesta()
             assertEquals(Destinazione.Impostazioni, nav.pila.last())
             // W15: la pagina si apre già scorsa al pannello SoundCloud, in alto anche dopo che le scelte salvate hanno
@@ -304,7 +305,8 @@ class FinestraTest {
             s.assesta()
             val testi = s.testi()
             assertEquals(testi.toString(), 2, testi.count { it == "SoundCloud" })
-            assertFalse("Collega" in testi)
+            // Resta solo il Collega di YouTube Music (X3).
+            assertEquals(1, testi.count { it == "Collega" })
         }
         scena(StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }, altezza = 3000).use { s ->
             s.assesta()
@@ -320,7 +322,7 @@ class FinestraTest {
 
     /**
      * W9: Impostazioni, Libreria (con le sue sezioni), Coda, Audio e Home del PC senza parole del telefono; la precarica
-     * nascosta e, al posto del pannello di YouTube Music, la riga che dice che arriva.
+     * nascosta e, dalla X3, il pannello di YouTube Music (prima una riga diceva che l'accesso arrivava).
      */
     @Test fun lePagineDelPcNonParlanoDelTelefono() {
         fun controlla(dove: String, testi: List<String>) {
@@ -332,10 +334,11 @@ class FinestraTest {
                 s.assesta()
                 val t = s.testi()
                 controlla("Impostazioni", t)
-                assertTrue(t.toString(), t.containsAll(listOf(TESTI_PC.riduciAnimazioni, TESTI_PC.compressione, TESTI_PC.accessoYtmInArrivo!!,
+                assertTrue(t.toString(), t.containsAll(listOf(TESTI_PC.riduciAnimazioni, TESTI_PC.compressione,
                     TESTI_PC.modoRadio(ModoRadio.PREFERITI))))
                 assertFalse("Brano dopo pronto in anticipo" in t)
-                assertFalse("YOUTUBE MUSIC" in t)
+                // Dalla X3 il pannello di YouTube Music come sul telefono, con Collega verso la pagina di accesso del PC.
+                assertTrue(t.toString(), "YOUTUBE MUSIC" in t && "Collega il tuo account per avere qui le tue playlist e i brani che ti piacciono." in t)
             }
             val libreria = StatoGuscioPc(Scheda.LIBRERIA)
             scenaConSuono(libreria, suono, 1000, 750).use { s ->

@@ -3,8 +3,8 @@ package it.fonoteca.pc.accesso
 import java.net.URI
 
 /**
- * Il canale fra la finestra B (finestra WebView2, processo a parte) e ProvaAccesso: righe di testo sull'uscita del
- * processo, mai su disco. `TAPPA <testo>` per il diario, `CHIAVE <riga dei cookie>`, `ESITO <tipo> [<testo>]`.
+ * Il canale fra la finestra B (finestra WebView2, processo a parte) e Brotify ([accediConFinestraB]): righe di testo
+ * sull'uscita del processo, mai su disco. `TAPPA <testo>` per il diario, `CHIAVE <riga dei cookie>`, `ESITO <tipo> [<testo>]`.
  */
 object CanaleB {
     fun tappa(testo: String) = "TAPPA " + testo.replace('\n', ' ').replace('\r', ' ')
@@ -44,7 +44,7 @@ object CanaleB {
                 }
             }
         }
-        return EsitoAccesso.NonParte("la finestra B si è chiusa senza dire com'è andata")
+        return EsitoAccesso.NonParte("la finestra di accesso si è chiusa senza dire com'è andata")
     }
 }
 

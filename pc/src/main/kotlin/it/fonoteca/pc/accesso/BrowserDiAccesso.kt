@@ -111,7 +111,8 @@ suspend fun pulisciProfili(cartella: File) {
  * `%LOCALAPPDATA%\Brotify\accesso\<n>` (mai il profilo normale di chi usa il PC) e la porta DevTools su 127.0.0.1
  * con numero scelto dal sistema (`--remote-debugging-port=0`, il numero vero nel file DevToolsActivePort). L'utente
  * accede a Google nella pagina vera, con la barra degli indirizzi; [attendiChiave] legge indirizzo e cookie con la
- * regola del telefono; alla fine il browser si chiude e il profilo si cancella, comunque sia andata.
+ * regola del telefono; alla fine il browser si chiude e il profilo si cancella, comunque sia andata (anche se chi
+ * aspetta smette prima, come "Indietro" della pagina di accesso). [aperto] dice quale browser è partito.
  */
 class BrowserDiAccesso(
     private val cartella: File = cartellaAccessi(),
@@ -122,6 +123,7 @@ class BrowserDiAccesso(
     private val tettoMs: Long = TETTO_ACCESSO_MS,
     private val attesaPortaMs: Long = 30_000,
     private val finoA: ((String) -> Boolean)? = null,
+    private val aperto: (BrowserTrovato) -> Unit = {},
 ) {
     /** Il browser usato dall'ultimo [accedi] (per il resoconto). */
     @Volatile var browser: BrowserTrovato? = null
@@ -142,6 +144,7 @@ class BrowserDiAccesso(
                 return EsitoAccesso.NonParte("${trovato.nome} non parte").also { diario(it.motivo) }
             }
             processo = avviato
+            aperto(trovato)
             val vivo = { avviato.vivo }
             val (porta, percorso) = aspettaPorta(profilo, vivo, attesaPortaMs)
                 ?: return EsitoAccesso.NonParte("${trovato.nome} non ha aperto la porta DevTools").also { diario(it.motivo) }

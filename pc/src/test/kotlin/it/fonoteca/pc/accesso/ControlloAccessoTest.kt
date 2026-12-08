@@ -1,6 +1,5 @@
 package it.fonoteca.pc.accesso
 
-import it.fonoteca.pc.accesso.RegolaControllo.Mossa
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -8,32 +7,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-/** Le parti pure dell'accesso: la regola del telefono, la riga dei cookie, le tappe, la ricerca del browser. */
+/**
+ * Le parti pure dell'accesso del PC: la riga dei cookie, il file della porta, la ricerca del browser. La regola del
+ * controllo e le tappe sono quelle del comune (ControlloAccessoYtm e tappaAccesso), provate in CollegamentoYtmTest.
+ */
 class ControlloAccessoTest {
     @get:Rule val cartelle = TemporaryFolder()
-
-    @Test
-    fun `la regola del telefono - tre controlli, il ripasso, quattro controlli, fermo`() {
-        val r = RegolaControllo()
-        assertEquals(Mossa.ASPETTA, r.passo("https://accounts.google.com/signin", false))
-        assertEquals(Mossa.ASPETTA, r.passo("https://www.youtube.com/", false))
-        assertEquals(Mossa.ASPETTA, r.passo("https://www.youtube.com/", false))
-        assertEquals(Mossa.RIPASSA, r.passo("https://www.youtube.com/", false))
-        // Di nuovo su Google: il conto riparte.
-        assertEquals(Mossa.ASPETTA, r.passo("https://accounts.google.com/ServiceLogin", false))
-        assertEquals(Mossa.ASPETTA, r.passo("https://music.youtube.com/", false))
-        assertEquals(Mossa.ASPETTA, r.passo("https://music.youtube.com/", false))
-        assertEquals(Mossa.ASPETTA, r.passo("https://music.youtube.com/", false))
-        assertEquals(Mossa.FERMO, r.passo("https://music.youtube.com/", false))
-    }
-
-    @Test
-    fun `la regola del telefono - la chiave su YouTube collega, fuori da YouTube no`() {
-        val r = RegolaControllo()
-        assertEquals(Mossa.ASPETTA, r.passo("https://accounts.google.com/", true))
-        assertEquals(Mossa.ASPETTA, r.passo("http://music.youtube.com/", true))
-        assertEquals(Mossa.COLLEGA, r.passo("https://m.youtube.com/", true))
-    }
 
     @Test
     fun `la riga dei cookie per music youtube com`() {
@@ -59,15 +38,6 @@ class ControlloAccessoTest {
         assertEquals("CookieDevTools(SAPISID, .youtube.com/)", CookieDevTools("SAPISID", "segreto", ".youtube.com", "/", -1.0).toString())
         assertEquals(listOf("SAPISID", "HSID"), nomiCookie("SAPISID=a=b; HSID=c"))
         assertEquals("ChiaveArrivata(nomi=[SAPISID, HSID])", EsitoAccesso.ChiaveArrivata("SAPISID=segreto; HSID=c").toString())
-    }
-
-    @Test
-    fun `le tappe - host e percorso, mai i parametri`() {
-        assertEquals("accounts.google.com/v3/signin/challenge/pwd", tappaDi("https://accounts.google.com/v3/signin/challenge/pwd?TL=abc&cid=2"))
-        assertEquals("music.youtube.com/ (chiave: no)", tappaDi("https://music.youtube.com/?x=1#y", false))
-        assertEquals("www.youtube.com (chiave: sì)", tappaDi("https://www.youtube.com", true))
-        assertEquals("pagina sconosciuta", tappaDi("about:blank"))
-        assertEquals("pagina sconosciuta", tappaDi(null))
     }
 
     @Test

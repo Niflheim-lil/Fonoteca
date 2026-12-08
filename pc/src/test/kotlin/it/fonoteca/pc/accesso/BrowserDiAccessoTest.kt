@@ -1,5 +1,6 @@
 package it.fonoteca.pc.accesso
 
+import it.fonoteca.account.ControlloAccessoYtm
 import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -58,7 +59,10 @@ class BrowserDiAccessoTest {
         File(cartella, "7").mkdirs(); File(cartella, "7\\Cookies").writeText("rimasto da un accesso interrotto")
         val processo = ProcessoFinto()
         FintoDevTools(listOf(Passo(GOOGLE), Passo(GOOGLE), Passo(MUSIC, chiave))).use { finto ->
-            val esito = browser(finto, processo, cartella).accedi()
+            val aperti = mutableListOf<String>()
+            val esito = BrowserDiAccesso(cartella, trova = { edge }, avvia = finto.avvio(processo), diario = { synchronized(diario) { diario += it } },
+                intervalloMs = 20, tettoMs = 20_000, attesaPortaMs = 2_000, aperto = { aperti += it.nome }).accedi()
+            assertEquals("il nome del browser per la pagina, appena partito", listOf("Edge"), aperti)
             assertTrue("$esito", esito is EsitoAccesso.ChiaveArrivata)
             esito as EsitoAccesso.ChiaveArrivata
             assertEquals(listOf("SAPISID", "__Secure-3PSID", "HSID", "PREF"), esito.nomi)
@@ -68,7 +72,7 @@ class BrowserDiAccessoTest {
             assertTrue(processo.chiuso)
             assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
             assertEquals(listOf("apro l'accesso di Google con Edge", "accounts.google.com/v3/signin/identifier",
-                "music.youtube.com/ (chiave: sì)", "chiave trovata"), diario)
+                "music.youtube.com/ (chiave: sì)", ControlloAccessoYtm.Mossa.COLLEGA.tappa), diario)
             nessunSegreto(diario + esito.toString())
         }
     }
@@ -181,7 +185,7 @@ class BrowserDiAccessoTest {
 
     /**
      * Nessun cookie né intestazione nei registri: diario, testo degli esiti, resoconto della prova (strada A e B) e
-     * canale della finestra B letto da ProvaAccesso.
+     * canale della finestra B letto da Brotify.
      */
     @Test
     fun `nessun cookie nei registri`() = runBlocking {

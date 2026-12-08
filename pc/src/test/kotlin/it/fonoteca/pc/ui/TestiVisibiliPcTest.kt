@@ -4,9 +4,11 @@ import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.pc.scatti.ALBUM_FINTO
+import it.fonoteca.pc.scatti.AccessoDiScena
 import it.fonoteca.pc.scatti.PLAYLIST_DI_PROVA
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.scatti.ScenaSenzaSchermo
+import it.fonoteca.pc.scatti.accountDiProva
 import it.fonoteca.pc.scatti.SchermataScatto
 import it.fonoteca.pc.scatti.SuonoDiScena
 import it.fonoteca.pc.scatti.copertineFinte
@@ -71,6 +73,7 @@ class TestiVisibiliPcTest {
 
     @After fun chiudi() {
         TimerSpegnimento.annulla()
+        AccessoDiScena.chiudi()
         servizi.close()
     }
 
@@ -84,6 +87,7 @@ class TestiVisibiliPcTest {
         var viste = 0
         for (s in SchermataScatto.entries) for ((l, a) in listOf(1280 to 2400, 400 to 300)) {
             servizi.soundCloudDiProva(s.soundCloudCollegato)
+            servizi.accountDiProva(s.account)
             SuonoDiScena(cartella, s.conBrano).use { suono ->
                 ScenaSenzaSchermo(l, a, 1f) {
                     RadicePc(servizi, avvisi, copia, suono.finestra, finestra = s.finestraPc(), tasti = s.tasti(),

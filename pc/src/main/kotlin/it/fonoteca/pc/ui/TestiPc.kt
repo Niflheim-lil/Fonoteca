@@ -7,10 +7,11 @@ import it.fonoteca.ui.tema.ScalaSfondi
 
 /**
  * Le frasi delle schermate comuni sul PC: niente tocchi, batteria, auto, dati del telefono né scaricamenti, che qui non
- * ci sono. Quello che sul PC non funziona ancora si nasconde o dice che arriva (l'accesso a YouTube Music, fase 3). La
+ * ci sono. Dalla fase 3 (X3) l'accesso a YouTube Music c'è anche sul PC: niente più riga "arriva più avanti"
+ * (accessoYtmInArrivo resta null), il pannello dell'account come sul telefono. La
  * scelta della precarica resta nascosta anche dopo la W13: le sue tre voci (comuni) parlano di Wi-Fi e di dati, che sul
- * PC non fanno differenza; il PC chiede comunque l'indirizzo del brano dopo in anticipo, salvo "Mai". Le frasi che compaiono solo con l'account collegato o con il diario
- * dell'accesso sono pronte per la fase 3. Una sola istanza: le schermate la leggono da [it.fonoteca.ui.LocalTestiPiattaforma].
+ * PC non fanno differenza; il PC chiede comunque l'indirizzo del brano dopo in anticipo, salvo "Mai". Una sola
+ * istanza: le schermate la leggono da [it.fonoteca.ui.LocalTestiPiattaforma].
  */
 val TESTI_PC = TestiPiattaforma(
     riduciAnimazioni = "Fondo fermo e passaggi calmi: il PC lavora meno.",
@@ -21,7 +22,6 @@ val TESTI_PC = TestiPiattaforma(
     precarica = null,
     modoRadio = { m -> if (m == ModoRadio.PREFERITI) "I tuoi preferiti, mescolati." else m.spiegazione },
     chiudiDiario = "Fai clic per chiudere",
-    accessoYtmInArrivo = "L'accesso a YouTube Music arriva sul PC più avanti.",
     scollegaYtm = "${Marchio.NOME} dimentica la chiave di accesso. Libreria e playlist su questo PC restano.",
     playlistQui = "Su questo PC",
     preferitiVuoti = "Fai clic sul cuore di un brano: lo ritrovi qui, anche senza account.",
@@ -31,6 +31,47 @@ val TESTI_PC = TestiPiattaforma(
     codaVuota = "Fai partire un brano: quelli dopo diventano la coda.",
     senzaReteSenzaScaricati = "Intanto puoi usare la Libreria.",
 )
+
+/**
+ * La pagina di accesso a YouTube Music del PC (fase 3, X3): il testo del telefono (Accesso.kt) con le parole del PC,
+ * "su questo PC resta una chiave cifrata", e le frasi delle strade del PC (finestra del browser, finestra di Brotify,
+ * chiave incollata a mano).
+ */
+object TestiAccessoPc {
+    const val ETICHETTA = "IL TUO ACCOUNT"
+    const val TITOLO = "Accedi a YouTube Music"
+    val SPIEGAZIONE = "Accedi con il tuo account Google nella finestra che si apre a parte: ${Marchio.NOME} vedrà le tue playlist " +
+        "e i brani che ti piacciono. Google può scrivere \"YouTube\": è normale, YouTube Music usa lo stesso account. " +
+        "Google può anche avvisarti di un nuovo accesso da Windows. " +
+        "La password la vede solo Google; su questo PC resta una chiave cifrata, che puoi cancellare quando vuoi."
+    const val APRI = "Apri l'accesso"
+    const val ANNULLA = "Annulla"
+
+    /** Mentre la finestra si apre ([dove] null) e poi aperta, con il nome del browser o di Brotify. */
+    fun attesa(dove: String?) = if (dove == null) "Apro la finestra di accesso…" else "Aspetto l'accesso nella finestra di $dove…"
+    const val IN_ATTESA = "Accedi nella finestra che si è aperta: appena YouTube Music ha la chiave, la finestra si chiude da sola."
+    const val COLLEGO = "Collego l'account…"
+    const val TAPPE = "ULTIMO TENTATIVO"
+
+    const val NON_COMPLETATO = "Accesso non completato"
+    const val RIPROVA = "Riprova"
+    const val INDIETRO = "Indietro"
+    val FINESTRA_B = "Usa la finestra di ${Marchio.NOME}"
+    const val FINESTRA_CHIUSA = "La finestra di accesso si è chiusa prima che YouTube Music avesse la chiave."
+    const val TEMPO_SCADUTO = "Dieci minuti senza accesso: la finestra si è chiusa da sola."
+    /** Le parole del telefono (Accesso.kt): qui non parlano né di tocchi né di telefono. */
+    const val FERMO_SU_YOUTUBE = "Google ha aperto YouTube, ma senza l'accesso al tuo account. Riprova: se succede ancora, " +
+        "manda a Claudio una schermata di Impostazioni → Account → «Ultimo tentativo»."
+    fun nonParte(motivo: String) = "La finestra di accesso non si apre ($motivo). Puoi incollare la chiave a mano, qui sotto."
+
+    const val INCOLLA = "Non riesci? Incolla la chiave a mano"
+    val COME_INCOLLARE = "In un browser dove hai già fatto l'accesso a music.youtube.com premi F12, scegli Rete, ricarica la " +
+        "pagina e fai clic su una richiesta a music.youtube.com: copia il valore dell'intestazione «cookie» e incollalo qui. " +
+        "${Marchio.NOME} lo verifica e lo tiene cifrato su questo PC."
+    const val CAMPO = "il valore dell'intestazione cookie"
+    const val COLLEGA = "Collega"
+    const val SENZA_CHIAVE = "Nel testo incollato manca la chiave di accesso: copia tutto il valore dell'intestazione «cookie»."
+}
 
 /** La densità del telefono di Claudio, su cui gli sfondi sono tarati in pixel. */
 private const val DENSITA_TELEFONO = 2.75f
