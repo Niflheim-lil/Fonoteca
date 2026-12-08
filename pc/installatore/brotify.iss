@@ -86,9 +86,14 @@ Filename: "{app}\Brotify.exe"; Flags: nowait; Check: WizardSilent and RiapriDopo
 [UninstallDelete]
 ; Solo ciò che si può rifare (FFmpeg estratto, DLL dei controlli multimediali e di SWT estratte, copertine, profili temporanei
 ; dell'accesso, aggiornamenti scaricati dalla Y5). I dati di Brotify (%APPDATA%\Brotify: coda, libreria, impostazioni) restano.
+; Le copertine sono quattro cartelle (cartellaCopertine e Main.kt): quelle di Coil e quelle in PNG per i controlli multimediali
+; di Windows ("-windows"), per la cartella dei dati vera e per quelle di prova ("-prova", con --dati=).
 Type: filesandordirs; Name: "{localappdata}\Brotify\ffmpeg"
 Type: filesandordirs; Name: "{localappdata}\Brotify\nativo"
 Type: filesandordirs; Name: "{localappdata}\Brotify\copertine"
+Type: filesandordirs; Name: "{localappdata}\Brotify\copertine-windows"
+Type: filesandordirs; Name: "{localappdata}\Brotify\copertine-prova"
+Type: filesandordirs; Name: "{localappdata}\Brotify\copertine-prova-windows"
 Type: filesandordirs; Name: "{localappdata}\Brotify\accesso"
 Type: filesandordirs; Name: "{localappdata}\Brotify\swt"
 Type: filesandordirs; Name: "{localappdata}\Brotify\aggiornamenti"

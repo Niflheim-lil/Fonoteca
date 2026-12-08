@@ -249,7 +249,7 @@ fun main(argomenti: Array<String>) {
  * con l'etichetta "Tasti".
  */
 private fun tastiMultimediali(cartella: File, suono: SuonoPc): TastiMultimediali {
-    val copertine = cartellaCopertine(cartella).let { CopertinePerWindows(File(it.parentFile, it.name + "-windows")) }
+    val copertine = CopertinePerWindows(cartellaCopertineWindows(cartella))
     val diario: (String) -> Unit = { Registro.i("Tasti", it) }
     return TastiMultimediali(
         lettore = { suono.finestra.lettore },

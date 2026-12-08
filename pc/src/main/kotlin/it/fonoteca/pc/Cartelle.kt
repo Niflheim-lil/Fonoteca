@@ -38,3 +38,10 @@ fun cartellaCache(localAppData: String? = System.getenv("LOCALAPPDATA")): File =
  */
 fun cartellaCopertine(dati: File, cache: File = cartellaCache()): File =
     File(cache, if (dati.name.equals("Brotify", ignoreCase = true)) "copertine" else "copertine-prova")
+
+/**
+ * Le copertine in PNG per i controlli multimediali di Windows, accanto a quelle di Coil ("copertine-windows",
+ * "copertine-prova-windows"): il disinstallatore deve toglierle insieme alle altre (InstallatoreTest).
+ */
+fun cartellaCopertineWindows(dati: File, cache: File = cartellaCache()): File =
+    cartellaCopertine(dati, cache).let { File(it.parentFile, it.name + "-windows") }
