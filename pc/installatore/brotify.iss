@@ -84,12 +84,13 @@ Filename: "{app}\Brotify.exe"; Description: "Avvia Brotify"; Flags: nowait posti
 Filename: "{app}\Brotify.exe"; Flags: nowait; Check: WizardSilent and RiapriDopo
 
 [UninstallDelete]
-; Solo ciò che si può rifare (FFmpeg estratto, DLL dei controlli multimediali estratta, copertine, profili temporanei
+; Solo ciò che si può rifare (FFmpeg estratto, DLL dei controlli multimediali e di SWT estratte, copertine, profili temporanei
 ; dell'accesso, aggiornamenti scaricati dalla Y5). I dati di Brotify (%APPDATA%\Brotify: coda, libreria, impostazioni) restano.
 Type: filesandordirs; Name: "{localappdata}\Brotify\ffmpeg"
 Type: filesandordirs; Name: "{localappdata}\Brotify\nativo"
 Type: filesandordirs; Name: "{localappdata}\Brotify\copertine"
 Type: filesandordirs; Name: "{localappdata}\Brotify\accesso"
+Type: filesandordirs; Name: "{localappdata}\Brotify\swt"
 Type: filesandordirs; Name: "{localappdata}\Brotify\aggiornamenti"
 Type: dirifempty; Name: "{localappdata}\Brotify"
 
