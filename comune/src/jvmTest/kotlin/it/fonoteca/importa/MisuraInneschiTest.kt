@@ -35,8 +35,8 @@ import kotlin.time.Duration.Companion.minutes
  *
  * Il carico resta sotto il +20 % (misure dell'08/12/2026: +15..+19 %). L'importazione no: 6.000 segni nuovi (2.000
  * preferiti, 2.000 abbinamenti, 2.000 voci) costano circa 50 ms su circa 210 (+23..+28 % secondo il giro), il minimo
- * con tre istruzioni per segno senza UPSERT (SQLite 3.18). Qui il tetto dell'importazione è +35 %, dichiarato come
- * problema aperto della Z2: con le ricerche vere l'importazione dura minuti e i segni restano sotto il decimo di secondo.
+ * con tre istruzioni per segno senza UPSERT (SQLite 3.18). Qui il tetto dell'importazione è +35 %, deciso e accettato
+ * (piano della fase 5, Z2): con le ricerche vere l'importazione dura minuti e i segni restano sotto il decimo di secondo.
  */
 class MisuraInneschiTest {
     @get:Rule val cartella = TemporaryFolder()

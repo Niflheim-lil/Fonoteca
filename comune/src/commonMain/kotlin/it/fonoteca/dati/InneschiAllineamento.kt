@@ -5,11 +5,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import it.fonoteca.Registro
+import it.fonoteca.allineamento.GRUPPI_IMPOSTAZIONI
+import it.fonoteca.allineamento.TipoElemento
+import it.fonoteca.allineamento.VocabolarioSql
 
 // Migrazioni scritte a mano e inneschi dell'allineamento (schema 5, piano della fase 5, 2.1-2.4, con le correzioni
 // delle prove Z0 c in fase5-strumenti/prove-Z0cd.md). Tutto l'SQL di questo file gira su SQLite 3.18.2 (Android 8.0):
 // niente UPSERT, RETURNING, funzioni finestra, RENAME o DROP COLUMN, colonne generate, TRUE/FALSE, iif, NULLS LAST,
-// FILTER, UPDATE FROM, sqlite_schema, STRICT, unixepoch, ->>, format, concat, funzioni JSON.
+// FILTER, UPDATE FROM, sqlite_schema, STRICT, unixepoch, ->>, format, concat, funzioni JSON. Codici dei tipi, separatori e
+// formato di chiavi e codici vengono tutti da VocabolarioAllineamento.kt (VocabolarioSql), gli stessi delle regole.
 
 /**
  * Le migrazioni scritte a mano, in un solo elenco per il telefono e per il PC: le registra [regoleFonoteca], chiamata
@@ -61,8 +65,6 @@ internal object InneschiAllApertura : RoomDatabase.Callback() {
 object InneschiAllineamento {
     /** Millisecondi dal 1970 calcolati in SQL (unixepoch() e 'subsec' non ci sono su SQLite 3.18). */
     private const val ORA_MS = "CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER)"
-    private const val SEP = "char(31)"
-    private const val NULLO = "char(30)"
 
     /** Gli inneschi tacciono mentre si scrivono le modifiche ricevute ([StatoAllineamento.applica]). */
     private const val ATTIVO = "(SELECT applica FROM allinea_stato WHERE id = 1) = 0"
@@ -72,16 +74,17 @@ object InneschiAllineamento {
      * stesso idEsterno, solo la più vecchia), altrimenti "p:" più ora di creazione e numero. Ora e numero li conserva
      * anche la copia di sicurezza, quindi la copia del telefono ripristinata sul PC prende gli stessi codici.
      */
-    private const val UID_DI_PRIMA = "UPDATE playlist SET uid = CASE WHEN idEsterno IS NOT NULL AND " +
+    private val UID_DI_PRIMA = "UPDATE playlist SET uid = CASE WHEN idEsterno IS NOT NULL AND " +
         "id = (SELECT min(p2.id) FROM playlist p2 WHERE p2.idEsterno = playlist.idEsterno) " +
-        "THEN 'ext:' || idEsterno ELSE 'p:' || creataIl || ':' || id END WHERE uid IS NULL"
+        "THEN ${VocabolarioSql.uidEsterno("idEsterno")} ELSE ${VocabolarioSql.uidAMano("creataIl", "id")} END WHERE uid IS NULL"
 
     /** Lo stesso codice per una playlist appena inserita, senza mai urtare un codice che c'è già. */
-    private const val UID_NUOVO = "CASE WHEN NEW.idEsterno IS NOT NULL AND " +
-        "NOT EXISTS (SELECT 1 FROM playlist WHERE uid = 'ext:' || NEW.idEsterno) THEN 'ext:' || NEW.idEsterno " +
-        "WHEN NOT EXISTS (SELECT 1 FROM playlist WHERE uid = 'p:' || NEW.creataIl || ':' || NEW.id) " +
-        "THEN 'p:' || NEW.creataIl || ':' || NEW.id " +
-        "ELSE 'p:' || NEW.creataIl || ':' || NEW.id || ':' || lower(hex(randomblob(4))) END"
+    private val UID_NUOVO = VocabolarioSql.uidEsterno("NEW.idEsterno").let { esterno ->
+        val aMano = VocabolarioSql.uidAMano("NEW.creataIl", "NEW.id")
+        "CASE WHEN NEW.idEsterno IS NOT NULL AND NOT EXISTS (SELECT 1 FROM playlist WHERE uid = $esterno) THEN $esterno " +
+            "WHEN NOT EXISTS (SELECT 1 FROM playlist WHERE uid = $aMano) THEN $aMano " +
+            "ELSE $aMano || ':' || lower(hex(randomblob(4))) END"
+    }
 
     // Le CREATE delle tabelle sono quelle di schemas/5.json: la prova di migrazione le confronta con Room.
     private val TABELLE = listOf(
@@ -102,14 +105,14 @@ object InneschiAllineamento {
     private const val STATO = "INSERT OR IGNORE INTO allinea_stato (id, dispositivo, orologio, contatore, inviato, applica) " +
         "VALUES (1, lower(hex(randomblob(8))), 0, 0, 0, 0)"
 
-    private fun segnoDiPrima(tipo: String, chiave: String, ora: String, da: String) =
+    private fun segnoDiPrima(tipo: TipoElemento, chiave: String, ora: String, da: String) =
         "INSERT OR IGNORE INTO allinea_righe (tipo, chiave, ora, dispositivo, cancellato, numero, valore) " +
-            "SELECT '$tipo', $chiave, $ora, (SELECT dispositivo FROM allinea_stato WHERE id = 1), 0, 0, NULL FROM $da"
+            "SELECT ${VocabolarioSql.tipo(tipo)}, $chiave, $ora, (SELECT dispositivo FROM allinea_stato WHERE id = 1), 0, 0, NULL FROM $da"
 
     /** I gruppi di impostazioni hanno un segno con l'ora zero: se nessuno li cambia valgono quelli del telefono. */
-    private val SEGNI_IMPOSTAZIONI = TipiAllineati.GRUPPI_IMPOSTAZIONI.map {
+    private val SEGNI_IMPOSTAZIONI = GRUPPI_IMPOSTAZIONI.map {
         "INSERT OR IGNORE INTO allinea_righe (tipo, chiave, ora, dispositivo, cancellato, numero, valore) " +
-            "SELECT '${TipiAllineati.IMPOSTAZIONI}', '$it', 0, dispositivo, 0, 0, NULL FROM allinea_stato WHERE id = 1"
+            "SELECT ${VocabolarioSql.tipo(TipoElemento.IMPOSTAZIONI)}, '$it', 0, dispositivo, 0, 0, NULL FROM allinea_stato WHERE id = 1"
     }
 
     /** L'orologio mai indietro rispetto ai segni che ci sono (contratto della Z1). */
@@ -117,13 +120,13 @@ object InneschiAllineamento {
         "max(orologio, ifnull((SELECT max(ora) FROM allinea_righe), 0)) WHERE id = 1"
 
     private val SEGNI_DI_PRIMA = listOf(
-        segnoDiPrima(TipiAllineati.PREFERITO_BRANO, "chiaveBrano", "quando", "preferiti_brani"),
-        segnoDiPrima(TipiAllineati.PREFERITO_ALBUM, "albumId", "quando", "preferiti_album"),
-        segnoDiPrima(TipiAllineati.PLAYLIST, "uid", "modificataIl", "playlist"),
-        segnoDiPrima(TipiAllineati.ORDINE_PLAYLIST, "uid", "modificataIl", "playlist"),
-        segnoDiPrima(TipiAllineati.VOCE_PLAYLIST, "p.uid || $SEP || v.chiaveBrano", "p.modificataIl",
+        segnoDiPrima(TipoElemento.PREFERITO_BRANO, "chiaveBrano", "quando", "preferiti_brani"),
+        segnoDiPrima(TipoElemento.PREFERITO_ALBUM, "albumId", "quando", "preferiti_album"),
+        segnoDiPrima(TipoElemento.PLAYLIST, "uid", "modificataIl", "playlist"),
+        segnoDiPrima(TipoElemento.ORDINE_PLAYLIST, "uid", "modificataIl", "playlist"),
+        segnoDiPrima(TipoElemento.VOCE_PLAYLIST, VocabolarioSql.chiaveVoce("p.uid", "v.chiaveBrano"), "p.modificataIl",
             "voci_playlist v JOIN playlist p ON p.id = v.playlistId WHERE p.seguita = 0"),
-        segnoDiPrima(TipiAllineati.ABBINAMENTO_SPOTIFY, "chiaveSpotify", "quando", "abbinamenti_spotify"),
+        segnoDiPrima(TipoElemento.ABBINAMENTO_SPOTIFY, "chiaveSpotify", "quando", "abbinamenti_spotify"),
     ) + SEGNI_IMPOSTAZIONI
 
     private const val DA_STATO = "FROM allinea_stato WHERE id = 1"
@@ -138,15 +141,16 @@ object InneschiAllineamento {
      * di Room) e la scrittura dell'app fallirebbe sopra un segno che c'è già (prove Z0 c). [se]: una condizione in più
      * sulle tre istruzioni.
      */
-    private fun segno(tipo: String, chiave: String, cancellato: Boolean, valore: String = "NULL", se: String? = null): String {
+    private fun segno(tipo: TipoElemento, chiave: String, cancellato: Boolean, valore: String = "NULL", se: String? = null): String {
         val e = se?.let { " AND ($it)" } ?: ""
         val c = if (cancellato) 1 else 0
-        val questo = "tipo = '$tipo' AND chiave = $chiave"
+        val t = VocabolarioSql.tipo(tipo)
+        val questo = "tipo = $t AND chiave = $chiave"
         return "UPDATE allinea_stato SET orologio = max(orologio + 1, $ORA_MS), contatore = contatore + 1 WHERE id = 1$e; " +
             "UPDATE allinea_righe SET ora = (SELECT orologio $DA_STATO), numero = (SELECT contatore $DA_STATO), " +
             "dispositivo = (SELECT dispositivo $DA_STATO), cancellato = $c, valore = $valore WHERE $questo$e; " +
             "INSERT INTO allinea_righe (tipo, chiave, ora, dispositivo, cancellato, numero, valore) " +
-            "SELECT '$tipo', $chiave, orologio, dispositivo, $c, contatore, $valore $DA_STATO$e AND changes() = 0;"
+            "SELECT $t, $chiave, orologio, dispositivo, $c, contatore, $valore $DA_STATO$e AND changes() = 0;"
     }
 
     private class Innesco(val nome: String, val testata: String, val corpo: String) {
@@ -157,16 +161,16 @@ object InneschiAllineamento {
      * Insert, update e delete di una tabella con una chiave semplice (l'upsert di Room fa INSERT o UPDATE).
      * [conInserimento] false: le righe nuove non lasciano segno (gli ascolti, vedi [NOMI]).
      */
-    private fun tre(sigla: String, tipo: String, tabella: String, conInserimento: Boolean = true, chiave: (String) -> String) = listOfNotNull(
-        Innesco("allinea_${sigla}_ins", "AFTER INSERT ON $tabella WHEN $ATTIVO", segno(tipo, chiave("NEW"), false)).takeIf { conInserimento },
-        Innesco("allinea_${sigla}_upd", "AFTER UPDATE ON $tabella WHEN $ATTIVO",
+    private fun tre(tipo: TipoElemento, tabella: String, conInserimento: Boolean = true, chiave: (String) -> String) = listOfNotNull(
+        Innesco("allinea_${tipo.codice}_ins", "AFTER INSERT ON $tabella WHEN $ATTIVO", segno(tipo, chiave("NEW"), false)).takeIf { conInserimento },
+        Innesco("allinea_${tipo.codice}_upd", "AFTER UPDATE ON $tabella WHEN $ATTIVO",
             segno(tipo, chiave("OLD"), true, se = "${chiave("OLD")} IS NOT ${chiave("NEW")}") + " " +
                 segno(tipo, chiave("NEW"), false)),
-        Innesco("allinea_${sigla}_del", "AFTER DELETE ON $tabella WHEN $ATTIVO", segno(tipo, chiave("OLD"), true)),
+        Innesco("allinea_${tipo.codice}_del", "AFTER DELETE ON $tabella WHEN $ATTIVO", segno(tipo, chiave("OLD"), true)),
     )
 
     private fun uidDi(riga: String) = "(SELECT uid FROM playlist WHERE id = $riga.playlistId)"
-    private fun chiaveVoce(riga: String) = "${uidDi(riga)} || $SEP || $riga.chiaveBrano"
+    private fun chiaveVoce(riga: String) = VocabolarioSql.chiaveVoce(uidDi(riga), "$riga.chiaveBrano")
     /** Vero se la playlist della voce esiste, ha il codice e non è seguita (le seguite valgono come un blocco). */
     private fun voceSegnata(riga: String) = "(SELECT seguita = 0 AND uid IS NOT NULL FROM playlist WHERE id = $riga.playlistId)"
     /** Vero se nella playlist non resta un'altra copia dello stesso brano. */
@@ -179,59 +183,61 @@ object InneschiAllineamento {
      * riscritta scrive l'ordine una volta e non 4.000: chi lo riceve lo legge comunque dalle voci di quel momento.
      */
     private fun ordineDaSegnare(riga: String) = "${uidDi(riga)} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM allinea_righe " +
-        "WHERE tipo = '${TipiAllineati.ORDINE_PLAYLIST}' AND chiave = ${uidDi(riga)} AND valore IS NULL " +
+        "WHERE tipo = ${VocabolarioSql.tipo(TipoElemento.ORDINE_PLAYLIST)} AND chiave = ${uidDi(riga)} AND valore IS NULL " +
         "AND numero > (SELECT inviato $DA_STATO))"
 
     /** I dati di una playlist cancellata, come li legge [DatiPlaylist.daValore]. */
-    private val valorePlaylist = listOf("OLD.nome", "OLD.origine", "OLD.seguita", "ifnull(OLD.autore, $NULLO)",
-        "ifnull(OLD.idEsterno, $NULLO)", "ifnull(OLD.copertina, $NULLO)", "OLD.creataIl").joinToString(" || $SEP || ")
+    private val valorePlaylist = with(VocabolarioSql) {
+        listOf("OLD.nome", "OLD.origine", "OLD.seguita", "ifnull(OLD.autore, $NULLO)", "ifnull(OLD.idEsterno, $NULLO)",
+            "ifnull(OLD.copertina, $NULLO)", "OLD.creataIl").joinToString(" || $SEPARATORE || ")
+    }
 
     private val COLONNE_PLAYLIST = listOf("nome", "origine", "seguita", "autore", "idEsterno", "copertina")
 
     private val ELENCO: List<Innesco> =
-        tre("pb", TipiAllineati.PREFERITO_BRANO, "preferiti_brani") { "$it.chiaveBrano" } +
-        tre("pa", TipiAllineati.PREFERITO_ALBUM, "preferiti_album") { "$it.albumId" } +
-        tre("as", TipiAllineati.ASCOLTO, "ascolti", conInserimento = false) { "$it.chiaveBrano || $SEP || $it.inizio" } +
-        tre("sp", TipiAllineati.ABBINAMENTO_SPOTIFY, "abbinamenti_spotify") { "$it.chiaveSpotify" } +
-        tre("im", TipiAllineati.IMPOSTAZIONI, "allinea_impostazioni") { "$it.gruppo" } +
+        tre(TipoElemento.PREFERITO_BRANO, "preferiti_brani") { "$it.chiaveBrano" } +
+        tre(TipoElemento.PREFERITO_ALBUM, "preferiti_album") { "$it.albumId" } +
+        tre(TipoElemento.ASCOLTO, "ascolti", conInserimento = false) { VocabolarioSql.chiaveAscolto("$it.chiaveBrano", "$it.inizio") } +
+        tre(TipoElemento.ABBINAMENTO_SPOTIFY, "abbinamenti_spotify") { "$it.chiaveSpotify" } +
+        tre(TipoElemento.IMPOSTAZIONI, "allinea_impostazioni") { "$it.gruppo" } +
         listOf(
             // Il codice si scrive sempre, anche mentre si applicano le modifiche ricevute; il segno solo fuori da lì.
             Innesco("allinea_pl_ins", "AFTER INSERT ON playlist",
                 "UPDATE playlist SET uid = $UID_NUOVO WHERE id = NEW.id AND uid IS NULL; " +
-                    segno(TipiAllineati.PLAYLIST, "(SELECT uid FROM playlist WHERE id = NEW.id)", false, se = ATTIVO)),
+                    segno(TipoElemento.PLAYLIST, "(SELECT uid FROM playlist WHERE id = NEW.id)", false, se = ATTIVO)),
             // Solo le colonne allineate e solo se cambiano: tocca (modificataIl) e l'immagine originale rimessa uguale
             // a ogni importazione non lasciano segni.
             Innesco("allinea_pl_upd", "AFTER UPDATE OF ${COLONNE_PLAYLIST.joinToString()} ON playlist WHEN $ATTIVO " +
                 "AND NEW.uid IS NOT NULL AND (${COLONNE_PLAYLIST.joinToString(" OR ") { "OLD.$it IS NOT NEW.$it" }})",
-                segno(TipiAllineati.PLAYLIST, "NEW.uid", false)),
+                segno(TipoElemento.PLAYLIST, "NEW.uid", false)),
             // La playlist cancellata lascia solo il suo segno, con i suoi dati (contratto di Segno della Z1): i segni dei
             // suoi brani e del suo ordine restano come sono, cosi' una rinomina fatta sull'altro dispositivo la fa tornare
             // con i brani. Le voci tolte dalla cascata non ne lasciano (la playlist non c'e' piu').
             Innesco("allinea_pl_del", "AFTER DELETE ON playlist WHEN $ATTIVO AND OLD.uid IS NOT NULL",
-                segno(TipiAllineati.PLAYLIST, "OLD.uid", true, valore = valorePlaylist)),
+                segno(TipoElemento.PLAYLIST, "OLD.uid", true, valore = valorePlaylist)),
             // Prima della cancellazione l'ordine "da leggere dalle voci" (valore null) si fissa: dopo, le voci non ci sono
             // piu'. Non cambia numero ne' ora: il contenuto e' lo stesso di prima.
             Innesco("allinea_pl_fissa", "BEFORE DELETE ON playlist WHEN $ATTIVO AND OLD.uid IS NOT NULL",
-                "UPDATE allinea_righe SET valore = ifnull((SELECT group_concat(chiaveBrano, $SEP) FROM " +
+                "UPDATE allinea_righe SET valore = ifnull((SELECT group_concat(chiaveBrano, ${VocabolarioSql.SEPARATORE}) FROM " +
                     "(SELECT chiaveBrano FROM voci_playlist WHERE playlistId = OLD.id ORDER BY posizione)), '') " +
-                    "WHERE tipo = '${TipiAllineati.ORDINE_PLAYLIST}' AND chiave = OLD.uid AND valore IS NULL;"),
+                    "WHERE tipo = ${VocabolarioSql.tipo(TipoElemento.ORDINE_PLAYLIST)} AND chiave = OLD.uid AND valore IS NULL;"),
             // Brani delle playlist non seguite, uno per uno (risposta 1 di Claudio): tolto solo se non ne resta un'altra copia.
             Innesco("allinea_vp_ins", "AFTER INSERT ON voci_playlist WHEN $ATTIVO AND ${voceSegnata("NEW")}",
-                segno(TipiAllineati.VOCE_PLAYLIST, chiaveVoce("NEW"), false)),
+                segno(TipoElemento.VOCE_PLAYLIST, chiaveVoce("NEW"), false)),
             Innesco("allinea_vp_del", "AFTER DELETE ON voci_playlist WHEN $ATTIVO AND ${voceSegnata("OLD")} AND ${ultimaCopia("OLD")}",
-                segno(TipiAllineati.VOCE_PLAYLIST, chiaveVoce("OLD"), true)),
+                segno(TipoElemento.VOCE_PLAYLIST, chiaveVoce("OLD"), true)),
             Innesco("allinea_vp_upd", "AFTER UPDATE OF playlistId, chiaveBrano ON voci_playlist WHEN $ATTIVO " +
                 "AND (OLD.playlistId IS NOT NEW.playlistId OR OLD.chiaveBrano IS NOT NEW.chiaveBrano)",
-                segno(TipiAllineati.VOCE_PLAYLIST, chiaveVoce("NEW"), false, se = voceSegnata("NEW")) + " " +
-                    segno(TipiAllineati.VOCE_PLAYLIST, chiaveVoce("OLD"), true, se = "${voceSegnata("OLD")} AND ${ultimaCopia("OLD")}")),
+                segno(TipoElemento.VOCE_PLAYLIST, chiaveVoce("NEW"), false, se = voceSegnata("NEW")) + " " +
+                    segno(TipoElemento.VOCE_PLAYLIST, chiaveVoce("OLD"), true, se = "${voceSegnata("OLD")} AND ${ultimaCopia("OLD")}")),
             // L'ordine di ogni playlist (per le seguite, i brani stessi): segnato senza copiarlo, vedi AllineamentoDao.fissaOrdini.
             Innesco("allinea_op_ins", "AFTER INSERT ON voci_playlist WHEN $ATTIVO AND ${ordineDaSegnare("NEW")}",
-                segno(TipiAllineati.ORDINE_PLAYLIST, uidDi("NEW"), false)),
+                segno(TipoElemento.ORDINE_PLAYLIST, uidDi("NEW"), false)),
             Innesco("allinea_op_del", "AFTER DELETE ON voci_playlist WHEN $ATTIVO AND ${ordineDaSegnare("OLD")}",
-                segno(TipiAllineati.ORDINE_PLAYLIST, uidDi("OLD"), false)),
+                segno(TipoElemento.ORDINE_PLAYLIST, uidDi("OLD"), false)),
             Innesco("allinea_op_upd", "AFTER UPDATE ON voci_playlist WHEN $ATTIVO",
-                segno(TipiAllineati.ORDINE_PLAYLIST, uidDi("NEW"), false, se = ordineDaSegnare("NEW")) + " " +
-                    segno(TipiAllineati.ORDINE_PLAYLIST, uidDi("OLD"), false,
+                segno(TipoElemento.ORDINE_PLAYLIST, uidDi("NEW"), false, se = ordineDaSegnare("NEW")) + " " +
+                    segno(TipoElemento.ORDINE_PLAYLIST, uidDi("OLD"), false,
                         se = "OLD.playlistId IS NOT NEW.playlistId AND ${ordineDaSegnare("OLD")}")),
         )
 
@@ -267,8 +273,8 @@ object InneschiAllineamento {
             while (st.step()) presenti[st.getText(0)] = normale(st.getText(1))
         }
         val conStato = c.prepare("SELECT count(*) FROM allinea_stato WHERE id = 1").use { it.step(); it.getLong(0) == 1L }
-        val conImpostazioni = c.prepare("SELECT count(*) FROM allinea_righe WHERE tipo = '${TipiAllineati.IMPOSTAZIONI}'")
-            .use { it.step(); it.getLong(0) >= TipiAllineati.GRUPPI_IMPOSTAZIONI.size }
+        val conImpostazioni = c.prepare("SELECT count(*) FROM allinea_righe WHERE tipo = ${VocabolarioSql.tipo(TipoElemento.IMPOSTAZIONI)}")
+            .use { it.step(); it.getLong(0) >= GRUPPI_IMPOSTAZIONI.size }
         val daRifare = ELENCO.filter { presenti[it.nome] != normale(it.sql) }
         val vecchi = presenti.keys - NOMI.toSet()
         if (daRifare.isEmpty() && vecchi.isEmpty() && conStato && conImpostazioni) return 0

@@ -235,6 +235,44 @@ telefono ripristinata nella fase 2, poi tutti e due sono andati avanti per conto
 - **Emergenza:** nella sezione "Telefono e PC" l'elenco delle copie automatiche con "Torna a questa copia". C'è solo
   senza abbinamenti attivi, chiede conferma due volte e sostituisce la libreria in una transazione.
 
+### 2.7 Un solo vocabolario fra regole e database (fetta Z2u, 08/12/2026)
+
+Le regole (Z1) e il database (Z2) erano state scritte in parallelo, ciascuna con i suoi codici. Dalla Z2u:
+
+- **Un solo posto:** `comune/.../allineamento/VocabolarioAllineamento.kt` definisce i codici dei tipi (`TipoElemento`,
+  gli stessi di prima: pb pa pl vp op as sp im), il separatore (carattere 31) e il segno del null (carattere 30), i
+  prefissi dei codici delle playlist ("ext:", "p:"), i gruppi di impostazioni e il formato delle chiavi (voce = uid,
+  separatore, brano; ascolto = brano, separatore, inizio) e dell'ordine (brani uniti dal separatore). Le stesse cose in
+  SQL (`VocabolarioSql`) le usano la migrazione e gli inneschi. `TipiAllineati` della Z2 non c'è più. Lo SQL degli
+  inneschi è rimasto identico carattere per carattere: i database già migrati non rifanno niente.
+- **Lettura:** `statoAllineato()` (pacchetto dei dati) legge il database come lo vogliono le regole, un segno per
+  elemento, con i valori presi dalle tabelle quando la riga non li porta; `RigaAllineamento.comeSegno()` è l'unica
+  traduzione da riga a segno. La Z4 la usa per vista, impronta, prima unione e freno. Una prova lega le due parti: per
+  ogni tipo i segni scritti dagli inneschi si leggono con le funzioni delle regole, e due database con gli stessi
+  contenuti scritti in modi diversi (e un database migrato dalla 4 contro uno nuovo) danno la stessa impronta.
+- **Contratti riconciliati** (KDoc di `Segno`), dove la Z1 e le deviazioni della Z2 dicevano cose diverse, con la
+  strada che non perde dati:
+  - *Ordine con valore null.* La Z1 voleva il valore dell'ordine sempre scritto nella riga; la Z2 lo lascia null
+    ("le voci di adesso") per non scrivere migliaia di copie in un'importazione. Vale la Z2, perché il database lo
+    fissa (`fissaOrdini`, innesco `allinea_pl_fissa`) prima che le voci possano cambiare senza un segno nuovo: il
+    contenuto di una versione che un altro dispositivo ha già letto non cambia più. Chi manda un ordine null lo
+    riempie dalle voci.
+  - *Ascolti nuovi senza segno.* Le regole costruiscono la cronologia dai segni; la Z2 non ne scrive per gli ascolti
+    nuovi. Lo stato letto dal database prende gli ascolti dalla tabella. Un ascolto che ha la riga e un segno di
+    cancellazione (tolto e poi aggiunto di nuovo: l'aggiunta non lascia segno) **c'è**: è la strada che non perde
+    ascolti, ed è quello che l'app mostra. Per la Z4: chi riceve applica prima i segni e poi gli ascolti nuovi
+    (inseriti solo se mancano), così l'ascolto aggiunto di nuovo resta anche dall'altra parte.
+  - *Codice delle playlist nuove.* "p:" più ora di creazione e numero anche per quelle nuove (non a caso, come diceva
+    2.2): una copia vecchia ripristinata darebbe altrimenti due codici alla stessa playlist e la prima unione la
+    raddoppierebbe. Suffisso a caso solo se il codice c'è già.
+  - *Cancellazione di una playlist.* Coerente con la Z1: solo il suo segno, con nome e dati; voci e ordine restano,
+    l'ordine fissato con la stessa versione.
+  - *Segno d'ordine in sospeso.* Resta il limite accettato nella Z2 (l'ordine non ancora partito tiene l'ora della
+    prima modifica): si può perdere solo un riordino fatto lontano su tutti e due, mai un brano.
+- **migrazione5.db:** non lo crea l'app ma la prova strumentale `CaricoTest.migrazioneDa4a5ConservaIDati`
+  (MigrationTestHelper), come `migrazione.db`, `migrazione3.db` e `migrazione4.db`, che nei dati dell'emulatore ci
+  sono dal 27/11 e non si tolgono. Si fa lo stesso: resta.
+
 ---
 
 ## 3. Scoperta e trasporto in rete
@@ -489,12 +527,11 @@ comune o app, tre revisori), con le regole di questa fase.
   nuovi con `AllineamentoDao.ascoltiDopo(DispositivoAllineato.ascoltiFino)` e le modifiche e cancellazioni con i segni.
   Gli ascolti ricevuti si inseriscono solo se manca (chiaveBrano, inizio), altrimenti, avendo un id locale nuovo,
   supererebbero `ascoltiFino` e tornerebbero indietro a chi li ha mandati. Nella vista e nei conteggi della prima
-  unione (Z1/Z4) gli ascolti si prendono dalla tabella, non dai segni.
+  unione (Z1/Z4) gli ascolti si prendono dalla tabella, non dai segni (`statoAllineato`, vedi 2.7).
 - **Tetto dell'importazione.** Il tempo dell'importazione di 2.000 brani con playlist da 2.000 voci cresce di
   +23..+28 % sulla sola parte di database (circa 6.000 segni nuovi, circa 50 ms su 210), contro il +20 % del piano;
-  `CaricoTest` resta sotto il +20 %. La prova di misura ha il tetto a +35 %. **Da far approvare a Claudio** (con le
-  ricerche vere l'importazione dura minuti): se non lo accetta, ridurre i segni dell'importazione (segni in blocco
-  con un solo `INSERT ... SELECT`).
+  `CaricoTest` resta sotto il +20 %. **Deciso: accettato** (08/12/2026, con le ricerche vere l'importazione dura
+  minuti); il tetto della prova di misura resta +35 %.
 - **Segno d'ordine in sospeso.** Finché il segno `op` di una playlist non è partito, le modifiche successive non lo
   toccano: ha l'ora della prima modifica dopo l'ultimo invio, non dell'ultima. I brani non si perdono (le voci hanno
   segni propri), si può perdere solo il riordino più recente se l'altro dispositivo ha riordinato nel frattempo.
@@ -694,7 +731,7 @@ come sempre.
 | Reti che tengono separati i dispositivi (Wi-Fi per ospiti, alcuni router) | Non si può aggirare: messaggio chiaro (parte 4) |
 | Il telefono in secondo piano non risponde (Doze, Xiaomi) | Promessa chiara nei testi: "subito con Brotify aperto o con la musica, altrimenti entro poco"; lavoro periodico; esenzione dal risparmio batteria già chiesta |
 | Android 17 (`targetSdk` 37) blocca la rete locale | Nota in `todo.md`: il permesso `ACCESS_LOCAL_NETWORK` si chiede all'abbinamento quando l'app passa a 37; prova con il flag di compatibilità `RESTRICT_LOCAL_NETWORK` |
-| Gli inneschi rallentano l'importazione da Spotify | Misura nella Z2, tetto del 20 % in più; l'importazione misura +23..+28 % (tetto di prova +35 %): decisione di Claudio in attesa, vedi Z2 |
+| Gli inneschi rallentano l'importazione da Spotify | Misura nella Z2, tetto del 20 % in più; l'importazione misura +23..+28 % (circa 50 ms su 2.000 brani): accettato, tetto di prova +35 %, vedi Z2 |
 | Richieste in più a YouTube | Il cuore ricevuto non va a YouTube Music; la Home non si rifà per un allineamento; riga del Vigile controllata nella Z9 |
 | Versioni diverse su telefono e PC | Numero del protocollo all'inizio; messaggi che crescono solo aggiungendo campi; messaggio "aggiorna" |
 | I segni di cancellazione si accumulano | Poche righe (qualche migliaio al massimo), misurate; nessuna pulizia in questa fase |

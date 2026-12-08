@@ -6,6 +6,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import it.fonoteca.allineamento.NULLO_ALLINEAMENTO
+import it.fonoteca.allineamento.SEPARATORE_ALLINEAMENTO
+import it.fonoteca.allineamento.TipoElemento
+import it.fonoteca.allineamento.Valore
+import it.fonoteca.allineamento.testoOrdine
 
 // Le tabelle dell'allineamento fra telefono e PC (schema 5, piano della fase 5, 2.1-2.4). Le righe dei segni le
 // scrive il database da solo con gli inneschi (InneschiAllineamento): il codice dell'app non le tocca.
@@ -14,14 +19,14 @@ import androidx.room.Transaction
  * Il segno di un elemento allineato: l'ultima modifica che questo dispositivo conosce, o la sua cancellazione.
  * Una riga per elemento, chiave [tipo] più [chiave].
  *
- * - [tipo]: il codice di [TipiAllineati] (gli stessi codici di TipoElemento delle regole, fetta Z1);
+ * - [tipo] e [chiave]: [TipoElemento.codice] e la chiave nel formato di VocabolarioAllineamento.kt (regole, Z1);
  * - [ora] e [dispositivo]: la versione della modifica (orologio ibrido, a parità d'ora vince il codice più alto);
  * - [numero]: progressivo di questo dispositivo, per chiedere "le novità dal numero N". I segni scritti dalla
  *   migrazione per gli elementi di prima hanno 0: la prima volta si chiede dal numero -1;
- * - [valore]: null quando il contenuto si legge dalle tabelle vere. C'è nel segno di una playlist cancellata
- *   ([DatiPlaylist]) e nell'ordine di una playlist che ha ricevuto modifiche o è stata cancellata (brani separati da
- *   [TipiAllineati.SEPARATORE], vedi [AllineamentoDao.fissaOrdini] e l'innesco allinea_pl_fissa). Cancellando una
- *   playlist restano i segni dei suoi brani e del suo ordine, con l'ordine già fissato.
+ * - [valore]: null quando il contenuto si legge dalle tabelle vere ([statoAllineato]). C'è nel segno di una playlist
+ *   cancellata ([DatiPlaylist]) e nell'ordine di una playlist che ha ricevuto modifiche o è stata cancellata
+ *   ([testoOrdine], vedi [AllineamentoDao.fissaOrdini] e l'innesco allinea_pl_fissa). Cancellando una playlist restano
+ *   i segni dei suoi brani e del suo ordine, con l'ordine già fissato (contratto di Segno, nelle regole).
  */
 @Entity(tableName = "allinea_righe", primaryKeys = ["tipo", "chiave"], indices = [Index("numero")])
 data class RigaAllineamento(
@@ -74,28 +79,11 @@ data class DispositivoAllineato(
 @Entity(tableName = "allinea_impostazioni")
 data class ImpostazioniAllineate(@PrimaryKey val gruppo: String, val valore: String)
 
-/** I codici dei tipi di elemento: non si cambiano mai, si possono solo aggiungere (viaggiano fra i dispositivi). */
-object TipiAllineati {
-    const val PREFERITO_BRANO = "pb"
-    const val PREFERITO_ALBUM = "pa"
-    const val PLAYLIST = "pl"
-    const val VOCE_PLAYLIST = "vp"
-    const val ORDINE_PLAYLIST = "op"
-    const val ASCOLTO = "as"
-    const val ABBINAMENTO_SPOTIFY = "sp"
-    const val IMPOSTAZIONI = "im"
-
-    /** Fra uid della playlist e brano, fra brano e ora di un ascolto, fra i brani di un ordine (char(31) in SQL). */
-    const val SEPARATORE = '\u001F'
-
-    /** I gruppi di impostazioni allineati: hanno un segno con l'ora zero da subito. */
-    val GRUPPI_IMPOSTAZIONI = listOf("aspetto", "audio", "radio")
-}
-
 /**
- * I dati di una playlist cancellata, conservati nel [RigaAllineamento.valore] del suo segno: servono se l'altro
- * dispositivo la riporta in vita aggiungendole un brano. Campi separati da [TipiAllineati.SEPARATORE], null scritto
- * come [NULLO] (char(30) in SQL, InneschiAllineamento.valorePlaylist).
+ * I dati di una playlist come li vedono le regole ([Valore.Playlist]: nome, seguita come blocco unico, il resto nei
+ * dati) e come li conserva il [RigaAllineamento.valore] del segno di una playlist cancellata, che servono se l'altro
+ * dispositivo la riporta in vita aggiungendole un brano. Campi separati da [SEPARATORE_ALLINEAMENTO], null scritto come
+ * [NULLO_ALLINEAMENTO]: lo stesso testo che scrive l'innesco allinea_pl_del (InneschiAllineamento.valorePlaylist).
  */
 data class DatiPlaylist(
     val nome: String,
@@ -106,11 +94,18 @@ data class DatiPlaylist(
     val copertina: String?,
     val creataIl: Long,
 ) {
+    /** Per le regole: nome, seguita (blocco unico) e il resto in un solo testo, nello stesso formato del segno. */
+    fun comeValore(): Valore.Playlist =
+        Valore.Playlist(nome, seguita, listOf(origine, autore, idEsterno, copertina, creataIl.toString()).joinToString(SEP) { it ?: NULLO })
+
     companion object {
-        const val NULLO = "\u001E"
+        private const val SEP = "$SEPARATORE_ALLINEAMENTO"
+        private const val NULLO = "$NULLO_ALLINEAMENTO"
+
+        fun di(p: PlaylistEntita) = DatiPlaylist(p.nome, p.origine, p.seguita, p.autore, p.idEsterno, p.copertina, p.creataIl)
 
         fun daValore(valore: String): DatiPlaylist {
-            val c = valore.split(TipiAllineati.SEPARATORE)
+            val c = valore.split(SEP)
             require(c.size == 7) { "Dati di playlist con ${c.size} campi invece di 7" }
             fun forse(s: String) = s.takeIf { it != NULLO }
             return DatiPlaylist(c[0], c[1], c[2] == "1", forse(c[3]), forse(c[4]), forse(c[5]), c[6].toLong())
@@ -143,10 +138,13 @@ interface AllineamentoDao {
 
     @Query("UPDATE allinea_stato SET applica = :applica WHERE id = 1") suspend fun impostaApplica(applica: Boolean)
 
-    @Query("SELECT chiave FROM allinea_righe WHERE tipo = 'op' AND valore IS NULL") suspend fun ordiniSenzaValore(): List<String>
+    @Query("SELECT * FROM allinea_righe") suspend fun tutti(): List<RigaAllineamento>
+    @Query("SELECT * FROM allinea_impostazioni") suspend fun impostazioni(): List<ImpostazioniAllineate>
+
+    @Query("SELECT chiave FROM allinea_righe WHERE tipo = :tipo AND valore IS NULL") suspend fun senzaValore(tipo: String): List<String>
     @Query("SELECT v.chiaveBrano FROM voci_playlist v JOIN playlist p ON p.id = v.playlistId WHERE p.uid = :uid ORDER BY v.posizione")
     suspend fun braniInOrdine(uid: String): List<String>
-    @Query("UPDATE allinea_righe SET valore = :valore WHERE tipo = 'op' AND chiave = :uid") suspend fun scriviOrdine(uid: String, valore: String)
+    @Query("UPDATE allinea_righe SET valore = :valore WHERE tipo = :tipo AND chiave = :chiave") suspend fun scriviValore(tipo: String, chiave: String, valore: String)
 
     /**
      * Gli inneschi segnano l'ordine di una playlist senza copiarlo (valore null = "quello delle voci di adesso"):
@@ -155,7 +153,8 @@ interface AllineamentoDao {
      */
     @Transaction
     suspend fun fissaOrdini() {
-        for (uid in ordiniSenzaValore()) scriviOrdine(uid, braniInOrdine(uid).joinToString(TipiAllineati.SEPARATORE.toString()))
+        val ordine = TipoElemento.ORDINE_PLAYLIST.codice
+        for (uid in senzaValore(ordine)) scriviValore(ordine, uid, testoOrdine(braniInOrdine(uid)))
     }
 }
 

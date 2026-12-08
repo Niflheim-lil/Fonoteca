@@ -4,6 +4,10 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import it.fonoteca.allineamento.SEPARATORE_ALLINEAMENTO
+import it.fonoteca.allineamento.TipoElemento
+import it.fonoteca.allineamento.impronta
+import it.fonoteca.allineamento.vista
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,7 +79,7 @@ class MigrazioneCinqueTest {
         assertEquals("Città", v5.testi("SELECT titolo FROM brani WHERE chiave = 'yt:a'").single())
         // I segni degli elementi di prima: numero 0, ora quella che il database conosce, voci solo delle non seguite.
         // Gli ascolti no: la tabella ascolti è già il loro registro.
-        val s = '\u001F'
+        val s = SEPARATORE_ALLINEAMENTO
         assertEquals(listOf(
             "im aspetto 0", "im audio 0", "im radio 0",
             "op ext:sc:pl:1 610", "op ext:spotify:zip:Corsa 630", "op p:500:7 600", "op p:520:9 620",
@@ -117,7 +121,7 @@ class MigrazioneCinqueTest {
         val db = apriDatabasePc(file)
         try {
             db.preferiti().aggiungiBrano(PreferitoBrano("yt:b", 1_000))
-            val segno = db.allineamento().segno(TipiAllineati.PREFERITO_BRANO, "yt:b")!!
+            val segno = db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:b")!!
             assertEquals(1L, segno.numero)
             assertTrue("l'orologio non torna mai indietro", segno.ora > 990)
         } finally {
@@ -125,6 +129,41 @@ class MigrazioneCinqueTest {
         }
         // Gli inneschi della migrazione sono proprio quelli che l'apertura vuole: il controllo non rifà niente.
         BundledSQLiteDriver().open(file.absolutePath).use { c -> assertEquals(0, InneschiAllineamento.controlla(c)) }
+    }
+
+    /**
+     * Il database migrato (segni con numero 0, ascolti senza segni) e uno nuovo con gli stessi contenuti, rimessi come
+     * fa il ripristino di una copia: per le regole sono la stessa libreria (stessa impronta, stessi codici).
+     */
+    @Test fun ilDatabaseMigratoHaLaStessaImprontaDiUnoNuovo() = runBlocking {
+        aiuto.createDatabase(4).apply { riempi4(); close() }
+        val migrato = apriDatabasePc(file)
+        val nuovo = apriDatabasePc(File(cartella, "nuovo.db"))
+        try {
+            val c = nuovo.copia()
+            c.metti(listOf("yt:a", "yt:b", "sc:c").map { BranoEntita(it, "YOUTUBE_MUSIC", it, it, it, it, null, null, null, null, null, null, null, 1) })
+            c.mettiPlaylist(listOf(
+                PlaylistEntita(7, "Mia", "fonoteca", 500, 600),
+                PlaylistEntita(8, "Seguita", "soundcloud", 510, 610, seguita = true, idEsterno = "sc:pl:1"),
+                PlaylistEntita(9, "Doppia", "soundcloud", 520, 620, seguita = true, idEsterno = "sc:pl:1"),
+                PlaylistEntita(10, "Zip", "spotify", 530, 630, idEsterno = "spotify:zip:Corsa"),
+            ))
+            c.mettiVociPlaylist(listOf(VocePlaylist(7, 0, "yt:a"), VocePlaylist(7, 1, "yt:b"), VocePlaylist(8, 0, "sc:c"), VocePlaylist(10, 0, "yt:b")))
+            c.mettiAscolti(listOf(Ascolto(chiaveBrano = "yt:b", inizio = 800, secondi = 10, saltato = true),
+                Ascolto(chiaveBrano = "yt:a", inizio = 700, secondi = 120, saltato = false)))
+            c.mettiPreferitiBrani(listOf(PreferitoBrano("yt:a", 900)))
+            c.mettiAlbum(listOf(AlbumEntita("MPREb_x", "FLOP", "Salmo", null, "2021", "Album", null)))
+            c.mettiPreferitiAlbum(listOf(PreferitoAlbum("MPREb_x", 950)))
+            c.mettiAbbinamenti(listOf(AbbinamentoSpotify("spotify:track:1", "Città", "Mina", "yt:a", "CERTO", 1.0, 990)))
+            val v = vista(migrato.statoAllineato())
+            assertEquals(setOf("p:500:7", "ext:sc:pl:1", "p:520:9", "ext:spotify:zip:Corsa"), v.playlist.keys)
+            assertEquals(2, v.ascolti.size)
+            assertEquals(v, vista(nuovo.statoAllineato()))
+            assertEquals(impronta(migrato.statoAllineato()), impronta(nuovo.statoAllineato()))
+        } finally {
+            migrato.close()
+            nuovo.close()
+        }
     }
 
     /** Inneschi tolti, cambiati o vecchi: alla riapertura tornano quelli di questa versione, in una transazione. */
@@ -146,7 +185,7 @@ class MigrazioneCinqueTest {
         try {
             db.brani().salva(branoDiProva(1))
             db.preferiti().aggiungiBrano(PreferitoBrano("yt:id1", 5))
-            assertEquals(1L, db.allineamento().segno(TipiAllineati.PREFERITO_BRANO, "yt:id1")!!.numero)
+            assertEquals(1L, db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id1")!!.numero)
         } finally {
             db.close()
         }
@@ -194,6 +233,19 @@ class MigrazioneCinqueTest {
         try {
             assertEquals(19, db.copia().playlist().size)
             assertNull(db.copia().playlist().firstOrNull { it.uid == null })
+            // Le regole leggono il database migrato con gli stessi numeri dell'app.
+            val v = vista(db.statoAllineato())
+            assertEquals(19, v.playlist.size)
+            assertEquals(db.copia().preferitiBrani().size, v.preferitiBrani.size)
+            assertEquals(db.copia().preferitiAlbum().size, v.preferitiAlbum.size)
+            assertEquals(db.copia().ascolti().map { it.chiaveBrano to it.inizio }.toSet().size, v.ascolti.size)
+            assertEquals(db.copia().abbinamenti().size, v.abbinamenti.size)
+            val voci = db.copia().vociPlaylist().groupBy { it.playlistId }
+            for (p in db.copia().playlist()) {
+                assertEquals(p.nome, voci[p.id].orEmpty().map { it.chiaveBrano }, v.playlist.getValue(p.uid!!).brani)
+            }
+            println("Vista del database vero: ${v.playlist.size} playlist, ${v.preferitiBrani.size} preferiti, " +
+                "${v.ascolti.size} ascolti, impronta ${impronta(db.statoAllineato()).take(12)}")
         } finally {
             db.close()
         }

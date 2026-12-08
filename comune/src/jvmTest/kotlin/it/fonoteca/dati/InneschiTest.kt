@@ -1,6 +1,8 @@
 package it.fonoteca.dati
 
 import androidx.room.useWriterConnection
+import it.fonoteca.allineamento.SEPARATORE_ALLINEAMENTO
+import it.fonoteca.allineamento.TipoElemento
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,7 +22,7 @@ import kotlin.reflect.KClass
 class InneschiTest {
     @get:Rule val cartella = TemporaryFolder()
     private lateinit var db: FonotecaDb
-    private val s = TipiAllineati.SEPARATORE
+    private val s = SEPARATORE_ALLINEAMENTO
 
     @Before fun apri() = runBlocking {
         db = apriDatabasePc(cartella.root.resolve("fonoteca.db"))
@@ -163,8 +165,8 @@ class InneschiTest {
             listOf("op $u", "pl $u", "vp $u${s}yt:id1", "vp $u${s}yt:id2", "vp $u${s}yt:id3"),
             db.allineamento().segniDopo(-1, 100).filter { it.chiave.startsWith(u) }.map { "${it.tipo} ${it.chiave}" }.sorted())
         assertEquals("l'ordine non ancora fissato si fissa prima della cancellazione, senza cambiare versione",
-            "yt:id1${s}yt:id2${s}yt:id3", db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.valore)
-        val dati = DatiPlaylist.daValore(db.allineamento().segno(TipiAllineati.PLAYLIST, u)!!.valore!!)
+            "yt:id1${s}yt:id2${s}yt:id3", db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.valore)
+        val dati = DatiPlaylist.daValore(db.allineamento().segno(TipoElemento.PLAYLIST.codice, u)!!.valore!!)
         assertEquals(DatiPlaylist("Sera", "fonoteca", false, null, null, "file:/x.jpg", 100), dati)
     }
 
@@ -173,7 +175,7 @@ class InneschiTest {
         playlist("B", true, "spotify:playlist:2", 2)
         assertEquals(listOf("pl ${uid(a)} -"), segni { db.playlist().eliminaDaSoundCloud() })
         assertEquals(DatiPlaylist("A", "fonoteca", true, null, "sc:pl:1", null, 100),
-            DatiPlaylist.daValore(db.allineamento().segno(TipiAllineati.PLAYLIST, "ext:sc:pl:1")!!.valore!!))
+            DatiPlaylist.daValore(db.allineamento().segno(TipoElemento.PLAYLIST.codice, "ext:sc:pl:1")!!.valore!!))
     }
 
     @Test fun playlistInserisciVoci() = runBlocking {
@@ -220,11 +222,11 @@ class InneschiTest {
     @Test fun playlistRiordina() = runBlocking {
         val id = playlist("Sera", false, null, 1, 2, 3, 4)
         val u = uid(id)
-        val prima = db.allineamento().segno(TipiAllineati.VOCE_PLAYLIST, "$u${s}yt:id1")!!
+        val prima = db.allineamento().segno(TipoElemento.VOCE_PLAYLIST.codice, "$u${s}yt:id1")!!
         assertEquals(listOf("op $u +", "vp $u${s}yt:id2 -"), segni { db.playlist().riordina(id, listOf("yt:id4", "yt:id1", "yt:id3"), 7) })
         assertEquals(listOf("yt:id4", "yt:id1", "yt:id3"), db.playlist().voci(id).map { it.chiaveBrano })
         assertEquals(listOf(0, 1, 2), db.playlist().voci(id).map { it.posizione })
-        assertEquals("il segno di un brano rimasto non cambia", prima, db.allineamento().segno(TipiAllineati.VOCE_PLAYLIST, "$u${s}yt:id1"))
+        assertEquals("il segno di un brano rimasto non cambia", prima, db.allineamento().segno(TipoElemento.VOCE_PLAYLIST.codice, "$u${s}yt:id1"))
         assertEquals(7L, db.copia().playlist().single().modificataIl)
     }
 
@@ -343,7 +345,7 @@ class InneschiTest {
     @Test fun allineamentoScrittureSenzaSegni() = runBlocking {
         val id = playlist("Sera", false, null, 1, 2)
         val u = uid(id)
-        nessuno { db.allineamento().scriviOrdine(u, "x") }
+        nessuno { db.allineamento().scriviValore(TipoElemento.ORDINE_PLAYLIST.codice, u, "x") }
         nessuno { db.allineamento().segnaInviato() }
         nessuno { db.allineamento().impostaApplica(true) }
         // Con l'interruttore acceso nessun innesco segna, ma il codice delle playlist nuove si scrive lo stesso.
@@ -361,9 +363,9 @@ class InneschiTest {
     @Test fun allineamentoFissaOrdini() = runBlocking {
         val id = playlist("Sera", false, null, 3, 1, 2)
         val u = uid(id)
-        assertNull(db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.valore)
+        assertNull(db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.valore)
         nessuno { db.allineamento().fissaOrdini() }
-        assertEquals("yt:id3${s}yt:id1${s}yt:id2", db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.valore)
+        assertEquals("yt:id3${s}yt:id1${s}yt:id2", db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.valore)
     }
 
     /**
@@ -373,15 +375,15 @@ class InneschiTest {
     @Test fun allineamentoOrdineNonInviatoNonSiRinumera() = runBlocking {
         val id = playlist("Sera", false, null, 1, 2)
         val u = uid(id)
-        val prima = db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.numero
+        val prima = db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.numero
         db.playlistViste().aggiungiInFondo(id, listOf("yt:id3"), 9)
         db.playlist().spostaVoce(id, 0, 7)
-        assertEquals(prima, db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.numero)
+        assertEquals(prima, db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.numero)
         val partiti = db.allineamento().daInviare(0, 10_000)
         assertEquals(db.allineamento().stato()!!.contatore, db.allineamento().stato()!!.inviato)
-        assertTrue(partiti.any { it.tipo == TipiAllineati.ORDINE_PLAYLIST && it.chiave == u })
+        assertTrue(partiti.any { it.tipo == TipoElemento.ORDINE_PLAYLIST.codice && it.chiave == u })
         db.playlist().togliVoce(id, 7)
-        assertTrue(db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.numero > prima)
+        assertTrue(db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.numero > prima)
     }
 
     @Test fun allineamentoDaInviareSegnaInviato() = runBlocking {
@@ -396,7 +398,7 @@ class InneschiTest {
         val id = playlist("Sera", false, null, 1, 2)
         val u = uid(id)
         nessuno { db.scriviRicevuti { db.playlistViste().aggiungiInFondo(id, listOf("yt:id5"), 9) } }
-        assertEquals("l'ordine fissato prima delle voci ricevute", "yt:id1${s}yt:id2", db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.valore)
+        assertEquals("l'ordine fissato prima delle voci ricevute", "yt:id1${s}yt:id2", db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.valore)
         assertEquals(false, db.allineamento().stato()!!.applica)
         // Se la scrittura fallisce, l'interruttore resta spento: la transazione torna indietro tutta.
         runCatching { db.scriviRicevuti { error("rotto") } }
@@ -416,8 +418,8 @@ class InneschiTest {
         db.preferiti().aggiungiBrano(PreferitoBrano("yt:id1", 1))
         db.preferiti().aggiungiBrano(PreferitoBrano("yt:id2", 1))
         assertEquals("ultima ora più uno, anche con l'orologio del dispositivo indietro", futuro + 1,
-            db.allineamento().segno(TipiAllineati.PREFERITO_BRANO, "yt:id1")!!.ora)
-        assertEquals(futuro + 2, db.allineamento().segno(TipiAllineati.PREFERITO_BRANO, "yt:id2")!!.ora)
+            db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id1")!!.ora)
+        assertEquals(futuro + 2, db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id2")!!.ora)
         playlist("Sera", false, null, 1, 2, 3)
         val tutti = db.allineamento().segniDopo(0, 10_000)
         assertEquals(tutti.size, tutti.map { it.numero }.toSet().size)
@@ -425,7 +427,7 @@ class InneschiTest {
         val adesso = System.currentTimeMillis()
         sql("UPDATE allinea_stato SET orologio = 0")
         db.preferiti().togliBrano("yt:id1")
-        val ora = db.allineamento().segno(TipiAllineati.PREFERITO_BRANO, "yt:id1")!!.ora
+        val ora = db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id1")!!.ora
         assertTrue("ora del dispositivo in millisecondi: $ora", ora in (adesso - 5_000)..(adesso + 5_000))
     }
 
@@ -448,7 +450,7 @@ class InneschiTest {
             AbbinamentiDao::class to "salvaTutti cambiaEsito dimenticaNonTrovati",
             CopiaDao::class to "metti mettiAlbum mettiCatalogo mettiPlaylist mettiVociPlaylist mettiPreferitiBrani mettiPreferitiAlbum " +
                 "mettiAscolti mettiAbbinamenti",
-            AllineamentoDao::class to "impostaApplica scriviOrdine fissaOrdini segnaInviato daInviare",
+            AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare",
         )
         val leggono = mapOf<KClass<*>, String>(
             BraniDao::class to "trova",
@@ -461,7 +463,7 @@ class InneschiTest {
             PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
             CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali",
-            AllineamentoDao::class to "stato segno segniDopo ascoltiDopo ordiniSenzaValore braniInOrdine",
+            AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine",
         )
         assertEquals("tutti i DAO di FonotecaDb", FonotecaDb::class.java.declaredMethods
             .filter { java.lang.reflect.Modifier.isAbstract(it.modifiers) }.map { it.returnType.kotlin }.toSet(), scrivono.keys)

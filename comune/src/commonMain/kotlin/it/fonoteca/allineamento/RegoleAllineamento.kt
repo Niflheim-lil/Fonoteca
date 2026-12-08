@@ -9,36 +9,6 @@ import kotlin.math.abs
 // cambiarle. Il contratto che Z2 e Z4 devono rispettare è descritto in [Segno].
 
 /**
- * Tipo di un elemento allineato. Il [codice] è quello che si scrive nel database e che viaggia nei messaggi: non si
- * cambia mai (si possono solo aggiungere tipi nuovi, con codici nuovi).
- */
-enum class TipoElemento(val codice: String) {
-    /** Cuore su un brano. Chiave: la chiave del brano ("yt:...", "sc:..."). Senza valore. */
-    PREFERITO_BRANO("pb"),
-
-    /** Album preferito. Chiave: l'id dell'album. Senza valore. */
-    PREFERITO_ALBUM("pa"),
-
-    /** Una playlist. Chiave: il suo uid. Valore: [Valore.Playlist], anche nel segno di cancellazione. */
-    PLAYLIST("pl"),
-
-    /** Un brano dentro una playlist non seguita. Chiave: [chiaveVoce]. Senza valore. */
-    VOCE_PLAYLIST("vp"),
-
-    /** L'ordine dei brani di una playlist (per le seguite, i brani stessi). Chiave: l'uid. Valore: [Valore.Ordine]. */
-    ORDINE_PLAYLIST("op"),
-
-    /** Un ascolto. Chiave: [chiaveAscolto]. Valore: [Valore.Testo] con il resto della riga (secondi, saltato). */
-    ASCOLTO("as"),
-
-    /** Un abbinamento con Spotify. Chiave: la chiave di Spotify. Valore: [Valore.Testo] con il resto della riga. */
-    ABBINAMENTO_SPOTIFY("sp"),
-
-    /** Un gruppo di impostazioni. Chiave: "aspetto", "audio" o "radio". Valore: [Valore.Testo] con i valori. */
-    IMPOSTAZIONI("im"),
-}
-
-/**
  * Versione di una modifica: l'ora dell'orologio ibrido ([Orologio]) e il codice del dispositivo che l'ha fatta.
  * Vince l'ora più alta; a parità d'ora il codice più alto, così tutti i dispositivi decidono uguale.
  */
@@ -69,20 +39,38 @@ data class ChiaveElemento(val tipo: TipoElemento, val chiave: String)
 /**
  * Il segno di un elemento: la sua ultima versione e se è cancellato. Un elemento ha un solo segno per dispositivo.
  *
- * **Contratto per la Z2 (segni nel database):**
- * - ogni riga di `allinea_righe` porta tipo ([TipoElemento.codice]), chiave, ora **e codice del dispositivo** della
- *   versione (serve a decidere a parità d'ora), il segno di cancellazione, il numero progressivo locale e, per
- *   [TipoElemento.ORDINE_PLAYLIST] e per le playlist cancellate, il valore così com'è: le tabelle vere non lo
- *   conservano esattamente (un ordine con brani tolti, il nome di una playlist che non c'è più);
+ * **Contratto per la Z2 (segni nel database), come lo rispettano gli inneschi (riconciliato nella Z2u):**
+ * - ogni riga di `allinea_righe` porta tipo ([TipoElemento.codice]), chiave (formato di VocabolarioAllineamento.kt,
+ *   lo stesso in Kotlin e negli inneschi), ora **e codice del dispositivo** della versione (serve a decidere a parità
+ *   d'ora), il segno di cancellazione, il numero progressivo locale e il valore. Il valore c'è dove le tabelle vere
+ *   non lo conservano: le playlist cancellate (nome e dati, DatiPlaylist) e l'ordine di una playlist ([testoOrdine]).
+ *   L'ordine può avere valore null, che vuol dire "l'ordine delle voci di adesso" (copiarlo a ogni brano costerebbe
+ *   migliaia di scritture in un'importazione): il database lo fissa prima che le voci possano cambiare senza un segno
+ *   nuovo (prima di scrivere le modifiche ricevute, AllineamentoDao.fissaOrdini; prima di cancellare la playlist,
+ *   innesco allinea_pl_fissa), quindi il contenuto di una versione già letta da un altro dispositivo non cambia più.
+ *   Per tutti gli altri elementi il valore si legge dalle tabelle (statoAllineato nel pacchetto dei dati);
  * - ogni modifica locale prende la versione da [Orologio.prossima] e porta l'orologio oltre ([Orologio.dopo]): le ore
  *   di un dispositivo crescono sempre. L'orologio di `allinea_stato` è sempre almeno l'ora più alta fra i segni, anche
  *   dopo la migrazione, che segna gli elementi esistenti con le ore che conosce e le impostazioni con l'ora zero;
  * - cancellando una playlist si scrive il suo segno di cancellazione con l'ultimo [Valore.Playlist]; i suoi brani e
- *   il suo ordine **restano come sono**: la cascata della cancellazione non segna le voci (altrimenti una playlist
- *   cancellata su un dispositivo e poi rinominata o riordinata sull'altro tornerebbe vuota). Mai presenti con un'ora
- *   successiva alla cancellazione se nessuno li ha toccati (vedi [vista]);
+ *   il suo ordine **restano come sono** (l'ordine solo fissato, con la stessa versione): la cascata della
+ *   cancellazione non segna le voci (altrimenti una playlist cancellata su un dispositivo e poi rinominata o riordinata
+ *   sull'altro tornerebbe vuota). Mai presenti con un'ora successiva alla cancellazione se nessuno li ha toccati
+ *   (vedi [vista]);
  * - nelle playlist non seguite, un brano aggiunto scrive la sua voce presente e l'ordine nuovo; un brano tolto la sua
- *   voce cancellata (solo se non ne resta un'altra copia) e l'ordine nuovo; un riordino solo l'ordine.
+ *   voce cancellata (solo se non ne resta un'altra copia) e l'ordine nuovo; un riordino solo l'ordine. Le seguite non
+ *   hanno voci: valgono come un blocco (playlist e ordine). Finché un segno d'ordine non è partito
+ *   (AllineamentoDao.daInviare) le modifiche successive non lo rinumerano: tiene l'ora della prima (limite accettato
+ *   nel piano, 2.7: si può perdere solo un riordino fatto lontano su tutti e due, mai un brano);
+ * - **ascolti:** quelli nuovi non scrivono segni (un segno per ascolto costava troppo, misura della Z2): la tabella
+ *   `ascolti` fa da registro (id mai riusato, AllineamentoDao.ascoltiDopo); modifiche e cancellazioni lasciano il
+ *   segno. Nello stato letto dal database un ascolto c'è se c'è la sua riga, **anche sopra un segno di
+ *   cancellazione**: la riga può esserci solo perché è stato aggiunto di nuovo dopo (l'aggiunta non lascia segno), ed
+ *   è la strada che non perde ascolti. Prende la versione del suo segno se ce l'ha (a parità di versione la presenza
+ *   vince, [vince]), altrimenti (inizio, questo dispositivo), che conta solo per la vista;
+ * - uid delle playlist: [PREFISSO_ESTERNO] più idEsterno per importate e seguite, altrimenti [PREFISSO_A_MANO] più ora
+ *   di creazione e numero, anche per quelle nuove (non a caso: una copia vecchia ripristinata darebbe due codici alla
+ *   stessa playlist), con un suffisso a caso solo se il codice c'è già.
  *
  * **Contratto per la Z4 (motore):**
  * - un segno ricevuto si applica solo se [unisci] lo dice, e si salva **con la sua versione e il suo valore**, mai con
@@ -90,6 +78,10 @@ data class ChiaveElemento(val tipo: TipoElemento, val chiave: String)
  *   altrimenti un terzo dispositivo che chiede "le novità dal numero N" non lo riceverebbe (catena telefono-PC-telefono);
  * - prima di applicare si porta l'orologio oltre tutte le versioni ricevute ([Orologio.dopo]): una modifica fatta dopo
  *   aver ricevuto vince sempre;
+ * - le novità di un dispositivo sono i suoi segni (AllineamentoDao.daInviare, con il valore dell'ordine letto dalle voci
+ *   se è null) più i suoi ascolti nuovi (ascoltiDopo); chi riceve applica **prima i segni e poi gli ascolti nuovi**,
+ *   inserendo un ascolto solo se manca (brano e inizio): così un ascolto aggiunto di nuovo dopo una cancellazione resta,
+ *   come sul dispositivo che lo manda;
  * - le tabelle vere devono mostrare la [vista] dei segni; un blocco può portare le voci di una playlist prima della
  *   playlist stessa: i segni si tengono e la playlist compare quando arriva il suo;
  * - un allineamento si fa solo se [controllaOrologi] non dice [EsitoOrologi.Stop]; il [Freno] si misura su tutto
@@ -108,25 +100,10 @@ data class Segno(
 /** I segni di un dispositivo, uno per elemento. */
 typealias StatoAllineato = Map<ChiaveElemento, Segno>
 
-/** Prefisso dell'uid delle playlist importate o seguite: "ext:" più il loro idEsterno, uguale su tutti i dispositivi. */
-const val PREFISSO_ESTERNO = "ext:"
-
-/** Fra uid (o chiave del brano) e il resto: un carattere che non compare in chiavi e uid. */
-private const val SEPARATORE = '\u001F'
-
-/** Chiave della voce di [brano] nella playlist [uid]. */
-fun chiaveVoce(uid: String, brano: String): String = "$uid$SEPARATORE$brano"
-
-/** Chiave di un ascolto: brano più ora di inizio, la regola che l'importazione da Spotify usa già contro i doppioni. */
-fun chiaveAscolto(brano: String, inizio: Long): String = "$brano$SEPARATORE$inizio"
-
 /** I tipi che descrivono una playlist, raccolti per uid. */
 private val TIPI_PLAYLIST = setOf(TipoElemento.PLAYLIST, TipoElemento.VOCE_PLAYLIST, TipoElemento.ORDINE_PLAYLIST)
 
-private fun branoDellaVoce(chiave: String): String = chiave.substringAfter(SEPARATORE)
-
-private fun uidDi(s: Segno): String =
-    if (s.tipo == TipoElemento.VOCE_PLAYLIST) s.chiave.substringBefore(SEPARATORE) else s.chiave
+private fun uidDi(s: Segno): String = if (s.tipo == TipoElemento.VOCE_PLAYLIST) uidDellaVoce(s.chiave) else s.chiave
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Chi vince
