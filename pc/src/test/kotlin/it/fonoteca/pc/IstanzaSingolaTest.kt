@@ -1,5 +1,8 @@
 package it.fonoteca.pc
 
+import it.fonoteca.pc.allineamento.OrigineStrada
+import it.fonoteca.pc.allineamento.StatoAllineamentoPc
+import it.fonoteca.pc.allineamento.StatoTelefono
 import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.ui.Scheda
@@ -344,6 +347,17 @@ class ComandiTest {
         assertTrue(tabella, tabella.endsWith(",\"tabella\":true,\"pannelloAccanto\":false}"))
         val conPannello = StatoFinestra(1, 2, "HOME", emptyList(), layout = "largo", pannello = "in ascolto", inAscolto = true).json()
         assertTrue(conPannello.startsWith("{\"larghezza\":1,\"altezza\":2,\"layout\":\"largo\",\"pannello\":\"in ascolto\",\"inAscolto\":true,"))
+    }
+
+    /** Z6: STATO aggiunge lo stato dell'allineamento e l'impronta del motore; senza, il JSON resta quello di prima. */
+    @Test fun statoConAllineamentoEImpronta() {
+        val senza = Comandi(AzioniFinte(), cartelle.newFolder("p"), appData = null).esegui("STATO")
+        assertTrue(senza, senza.endsWith(",\"pannelloAccanto\":null}"))
+        val telefono = StatoTelefono("0f1e2d3c4b5a6978", "Redmi \"12\"", "collegato", OrigineStrada.RICERCA, giri = 3)
+        val comandi = Comandi(AzioniFinte(), cartelle.newFolder("q"), appData = null) { StatoAllineamentoPc("aperta", listOf(telefono), "finta") }
+        val stato = comandi.esegui("STATO")
+        assertTrue(stato, stato.endsWith(",\"pannelloAccanto\":null,\"allineamento\":{\"ricerca\":\"aperta\",\"telefoni\":[{\"id\":\"0f1e2d3c\"," +
+            "\"nome\":\"Redmi \\\"12\\\"\",\"stato\":\"collegato\",\"strada\":\"ricerca\",\"giri\":3,\"errore\":null}]},\"impronta\":\"finta\"}"))
     }
 
     @Test fun esciDopoSoloNumeriPositivi() {

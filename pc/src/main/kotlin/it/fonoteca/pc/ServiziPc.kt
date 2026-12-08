@@ -14,6 +14,7 @@ import it.fonoteca.importa.ImportatoreSpotify
 import it.fonoteca.importa.MotoreImportaSpotify
 import it.fonoteca.importa.RicercheImportazione
 import it.fonoteca.importa.RicercheInRete
+import it.fonoteca.pc.allineamento.AllineamentoPc
 import it.fonoteca.pc.importa.ImportazionePc
 import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
@@ -77,14 +78,23 @@ class ServiziPc(
     /** Il lavoro dell'importazione da Spotify, uno per processo: la pagina Importa, la ricerca (link) e l'area di notifica. */
     val importazione: ImportazionePc by lavoroImporta
     override val importatoreSpotify: ImportatoreSpotify get() = importazione
+    private val allineamentoPigro = lazy { AllineamentoPc(cartella) }
+    /** L'allineamento con i telefoni abbinati (fase 5): parte con [avvia]; senza abbinamenti non fa niente in rete. */
+    val allineamento: AllineamentoPc by allineamentoPigro
 
-    /** Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro) e l'importazione lasciata a metà. */
+    /**
+     * Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro), l'importazione
+     * lasciata a metà e l'allineamento con i telefoni.
+     */
     fun avvia() {
         ambito.launch { temi.avvia() }
         importazione.riprendi()
+        allineamento.avvia()
     }
 
     override fun close() {
+        // Prima l'allineamento: il motore (Z4) scrive nel database, che si chiude per ultimo.
+        if (allineamentoPigro.isInitialized()) allineamentoPigro.value.close()
         if (impostazioni.isInitialized()) impostazioni.value.scriviOra()
         // Prima l'importazione (si ferma e lascia il database), poi il resto: il suo file resta per la ripresa.
         if (lavoroImporta.isInitialized()) lavoroImporta.value.close()

@@ -1,6 +1,7 @@
 package it.fonoteca.pc
 
 import it.fonoteca.Registro
+import it.fonoteca.pc.allineamento.StatoAllineamentoPc
 import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.sorgenti.AccountYtm
 import it.fonoteca.ui.Scheda
@@ -67,6 +68,8 @@ interface AzioniFinestra {
  * l'apertura di FFmpeg), [incrocio] (due brani suonano insieme) e [aperturaMs] (ms dall'ultimo play, Successivo o tocco
  * al primo suono del brano). Dalle correzioni della W15 [tabella]: i brani in tabella (la finestra è larga almeno 880 dp).
  * Dalla W15b [pannelloAccanto]: il pannello, se aperto, sta accanto al contenuto e non a tutta pagina (la stessa soglia).
+ * Dalla Z6 (fase 5) [allineamento]: ricerca e telefoni abbinati, più l'impronta del motore; i due campi compaiono solo
+ * quando lo stato c'è (nella finestra vera sempre).
  */
 data class StatoFinestra(
     val larghezza: Int,
@@ -100,6 +103,7 @@ data class StatoFinestra(
     val aperturaMs: Long? = null,
     val tabella: Boolean? = null,
     val pannelloAccanto: Boolean? = null,
+    val allineamento: StatoAllineamentoPc? = null,
 ) {
     fun json(): String = buildString {
         append("{\"larghezza\":").append(larghezza).append(",\"altezza\":").append(altezza)
@@ -132,6 +136,10 @@ data class StatoFinestra(
         append(",\"aperturaMs\":").append(aperturaMs ?: "null")
         append(",\"tabella\":").append(tabella ?: "null")
         append(",\"pannelloAccanto\":").append(pannelloAccanto ?: "null")
+        allineamento?.let {
+            append(",\"allineamento\":").append(it.json())
+            append(",\"impronta\":").append(testoJson(it.impronta))
+        }
         append('}')
     }
 
@@ -162,12 +170,13 @@ data class StatoFinestra(
  * risposta 401 di YouTube Music ai cookie dell'account, senza nessuna richiesta: l'account diventa da ricollegare)
  * solo nelle cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
- * provare uno per uno.
+ * provare uno per uno. STATO aggiunge lo stato dell'[allineamento] con i telefoni (fase 5), se c'è.
  */
 class Comandi(
     private val azioni: AzioniFinestra,
     dati: File,
     appData: String? = System.getenv("APPDATA"),
+    private val allineamento: () -> StatoAllineamentoPc? = { null },
 ) {
     private val consentitoDiProva = !eCartellaVera(dati, appData)
 
@@ -179,7 +188,7 @@ class Comandi(
         if (nome !in COMANDI_DI_PROVA) return "ERRORE comando sconosciuto"
         if (!consentitoDiProva) return "ERRORE solo nelle cartelle di prova"
         return when (nome) {
-            "STATO" -> tenta { azioni.stato().json() }
+            "STATO" -> tenta { azioni.stato().copy(allineamento = allineamento()).json() }
             "ESCI" -> tenta { azioni.esci(); "OK" }
             "MISURA" -> {
                 val parti = argomento.split(' ').filter { it.isNotBlank() }
