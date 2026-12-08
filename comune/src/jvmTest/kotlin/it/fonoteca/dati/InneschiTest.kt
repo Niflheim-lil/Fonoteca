@@ -450,7 +450,7 @@ class InneschiTest {
             PlaylistVisteDao::class to "inserisciVoci tocca aggiungiInFondo",
             AbbinamentiDao::class to "salvaTutti cambiaEsito dimenticaNonTrovati",
             CopiaDao::class to "metti mettiAlbum mettiCatalogo mettiPlaylist mettiVociPlaylist mettiPreferitiBrani mettiPreferitiAlbum " +
-                "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist",
+                "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist togliVociDiPlaylist",
             // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
             // le prove sono in CopiaAllineamentoTest.
             AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +

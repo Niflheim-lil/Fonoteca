@@ -1,6 +1,8 @@
 package it.fonoteca.dati
 
 import it.fonoteca.allineamento.TipoElemento
+import it.fonoteca.allineamento.braniDiTesto
+import it.fonoteca.allineamento.chiaveVoce
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -344,5 +346,42 @@ class CopiaAllineamentoTest {
         val catalogo = origine.copia().catalogo()
         assertEquals(2, catalogo.size)
         assertEquals("/data/archivio/00001.m4a", catalogo.first { it.fnt == numeri[0] }.file)
+    }
+
+    @Test fun dopoIlRipristinoUnRiordinoLasciaUnSegnoConLOraDiAdesso() = runTest {
+        riempi(origine)
+        val testo = Copia.esporta(origine, "0.10.0", datiOrigine)
+        assertTrue(Copia.ripristina(destinazione, testo, datiDestinazione) is EsitoRipristino.Fatto)
+        val ripristinate = righe(destinazione)
+        val id = destinazione.copia().playlist().first { it.nome == "Palestra" }
+        destinazione.playlist().impostaBrani(id.id, listOf("yt:id12", "yt:id3", "yt:id7"), 99)
+        val ordine = destinazione.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, id.uid!!)!!
+        assertTrue("${ordine.ora} contro ${ripristinate.values.maxOf { it.ora }}", ordine.ora > ripristinate.values.maxOf { it.ora })
+    }
+
+    @Test fun tornaAQuestaCopiaNonSvuotaLOrdineDiUnaPlaylistCreataDopo() = runTest {
+        riempi(origine)
+        val copie = CopieAutomatiche(datiOrigine, "0.10.0")
+        val c0 = copie.fai(origine, MotivoCopia.PRIMA_UNIONE)
+        val nuova = origine.playlist().crea(PlaylistEntita(nome = "Viaggio", origine = "fonoteca", creataIl = 5000, modificataIl = 5000))
+        origine.playlist().impostaBrani(nuova, listOf("yt:id4", "yt:id5"), 20)
+        val uid = origine.copia().playlist().first { it.nome == "Viaggio" }.uid!!
+        assertTrue(copie.tornaAQuesta(origine, c0) is EsitoRipristino.Fatto)
+        val ordine = origine.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, uid)!!
+        assertEquals(listOf("yt:id4", "yt:id5"), braniDiTesto(ordine.valore!!))
+    }
+
+    @Test fun tornaAQuestaCopiaCancellaIBraniAggiuntiDopoAUnaPlaylistCheResta() = runTest {
+        val (p1, _, _) = riempi(origine)
+        val copie = CopieAutomatiche(datiOrigine, "0.10.0")
+        val c0 = copie.fai(origine, MotivoCopia.PRIMA_UNIONE)
+        origine.playlist().inserisciVoci(listOf(VocePlaylist(p1, 3, "yt:id20")))
+        val uid = origine.copia().playlist().first { it.id == p1 }.uid!!
+        val chiave = chiaveVoce(uid, "yt:id20")
+        val prima = origine.allineamento().segno(TipoElemento.VOCE_PLAYLIST.codice, chiave)
+        assertTrue(prima != null && !prima.cancellato)
+        assertTrue(copie.tornaAQuesta(origine, c0) is EsitoRipristino.Fatto)
+        val dopo = origine.allineamento().segno(TipoElemento.VOCE_PLAYLIST.codice, chiave)!!
+        assertTrue(dopo.cancellato && dopo.ora >= prima!!.ora)
     }
 }

@@ -1,7 +1,10 @@
 package it.fonoteca.dati
 
 import it.fonoteca.Registro
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -47,7 +50,7 @@ class CopieAutomatiche(
      * toglie mai, anche se l'orologio è tornato indietro. Se non riesce a scrivere, lancia l'eccezione: chi chiama non
      * deve procedere con l'operazione rischiosa.
      */
-    suspend fun fai(db: FonotecaDb, motivo: MotivoCopia): CopiaAutomatica {
+    suspend fun fai(db: FonotecaDb, motivo: MotivoCopia): CopiaAutomatica = withContext(Dispatchers.IO) {
         val testo = Copia.esporta(db, versioneApp, cartellaDati)
         cartella.mkdirs()
         cartella.listFiles { f -> f.name.endsWith(PARZIALE) }?.forEach { it.delete() }
@@ -56,13 +59,14 @@ class CopieAutomatiche(
         while (File(cartella, nome(quando, motivo)).exists()) quando++
         val file = File(cartella, nome(quando, motivo))
         val parziale = File(cartella, file.name + PARZIALE)
-        parziale.writeText(testo)
+        // Scritta e sincronizzata sul disco prima della rinomina: dopo uno spegnimento non resta una copia troncata.
+        FileOutputStream(parziale).use { it.write(testo.toByteArray()); it.fd.sync() }
         check(parziale.renameTo(file)) { "Copia automatica non salvata" }
         val nuova = CopiaAutomatica(file, quando, motivo)
         elenco().filter { it.file != file }.drop(TENUTE - 1).forEach { vecchia ->
             if (!vecchia.file.delete()) Registro.w("Copia", "Copia automatica vecchia non tolta: ${vecchia.file.name}")
         }
-        return nuova
+        nuova
     }
 
     /** Le copie che ci sono, dalla più recente: per l'elenco "Copie automatiche" della Z8. I file con un altro nome si ignorano. */
@@ -76,7 +80,7 @@ class CopieAutomatiche(
      * abbinamenti attivi: lo decide chi chiama.
      */
     suspend fun tornaAQuesta(db: FonotecaDb, copia: CopiaAutomatica): EsitoRipristino {
-        val testo = runCatching { copia.file.readText() }.getOrElse {
+        val testo = runCatching { withContext(Dispatchers.IO) { copia.file.readText() } }.getOrElse {
             return EsitoRipristino.FileNonValido("La copia non si legge più: non è cambiato niente.")
         }
         if (Copia.leggi(testo).first == null) return EsitoRipristino.FileNonValido("La copia non è leggibile: non è cambiato niente.")

@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import it.fonoteca.Registro
 import it.fonoteca.allineamento.TipoElemento
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -109,6 +111,9 @@ interface CopiaDao {
     @Query("DELETE FROM preferiti_album") suspend fun svuotaPreferitiAlbum()
     /** Le voci se ne vanno con la playlist (cascata): come "Elimina playlist", lascia solo il segno della playlist. */
     @Query("DELETE FROM playlist") suspend fun svuotaPlaylist()
+    /** Le voci delle playlist con questi codici, tolte una per una con la playlist ancora presente: lasciano il loro segno di cancellazione. */
+    @Query("DELETE FROM voci_playlist WHERE playlistId IN (SELECT id FROM playlist WHERE uid IN (:uid))")
+    suspend fun togliVociDiPlaylist(uid: List<String>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun metti(brani: List<BranoEntita>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mettiAlbum(album: List<AlbumEntita>)
@@ -211,12 +216,16 @@ object Copia {
         val (c, motivo) = leggi(testo)
         if (c == null) return EsitoRipristino.FileNonValido(motivo!!)
         val scritte = mutableListOf<File>()
-        val immaginiPrima = ImmaginiPlaylist.cartella(cartellaDati).listFiles().orEmpty().toList()
+        val immaginiPrima = withContext(Dispatchers.IO) { ImmaginiPlaylist.cartella(cartellaDati).listFiles().orEmpty().toList() }
         val esito = try {
             db.inTransazione<EsitoRipristino> {
                 val a = db.allineamento()
                 val righePrima = a.tutti().associateBy { it.tipo to it.chiave }
                 val prima = db.leggiStatoAllineato()
+                // Le voci delle playlist che tornano si tolgono prima, con la playlist presente: quelle che la copia non ha
+                // lasciano il loro segno di cancellazione (con la cascata non ne lascerebbero, la playlist non c'e' piu').
+                c.playlist.map { it.uid ?: if (it.idEsterno != null) "ext:${it.idEsterno}" else "p:${it.creataIl}:${it.id}" }
+                    .chunked(500).forEach { db.copia().togliVociDiPlaylist(it) }
                 db.copia().apply {
                     svuotaAbbinamenti(); svuotaAscolti(); svuotaPreferitiBrani(); svuotaPreferitiAlbum(); svuotaPlaylist()
                 }
@@ -228,7 +237,11 @@ object Copia {
                     val rimasto = dopo[id] ?: continue
                     if (rimasto.cancellato != segno.cancellato || rimasto.valore != segno.valore) continue
                     val riga = righePrima[id.tipo.codice to id.chiave]
-                    if (riga != null) a.scriviSegni(listOf(riga)) else a.togliSegno(id.tipo.codice, id.chiave)
+                    if (riga == null) { a.togliSegno(id.tipo.codice, id.chiave); continue }
+                    // Un ordine "da leggere dalle voci" (valore null) di una playlist cancellata e' stato fissato dall'innesco
+                    // allinea_pl_fissa: il valore fissato resta, le voci non ci sono piu'.
+                    val fissato = a.segno(riga.tipo, riga.chiave)?.valore
+                    a.scriviSegni(listOf(if (riga.valore == null && fissato != null) riga.copy(valore = fissato) else riga))
                 }
                 fatto
             }
@@ -239,7 +252,7 @@ object Copia {
         }
         // Le immagini delle playlist di prima che non servono più si tolgono solo a cose fatte.
         val inUso = db.copia().playlist().mapNotNull { ImmaginiPlaylist.file(it.copertina, cartellaDati) }.toSet()
-        immaginiPrima.filter { it !in inUso }.forEach { runCatching { it.delete() } }
+        withContext(Dispatchers.IO) { immaginiPrima.filter { it !in inUso }.forEach { runCatching { it.delete() } } }
         return esito
     }
 
@@ -279,7 +292,7 @@ object Copia {
         d.mettiPreferitiAlbum(c.preferitiAlbum)
         d.mettiAscolti(c.ascolti.map { it.copy(id = 0) })
         d.mettiAbbinamenti(c.abbinamenti)
-        val attive = c.catalogo.filter { it.rimossoIl == null }
+        val attive = catalogo.filter { it.rimossoIl == null }
         return EsitoRipristino.Fatto(c.brani.size, c.playlist.size, c.preferitiBrani.size, attive.size, attive.sumOf { it.byte } / 1_000_000)
     }
 
@@ -296,5 +309,8 @@ object Copia {
         a.scriviSegni(righe.mapIndexed { i, s -> RigaAllineamento(s.tipo, s.chiave, s.ora, s.dispositivo, s.cancellato, contatore + 1 + i, s.valore) })
         a.impostaContatore(contatore + righe.size)
         a.orologioOltreISegni()
+        // I segni ripristinati non sono "ordini nuovi ancora da mandare": la prima modifica di un ordine scrive un segno
+        // nuovo con l'ora di adesso (innesco allinea_op_*). Il primo allineamento li manda tutti lo stesso.
+        a.segnaInviato()
     }
 }
