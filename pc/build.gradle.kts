@@ -329,12 +329,13 @@ tasks.register<JavaExec>("scatti") {
 }
 
 /**
- * L'icona del programma: `gradlew :pc:icona` riscrive installatore/Brotify.ico dal disegno di IconaBrotify. Il file è
- * nel repository (plugin del pacchetto, installatore e collegamenti lo prendono da lì): si rigenera solo se il disegno cambia.
+ * L'icona del programma: `gradlew :pc:icona` riscrive installatore/Brotify.ico dal disegno di IconaBrotify, e accanto le
+ * immagini dell'installazione guidata (installazione-grande-*.bmp, installazione-piccola-*.bmp). I file sono
+ * nel repository (plugin del pacchetto, installatore e collegamenti li prendono da lì): si rigenerano solo se il disegno cambia.
  */
 tasks.register<JavaExec>("icona") {
     group = "distribution"
-    description = "Disegna IconaBrotify a 16, 20, 24, 32, 40, 48, 64 e 256 px e scrive pc/installatore/Brotify.ico."
+    description = "Disegna IconaBrotify a 16, 20, 24, 32, 40, 48, 64 e 256 px in pc/installatore/Brotify.ico e le immagini dell'installazione."
     classpath = scatti.runtimeClasspath
     mainClass.set("it.fonoteca.pc.scatti.GeneraIconaKt")
     jvmArgs("-Djava.awt.headless=true")
@@ -384,6 +385,7 @@ tasks.register<Exec>("installatore") {
     val uscita = layout.buildDirectory.dir("installatore")
     inputs.file(script)
     inputs.file(layout.projectDirectory.file("installatore/Brotify.ico"))
+    inputs.files(fileTree("installatore") { include("installazione-*.bmp") })
     inputs.dir(cartellaApp)
     inputs.property("versione", versione)
     outputs.dir(uscita)

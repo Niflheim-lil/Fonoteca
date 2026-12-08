@@ -45,6 +45,10 @@ OutputBaseFilename=Brotify-Setup-{#Versione}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Le immagini di Brotify al posto di quelle standard (disegnate da `gradlew :pc:icona`, come Brotify.ico): una misura
+; per ogni zoom di Windows, Inno Setup sceglie la più adatta.
+WizardImageFile=installazione-grande-164.bmp,installazione-grande-246.bmp,installazione-grande-328.bmp,installazione-grande-410.bmp
+WizardSmallImageFile=installazione-piccola-55.bmp,installazione-piccola-83.bmp,installazione-piccola-110.bmp,installazione-piccola-138.bmp
 ; Le licenze stanno nella cartella licenze\ del programma, non in una pagina dell'installazione.
 
 ; Firma (SignTool di Inno Setup): spenta nella prima versione. Per accenderla: definire /DFirma e registrare in ISCC
