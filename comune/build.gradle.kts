@@ -84,6 +84,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)
+            // MigrationTestHelper per il PC: le migrazioni del database provate sugli schemi esportati in schemas/.
+            implementation(libs.room.testing)
         }
     }
 }
@@ -95,4 +97,9 @@ dependencies {
 
 tasks.named<Test>("jvmTest") {
     testLogging { events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // Le prove che si accendono solo a mano: -PdbVero=<cartella con fonoteca.db> (il database vero dell'emulatore,
+    // mai nel repository) e -Pmisura=1 (tempi con e senza inneschi, lunga).
+    systemProperty("brotify.schemi", "$projectDir/schemas")
+    providers.gradleProperty("dbVero").orNull?.let { systemProperty("brotify.dbVero", it) }
+    providers.gradleProperty("misura").orNull?.let { systemProperty("brotify.misura", it) }
 }

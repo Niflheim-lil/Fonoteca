@@ -1,0 +1,173 @@
+package it.fonoteca.dati
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+
+// Le tabelle dell'allineamento fra telefono e PC (schema 5, piano della fase 5, 2.1-2.4). Le righe dei segni le
+// scrive il database da solo con gli inneschi (InneschiAllineamento): il codice dell'app non le tocca.
+
+/**
+ * Il segno di un elemento allineato: l'ultima modifica che questo dispositivo conosce, o la sua cancellazione.
+ * Una riga per elemento, chiave [tipo] più [chiave].
+ *
+ * - [tipo]: il codice di [TipiAllineati] (gli stessi codici di TipoElemento delle regole, fetta Z1);
+ * - [ora] e [dispositivo]: la versione della modifica (orologio ibrido, a parità d'ora vince il codice più alto);
+ * - [numero]: progressivo di questo dispositivo, per chiedere "le novità dal numero N". I segni scritti dalla
+ *   migrazione per gli elementi di prima hanno 0: la prima volta si chiede dal numero -1;
+ * - [valore]: null quando il contenuto si legge dalle tabelle vere. C'è nel segno di una playlist cancellata
+ *   ([DatiPlaylist]) e nell'ordine di una playlist che ha ricevuto modifiche (brani separati da
+ *   [TipiAllineati.SEPARATORE], vedi [AllineamentoDao.fissaOrdini]).
+ */
+@Entity(tableName = "allinea_righe", primaryKeys = ["tipo", "chiave"], indices = [Index("numero")])
+data class RigaAllineamento(
+    val tipo: String,
+    val chiave: String,
+    val ora: Long,
+    val dispositivo: String,
+    val cancellato: Boolean,
+    val numero: Long,
+    val valore: String?,
+)
+
+/**
+ * Una riga sola (id 1): il codice di questo dispositivo usato dai segni, l'ultima ora dell'orologio ibrido, l'ultimo
+ * numero progressivo, il numero più alto che un altro dispositivo può aver già letto ([inviato], lo scrive
+ * [AllineamentoDao.daInviare]) e l'interruttore [applica]: acceso mentre si scrivono le modifiche arrivate dall'altro
+ * dispositivo, che portano già il loro segno e non devono lasciarne uno nuovo (rimbalzerebbe per sempre).
+ */
+@Entity(tableName = "allinea_stato")
+data class StatoAllineamento(
+    @PrimaryKey val id: Int = 1,
+    val dispositivo: String,
+    val orologio: Long,
+    val contatore: Long,
+    val inviato: Long = 0,
+    val applica: Boolean = false,
+)
+
+/**
+ * Un dispositivo abbinato: [ricevutoFino] è l'ultimo numero dei suoi segni già ricevuto (-1: mai), [ascoltiFino]
+ * l'id dell'ultimo dei suoi ascolti già ricevuto (0: nessuno; gli ascolti nuovi non hanno segni, vedi
+ * InneschiAllineamento.NOMI). Le chiavi segrete dell'abbinamento non stanno qui ma nella cartella dell'allineamento
+ * (fuori dalla copia e dal backup di Google). [tipo]: "telefono" o "pc". [primaUnioneIl] null finché la prima unione
+ * con lui non è fatta.
+ */
+@Entity(tableName = "allinea_dispositivi")
+data class DispositivoAllineato(
+    @PrimaryKey val id: String,
+    val nome: String,
+    val tipo: String,
+    val abbinatoIl: Long,
+    val ricevutoFino: Long = -1,
+    val ascoltiFino: Long = 0,
+    val primaUnioneIl: Long? = null,
+    val ultimoAllineamento: Long? = null,
+    val ultimoIndirizzo: String? = null,
+)
+
+/** Il valore di un gruppo di impostazioni allineate ("aspetto", "audio", "radio"), scritto quando cambia. */
+@Entity(tableName = "allinea_impostazioni")
+data class ImpostazioniAllineate(@PrimaryKey val gruppo: String, val valore: String)
+
+/** I codici dei tipi di elemento: non si cambiano mai, si possono solo aggiungere (viaggiano fra i dispositivi). */
+object TipiAllineati {
+    const val PREFERITO_BRANO = "pb"
+    const val PREFERITO_ALBUM = "pa"
+    const val PLAYLIST = "pl"
+    const val VOCE_PLAYLIST = "vp"
+    const val ORDINE_PLAYLIST = "op"
+    const val ASCOLTO = "as"
+    const val ABBINAMENTO_SPOTIFY = "sp"
+    const val IMPOSTAZIONI = "im"
+
+    /** Fra uid della playlist e brano, fra brano e ora di un ascolto, fra i brani di un ordine (char(31) in SQL). */
+    const val SEPARATORE = '\u001F'
+
+    /** I gruppi di impostazioni allineati: hanno un segno con l'ora zero da subito. */
+    val GRUPPI_IMPOSTAZIONI = listOf("aspetto", "audio", "radio")
+}
+
+/**
+ * I dati di una playlist cancellata, conservati nel [RigaAllineamento.valore] del suo segno: servono se l'altro
+ * dispositivo la riporta in vita aggiungendole un brano. Campi separati da [TipiAllineati.SEPARATORE], null scritto
+ * come [NULLO] (char(30) in SQL, InneschiAllineamento.valorePlaylist).
+ */
+data class DatiPlaylist(
+    val nome: String,
+    val origine: String,
+    val seguita: Boolean,
+    val autore: String?,
+    val idEsterno: String?,
+    val copertina: String?,
+    val creataIl: Long,
+) {
+    companion object {
+        const val NULLO = "\u001E"
+
+        fun daValore(valore: String): DatiPlaylist {
+            val c = valore.split(TipiAllineati.SEPARATORE)
+            require(c.size == 7) { "Dati di playlist con ${c.size} campi invece di 7" }
+            fun forse(s: String) = s.takeIf { it != NULLO }
+            return DatiPlaylist(c[0], c[1], c[2] == "1", forse(c[3]), forse(c[4]), forse(c[5]), c[6].toLong())
+        }
+    }
+}
+
+@Dao
+interface AllineamentoDao {
+    @Query("SELECT * FROM allinea_stato WHERE id = 1") suspend fun stato(): StatoAllineamento?
+    @Query("SELECT * FROM allinea_righe WHERE tipo = :tipo AND chiave = :chiave") suspend fun segno(tipo: String, chiave: String): RigaAllineamento?
+    /** I segni scritti dopo il numero [dopo], in ordine. Per mandarli a un altro dispositivo: [daInviare]. */
+    @Query("SELECT * FROM allinea_righe WHERE numero > :dopo ORDER BY numero LIMIT :quanti")
+    suspend fun segniDopo(dopo: Long, quanti: Int): List<RigaAllineamento>
+    @Query("UPDATE allinea_stato SET inviato = contatore WHERE id = 1") suspend fun segnaInviato()
+
+    /**
+     * "Le novità dal numero N", a blocchi di [quanti], per un altro dispositivo. Prima segna [StatoAllineamento.inviato]:
+     * da qui in poi un ordine che cambia prende un numero nuovo (vedi l'innesco allinea_op_*), altrimenti chi ha già
+     * letto non lo rileggerebbe più.
+     */
+    @Transaction
+    suspend fun daInviare(dopo: Long, quanti: Int): List<RigaAllineamento> {
+        segnaInviato()
+        return segniDopo(dopo, quanti)
+    }
+
+    /** Gli ascolti aggiunti dopo l'id [dopo]: le loro novità (gli ascolti nuovi non hanno segni). */
+    @Query("SELECT * FROM ascolti WHERE id > :dopo ORDER BY id LIMIT :quanti") suspend fun ascoltiDopo(dopo: Long, quanti: Int): List<Ascolto>
+
+    @Query("UPDATE allinea_stato SET applica = :applica WHERE id = 1") suspend fun impostaApplica(applica: Boolean)
+
+    @Query("SELECT chiave FROM allinea_righe WHERE tipo = 'op' AND valore IS NULL") suspend fun ordiniSenzaValore(): List<String>
+    @Query("SELECT v.chiaveBrano FROM voci_playlist v JOIN playlist p ON p.id = v.playlistId WHERE p.uid = :uid ORDER BY v.posizione")
+    suspend fun braniInOrdine(uid: String): List<String>
+    @Query("UPDATE allinea_righe SET valore = :valore WHERE tipo = 'op' AND chiave = :uid") suspend fun scriviOrdine(uid: String, valore: String)
+
+    /**
+     * Gli inneschi segnano l'ordine di una playlist senza copiarlo (valore null = "quello delle voci di adesso"):
+     * copiarlo a ogni brano costerebbe migliaia di scritture in un'importazione. Prima di scrivere le voci arrivate
+     * dall'altro dispositivo l'ordine va fissato, altrimenti il segno cambierebbe contenuto senza cambiare versione.
+     */
+    @Transaction
+    suspend fun fissaOrdini() {
+        for (uid in ordiniSenzaValore()) scriviOrdine(uid, braniInOrdine(uid).joinToString(TipiAllineati.SEPARATORE.toString()))
+    }
+}
+
+/**
+ * Scrive le modifiche arrivate da un altro dispositivo (motore dell'allineamento, fetta Z4): in una transazione, con
+ * l'interruttore [StatoAllineamento.applica] acceso, così gli inneschi non lasciano segni; i segni ricevuti li scrive
+ * [blocco], con la loro versione. Se [blocco] fallisce non cambia niente, interruttore compreso.
+ */
+suspend fun <R> FonotecaDb.scriviRicevuti(blocco: suspend () -> R): R = inTransazione {
+    val a = allineamento()
+    a.impostaApplica(true)
+    a.fissaOrdini()
+    val risultato = blocco()
+    a.impostaApplica(false)
+    risultato
+}

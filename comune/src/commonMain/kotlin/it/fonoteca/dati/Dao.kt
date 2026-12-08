@@ -159,6 +159,32 @@ interface PlaylistDao {
         tocca(id, adesso)
     }
     @Query("UPDATE playlist SET modificataIl = :adesso WHERE id = :id") suspend fun tocca(id: Long, adesso: Long)
+
+    @Query("DELETE FROM voci_playlist WHERE playlistId = :id AND posizione = :posizione") suspend fun togliVoce(id: Long, posizione: Int)
+    @Query("UPDATE voci_playlist SET posizione = :a WHERE playlistId = :id AND posizione = :da") suspend fun spostaVoce(id: Long, da: Int, a: Int)
+
+    /**
+     * Riordina e Togli dalla playlist (fase 5, 2.2): lo stesso risultato di [impostaBrani], ma le voci che restano
+     * si spostano invece di essere tolte e rimesse. Così il database segna solo i brani davvero tolti e l'ordine
+     * nuovo: un riordino fatto qui non fa tornare un brano tolto nel frattempo sull'altro dispositivo.
+     */
+    @Transaction
+    suspend fun riordina(id: Long, chiavi: List<String>, adesso: Long) {
+        val libere = HashMap<String, ArrayDeque<Int>>()
+        for (v in voci(id)) libere.getOrPut(v.chiaveBrano) { ArrayDeque() }.addLast(v.posizione)
+        val spostate = ArrayList<Pair<Int, Int>>()
+        val nuove = ArrayList<VocePlaylist>()
+        chiavi.forEachIndexed { i, k ->
+            val da = libere[k]?.removeFirstOrNull()
+            if (da == null) nuove += VocePlaylist(id, i, k) else if (da != i) spostate += da to i
+        }
+        libere.values.flatten().forEach { togliVoce(id, it) }
+        // Prima tutte su posizioni negative, poi al posto giusto: due voci non hanno mai la stessa posizione.
+        spostate.forEach { (da, _) -> spostaVoce(id, da, -1 - da) }
+        spostate.forEach { (da, a) -> spostaVoce(id, -1 - da, a) }
+        inserisciVoci(nuove)
+        tocca(id, adesso)
+    }
     @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") suspend fun perIdEsterno(idEsterno: String): Long?
     /** Scollegando SoundCloud: via le playlist arrivate da lì (le voci si cancellano con loro). */
     @Query("DELETE FROM playlist WHERE idEsterno LIKE 'sc:%'") suspend fun eliminaDaSoundCloud()

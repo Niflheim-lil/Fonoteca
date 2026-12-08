@@ -73,6 +73,6 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
         db.playlist().cambiaCopertina(id, nuova, adesso())
         vecchia?.delete()
     }
-    fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().impostaBrani(id, chiavi, adesso()) }
+    fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().riordina(id, chiavi, adesso()) }
     fun togliDaPlaylist(id: Long, chiavi: List<String>, daTogliere: String) = riordina(id, chiavi.filter { it != daTogliere })
 }

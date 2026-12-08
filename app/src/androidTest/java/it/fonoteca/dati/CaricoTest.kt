@@ -33,7 +33,8 @@ class CaricoTest {
 
     @Before fun apri() {
         ctx.deleteDatabase("carico.db")
-        db = Room.databaseBuilder(ctx, FonotecaDb::class.java, "carico.db").build()
+        // Con le stesse regole dell'app (migrazioni e inneschi dell'allineamento): i tempi contano anche i segni.
+        db = Room.databaseBuilder(ctx, FonotecaDb::class.java, "carico.db").regoleFonoteca().build()
     }
     @After fun chiudi() { db.close(); ctx.deleteDatabase("carico.db") }
 
@@ -188,6 +189,32 @@ class CaricoTest {
         v4.query("SELECT quando FROM preferiti_brani").use { it.moveToFirst(); assertEquals(5, it.getInt(0)) }
         v4.query("SELECT secondi FROM ascolti").use { it.moveToFirst(); assertEquals(120, it.getInt(0)) }
         v4.query("SELECT COUNT(*) FROM abbinamenti_spotify").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+    }
+
+    /**
+     * Chi ha la 0.9 (database versione 4) passa alla 5 (allineamento) senza perdere nulla, con la migrazione scritta a
+     * mano dell'elenco unico e lo SQLite del telefono (su Android 8 è il 3.18).
+     */
+    @Test fun migrazioneDa4a5ConservaIDati() {
+        val nome = "migrazione5.db"
+        migrazioni.createDatabase(nome, 4).apply {
+            execSQL("INSERT INTO brani (chiave, fonte, idFonte, titolo, artisti, artistaPrincipale, aggiuntoIl) VALUES ('yt:a','YOUTUBE_MUSIC','a','Città','Mina','Mina',1)")
+            execSQL("INSERT INTO playlist (id, nome, origine, creataIl, modificataIl) VALUES (7, 'Sera', 'fonoteca', 500, 600)")
+            execSQL("INSERT INTO voci_playlist VALUES (7, 0, 'yt:a')")
+            execSQL("INSERT INTO preferiti_brani (chiaveBrano, quando) VALUES ('yt:a', 5)")
+            execSQL("INSERT INTO ascolti (chiaveBrano, inizio, secondi, saltato) VALUES ('yt:a', 9, 120, 0)")
+            close()
+        }
+        val v5 = migrazioni.runMigrationsAndValidate(nome, 5, true, *MIGRAZIONI.toTypedArray())
+        v5.query("SELECT uid FROM playlist").use { it.moveToFirst(); assertEquals("p:500:7", it.getString(0)) }
+        v5.query("SELECT COUNT(*) FROM voci_playlist").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        v5.query("SELECT secondi FROM ascolti").use { it.moveToFirst(); assertEquals(120, it.getInt(0)) }
+        v5.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'").use {
+            it.moveToFirst(); assertEquals(InneschiAllineamento.NOMI.size, it.getInt(0))
+        }
+        // Gli inneschi funzionano anche sullo SQLite del telefono: un preferito nuovo lascia il segno numero 1.
+        v5.execSQL("INSERT INTO preferiti_brani (chiaveBrano, quando) VALUES ('yt:b', 6)")
+        v5.query("SELECT numero FROM allinea_righe WHERE tipo = 'pb' AND chiave = 'yt:b'").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     }
 
     /** Chi ha la 0.1.1 (database versione 1) passa alla 2 senza perdere nulla. */

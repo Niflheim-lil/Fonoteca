@@ -55,7 +55,7 @@ data class VoceCatalogo(
 )
 
 @kotlinx.serialization.Serializable
-@Entity(tableName = "playlist")
+@Entity(tableName = "playlist", indices = [Index(value = ["uid"], unique = true)])
 data class PlaylistEntita(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val nome: String,
@@ -69,6 +69,12 @@ data class PlaylistEntita(
     /** v3: id della playlist sulla fonte (es. VL... di YouTube Music), per aggiornarla. */
     @ColumnInfo(defaultValue = "NULL") val idEsterno: String? = null,
     @ColumnInfo(defaultValue = "NULL") val copertina: String? = null,
+    /**
+     * v5: il codice della playlist uguale su tutti i dispositivi (allineamento, piano della fase 5, 2.2). Chi crea
+     * una playlist lo lascia null: lo scrive il database (innesco allinea_pl_ins), con la stessa regola della
+     * migrazione. Le copie di sicurezza lo portano; quelle di prima, senza, lo ricevono uguale al ripristino.
+     */
+    val uid: String? = null,
 )
 
 /** v3: un ascolto (compito 8b). [saltato] = meno di 30 secondi e meno di metà brano. */
