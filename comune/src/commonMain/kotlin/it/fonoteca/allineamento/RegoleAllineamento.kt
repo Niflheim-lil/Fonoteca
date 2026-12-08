@@ -78,7 +78,9 @@ data class ChiaveElemento(val tipo: TipoElemento, val chiave: String)
  *   di un dispositivo crescono sempre. L'orologio di `allinea_stato` è sempre almeno l'ora più alta fra i segni, anche
  *   dopo la migrazione, che segna gli elementi esistenti con le ore che conosce e le impostazioni con l'ora zero;
  * - cancellando una playlist si scrive il suo segno di cancellazione con l'ultimo [Valore.Playlist]; i suoi brani e
- *   il suo ordine diventano cancellati o restano come sono, mai presenti con un'ora successiva (vedi [vista]);
+ *   il suo ordine **restano come sono**: la cascata della cancellazione non segna le voci (altrimenti una playlist
+ *   cancellata su un dispositivo e poi rinominata o riordinata sull'altro tornerebbe vuota). Mai presenti con un'ora
+ *   successiva alla cancellazione se nessuno li ha toccati (vedi [vista]);
  * - nelle playlist non seguite, un brano aggiunto scrive la sua voce presente e l'ordine nuovo; un brano tolto la sua
  *   voce cancellata (solo se non ne resta un'altra copia) e l'ordine nuovo; un riordino solo l'ordine.
  *
@@ -481,19 +483,21 @@ private fun normalizzaNome(nome: String): String = nome.trim().replace(Regex("\\
 
 private fun fattaAMano(p: PlaylistVista): Boolean = !p.bloccoUnico && !p.uid.startsWith(PREFISSO_ESTERNO)
 
-/** Gruppi di uid (almeno due) da unire per nome; un uid in due gruppi (rinominato da una parte) li unisce. */
+/**
+ * Gruppi di uid (almeno due) da unire per nome. Il nome è quello che la playlist ha dopo l'unione normale, così una
+ * playlist rinominata da una parte non fa da ponte fra due playlist che ora hanno nomi diversi. Un gruppo si forma solo
+ * fra uid che stanno da una parte sola: quelli presenti su tutti e due i dispositivi sono già una playlist e non si
+ * toccano, e due playlist omonime sullo stesso dispositivo restano due se l'altro non ha nessuna playlist omonima nuova.
+ */
 private fun gruppiStessoNome(locale: Vista, remota: Vista, unita: Vista): List<Set<String>> {
-    fun perNome(v: Vista) = v.playlist.values.filter(::fattaAMano).groupBy({ normalizzaNome(it.nome) }, { it.uid })
-    val delLocale = perNome(locale)
-    val delRemoto = perNome(remota)
-    val gruppi = mutableListOf<MutableSet<String>>()
-    for ((nome, uidLocali) in delLocale) {
-        val uidRemoti = delRemoto[nome] ?: continue
-        if (uidLocali.none { a -> uidRemoti.any { b -> a != b } }) continue
-        val nuovo = (uidLocali + uidRemoti).filterTo(HashSet()) { uid -> unita.playlist[uid]?.let(::fattaAMano) == true }
-        if (nuovo.size < 2) continue
-        gruppi.removeAll { g -> g.any(nuovo::contains).also { if (it) nuovo += g } }
-        gruppi += nuovo
+    val perNome = unita.playlist.values
+        .filter { fattaAMano(it) && (it.uid in locale.playlist || it.uid in remota.playlist) }
+        .groupBy({ normalizzaNome(it.nome) }, { it.uid })
+    val gruppi = mutableListOf<Set<String>>()
+    for (uids in perNome.values) {
+        val soloLocali = uids.filter { it in locale.playlist && it !in remota.playlist }
+        val soloRemoti = uids.filter { it in remota.playlist && it !in locale.playlist }
+        if (soloLocali.isNotEmpty() && soloRemoti.isNotEmpty()) gruppi += (soloLocali + soloRemoti).toSet()
     }
     return gruppi.sortedBy { it.min() }
 }
@@ -543,16 +547,12 @@ fun cancellazioni(locale: StatoAllineato, ricevuti: Iterable<Segno>): Cancellazi
 
 /**
  * Il freno (parte 2.6): scatta se un allineamento toglierebbe più di [massimoPerTipo] elementi dello stesso tipo, o più
- * del [percentuale] per cento dei preferiti (brani o album) o delle playlist. La percentuale vale solo da
- * [minimoPerPercentuale] elementi in su: il piano non lo dice, ma senza questo minimo in una libreria piccola anche un
- * solo cuore tolto (1 su 5 = 20 %) fermerebbe l'allineamento con una domanda.
+ * del [percentuale] per cento dei preferiti (brani o album) o delle playlist, senza soglia minima (come dice il piano).
  */
-data class Freno(val massimoPerTipo: Int = 20, val percentuale: Int = 10, val minimoPerPercentuale: Int = 3) {
+data class Freno(val massimoPerTipo: Int = 20, val percentuale: Int = 10) {
     fun scatta(c: Cancellazioni): Boolean = c.chiavi.any { (tipo, chiavi) ->
-        chiavi.size > massimoPerTipo || (
-            tipo in TIPI_IN_PERCENTUALE && chiavi.size >= minimoPerPercentuale &&
-                chiavi.size * 100L > percentuale.toLong() * (c.presentiPrima[tipo] ?: 0)
-            )
+        chiavi.size > massimoPerTipo ||
+            (tipo in TIPI_IN_PERCENTUALE && chiavi.size * 100L > percentuale.toLong() * (c.presentiPrima[tipo] ?: 0))
     }
 
     private companion object {

@@ -194,6 +194,20 @@ private val CASI: List<Pair<String, () -> Unit>> = listOf(
             voce("u", "b", 301, PC, via = true) + ordine("u", emptyList(), 302, PC, via = true)
         assertFalse("u" in vista(unione(base, pc)).playlist)
     },
+    "playlist cancellata e poi rinominata sull'altro: torna con i suoi brani" to {
+        val base = playlistConBrani("u", "Corsa", listOf("a", "b"), 10, TEL)
+        val pc = base + playlist("u", "Corsa", 100, PC, via = true)
+        val telefono = base + playlist("u", "Corsa 2026", 200, TEL)
+        val p = vista(unione(telefono, pc)).playlist.getValue("u")
+        assertEquals("Corsa 2026", p.nome)
+        assertEquals(listOf("a", "b"), p.brani)
+    },
+    "playlist cancellata e poi riordinata sull'altro: torna con i suoi brani" to {
+        val base = playlistConBrani("u", "Corsa", listOf("a", "b"), 10, TEL)
+        val pc = base + playlist("u", "Corsa", 100, PC, via = true)
+        val telefono = base + ordine("u", listOf("b", "a"), 200, TEL)
+        assertEquals(listOf("b", "a"), brani(unione(telefono, pc), "u"))
+    },
     "playlist seguita: vale l'ultimo blocco intero, le voci non contano" to {
         val uid = PREFISSO_ESTERNO + "spotify:1"
         val telefono = listOf(playlist(uid, "Top", 10, TEL, blocco = true), ordine(uid, listOf("a", "b", "c"), 100, TEL))
@@ -319,6 +333,35 @@ private val CASI: List<Pair<String, () -> Unit>> = listOf(
         assertEquals(3, u.anteprima.dopo.playlist)
         assertTrue(u.modifiche.isEmpty())
     },
+    "prima unione: playlist con lo stesso nome e gli stessi codici su tutti e due restano due" to {
+        val copia = { chi: String ->
+            playlistConBrani("p:1000:3", "Nuova playlist", listOf("a"), 10, chi) + playlistConBrani("p:2000:5", "Nuova playlist", listOf("b"), 20, chi)
+        }
+        val u = primaUnione(stato(copia(PC)), stato(copia(TEL)), Orologio(PC, 40), adesso = 100)
+        assertEquals(2, u.anteprima.dopo.playlist)
+        assertTrue(u.anteprima.unitePerNome.isEmpty())
+        assertTrue(u.modifiche.isEmpty())
+    },
+    "prima unione: due playlist omonime su un dispositivo e una sola sull'altro restano due" to {
+        val pc = stato(playlistConBrani("uX", "Mix", listOf("a"), 10, PC) + playlistConBrani("uY", "Mix", listOf("b"), 20, PC))
+        val telefono = stato(playlistConBrani("uX", "Mix", listOf("a"), 10, TEL))
+        val u = primaUnione(pc, telefono, Orologio(PC, 30), adesso = 100)
+        assertEquals(2, u.anteprima.dopo.playlist)
+        assertTrue(u.modifiche.isEmpty())
+    },
+    "prima unione: una playlist rinominata sul telefono e una nuova con il vecchio nome restano due" to {
+        val pc = stato(playlistConBrani("uA", "Estate", listOf("a"), 10, PC))
+        val telefono = stato(
+            playlistConBrani("uA", "Estate", listOf("a"), 10, TEL) + playlist("uA", "Mare", 5_000, TEL) +
+                playlistConBrani("uB", "Estate", listOf("b"), 6_000, TEL),
+        )
+        val u = primaUnione(pc, telefono, Orologio(PC, 20), adesso = 7_000)
+        assertEquals(2, u.anteprima.dopo.playlist)
+        assertTrue(u.anteprima.unitePerNome.isEmpty())
+        assertTrue(u.modifiche.isEmpty())
+        val finale = vista(applica(pc, telefono.values).stato).playlist
+        assertEquals(setOf("Mare", "Estate"), finale.values.map { it.nome }.toSet())
+    },
     "prima unione: impostazioni mai cambiate prendono quelle del telefono, quelle cambiate l'ultima" to {
         val pc = stato(listOf(impostazioni("aspetto", "pc", 0, PC), impostazioni("audio", "pc nuovo", 500, PC)))
         val telefono = stato(listOf(impostazioni("aspetto", "telefono", 0, TEL), impostazioni("audio", "telefono", 0, TEL)))
@@ -340,11 +383,12 @@ private val CASI: List<Pair<String, () -> Unit>> = listOf(
         assertTrue(Freno().scatta(cuoriTolti(400, 21)))
         assertFalse(Freno().scatta(cuoriTolti(400, 20)))
     },
-    "freno: più del 10 % dei preferiti ferma, ma solo da 3 tolti in su" to {
+    "freno: più del 10 % dei preferiti ferma, senza minimo" to {
         assertTrue(Freno().scatta(cuoriTolti(40, 5)))
         assertFalse(Freno().scatta(cuoriTolti(40, 4)))
-        assertFalse(Freno().scatta(cuoriTolti(10, 2)))
-        assertTrue(Freno().scatta(cuoriTolti(10, 3)))
+        assertTrue(Freno().scatta(cuoriTolti(10, 2)))
+        assertFalse(Freno().scatta(cuoriTolti(10, 1)))
+        assertTrue(Freno().scatta(cuoriTolti(5, 1)))
     },
     "freno: 3 playlist su 19 fermano, 1 no" to {
         val locale = stato((0 until 19).flatMap { playlistConBrani("u$it", "P$it", listOf("a"), 10, TEL) })
