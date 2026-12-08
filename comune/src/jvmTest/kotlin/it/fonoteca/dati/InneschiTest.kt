@@ -159,8 +159,11 @@ class InneschiTest {
         db.playlist().cambiaCopertina(id, "file:/x.jpg", 5)
         val u = uid(id)
         assertEquals(listOf("pl $u -"), segni { db.playlist().elimina(id) })
-        assertEquals("nessun segno orfano dei brani o dell'ordine", listOf("pl $u"),
-            db.allineamento().segniDopo(-1, 100).filter { it.chiave.startsWith(u) }.map { "${it.tipo} ${it.chiave}" })
+        assertEquals("i segni dei brani e dell'ordine restano come sono (contratto della Z1)",
+            listOf("op $u", "pl $u", "vp $u${s}yt:id1", "vp $u${s}yt:id2", "vp $u${s}yt:id3"),
+            db.allineamento().segniDopo(-1, 100).filter { it.chiave.startsWith(u) }.map { "${it.tipo} ${it.chiave}" }.sorted())
+        assertEquals("l'ordine non ancora fissato si fissa prima della cancellazione, senza cambiare versione",
+            "yt:id1${s}yt:id2${s}yt:id3", db.allineamento().segno(TipiAllineati.ORDINE_PLAYLIST, u)!!.valore)
         val dati = DatiPlaylist.daValore(db.allineamento().segno(TipiAllineati.PLAYLIST, u)!!.valore!!)
         assertEquals(DatiPlaylist("Sera", "fonoteca", false, null, null, "file:/x.jpg", 100), dati)
     }

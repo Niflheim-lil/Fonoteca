@@ -19,8 +19,9 @@ import androidx.room.Transaction
  * - [numero]: progressivo di questo dispositivo, per chiedere "le novità dal numero N". I segni scritti dalla
  *   migrazione per gli elementi di prima hanno 0: la prima volta si chiede dal numero -1;
  * - [valore]: null quando il contenuto si legge dalle tabelle vere. C'è nel segno di una playlist cancellata
- *   ([DatiPlaylist]) e nell'ordine di una playlist che ha ricevuto modifiche (brani separati da
- *   [TipiAllineati.SEPARATORE], vedi [AllineamentoDao.fissaOrdini]).
+ *   ([DatiPlaylist]) e nell'ordine di una playlist che ha ricevuto modifiche o è stata cancellata (brani separati da
+ *   [TipiAllineati.SEPARATORE], vedi [AllineamentoDao.fissaOrdini] e l'innesco allinea_pl_fissa). Cancellando una
+ *   playlist restano i segni dei suoi brani e del suo ordine, con l'ordine già fissato.
  */
 @Entity(tableName = "allinea_righe", primaryKeys = ["tipo", "chiave"], indices = [Index("numero")])
 data class RigaAllineamento(

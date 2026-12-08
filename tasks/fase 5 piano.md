@@ -468,7 +468,8 @@ comune o app, tre revisori), con le regole di questa fase.
   - il database vero dell'emulatore (dal tar salvato nella fase 1) migrato sul PC: in ogni tabella gli stessi numeri
     di prima;
   - ogni funzione dei DAO che scrive lascia esattamente il segno atteso (una prova per funzione);
-  - la cancellazione di una playlist lascia il segno della playlist e nessun segno orfano;
+  - la cancellazione di una playlist lascia il suo segno di cancellazione e NON toglie i segni dei brani e dell'ordine
+    (contratto di Segno della Z1, commit 111ef89: l'ordine "da leggere dalle voci" si fissa prima, innesco `allinea_pl_fissa`);
   - una prova controlla che i due costruttori usino lo stesso elenco di migrazioni;
   - tempo dell'importazione di 2.000 brani e di `CaricoTest` al massimo il 20 % in più; crescita del database
     misurata.
@@ -481,6 +482,34 @@ comune o app, tre revisori), con le regole di questa fase.
 - **Verifica sul PC:** prova di fumo con il database del modello di prova migrato.
 - **Rischio:** alto (dati degli amici).
 - **Parallelo:** sì con Z1 e Z5; no con Z3 e Z4.
+
+**Deviazioni e regole decise dalla Z2 (revisione del 08/12/2026), da rispettare nelle Z1, Z4, Z5 e Z7:**
+- **Ascolti.** Gli ascolti nuovi NON lasciano segno (un segno per ascolto costava quattro volte la cronologia di
+  `CaricoTest`); la tabella `ascolti` fa da registro (id AUTOINCREMENT mai riusato). Il motore (Z4) manda gli ascolti
+  nuovi con `AllineamentoDao.ascoltiDopo(DispositivoAllineato.ascoltiFino)` e le modifiche e cancellazioni con i segni.
+  Gli ascolti ricevuti si inseriscono solo se manca (chiaveBrano, inizio), altrimenti, avendo un id locale nuovo,
+  supererebbero `ascoltiFino` e tornerebbero indietro a chi li ha mandati. Nella vista e nei conteggi della prima
+  unione (Z1/Z4) gli ascolti si prendono dalla tabella, non dai segni.
+- **Tetto dell'importazione.** Il tempo dell'importazione di 2.000 brani con playlist da 2.000 voci cresce di
+  +23..+28 % sulla sola parte di database (circa 6.000 segni nuovi, circa 50 ms su 210), contro il +20 % del piano;
+  `CaricoTest` resta sotto il +20 %. La prova di misura ha il tetto a +35 %. **Da far approvare a Claudio** (con le
+  ricerche vere l'importazione dura minuti): se non lo accetta, ridurre i segni dell'importazione (segni in blocco
+  con un solo `INSERT ... SELECT`).
+- **Segno d'ordine in sospeso.** Finché il segno `op` di una playlist non è partito, le modifiche successive non lo
+  toccano: ha l'ora della prima modifica dopo l'ultimo invio, non dell'ultima. I brani non si perdono (le voci hanno
+  segni propri), si può perdere solo il riordino più recente se l'altro dispositivo ha riordinato nel frattempo.
+  Limite accettato.
+- **Codice delle playlist nuove.** "p:creataIl:id", con un suffisso casuale solo se c'è già un urto: un codice del
+  tutto casuale darebbe due codici diversi alla stessa playlist ripristinata da una copia vecchia.
+- **Playlist seguite.** Non hanno segni per le voci (valgono come un blocco, segno `op`/`pl`): per questo i segni `vp`
+  della migrazione sono meno delle voci.
+- **Backup di Google.** `allinea_stato.dispositivo`, i contatori e `allinea_dispositivi` stanno in `fonoteca.db`, che il
+  backup di Google include. Regola per la Z5/Z7: il codice del dispositivo si conferma con una copia nella cartella
+  `allineamento`, esclusa dal backup; se manca o è diverso, all'avvio si rigenera `allinea_stato.dispositivo` e si
+  svuota `allinea_dispositivi` (abbinamento da rifare).
+- **API del motore.** `AllineamentoDao` (`daInviare`, `segniDopo`, `ascoltiDopo`, `fissaOrdini`, `scriviRicevuti`) e
+  `DatiPlaylist.daValore` fanno parte della Z2 e la Z4 li usa; restano senza chiamanti nell'app finché c'è solo la Z2.
+- **Migrazione.** Sul telefono popola subito `allinea_righe` (una riga per ogni playlist `pl` e `op`, e le impostazioni).
 
 ### Z3. Copia di sicurezza e copie automatiche (Sonnet, revisione Opus)
 - **Cosa:**
@@ -665,7 +694,7 @@ come sempre.
 | Reti che tengono separati i dispositivi (Wi-Fi per ospiti, alcuni router) | Non si può aggirare: messaggio chiaro (parte 4) |
 | Il telefono in secondo piano non risponde (Doze, Xiaomi) | Promessa chiara nei testi: "subito con Brotify aperto o con la musica, altrimenti entro poco"; lavoro periodico; esenzione dal risparmio batteria già chiesta |
 | Android 17 (`targetSdk` 37) blocca la rete locale | Nota in `todo.md`: il permesso `ACCESS_LOCAL_NETWORK` si chiede all'abbinamento quando l'app passa a 37; prova con il flag di compatibilità `RESTRICT_LOCAL_NETWORK` |
-| Gli inneschi rallentano l'importazione da Spotify | Misura nella Z2, tetto del 20 % in più |
+| Gli inneschi rallentano l'importazione da Spotify | Misura nella Z2, tetto del 20 % in più; l'importazione misura +23..+28 % (tetto di prova +35 %): decisione di Claudio in attesa, vedi Z2 |
 | Richieste in più a YouTube | Il cuore ricevuto non va a YouTube Music; la Home non si rifà per un allineamento; riga del Vigile controllata nella Z9 |
 | Versioni diverse su telefono e PC | Numero del protocollo all'inizio; messaggi che crescono solo aggiungendo campi; messaggio "aggiorna" |
 | I segni di cancellazione si accumulano | Poche righe (qualche migliaio al massimo), misurate; nessuna pulizia in questa fase |

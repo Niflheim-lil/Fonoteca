@@ -27,9 +27,9 @@ fun <T : RoomDatabase> RoomDatabase.Builder<T>.regoleFonoteca(): RoomDatabase.Bu
 
 /**
  * Da 4 a 5 (fase 5, allineamento fra telefono e PC): colonna `uid` nelle playlist ("ext:" più idEsterno per le
- * importate e le seguite, "p:" più ora di creazione e numero per le altre), le quattro tabelle `allinea_*`, i segni degli elementi che ci sono già (con le
- * ore che il database conosce, numero 0) e solo alla fine gli inneschi. Room la esegue in una sola transazione: o
- * passa tutta o il database resta alla 4. Si scrive solo `migrate(SQLiteConnection)`, che Room chiama sia sul telefono
+ * importate e le seguite, "p:" più ora di creazione e numero per le altre), le quattro tabelle `allinea_*`, i segni degli elementi
+ * che ci sono già (con le ore che il database conosce, numero 0) e solo alla fine gli inneschi. Room la esegue in una
+ * sola transazione: o passa tutta o il database resta alla 4. Si scrive solo `migrate(SQLiteConnection)`, che Room chiama sia sul telefono
  * (SQLite di sistema) sia sul PC (SQLite incluso).
  *
  * **Regola per le versioni dalla 6 in poi.** Niente migrazioni automatiche che ricostruiscono una tabella allineata
@@ -204,13 +204,17 @@ object InneschiAllineamento {
             Innesco("allinea_pl_upd", "AFTER UPDATE OF ${COLONNE_PLAYLIST.joinToString()} ON playlist WHEN $ATTIVO " +
                 "AND NEW.uid IS NOT NULL AND (${COLONNE_PLAYLIST.joinToString(" OR ") { "OLD.$it IS NOT NEW.$it" }})",
                 segno(TipiAllineati.PLAYLIST, "NEW.uid", false)),
-            // La playlist cancellata lascia il suo segno con i suoi dati e si porta via i segni dei suoi brani e del
-            // suo ordine: nessun segno orfano. Le voci tolte dalla cascata non ne lasciano (la playlist non c'è più).
+            // La playlist cancellata lascia solo il suo segno, con i suoi dati (contratto di Segno della Z1): i segni dei
+            // suoi brani e del suo ordine restano come sono, cosi' una rinomina fatta sull'altro dispositivo la fa tornare
+            // con i brani. Le voci tolte dalla cascata non ne lasciano (la playlist non c'e' piu').
             Innesco("allinea_pl_del", "AFTER DELETE ON playlist WHEN $ATTIVO AND OLD.uid IS NOT NULL",
-                segno(TipiAllineati.PLAYLIST, "OLD.uid", true, valore = valorePlaylist) + " " +
-                    "DELETE FROM allinea_righe WHERE tipo = '${TipiAllineati.VOCE_PLAYLIST}' " +
-                    "AND chiave >= OLD.uid || $SEP AND chiave < OLD.uid || char(32); " +
-                    "DELETE FROM allinea_righe WHERE tipo = '${TipiAllineati.ORDINE_PLAYLIST}' AND chiave = OLD.uid;"),
+                segno(TipiAllineati.PLAYLIST, "OLD.uid", true, valore = valorePlaylist)),
+            // Prima della cancellazione l'ordine "da leggere dalle voci" (valore null) si fissa: dopo, le voci non ci sono
+            // piu'. Non cambia numero ne' ora: il contenuto e' lo stesso di prima.
+            Innesco("allinea_pl_fissa", "BEFORE DELETE ON playlist WHEN $ATTIVO AND OLD.uid IS NOT NULL",
+                "UPDATE allinea_righe SET valore = ifnull((SELECT group_concat(chiaveBrano, $SEP) FROM " +
+                    "(SELECT chiaveBrano FROM voci_playlist WHERE playlistId = OLD.id ORDER BY posizione)), '') " +
+                    "WHERE tipo = '${TipiAllineati.ORDINE_PLAYLIST}' AND chiave = OLD.uid AND valore IS NULL;"),
             // Brani delle playlist non seguite, uno per uno (risposta 1 di Claudio): tolto solo se non ne resta un'altra copia.
             Innesco("allinea_vp_ins", "AFTER INSERT ON voci_playlist WHEN $ATTIVO AND ${voceSegnata("NEW")}",
                 segno(TipiAllineati.VOCE_PLAYLIST, chiaveVoce("NEW"), false)),
