@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -178,6 +179,68 @@ class CollegamentoTelefonoTest {
             assertEquals(0, stato.giri)
             assertEquals("IOException", stato.ultimoErrore)
             a.close()
+        }
+    }
+
+    @Test fun sessioneCheCadeSubitoNonAzzeraLeAttese() {
+        val archivio = archivioPcAbbinato(cartelle.root)
+        TelefonoFinto(archivioTelefonoPer(archivio), rispondeAiSaluti = false).use { telefono ->
+            val a = allineamento(archivio, InetSocketAddress(loopback, telefono.porta), TempiCollegamento(rispostaMs = 200, primaAttesaMs = 300))
+            a.avvia()
+            Thread.sleep(3_500)
+            // Attese 300, 600, 1200, 2400 ms dopo ogni giro fallito: circa 4 sessioni (con l'attesa sempre a 300 sarebbero 7 o più).
+            val sessioni = telefono.sessioni.get()
+            assertTrue("sessioni $sessioni", sessioni in 3..5)
+            a.close()
+        }
+    }
+
+    @Test fun ricercaRifiutataDaWindowsSiRiprova() {
+        val archivio = archivioPcAbbinato(cartelle.root)
+        val ricerca = AtomicReference<RicercaFinta>()
+        val a = allineamento(
+            archivio,
+            tempi = TempiCollegamento(rinnovoRicercaMs = 100),
+            creaRicerca = { cb -> RicercaFinta(cb, rifiutaLePrime = 2).also(ricerca::set) },
+            connetti = { _, _, _ -> throw ConnectException("finto") },
+        )
+        a.avvia()
+        assertTrue(aspetta(5_000) { a.stato().ricerca == "aperta" })
+        assertTrue(ricerca.get().aperture.get() >= 3)
+        a.close()
+    }
+
+    @Test fun ricercaNonDisponibileSenzaLibreria() {
+        val archivio = archivioPcAbbinato(cartelle.root)
+        val a = allineamento(archivio, creaRicerca = { null }, connetti = { _, _, _ -> throw ConnectException("finto") })
+        a.avvia()
+        assertTrue(aspetta(5_000) { a.stato().ricerca == "non disponibile" })
+        a.close()
+    }
+
+    @Test fun regoleDelFirewallUgualiPrimaEDopoUnaCorsa() {
+        val prima = regoleFirewall()
+        assumeTrue("serve Windows con Get-NetFirewallApplicationFilter", prima != null)
+        val archivio = archivioPcAbbinato(cartelle.root)
+        TelefonoFinto(archivioTelefonoPer(archivio)).use { telefono ->
+            val a = allineamento(archivio, InetSocketAddress(loopback, telefono.porta), TempiCollegamento(controlloMs = 200))
+            a.avvia()
+            assertTrue(aspetta(10_000) { (a.stato().telefoni.singleOrNull()?.giri ?: 0) >= 2 })
+            a.close()
+        }
+        assertEquals(prima, regoleFirewall())
+    }
+
+    /** Quante regole del firewall di Windows riguardano java o brotify (per programma, non per nome); null se non si può contare. */
+    private fun regoleFirewall(): Int? {
+        if (!System.getProperty("os.name").startsWith("Windows")) return null
+        return try {
+            val comando = "(Get-NetFirewallApplicationFilter | Where-Object { \$_.Program -match 'java|brotify' } | Measure-Object).Count"
+            val processo = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", comando).redirectErrorStream(true).start()
+            val uscita = processo.inputStream.bufferedReader().readText().trim()
+            if (!processo.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) || processo.exitValue() != 0) null else uscita.toIntOrNull()
+        } catch (_: java.io.IOException) {
+            null
         }
     }
 

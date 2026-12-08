@@ -105,12 +105,11 @@ fun aspetta(ms: Long, condizione: () -> Boolean): Boolean {
 }
 
 /** Una ricerca finta: conta aperture e chiusure; i record li manda la prova con [alRecord]. */
-internal class RicercaFinta(val alRecord: (List<RecordDns>) -> Unit) : RicercaTelefoni {
+internal class RicercaFinta(val alRecord: (List<RecordDns>) -> Unit, private val rifiutaLePrime: Int = 0) : RicercaTelefoni {
     val aperture = AtomicInteger()
     val chiusure = AtomicInteger()
     override fun apri(): Boolean {
-        aperture.incrementAndGet()
-        return true
+        return aperture.incrementAndGet() > rifiutaLePrime
     }
     override fun chiudi() {
         chiusure.incrementAndGet()

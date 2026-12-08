@@ -67,13 +67,13 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
                 is RecordPtr -> {
                     if (normale(r.nome) != TIPO_SERVIZIO) continue
                     val istanza = normale(r.istanza)
-                    if (r.ttl == 0) voci.remove(istanza)?.id?.let(andati::add)
+                    if (r.ttl == 0) tolta(istanza)?.let(andati::add)
                     else if (voce(istanza) != null) toccate += istanza
                 }
                 is RecordSrv -> {
                     val istanza = normale(r.nome)
                     if (!istanza.endsWith(".$TIPO_SERVIZIO")) continue
-                    if (r.ttl == 0) { voci.remove(istanza)?.id?.let(andati::add); continue }
+                    if (r.ttl == 0) { tolta(istanza)?.let(andati::add); continue }
                     val v = voce(istanza) ?: continue
                     v.host = normale(r.host)
                     v.porta = r.porta.takeIf { it in 1..65535 }
@@ -89,9 +89,12 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
                 is RecordA -> {
                     val host = normale(r.nome)
                     if (r.ttl == 0) { indirizzi[host]?.remove(r.indirizzo); continue }
-                    if (host !in indirizzi && indirizzi.size >= voceMassime * 2) continue
+                    // Pieno: esce il più vecchio, così l'ultimo indirizzo visto (quello vero) entra sempre.
+                    if (host !in indirizzi && indirizzi.size >= voceMassime * 2) indirizzi.remove(indirizzi.keys.first())
                     val elenco = indirizzi.getOrPut(host) { LinkedHashSet() }
-                    if (elenco.size < indirizziMassimi) elenco += r.indirizzo
+                    elenco.remove(r.indirizzo)
+                    if (elenco.size >= indirizziMassimi) elenco.remove(elenco.first())
+                    elenco += r.indirizzo
                 }
             }
         }
@@ -121,6 +124,13 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
         val v = voci[istanza] ?: return null to null
         val dove = indirizzi[v.host]?.toList().orEmpty()
         return v.id to (if (v.porta != null && dove.isNotEmpty()) v.porta to dove else null)
+    }
+
+    /** Toglie l'istanza (addio) e gli indirizzi del suo host se nessun'altra voce lo usa; restituisce il suo id. */
+    private fun tolta(istanza: String): String? {
+        val v = voci.remove(istanza) ?: return null
+        if (v.host != null && voci.values.none { it.host == v.host }) indirizzi.remove(v.host)
+        return v.id
     }
 
     private fun voce(istanza: String): Voce? = voci[istanza] ?: if (voci.size < voceMassime) Voce().also { voci[istanza] = it } else null

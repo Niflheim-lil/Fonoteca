@@ -43,6 +43,8 @@ internal class RicercaDnsSd(private val api: DnsApi, private val alRecord: (List
 
     private val comandi = Any()
     private var aperta: RicercaAperta? = null
+
+    /** Tiene raggiungibili richiesta e richiamo di ogni risoluzione finché Windows può usarli (una variabile locale che il JIT considera morta non basta). */
     private val risoluzioni: MutableSet<RisoluzioneInCorso> = ConcurrentHashMap.newKeySet()
     private val persi: MutableList<Any> = Collections.synchronizedList(ArrayList())
 

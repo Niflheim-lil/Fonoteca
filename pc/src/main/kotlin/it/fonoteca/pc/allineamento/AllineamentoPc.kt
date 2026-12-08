@@ -121,8 +121,10 @@ class AllineamentoPc internal constructor(
         while (true) {
             currentCoroutineContext().ensureActive()
             if (!r.apri()) {
+                // Windows può rifiutare solo per ora (senza rete, servizio DNS non pronto): si riprova al prossimo giro.
                 statoRicerca = "non disponibile"
-                return
+                delay(tempi.rinnovoRicercaMs)
+                continue
             }
             if (statoRicerca != "aperta") Registro.i(ETICHETTA, "ricerca DNS-SD aperta")
             statoRicerca = "aperta"
@@ -187,8 +189,10 @@ class AllineamentoPc internal constructor(
         val adesso = System.nanoTime()
         val prima = ultimaRisoluzione[istanza]
         if (prima != null && adesso - prima < tempi.controlloMs * 1_000_000) return
-        if (!inRisoluzione.add(istanza)) return
+        if (inRisoluzione.size >= RISOLUZIONI_MASSIME || !inRisoluzione.add(istanza)) return
         ultimaRisoluzione[istanza] = adesso
+        // Le istanze che l'elenco non ha più (o mai viste da un'ora) non servono: la mappa non cresce per sempre.
+        if (ultimaRisoluzione.size > 64) ultimaRisoluzione.entries.removeIf { adesso - it.value > 60_000_000_000L }
         ambito.launch {
             try {
                 ricerca?.risolvi(istanza, tempi.risoluzioneMs)?.let(::alRecord)
@@ -213,5 +217,8 @@ class AllineamentoPc internal constructor(
 
     private companion object {
         const val ATTESA_CHIUSURA_MS = 3_000L
+
+        /** Ogni risoluzione tiene un thread fino a [TempiCollegamento.risoluzioneMs]: poche insieme, anche con una rete ostile. */
+        const val RISOLUZIONI_MASSIME = 2
     }
 }

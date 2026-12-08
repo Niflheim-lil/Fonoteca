@@ -53,6 +53,30 @@ class StradeERicercaTest {
         assertEquals(setOf(ID_TELEFONO), elenco.aggiungi(recordTelefono()).nuovi)
     }
 
+    @Test fun indirizziPieniFaccioUscireIlPiuVecchio() {
+        val elenco = ElencoServizi()
+        elenco.aggiungi(recordTelefono())
+        (1..9).forEach { elenco.aggiungi(listOf(RecordA("Android-7.local", 120, ip("172.20.$it.1")))) }
+        val indirizzi = elenco.perId(ID_TELEFONO).single().indirizzi
+        assertEquals(8, indirizzi.size)
+        assertEquals(ip("172.20.9.1"), indirizzi.last())
+        assertFalse(ip("10.132.20.157") in indirizzi)
+        // Tanti host: entra sempre l'ultimo, esce il più vecchio.
+        val piccolo = ElencoServizi(voceMassime = 2)
+        (1..6).forEach { piccolo.aggiungi(listOf(RecordA("h$it.local", 120, ip("10.1.$it.1")))) }
+        piccolo.aggiungi(listOf(RecordPtr(TIPO_SERVIZIO, 4500, "x._brotify._tcp.local"), RecordSrv("x._brotify._tcp.local", 120, "h6.local", 80)))
+        assertEquals(listOf(ip("10.1.6.1")), piccolo.tutti().single().indirizzi)
+    }
+
+    @Test fun addioTogliAncheGliIndirizziDelloHost() {
+        val elenco = ElencoServizi()
+        elenco.aggiungi(recordTelefono())
+        elenco.aggiungi(listOf(RecordPtr(TIPO_SERVIZIO, 0, istanza)))
+        // Il telefono torna con un nome senza record A: l'indirizzo vecchio non rispunta.
+        elenco.aggiungi(listOf(RecordPtr(TIPO_SERVIZIO, 4500, istanza), RecordSrv(istanza, 120, "Android-7.local", 47123), RecordTxt(istanza, 4500, listOf("id=$ID_TELEFONO"))))
+        assertTrue(elenco.perId(ID_TELEFONO).single().indirizzi.isEmpty())
+    }
+
     @Test fun risoluzioneSoloSeMancaQualcosa() {
         val elenco = ElencoServizi()
         assertEquals(setOf(istanza), elenco.aggiungi(listOf(RecordPtr(TIPO_SERVIZIO, 4500, istanza))).daRisolvere)

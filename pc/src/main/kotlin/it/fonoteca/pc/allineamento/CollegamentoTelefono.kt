@@ -89,7 +89,10 @@ internal class CollegamentoTelefono(
         }
     }
 
-    /** Prova le strade in ordine; true se una sessione si è aperta (e poi è finita). */
+    /**
+     * Prova le strade in ordine; true solo se il collegamento è stato davvero buono, cioè ha fatto almeno un giro. Una
+     * sessione che si apre e cade subito conta come tentativo fallito: le attese continuano a crescere.
+     */
     private suspend fun tentaStrade(): Boolean {
         for (strada in strade()) {
             currentCoroutineContext().ensureActive()
@@ -97,8 +100,9 @@ internal class CollegamentoTelefono(
             Registro.i(ETICHETTA, "telefono ${breve(idTelefono)} collegato (${strada.origine.parola} ${strada.indirizzo.inTesto()})")
             stato = stato.copy(stato = "collegato", strada = strada.origine, ultimoErrore = null)
             alCollegato(strada)
+            val giriPrima = stato.giri
             conversa(canale)
-            return true
+            return stato.giri > giriPrima
         }
         return false
     }
