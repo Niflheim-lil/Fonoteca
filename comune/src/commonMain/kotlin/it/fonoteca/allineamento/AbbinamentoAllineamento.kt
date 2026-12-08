@@ -14,6 +14,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.math.BigInteger
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 
 /**
@@ -38,8 +39,9 @@ object AbbinamentoAllineamento {
 
     /**
      * Il PC: si abbina al telefono dall'altra parte di [tubo] con [codice] e salva la chiave in [archivio] solo se le
-     * due prove tornano. Aspetta la risposta finché il codice vale (sul telefono lo stanno scrivendo). Dopo un
-     * [MotivoAllineamento.CODICE_SBAGLIATO] serve un codice nuovo.
+     * due prove tornano. Aspetta la risposta finché il codice vale (sul telefono lo stanno scrivendo). Il [codice] serve
+     * una volta sola: dopo qualunque errore, e anche se la connessione cade, ne serve uno nuovo; riusarlo dà
+     * [MotivoAllineamento.CODICE_SCADUTO].
      */
     fun chiama(
         tubo: TuboAllineamento,
@@ -49,7 +51,7 @@ object AbbinamentoAllineamento {
         adesso: () -> Long = System::currentTimeMillis,
         random: SecureRandom = SecureRandom(),
     ): Abbinamento = registraEsito("abbinamento") {
-        if (!codice.valido(adesso())) throw ErroreAllineamento(MotivoAllineamento.CODICE_SCADUTO)
+        if (!codice.valido(adesso()) || !codice.consuma()) throw ErroreAllineamento(MotivoAllineamento.CODICE_SCADUTO)
         val jpake = JPAKEParticipant(CHIAMANTE, codice.cifre.toCharArray(), gruppo, SHA256Digest(), random)
         val saluto = scriviJson(
             Saluto(
@@ -59,7 +61,13 @@ object AbbinamentoAllineamento {
         )
         tubo.scriviPacchetto(saluto)
         tubo.fissaScadenza((codice.scadenza - adesso()).coerceAtLeast(1))
-        val rispostaByte = tubo.leggiPacchetto(ProtocolloAllineamento.LIMITE_APERTURA)
+        // La scadenza della lettura è la fine del codice: se scatta, il motivo vero è il codice scaduto.
+        val rispostaByte = try {
+            tubo.leggiPacchetto(ProtocolloAllineamento.LIMITE_APERTURA)
+        } catch (e: SocketTimeoutException) {
+            if (!codice.valido(adesso())) throw ErroreAllineamento(MotivoAllineamento.CODICE_SCADUTO, causa = e)
+            throw e
+        }
         val risposta = leggiJson<Risposta>(rispostaByte)
         controllaRisposta(risposta, io)
         // Da qui il telefono aspetta la nostra prova: se qualcosa non va glielo diciamo, invece di lasciarlo in attesa.
@@ -98,8 +106,11 @@ object AbbinamentoAllineamento {
 
     /**
      * Il telefono, dopo il [saluto] con scopo "abbina" (lo legge [RisponditoreAllineamento]). Chiede il codice con
-     * [chiediCodice] solo se lo sportello è aperto e il primo giro del PC è valido; null vuol dire annullato. Ogni
-     * rifiuto arriva al PC con il suo motivo.
+     * [chiediCodice] solo se lo sportello è aperto e il primo giro del PC è ben formato (le prove di Schnorr si
+     * controllano dopo, a codice scritto: se non tornano l'esito è ALTERATO e non conta come errore); null vuol dire
+     * annullato. Mentre aspetta non c'è nessun limite di tempo e lo sportello resta occupato: [chiediCodice] deve
+     * restituire (null compreso) entro [ProtocolloAllineamento.DURATA_CODICE_MS], quando il codice del PC è scaduto
+     * comunque. Ogni rifiuto arriva al PC con il suo motivo.
      */
     internal fun rispondi(
         tubo: TuboAllineamento,

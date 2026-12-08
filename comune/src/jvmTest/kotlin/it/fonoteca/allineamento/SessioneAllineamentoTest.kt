@@ -116,8 +116,9 @@ class SessioneAllineamentoTest {
 
         // Il PC non conosce il telefono che risponde.
         val (_, archivioTelefono) = archivi()
-        val (pc2, _) = apri(ArchivioInMemoria(), archivioTelefono)
+        val (pc2, telefono2) = apri(ArchivioInMemoria(), archivioTelefono)
         assertEquals(MotivoAllineamento.NON_ABBINATO, pc2.motivo())
+        assertEquals(MotivoAllineamento.NON_ABBINATO, telefono2.motivo())
 
         // Chi conosce l'id del PC ma non la chiave: le prove non tornano.
         val falsa = ByteArray(32) { 7 }
@@ -126,8 +127,9 @@ class SessioneAllineamentoTest {
         assertEquals(MotivoAllineamento.ALTERATO, telefono3.motivo())
 
         // Un telefono con un altro id da quello trovato in rete.
-        val (pc4, _) = apri(archivi().first, archivi().second, idAtteso = "ffff")
+        val (pc4, telefono4) = apri(archivi().first, archivi().second, idAtteso = "ffff")
         assertEquals(MotivoAllineamento.NON_ABBINATO, pc4.motivo())
+        assertEquals(MotivoAllineamento.NON_ABBINATO, telefono4.motivo())
     }
 
     @Test

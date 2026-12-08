@@ -136,6 +136,41 @@ class AbbinamentoAllineamentoTest {
     }
 
     @Test
+    fun `il codice serve una volta sola - la seconda chiamata e respinta`() {
+        val codice = codice("042517")
+        assertTrue(abbina(codicePc = codice).esitoPc.isSuccess)
+        val seconda = abbina(codicePc = codice)
+        assertEquals(MotivoAllineamento.CODICE_SCADUTO, seconda.esitoPc.motivo())
+        assertTrue(seconda.archivioPc.abbinamenti.isEmpty())
+    }
+
+    @Test
+    fun `il codice e bruciato anche se la connessione cade`() {
+        val codice = codice("042517")
+        val (pc, telefono) = coppiaDiTubi()
+        telefono.close()
+        assertTrue(runCatching { AbbinamentoAllineamento.chiama(pc, identitaPc, codice, ArchivioInMemoria(), { 0L }) }.isFailure)
+        pc.close()
+        assertEquals(MotivoAllineamento.CODICE_SCADUTO, abbina(codicePc = codice).esitoPc.motivo())
+    }
+
+    @Test
+    fun `tempo scaduto in attesa della risposta dopo la fine del codice - codice scaduto`() {
+        var scaduto = false
+        val ingresso = object : java.io.InputStream() {
+            override fun read(): Int {
+                scaduto = true
+                throw java.net.SocketTimeoutException("tempo scaduto")
+            }
+        }
+        val tubo = TuboAllineamento(ingresso, java.io.ByteArrayOutputStream())
+        val esito = runCatching {
+            AbbinamentoAllineamento.chiama(tubo, identitaPc, codice("042517"), ArchivioInMemoria(), { if (scaduto) ProtocolloAllineamento.DURATA_CODICE_MS + 1 else 0L })
+        }
+        assertEquals(MotivoAllineamento.CODICE_SCADUTO, esito.motivo())
+    }
+
+    @Test
     fun `codice scaduto mentre si scrive - nessuna chiave`() {
         val codice = CodiceAbbinamento.nuovo(adesso = 0L)
         var chiamate = 0

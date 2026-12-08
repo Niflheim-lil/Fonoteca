@@ -564,7 +564,9 @@ comune o app, tre revisori), con le regole di questa fase.
     hotspot);
   - spento quando si perde il Wi-Fi;
   - chiavi con il Keystore, cartella `allineamento` esclusa dal backup;
-  - porta fissa 47123 solo nelle varianti prova e misura, con un interruttore di prova.
+  - porta fissa 47123 solo nelle varianti prova e misura, con un interruttore di prova;
+  - collegare `LimiteTentativi` (5 connessioni al minuto per indirizzo) prima di `RisponditoreAllineamento.rispondi`, e creare l'id con `IdentitaDispositivo.nuovoId`;
+  - `chiediCodice` deve restituire (null compreso) entro `DURATA_CODICE_MS`: lo sportello resta occupato finché non torna.
 - **Prove automatiche:**
   - regole pure di acceso e spento;
   - sulla variante misura, una sessione completa dal PC attraverso `adb forward`.

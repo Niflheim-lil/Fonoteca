@@ -44,10 +44,16 @@ object SessioneAllineamento {
         val rispostaByte = tubo.leggiPacchetto(ProtocolloAllineamento.LIMITE_APERTURA)
         val risposta = leggiJson<Risposta>(rispostaByte)
         controllaRisposta(risposta, io)
-        if (idAtteso != null && risposta.id != idAtteso) throw ErroreAllineamento(MotivoAllineamento.NON_ABBINATO)
-        val abbinamento = archivio.trova(risposta.id) ?: throw ErroreAllineamento(MotivoAllineamento.NON_ABBINATO)
-        controllaCasuali(risposta.casuale)
-        val chiavi = derivaChiavi(CifrarioAllineamento.segretoEcdh(ecdh, daBase64(risposta.ecdh)), abbinamento, saluto, rispostaByte)
+        // Il telefono ha già risposto e aspetta la nostra prova: se non andiamo avanti glielo diciamo.
+        val (abbinamento, chiavi) = try {
+            if (idAtteso != null && risposta.id != idAtteso) throw ErroreAllineamento(MotivoAllineamento.NON_ABBINATO)
+            val abbinamento = archivio.trova(risposta.id) ?: throw ErroreAllineamento(MotivoAllineamento.NON_ABBINATO)
+            controllaCasuali(risposta.casuale)
+            abbinamento to derivaChiavi(CifrarioAllineamento.segretoEcdh(ecdh, daBase64(risposta.ecdh)), abbinamento, saluto, rispostaByte)
+        } catch (e: ErroreAllineamento) {
+            rifiutaProva(tubo, e.motivo)
+            throw e
+        }
         tubo.scriviPacchetto(scriviJson(Prova(ESITO_OK, prova = inBase64(CifrarioAllineamento.hmac(chiavi.provaChiamante, CHIAMANTE)))))
         val prova = leggiJson<Prova>(tubo.leggiPacchetto(ProtocolloAllineamento.LIMITE_APERTURA))
         if (prova.esito != ESITO_OK) throw ErroreAllineamento(MotivoAllineamento.daParola(prova.esito))

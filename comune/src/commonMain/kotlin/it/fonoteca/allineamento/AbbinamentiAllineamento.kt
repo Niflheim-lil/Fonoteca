@@ -5,7 +5,7 @@ import java.security.SecureRandom
 /** Chi è questo dispositivo: un codice a caso (mai il nome) e il nome che si può cambiare ("PC di casa", "Redmi 12"). */
 class IdentitaDispositivo(val id: String, val nome: String) {
     companion object {
-        /** Un codice nuovo di 16 byte a caso in esadecimale, una volta per installazione. */
+        /** Un codice nuovo di 16 byte a caso in esadecimale, una volta per installazione (lo chiama chi la prepara: Z6 sul PC, Z7 sul telefono). */
         fun nuovoId(random: SecureRandom = SecureRandom()): String =
             ByteArray(16).also { random.nextBytes(it) }.toHexString()
     }
@@ -33,11 +33,19 @@ interface ArchivioAbbinamenti {
 }
 
 /**
- * Il codice di 6 cifre che il PC mostra. Vale [ProtocolloAllineamento.DURATA_CODICE_MS] e un solo tentativo: dopo
- * un errore il PC ne fa uno nuovo, così chi tira a indovinare ha una possibilità su un milione per codice.
+ * Il codice di 6 cifre che il PC mostra. Vale [ProtocolloAllineamento.DURATA_CODICE_MS] e un solo tentativo: serve
+ * a una sola chiamata di [AbbinamentoAllineamento.chiama], qualunque ne sia l'esito, e poi il PC ne fa uno nuovo.
+ * Così chi tira a indovinare, anche fingendosi il telefono, ha una possibilità su un milione per codice.
  */
 class CodiceAbbinamento private constructor(val cifre: String, val scadenza: Long) {
+    @Volatile
+    private var usato = false
+
     fun valido(adesso: Long) = adesso < scadenza
+
+    /** Prende il codice per una chiamata; la seconda volta non c'è più. */
+    @Synchronized
+    internal fun consuma(): Boolean = !usato.also { usato = true }
 
     override fun toString() = "CodiceAbbinamento(scadenza=$scadenza)"
 
@@ -94,8 +102,9 @@ class SportelloAbbinamento {
 }
 
 /**
- * Al massimo [quanti] connessioni in [finestraMs] per indirizzo (piano 3.3: 5 al minuto). Il telefono lo chiede prima
- * di rispondere; gli indirizzi vecchi si dimenticano da soli.
+ * Al massimo [quanti] connessioni in [finestraMs] per indirizzo (piano 3.3: 5 al minuto). Lo applica chi accetta le
+ * connessioni sul telefono (Z7), prima di passarle a [RisponditoreAllineamento]; gli indirizzi vecchi si dimenticano
+ * da soli.
  */
 class LimiteTentativi(private val quanti: Int = 5, private val finestraMs: Long = 60_000L) {
     private val tentativi = HashMap<String, ArrayDeque<Long>>()
