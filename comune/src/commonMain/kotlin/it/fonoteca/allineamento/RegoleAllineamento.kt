@@ -528,13 +528,16 @@ fun cancellazioni(locale: StatoAllineato, ricevuti: Iterable<Segno>): Cancellazi
 }
 
 /**
- * Il freno (parte 2.6): scatta se un allineamento toglierebbe più di [massimoPerTipo] elementi dello stesso tipo, o più
- * del [percentuale] per cento dei preferiti (brani o album) o delle playlist, senza soglia minima (come dice il piano).
+ * Il freno (parte 2.6, con la decisione di Claudio dell'08/12/2026: "va bene da 3 elementi in su"): scatta se un
+ * allineamento toglierebbe più di [massimoPerTipo] elementi dello stesso tipo, oppure ALMENO [minimo] elementi e anche
+ * più del [percentuale] per cento dei preferiti (brani o album) o delle playlist. Il minimo evita la domanda per un
+ * solo cuore tolto da una libreria piccola (5 preferiti e 1 tolto: non scatta; 20 preferiti e 3 tolti: scatta).
  */
-data class Freno(val massimoPerTipo: Int = 20, val percentuale: Int = 10) {
+data class Freno(val massimoPerTipo: Int = 20, val percentuale: Int = 10, val minimo: Int = 3) {
     fun scatta(c: Cancellazioni): Boolean = c.chiavi.any { (tipo, chiavi) ->
         chiavi.size > massimoPerTipo ||
-            (tipo in TIPI_IN_PERCENTUALE && chiavi.size * 100L > percentuale.toLong() * (c.presentiPrima[tipo] ?: 0))
+            (tipo in TIPI_IN_PERCENTUALE && chiavi.size >= minimo &&
+                chiavi.size * 100L > percentuale.toLong() * (c.presentiPrima[tipo] ?: 0))
     }
 
     private companion object {

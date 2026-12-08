@@ -450,8 +450,11 @@ class InneschiTest {
             PlaylistVisteDao::class to "inserisciVoci tocca aggiungiInFondo",
             AbbinamentiDao::class to "salvaTutti cambiaEsito dimenticaNonTrovati",
             CopiaDao::class to "metti mettiAlbum mettiCatalogo mettiPlaylist mettiVociPlaylist mettiPreferitiBrani mettiPreferitiAlbum " +
-                "mettiAscolti mettiAbbinamenti",
-            AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare",
+                "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist",
+            // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
+            // le prove sono in CopiaAllineamentoTest.
+            AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +
+                "impostaContatore orologioOltreISegni",
         )
         val leggono = mapOf<KClass<*>, String>(
             BraniDao::class to "trova",
@@ -463,7 +466,7 @@ class InneschiTest {
             PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti",
             PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
-            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali",
+            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo",
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine",
         )
         assertEquals("tutti i DAO di FonotecaDb", FonotecaDb::class.java.declaredMethods

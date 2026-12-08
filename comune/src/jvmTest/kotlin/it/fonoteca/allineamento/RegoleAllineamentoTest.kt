@@ -383,12 +383,24 @@ private val CASI: List<Pair<String, () -> Unit>> = listOf(
         assertTrue(Freno().scatta(cuoriTolti(400, 21)))
         assertFalse(Freno().scatta(cuoriTolti(400, 20)))
     },
-    "freno: più del 10 % dei preferiti ferma, senza minimo" to {
+    "freno: più del 10 % dei preferiti ferma, ma solo da 3 elementi in su" to {
         assertTrue(Freno().scatta(cuoriTolti(40, 5)))
         assertFalse(Freno().scatta(cuoriTolti(40, 4)))
-        assertTrue(Freno().scatta(cuoriTolti(10, 2)))
+        assertTrue(Freno().scatta(cuoriTolti(10, 3)))
+        assertTrue(Freno().scatta(cuoriTolti(20, 3)))
+        assertFalse("1 su 5 è il 20 % ma è uno solo", Freno().scatta(cuoriTolti(5, 1)))
+        assertFalse("2 su 10 sono il 20 % ma sono due", Freno().scatta(cuoriTolti(10, 2)))
         assertFalse(Freno().scatta(cuoriTolti(10, 1)))
-        assertTrue(Freno().scatta(cuoriTolti(5, 1)))
+        assertFalse("3 su 31 sono il 9,7 %", Freno().scatta(cuoriTolti(31, 3)))
+        assertFalse("3 su 30 sono esattamente il 10 %", Freno().scatta(cuoriTolti(30, 3)))
+        assertTrue("3 su 29 sono oltre il 10 %", Freno().scatta(cuoriTolti(29, 3)))
+    },
+    "freno: il minimo vale anche per le playlist" to {
+        val locale = stato((0 until 5).flatMap { playlistConBrani("u$it", "P$it", listOf("a"), 10, TEL) })
+        val via = { n: Int -> (0 until n).map { playlist("u$it", "P$it", 100, PC, via = true) } }
+        assertFalse(Freno().scatta(cancellazioni(locale, via(2))))
+        assertTrue(Freno().scatta(cancellazioni(locale, via(3))))
+        assertTrue("senza minimo (0) scatterebbe", Freno(minimo = 0).scatta(cancellazioni(locale, via(1))))
     },
     "freno: 3 playlist su 19 fermano, 1 no" to {
         val locale = stato((0 until 19).flatMap { playlistConBrani("u$it", "P$it", listOf("a"), 10, TEL) })

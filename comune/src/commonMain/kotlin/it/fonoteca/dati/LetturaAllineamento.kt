@@ -46,7 +46,13 @@ fun AbbinamentoSpotify.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToSt
  *   cancellazione (vuol dire aggiunto di nuovo dopo), con la versione del suo segno o, se non ce l'ha, l'ora di inizio
  *   e il codice di questo dispositivo.
  */
-suspend fun FonotecaDb.statoAllineato(): StatoAllineato = inTransazione {
+suspend fun FonotecaDb.statoAllineato(): StatoAllineato = inTransazione { leggiStatoAllineato() }
+
+/**
+ * Come [statoAllineato] ma senza aprire una transazione: per chi sta già dentro una ([Copia.tornaAQuesta] lo legge prima
+ * e dopo la sostituzione della libreria, nella stessa transazione).
+ */
+internal suspend fun FonotecaDb.leggiStatoAllineato(): StatoAllineato {
     val a = allineamento()
     val c = copia()
     val dispositivo = a.stato()?.dispositivo.orEmpty()
@@ -79,5 +85,5 @@ suspend fun FonotecaDb.statoAllineato(): StatoAllineato = inTransazione {
         val versione = stato[id]?.versione ?: Versione(ascolto.inizio, dispositivo)
         stato[id] = Segno(TipoElemento.ASCOLTO, chiave, versione, valore = ascolto.comeValore())
     }
-    stato
+    return stato
 }

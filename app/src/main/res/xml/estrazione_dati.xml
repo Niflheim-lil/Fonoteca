@@ -6,6 +6,7 @@
         <exclude domain="sharedpref" path="account.xml" />
         <exclude domain="file" path="archivio/" />
         <exclude domain="file" path="importa/" />
+        <exclude domain="file" path="copie-allineamento/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="account_ytm.bin" />

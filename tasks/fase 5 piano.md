@@ -227,13 +227,32 @@ telefono ripristinata nella fase 2, poi tutti e due sono andati avanti per conto
   chiavi.
 - **Copie automatiche:** in `copie-allineamento` nella cartella dei dati. Si fanno prima della prima unione con un
   dispositivo e prima di ogni volta che scatta il freno. Si tengono le ultime 5.
-- **Freno di sicurezza:** se un allineamento toglierebbe più di 20 elementi dello stesso tipo, o più del 10 % dei
-  preferiti o delle playlist, si ferma e chiede: "Il PC vuole togliere 150 preferiti da questo telefono. Va bene?"
-  [Sì, togli] [No, tienili].
+- **Freno di sicurezza:** se un allineamento toglierebbe più di 20 elementi dello stesso tipo, oppure almeno 3 elementi e
+  più del 10 % dei preferiti o delle playlist, si ferma e chiede: "Il PC vuole togliere 150 preferiti da questo telefono.
+  Va bene?" [Sì, togli] [No, tienili].
+  - **Decisione di Claudio, 08/12/2026: "va bene da 3 elementi in su".** La domanda del freno scatta solo con almeno 3
+    elementi tolti E oltre il 10 %: con 5 preferiti e 1 tolto non scatta, con 20 preferiti e 3 tolti scatta (`Freno.minimo`
+    in `RegoleAllineamento.kt`). Più di 20 dello stesso tipo ferma sempre.
   - Con "No" quegli elementi tornano presenti con l'ora di adesso, e tornano anche sull'altro.
   - Sul telefono in secondo piano la domanda aspetta l'apertura dell'app, con una notifica.
 - **Emergenza:** nella sezione "Telefono e PC" l'elenco delle copie automatiche con "Torna a questa copia". C'è solo
   senza abbinamenti attivi, chiede conferma due volte e sostituisce la libreria in una transazione.
+
+**Com'è fatta (Z3, 08/12/2026):**
+- La copia porta, in un campo nuovo `allineamento` (`SegnoInCopia`), i segni di tutti gli elementi (tipo, chiave, ora, autore
+  della versione, cancellato, valore) tranne le impostazioni; i codici delle playlist viaggiano già dentro `PlaylistEntita`.
+  Mai `allinea_stato.dispositivo` (l'identità di chi ripristina resta sua), mai `allinea_dispositivi`, mai chiavi.
+- Ripristino: i segni tornano con la loro ora originale (numero progressivo nuovo di chi ripristina, orologio portato oltre
+  le ore arrivate; ore oltre 24 ore nel futuro ignorate). Una copia della 0.9.0 non li ha: codici "p:creataIl:id" e segni
+  con l'ora di adesso, come prima.
+- Copie automatiche: `CopieAutomatiche(cartellaDati, versioneApp).fai(db, MotivoCopia)` (motivi: prima unione, freno,
+  torna), `elenco()`, `tornaAQuesta(db, copia)`; nome `copia-AAAA-MM-GG-HHmmss-mmm-motivo.json` in UTC; ultime 5. La Z4 e
+  la Z8 le chiamano; nessuna schermata. La cartella è esclusa dal backup di Google.
+- "Torna a questa copia" (`Copia.tornaAQuesta`): in una transazione svuota la parte personale e rimette quella della copia.
+  Quello che cambia rispetto a prima ha un segno NUOVO (ora di adesso: cancellazione per ciò che nella copia non c'è,
+  presenza per ciò che torna); quello che resta uguale riprende il suo segno di prima. Niente cancellazioni di massa con ore
+  vecchie. Per la Z4: questi segni valgono come tutti gli altri, e il freno dell'altro dispositivo misura le cancellazioni
+  nuove (3 elementi in su e oltre il 10 %) prima di applicarle. Il catalogo dei brani scaricati e la coda non si toccano.
 
 ### 2.7 Un solo vocabolario fra regole e database (fetta Z2u, 08/12/2026)
 

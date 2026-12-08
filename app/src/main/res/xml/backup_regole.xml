@@ -5,4 +5,5 @@
     <exclude domain="sharedpref" path="account.xml" />
     <exclude domain="file" path="archivio/" />
     <exclude domain="file" path="importa/" />
+    <exclude domain="file" path="copie-allineamento/" />
 </full-backup-content>

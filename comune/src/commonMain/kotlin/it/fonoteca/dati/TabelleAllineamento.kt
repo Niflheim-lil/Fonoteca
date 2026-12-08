@@ -3,6 +3,8 @@ package it.fonoteca.dati
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
@@ -165,6 +167,15 @@ interface AllineamentoDao {
     @Query("UPDATE allinea_stato SET applica = :applica WHERE id = 1") suspend fun impostaApplica(applica: Boolean)
 
     @Query("SELECT * FROM allinea_righe") suspend fun tutti(): List<RigaAllineamento>
+
+    /** Scrive i segni così come sono (copia di sicurezza, [Copia]): sostituisce quello che c'è con la stessa chiave. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun scriviSegni(righe: List<RigaAllineamento>)
+    @Query("DELETE FROM allinea_righe WHERE tipo = :tipo AND chiave = :chiave") suspend fun togliSegno(tipo: String, chiave: String)
+    @Query("UPDATE allinea_stato SET contatore = :contatore WHERE id = 1") suspend fun impostaContatore(contatore: Long)
+
+    /** L'orologio mai indietro rispetto ai segni che ci sono (contratto della Z1), come la migrazione. */
+    @Query("UPDATE allinea_stato SET orologio = max(orologio, ifnull((SELECT max(ora) FROM allinea_righe), 0)) WHERE id = 1")
+    suspend fun orologioOltreISegni()
     @Query("SELECT * FROM allinea_impostazioni") suspend fun impostazioni(): List<ImpostazioniAllineate>
 
     @Query("SELECT chiave FROM allinea_righe WHERE tipo = :tipo AND valore IS NULL") suspend fun senzaValore(tipo: String): List<String>
