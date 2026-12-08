@@ -69,6 +69,21 @@ class IconaTest {
         listOf("Copyright 2011 The nanojson Authors", "Copyright (c) 2023 Selemba", "Copyright (c) 2000-2026 the FFmpeg developers")
             .forEach { assertTrue("manca \"$it\" in TERZE-PARTI.txt", it in elenco) }
         assertTrue("(C) 2010 Lockless Inc." in File(cartella, "BSD-3-Clausole.txt").readText())
+        // Le librerie compilate dentro FFmpeg: un file di licenza ciascuna, citato nell'elenco, e nessuna parte GPL (x264, x265).
+        listOf("lame", "speex", "opus", "opencore-amr", "vo-amrwbenc", "openssl", "openh264", "libvpx", "freetype", "harfbuzz",
+            "libxml2", "srt", "libwebp", "libaom", "svt-av1", "zimg", "zlib", "mfx_dispatch", "nv-codec-headers").forEach {
+            assertTrue("manca licenze/ffmpeg/$it.txt", File(cartella, "ffmpeg/$it.txt").length() > 500)
+            assertTrue("ffmpeg/$it.txt manca in TERZE-PARTI.txt", "ffmpeg/$it.txt" in elenco)
+        }
+        assertTrue("x264" !in elenco.replace("senza x264 e x265", ""))
+        // Le librerie compilate dentro FFmpeg: un file di licenza ciascuna, citato nell'elenco, e nessuna parte GPL (x264, x265).
+        val dentroFfmpeg = listOf("lame", "speex", "opus", "opencore-amr", "vo-amrwbenc", "openssl", "openh264", "libvpx", "freetype",
+            "harfbuzz", "libxml2", "srt", "libwebp", "libaom", "svt-av1", "zimg", "zlib", "mfx_dispatch", "nv-codec-headers")
+        dentroFfmpeg.forEach {
+            assertTrue("manca licenze/ffmpeg/$it.txt", File(cartella, "ffmpeg/$it.txt").length() > 500)
+            assertTrue("ffmpeg/$it.txt manca in TERZE-PARTI.txt", "ffmpeg/$it.txt" in elenco)
+        }
+        assertTrue("x264" !in elenco.replace("senza x264 e x265", ""))
         assertTrue("Copyright (c) 2011 mingw-w64 project" in File(cartella, "MIT.txt").readText())
     }
 

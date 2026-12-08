@@ -1,0 +1,23 @@
+zimg
+Versione: 3.0.6
+Licenza: WTFPL versione 2 (licenza permissiva, nessun obbligo)
+Copyright: (c) 2004 Sam Hocevar (testo della licenza); autore della libreria: sekrit-twc
+Compilata dentro FFmpeg 8.1.2 del progetto bytedeco JavaCPP Presets 1.5.14 (cartella ffmpeg, cppbuild.sh).
+Testo "COPYING" preso da: https://raw.githubusercontent.com/sekrit-twc/zimg/release-3.0.6/COPYING
+
+================================================================================
+            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+                    Version 2, December 2004
+
+ Copyright (C) 2004 Sam Hocevar <sam@hocevar.net>
+
+ Everyone is permitted to copy and distribute verbatim or modified
+ copies of this license document, and changing it is allowed as long
+ as the name is changed.
+
+            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+  0. You just DO WHAT THE FUCK YOU WANT TO.
+
+

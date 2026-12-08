@@ -9,9 +9,33 @@ FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 o successiva (tes
   Decodifica e fa suonare i brani. Si usa la compilazione per Windows del progetto bytedeco (JavaCV), versione 8.1.2.
   Il codice sorgente e le istruzioni per ricostruirla: https://github.com/bytedeco/javacpp-presets (cartella ffmpeg)
   e https://ffmpeg.org/download.html. Brotify lo avvia come programma separato e non lo modifica.
-  Questa compilazione porta dentro le sue librerie LAME, Speex, opencore-amr, VisualOn AMR-WB, OpenSSL, OpenH264,
-  libvpx, FreeType, HarfBuzz, Opus, libxml2, SRT, libwebp, libaom, SVT-AV1, zimg, Intel Media SDK e zlib, con le
-  licenze dei loro progetti.
+  Questa compilazione (versione 8.1.2-1.5.14, senza x264 e x265, quindi senza parti GPL) porta dentro le librerie
+  qui sotto, ciascuna con la sua licenza. Il testo di ogni licenza, con il copyright e l'indirizzo da cui è stato
+  preso, sta nella cartella ffmpeg di questa stessa cartella (un file per libreria):
+    LAME 3.100, LGPL 2 (ffmpeg/lame.txt)
+    Speex 1.2.1, BSD a 3 clausole (ffmpeg/speex.txt)
+    Opus 1.3.1, BSD a 3 clausole (ffmpeg/opus.txt)
+    opencore-amr 0.1.6, Apache 2.0 (ffmpeg/opencore-amr.txt)
+    VisualOn AMR-WB (vo-amrwbenc) 0.1.3, Apache 2.0 (ffmpeg/vo-amrwbenc.txt)
+    OpenSSL 3.5.7, Apache 2.0 (ffmpeg/openssl.txt)
+    OpenH264 2.6.0, BSD a 2 clausole (ffmpeg/openh264.txt)
+    libvpx 1.16.0, BSD a 3 clausole con concessione di brevetti (ffmpeg/libvpx.txt)
+    FreeType 2.14.3, licenza FreeType (ffmpeg/freetype.txt)
+    HarfBuzz 14.3.0, Old MIT (ffmpeg/harfbuzz.txt)
+    libxml2 2.9.12, MIT (ffmpeg/libxml2.txt)
+    SRT 1.5.6, Mozilla Public License 2.0, usata senza modifiche; sorgente: https://github.com/Haivision/srt
+      (ffmpeg/srt.txt; il testo della licenza è anche in MPL-2.0.txt)
+    libwebp 1.6.0, BSD a 3 clausole con concessione di brevetti (ffmpeg/libwebp.txt)
+    libaom 3.14.1, BSD a 2 clausole con licenza di brevetti AOM (ffmpeg/libaom.txt)
+    SVT-AV1 4.2.0, BSD 3-Clause Clear con licenza di brevetti AOM (ffmpeg/svt-av1.txt)
+    zimg 3.0.6, WTFPL 2 (ffmpeg/zimg.txt)
+    zlib 1.3.2, licenza zlib (ffmpeg/zlib.txt)
+    Intel Media SDK dispatcher (libmfx) 1.35.1, BSD a 3 clausole (ffmpeg/mfx_dispatch.txt)
+    nv-codec-headers n13.1.15.0, MIT, solo intestazioni usate in compilazione (ffmpeg/nv-codec-headers.txt)
+  Le librerie del compilatore (libgcc e libstdc++ di GCC 14.2.0) sono incorporate nei file: hanno licenza GPL 3 con
+  l'eccezione per le librerie di runtime di GCC, che permette di distribuirle dentro programmi con altra licenza.
+  L'elenco viene dal file ffmpeg/cppbuild.sh di https://github.com/bytedeco/javacpp-presets (tag 1.5.14) ed è
+  confermato dalla riga di configurazione che ffmpeg.exe stampa con -buildconf.
   Nello stesso pacchetto del progetto bytedeco ci sono anche:
   libwinpthread-1.dll (winpthreads di MinGW-w64), licenza MIT, Copyright (c) 2011 mingw-w64 project, e in parte
   BSD a 3 clausole, (C) 2010 Lockless Inc. (testi: MIT.txt e BSD-3-Clausole.txt).
