@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup di Google (Android 11 e precedenti): libreria e playlist sì; account (cookie cifrati) e brani archiviati no. -->
+<!-- Backup di Google (Android 11 e precedenti): libreria e playlist sì; account (cookie cifrati) e brani archiviati no.
+     Allineamento con il PC no: identità del telefono e chiavi degli abbinamenti restano su questo telefono. -->
 <full-backup-content>
     <exclude domain="file" path="account_ytm.bin" />
     <exclude domain="sharedpref" path="account.xml" />
     <exclude domain="file" path="archivio/" />
     <exclude domain="file" path="importa/" />
     <exclude domain="file" path="copie-allineamento/" />
+    <exclude domain="file" path="allineamento/" />
 </full-backup-content>

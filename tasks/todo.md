@@ -581,3 +581,8 @@ Provato da Claudio sul Redmi: **musica a schermo spento per mezz'ora: funziona**
   playlist (InnerTube), SoundCloud da artwork_url (`sorgenti\ProfiloSoundCloud.kt`); (c) le immagini scelte a mano
   devono entrare nella copia di sicurezza (`dati\Copia.kt`) e, con l'app unica, nell'allineamento telefono-PC.
   Solo DOPO le fasi dell'app PC.
+- [ ] **63. Android 17: permesso della rete locale per l'allineamento** · piano della fase 5, 3.2 (fetta Z7, 08/12):
+  con `targetSdk` 36 il telefono pubblica `_brotify._tcp` e accetta il PC con il solo INTERNET. Quando l'app passa a
+  `targetSdk` 37, Android chiede `ACCESS_LOCAL_NETWORK` (gruppo "Dispositivi nelle vicinanze") anche per accettare
+  connessioni in arrivo: chiederlo al momento dell'abbinamento ("Abbina un PC") e provarlo con il flag di
+  compatibilità `RESTRICT_LOCAL_NETWORK` (`app\...\allineamento\AllineamentoTelefono.kt`, `ReteTelefono.kt`).

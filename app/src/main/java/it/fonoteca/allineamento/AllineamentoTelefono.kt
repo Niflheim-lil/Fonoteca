@@ -1,0 +1,302 @@
+package it.fonoteca.allineamento
+
+import android.content.Context
+import android.os.Build
+import it.fonoteca.BuildConfig
+import it.fonoteca.Registro
+import it.fonoteca.dati.FonotecaDb
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Il telefono che si fa trovare dal PC (fase 5, fetta Z7): pubblicazione NSD `_brotify._tcp` e una porta che risponde
+ * con il protocollo della Z5, accese e spente con le regole di [AccensioneAllineamento]:
+ * - con zero abbinamenti e lo sportello chiuso non fa niente: niente pubblicazione, niente porta, niente lavoro
+ *   periodico, nemmeno l'osservazione del Wi-Fi. Per chi aggiorna non cambia nulla;
+ * - con un PC abbinato si accende sul Wi-Fi o con l'hotspot, mentre Brotify è sullo schermo, mentre suona, o durante il
+ *   lavoro periodico [LavoroAllineamento]; si spegne (dopo [AccensioneAllineamento.RITARDO_SPEGNIMENTO_MS]) quando
+ *   nessuna delle tre vale più o quando il Wi-Fi si perde, chiudendo anche i collegamenti aperti.
+ *
+ * Tutto lo stato cambia su un solo filo ([seriale]); i collegamenti hanno i loro thread nella [PortaAllineamento].
+ * Uno per processo, in FonotecaApp.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AllineamentoTelefono(
+    private val context: Context,
+    private val db: () -> FonotecaDb,
+    private val motore: MotoreTelefono = MotoreTelefonoFinto(),
+) {
+    private val cartella = File(context.filesDir, CARTELLA)
+    val archivio = ArchivioAbbinamentiTelefono(cartella)
+    private val seriale = Dispatchers.IO.limitedParallelism(1)
+    private val ambito = CoroutineScope(SupervisorJob() + seriale)
+
+    // Lo stato qui sotto si tocca solo da [seriale], in tratti senza sospensioni (fra una sospensione e l'altra
+    // [seriale] esegue altro).
+    private var condizioni = CondizioniAllineamento()
+    private var identita: IdentitaDispositivo? = null
+    private var porta: PortaAllineamento? = null
+    private var portaAperta = 0
+    private var pubblicatoConSportello = false
+    private var portaDiProva = false
+    private var rete: ReteTelefono? = null
+    private var nsd: PubblicazioneNsd? = null
+    private var spegnimento: Job? = null
+    private var sportelloAperto: SportelloTelefono? = null
+
+    /** I giri riusciti con un PC da quando il processo è vivo: il lavoro periodico finisce al primo. */
+    private val giri = AtomicInteger()
+
+    /** Completo quando [avvia] ha preparato l'identità (o ha rinunciato). */
+    private val pronto = CompletableDeferred<Unit>()
+
+    private val _sportello = MutableStateFlow(false)
+
+    /** Lo sportello dell'abbinamento è aperto (per la pagina "Abbina un PC" della Z8). */
+    val sportello: StateFlow<Boolean> = _sportello.asStateFlow()
+
+    /**
+     * All'avvio dell'app: prepara l'identità (vedi [IdentitaTelefono]) e, solo se c'è già un PC abbinato, pianifica il
+     * lavoro periodico e comincia a seguire il Wi-Fi.
+     */
+    fun avvia() {
+        ambito.launch {
+            try {
+                identita = try {
+                    IdentitaTelefono(cartella, db()).prepara(AccensioneAllineamento.nomeTelefono(Build.MODEL), archivio)
+                } catch (e: Exception) {
+                    Registro.w(ETICHETTA_TELEFONO, "identità non pronta (${e::class.simpleName})")
+                    null
+                }
+                if (archivio.haAbbinamenti()) {
+                    condizioni = condizioni.copy(abbinamenti = true)
+                    LavoroAllineamento.pianifica(context)
+                }
+                valuta()
+            } finally {
+                pronto.complete(Unit)
+            }
+        }
+    }
+
+    /** Brotify sullo schermo (onStart e onStop dell'attività). */
+    fun visibile(valore: Boolean) = cambia { copy(visibile = valore) }
+
+    /** Suona musica (dal servizio di riproduzione). */
+    fun musica(valore: Boolean) = cambia { copy(musica = valore) }
+
+    /**
+     * Apre lo sportello dell'abbinamento: lo chiama solo "Abbina un PC" (Z8), mai il telefono da solo. Resta aperto finché
+     * non si abbina un PC, finché non arrivano 3 codici sbagliati (e non si riapre da solo), finché Brotify resta sullo
+     * schermo o fino a [chiudiSportello]. [chiediCodice] deve restituire le cifre scritte o null; oltre la durata del
+     * codice del PC la domanda si annulla.
+     */
+    fun apriSportello(chiediCodice: suspend (nomePc: String) -> String?) {
+        ambito.launch {
+            sportelloAperto?.sportello?.chiudi()
+            sportelloAperto = SportelloTelefono(SportelloAbbinamento(), chiediCodice)
+            _sportello.value = true
+            condizioni = condizioni.copy(sportello = true)
+            valuta()
+        }
+    }
+
+    fun chiudiSportello() {
+        ambito.launch {
+            dimenticaSportello()
+            valuta()
+        }
+    }
+
+    /**
+     * Il lavoro periodico: accende (se le regole lo permettono), aspetta il PC al massimo
+     * [AccensioneAllineamento.ATTESA_PC_MS] e un giro riuscito, poi lascia spegnere. Senza abbinamenti toglie se stesso.
+     */
+    suspend fun lavora() {
+        // Il lavoro può far partire il processo: prima l'identità (il database si legge sospendendo, e [seriale] nel
+        // frattempo esegue altro).
+        pronto.await()
+        val conAbbinamenti = withContext(seriale) { condizioni.abbinamenti || archivio.haAbbinamenti() }
+        if (!conAbbinamenti) {
+            LavoroAllineamento.togli(context)
+            return
+        }
+        val giriPrima = giri.get()
+        val inizio = System.currentTimeMillis()
+        withContext(seriale) {
+            condizioni = condizioni.copy(abbinamenti = true, lavoro = true)
+            valuta()
+        }
+        try {
+            while (true) {
+                val (acceso, collegati) = withContext(seriale) { (porta != null) to (porta?.collegati ?: 0) }
+                if (AccensioneAllineamento.lavoroFinito(System.currentTimeMillis() - inizio, giri.get() > giriPrima, collegati, acceso)) break
+                delay(500)
+            }
+        } finally {
+            withContext(seriale + NonCancellable) {
+                condizioni = condizioni.copy(lavoro = false)
+                valuta()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Interruttore di prova (prova e misura)
+
+    /** L'interruttore di prova: porta fissa e codice fisso. Esiste solo nelle varianti prova e misura. */
+    private fun interruttoreProva(): Boolean = BuildConfig.ALLINEAMENTO_PROVA && File(cartella, FILE_PROVA).isFile
+
+    /** Accende o spegne l'interruttore di prova (solo varianti prova e misura; nel rilascio non fa nulla). */
+    fun impostaProva(acceso: Boolean) {
+        if (!BuildConfig.ALLINEAMENTO_PROVA) return
+        ambito.launch {
+            val f = File(cartella, FILE_PROVA)
+            if (acceso) {
+                cartella.mkdirs()
+                f.writeText("1")
+            } else {
+                f.delete()
+            }
+            valuta()
+        }
+    }
+
+    /** Lo sportello con il codice fisso di prova: solo nelle varianti di prova e con l'interruttore acceso. */
+    fun apriSportelloDiProva(): Boolean {
+        val codice = AccensioneAllineamento.codiceDiProva(BuildConfig.ALLINEAMENTO_PROVA, interruttoreProva()) ?: return false
+        apriSportello { codice }
+        return true
+    }
+
+    /** Una riga per il registro delle prove: mai chiavi né codici. */
+    suspend fun descrizione(): String = withContext(seriale) {
+        "acceso ${porta != null}, porta $portaAperta, prova ${interruttoreProva()}, $condizioni, collegati ${porta?.collegati ?: 0}, " +
+            "giri ${giri.get()}, id ${identita?.id?.take(8)}"
+    }
+
+    // ------------------------------------------------------------------ Accensione e spegnimento
+
+    private fun cambia(modifica: CondizioniAllineamento.() -> CondizioniAllineamento) {
+        ambito.launch {
+            condizioni = condizioni.modifica()
+            valuta()
+        }
+    }
+
+    /** Il cuore: confronta le condizioni con com'è adesso, e accende, ripubblica o (dopo un poco) spegne. */
+    private fun valuta() {
+        val serveRete = condizioni.abbinamenti || condizioni.sportello
+        if (serveRete && rete == null) rete = ReteTelefono(context) { ambito.launch { valuta() } }
+        if (!serveRete) {
+            rete?.close()
+            rete = null
+        }
+        condizioni = condizioni.copy(reteLocale = rete?.presente() == true)
+        val io = identita
+        if (AccensioneAllineamento.acceso(condizioni) && io != null) {
+            spegnimento?.cancel()
+            spegnimento = null
+            accendi(io)
+        } else if ((porta != null || sportelloAperto != null) && spegnimento == null) {
+            spegnimento = ambito.launch {
+                delay(AccensioneAllineamento.RITARDO_SPEGNIMENTO_MS)
+                spegnimento = null
+                spegni()
+            }
+        }
+    }
+
+    private fun accendi(io: IdentitaDispositivo) {
+        val prova = interruttoreProva()
+        if (porta != null && portaDiProva != prova) chiudiPorta()
+        if (porta == null) {
+            val p = PortaAllineamento(io, archivio, motore, { sportelloAperto }, ::dopoAbbinamento, { giri.incrementAndGet() })
+            val numero = p.apri(AccensioneAllineamento.porte(prova, leggiUltimaPorta())) ?: return
+            porta = p
+            portaAperta = numero
+            portaDiProva = prova
+            if (!prova) salvaUltimaPorta(numero)
+            pubblicatoConSportello = sportelloAperto != null
+            pubblica(io)
+            Registro.i(ETICHETTA_TELEFONO, "telefono raggiungibile${if (prova) " (porta di prova)" else ""}")
+        } else if (pubblicatoConSportello != (sportelloAperto != null)) {
+            // Il TXT cambia con lo sportello (abbina=1): si ripubblica, la porta resta.
+            pubblicatoConSportello = sportelloAperto != null
+            pubblica(io)
+        }
+    }
+
+    private fun pubblica(io: IdentitaDispositivo) {
+        val n = nsd ?: PubblicazioneNsd(context).also { nsd = it }
+        n.pubblica(portaAperta, io.id, pubblicatoConSportello, io.nome)
+    }
+
+    /** Il controllo che spegne: pubblicazione, porta e collegamenti; lo sportello si chiude se Brotify non è più sullo schermo. */
+    private fun spegni() {
+        if (AccensioneAllineamento.acceso(condizioni)) return
+        if (porta != null) {
+            chiudiPorta()
+            Registro.i(ETICHETTA_TELEFONO, "telefono non più raggiungibile")
+        }
+        if (!condizioni.visibile && sportelloAperto != null) {
+            dimenticaSportello()
+            valuta()
+        }
+    }
+
+    private fun chiudiPorta() {
+        nsd?.togli()
+        porta?.chiudi()
+        porta = null
+        portaAperta = 0
+    }
+
+    private fun dimenticaSportello() {
+        sportelloAperto?.sportello?.chiudi()
+        sportelloAperto = null
+        _sportello.value = false
+        condizioni = condizioni.copy(sportello = false)
+    }
+
+    /** Da un thread di un collegamento, dopo un tentativo di abbinamento. */
+    private fun dopoAbbinamento(abbinamento: Abbinamento?) {
+        ambito.launch {
+            // Riuscito (lo sportello si è chiuso) o terzo codice sbagliato: lo sportello non si riapre da solo.
+            if (sportelloAperto?.sportello?.aperto() == false) dimenticaSportello()
+            if (abbinamento != null && !condizioni.abbinamenti) {
+                condizioni = condizioni.copy(abbinamenti = true)
+                LavoroAllineamento.pianifica(context)
+            }
+            valuta()
+        }
+    }
+
+    private fun leggiUltimaPorta(): Int? = runCatching { File(cartella, FILE_PORTA).readText().trim().toInt() }.getOrNull()
+
+    private fun salvaUltimaPorta(numero: Int) {
+        runCatching {
+            cartella.mkdirs()
+            File(cartella, FILE_PORTA).writeText(numero.toString())
+        }
+    }
+
+    companion object {
+        /** La cartella esclusa dal backup di Google (backup_regole.xml ed estrazione_dati.xml). */
+        const val CARTELLA = "allineamento"
+        private const val FILE_PORTA = "porta"
+        private const val FILE_PROVA = "prova"
+    }
+}

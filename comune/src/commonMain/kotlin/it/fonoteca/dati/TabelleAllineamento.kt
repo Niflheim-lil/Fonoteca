@@ -166,6 +166,12 @@ interface AllineamentoDao {
 
     @Query("UPDATE allinea_stato SET applica = :applica WHERE id = 1") suspend fun impostaApplica(applica: Boolean)
 
+    /**
+     * Il codice di questo dispositivo per i segni da qui in poi (quelli già scritti tengono il loro). Lo cambia il
+     * telefono quando il database arriva dal backup di Google di un altro telefono (Z7, IdentitaTelefono dell'app).
+     */
+    @Query("UPDATE allinea_stato SET dispositivo = :codice WHERE id = 1") suspend fun cambiaDispositivo(codice: String)
+
     @Query("SELECT * FROM allinea_righe") suspend fun tutti(): List<RigaAllineamento>
 
     /** Scrive i segni così come sono (copia di sicurezza, [Copia]): sostituisce quello che c'è con la stessa chiave. */

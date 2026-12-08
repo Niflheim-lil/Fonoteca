@@ -42,6 +42,8 @@ class FonotecaApp : Application(), ServiziApp {
     // Con -prova e -misura nelle varianti, come prima nelle Informazioni.
     override val versione: String get() = BuildConfig.VERSION_NAME
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
+    /** Telefono e PC (fase 5): con zero abbinamenti non pubblica niente e non apre porte. */
+    val allineamento by lazy { it.fonoteca.allineamento.AllineamentoTelefono(this, { db }) }
 
     override fun onCreate() {
         super.onCreate()
@@ -68,5 +70,7 @@ class FonotecaApp : Application(), ServiziApp {
         }
         // La Home si aggiorna ogni giorno; il lunedì arrivano le raccolte nuove.
         it.fonoteca.home.LavoroHome.pianifica(this)
+        // L'identità del telefono per l'allineamento; il resto parte solo se c'è un PC abbinato.
+        allineamento.avvia()
     }
 }

@@ -8,6 +8,11 @@
         <receiver android:name="it.fonoteca.misura.SeminaAscolti" android:exported="true" />
         <receiver android:name="it.fonoteca.misura.SeminaSpotify" android:exported="true" />
         <receiver android:name="it.fonoteca.misura.Comanda" android:exported="true" />
+        <!-- L'interruttore di prova dell'allineamento: solo dalla shell di adb (che ha DUMP), mai da un'altra app. -->
+        <receiver
+            android:name="it.fonoteca.misura.ProvaAllineamento"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <provider
             android:name="it.fonoteca.misura.SeminaAllAvvio"
             android:authorities="it.fonoteca.misura.semina"

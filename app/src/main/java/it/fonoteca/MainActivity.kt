@@ -73,4 +73,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // Telefono e PC: con un PC abbinato il telefono si fa trovare mentre Brotify è sullo schermo; in onStop si spegne
+    // (salvo musica o lavoro periodico), perché su Android 14 l'app ferma viene congelata e non risponderebbe più.
+    override fun onStart() {
+        super.onStart()
+        (application as FonotecaApp).allineamento.visibile(true)
+    }
+
+    override fun onStop() {
+        (application as FonotecaApp).allineamento.visibile(false)
+        super.onStop()
+    }
 }

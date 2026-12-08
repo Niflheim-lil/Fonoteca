@@ -361,6 +361,17 @@ class InneschiTest {
         assertEquals(listOf("pb yt:id3 -"), segni { db.preferiti().togliBrano("yt:id3") })
     }
 
+    @Test fun allineamentoCambiaDispositivo() = runBlocking {
+        db.preferiti().aggiungiBrano(PreferitoBrano("yt:id1", 1))
+        val prima = db.allineamento().stato()!!.dispositivo
+        // Non segna niente: cambia solo il codice dei segni da qui in poi, quelli già scritti tengono il loro.
+        nessuno { db.allineamento().cambiaDispositivo("0f1e2d3c4b5a69788796a5b4c3d2e1f0") }
+        assertEquals("0f1e2d3c4b5a69788796a5b4c3d2e1f0", db.allineamento().stato()!!.dispositivo)
+        assertEquals(prima, db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id1")!!.dispositivo)
+        assertEquals(listOf("pb yt:id2 +"), segni { db.preferiti().aggiungiBrano(PreferitoBrano("yt:id2", 2)) })
+        assertEquals("0f1e2d3c4b5a69788796a5b4c3d2e1f0", db.allineamento().segno(TipoElemento.PREFERITO_BRANO.codice, "yt:id2")!!.dispositivo)
+    }
+
     @Test fun allineamentoFissaOrdini() = runBlocking {
         val id = playlist("Sera", false, null, 3, 1, 2)
         val u = uid(id)
@@ -454,7 +465,7 @@ class InneschiTest {
             // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
             // le prove sono in CopiaAllineamentoTest.
             AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +
-                "impostaContatore orologioOltreISegni",
+                "impostaContatore orologioOltreISegni cambiaDispositivo",
         )
         val leggono = mapOf<KClass<*>, String>(
             BraniDao::class to "trova",

@@ -112,6 +112,13 @@ class ServizioFonoteca : MediaLibraryService() {
         attivo.exo.setAudioAttributes(attributi, true)
         altro.processore.misuraIlLivello = false
         attivo.exo.addListener(ascoltatore(attivo)); altro.exo.addListener(ascoltatore(altro))
+        // Telefono e PC: mentre suona, il telefono si fa trovare dal PC abbinato anche a schermo spento.
+        val musica = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED)) segnalaMusica()
+            }
+        }
+        attivo.exo.addListener(musica); altro.exo.addListener(musica)
         val apriApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Android Auto (compito 22): l'albero da sfogliare, la ricerca e la ripresa dopo un riavvio.
@@ -144,6 +151,17 @@ class ServizioFonoteca : MediaLibraryService() {
             }
         }
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
+    }
+
+    /** L'ultimo "suona" detto all'allineamento: si dice solo quando cambia. */
+    private var musicaDetta = false
+
+    /** Suona uno dei due lettori (anche la coda del brano che esce, anche mentre carica il brano dopo). */
+    private fun segnalaMusica() {
+        val suona = listOf(attivo, altro).any { it.exo.isPlaying || (it.exo.playWhenReady && it.exo.playbackState == Player.STATE_BUFFERING) }
+        if (suona == musicaDetta) return
+        musicaDetta = suona
+        (application as it.fonoteca.FonotecaApp).allineamento.musica(suona)
     }
 
     /** Gli eventi di un lettore: quelli dell'attivo come sempre, quelli dell'altro solo per la precarica e la coda che esce. */
@@ -634,6 +652,7 @@ class ServizioFonoteca : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        if (musicaDetta) (application as it.fonoteca.FonotecaApp).allineamento.musica(false)
         chiudiAscolto(completato = false)
         sessione?.run { player.release(); release() }
         sessione = null

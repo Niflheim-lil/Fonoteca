@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup e passaggio a un telefono nuovo (Android 12 e successivi): esclusi account e brani archiviati (troppo grandi). -->
+<!-- Backup e passaggio a un telefono nuovo (Android 12 e successivi): esclusi account e brani archiviati (troppo grandi).
+     L'allineamento con il PC è escluso anche dal passaggio: un telefono nuovo con la stessa identità sarebbe due telefoni uguali. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="account_ytm.bin" />
@@ -7,9 +8,11 @@
         <exclude domain="file" path="archivio/" />
         <exclude domain="file" path="importa/" />
         <exclude domain="file" path="copie-allineamento/" />
+        <exclude domain="file" path="allineamento/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="account_ytm.bin" />
         <exclude domain="sharedpref" path="account.xml" />
+        <exclude domain="file" path="allineamento/" />
     </device-transfer>
 </data-extraction-rules>

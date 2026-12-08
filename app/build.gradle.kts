@@ -29,6 +29,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Dove l'app legge l'ultimo rilascio (GitHub Releases, compito 24). Vuoto = controllo spento.
         buildConfigField("String", "AGGIORNAMENTI_URL", "\"${System.getenv("FONOTECA_AGGIORNAMENTI_URL") ?: ""}\"")
+        // Telefono e PC: porta fissa 47123 e codice fisso dell'abbinamento, solo con l'interruttore di prova. Nel rilascio
+        // è falso e R8 toglie tutto il codice che ne dipende.
+        buildConfigField("boolean", "ALLINEAMENTO_PROVA", "false")
     }
 
     signingConfigs {
@@ -49,6 +52,7 @@ android {
             versionNameSuffix = "-prova"
             // Nella versione di prova gli aggiornamenti si provano con un finto rilascio servito dal PC (adb reverse).
             buildConfigField("String", "AGGIORNAMENTI_URL", "\"http://127.0.0.1:8099/latest.json\"")
+            buildConfigField("boolean", "ALLINEAMENTO_PROVA", "true")
         }
         release {
             isMinifyEnabled = true
@@ -64,6 +68,7 @@ android {
             versionNameSuffix = "-misura"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            buildConfigField("boolean", "ALLINEAMENTO_PROVA", "true")
         }
     }
 
@@ -74,6 +79,9 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
+
+    // Le prove sul PC del telefono che risponde (allineamento) passano dal registro di Android: lì non scrive niente.
+    testOptions { unitTests.isReturnDefaultValues = true }
 
     // NewApi (funzioni di Android più nuove di minSdk usate senza controllo della versione) ferma la build di
     // rilascio: lintVitalRelease, che parte con assembleRelease, guarda solo i difetti "fatal". Senza questa riga il
