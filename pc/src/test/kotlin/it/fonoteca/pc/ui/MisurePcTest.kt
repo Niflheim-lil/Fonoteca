@@ -25,9 +25,9 @@ class MisurePcTest {
         assertFalse(misureElencoPc(ICONE, 519.dp, tabella = true).colonnaAlbum)
         assertTrue(misureElencoPc(ICONE, 520.dp, tabella = true).colonnaAlbum)
         assertEquals(520.dp, LARGHEZZA_MINIMA_ALBUM)
-        // Finestra da 880 con il pannello aperto: il contenuto è di circa 452 dp, niente Album; a pannello chiuso sì.
+        // Finestra da 880 con il pannello aperto: il contenuto è di circa 466 dp, niente Album; a pannello chiuso sì.
         val d = disposizione(880f, 800f)
-        assertFalse(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true) - 14.dp, d.tabella).colonnaAlbum)
+        assertFalse(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true), d.tabella).colonnaAlbum)
         assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, false), d.tabella).colonnaAlbum)
     }
 

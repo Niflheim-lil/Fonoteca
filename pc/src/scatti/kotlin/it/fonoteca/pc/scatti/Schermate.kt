@@ -74,6 +74,8 @@ enum class SchermataScatto(val nome: String) {
     CODA("coda"),
     /** L'album con la Coda aperta (W15b): quanto resta alla tabella dei brani con il pannello accanto. */
     ALBUM_CODA("album coda"),
+    /** La playlist propria con la Coda aperta (W16): la tabella senza la colonna Album, con Togli e Trascina. */
+    PLAYLIST_CODA("playlist coda"),
     /** Le Impostazioni scorse fino alla copia di sicurezza, dopo un "Salva una copia" (il messaggio sotto i tasti). */
     IMPOSTAZIONI_COPIA("impostazioni copia"),
     /** La Home con un brano in ascolto: la barra del lettore piena e, nella striscia, la riga cantata. */
@@ -153,7 +155,7 @@ enum class SchermataScatto(val nome: String) {
     val soundCloudCollegato: Boolean get() = this == IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO || this == LIBRERIA_SOUNDCLOUD_COLLEGATO
 
     /** Con un brano finto in ascolto (SuonoDiScena); le altre hanno la barra senza brano. */
-    val conBrano: Boolean get() = this == CODA || this == ALBUM_CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
+    val conBrano: Boolean get() = this == CODA || this == ALBUM_CODA || this == PLAYLIST_CODA || this == LETTORE || this == TESTO || this == IN_ASCOLTO || this == LINGUETTA_IN_ASCOLTO ||
         this == TIMER || this == TIMER_LINGUETTA || this == AUDIO || this == TESTO_ACCANTO
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
@@ -164,6 +166,7 @@ enum class SchermataScatto(val nome: String) {
         LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ALBUM_CODA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO); pannello.scegli(Linguetta.CODA) }
+        PLAYLIST_CODA -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA); pannello.scegli(Linguetta.CODA) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
