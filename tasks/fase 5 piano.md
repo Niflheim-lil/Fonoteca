@@ -280,8 +280,10 @@ finestra. Non si usa JmDNS: ascolterebbe lui sulla porta 5353, e il firewall lo 
 
 ### 3.3 Sicurezza
 
-- **Abbinamento:** EC J-PAKE di Bouncy Castle (`ECJPAKEParticipant`, curva P-256 e SHA-256), un metodo fatto apposta per
-  accordarsi su una chiave forte partendo da un codice corto.
+- **Abbinamento:** J-PAKE classico di Bouncy Castle (`JPAKEParticipant`, gruppo NIST_3072 e SHA-256), un metodo fatto
+  apposta per accordarsi su una chiave forte partendo da un codice corto. Decisione della Z0b: non si usa EC J-PAKE
+  (`ECJPAKEParticipant`), perché il suo costruttore completo non è pubblico e servirebbe la riflessione; il J-PAKE
+  classico ha tutta l'API pubblica.
   - Chi non conosce il codice ha un solo tentativo per abbinamento (una possibilità su un milione). Anche registrando
     tutto il traffico non può provare i codici dopo, con calma.
   - Il codice lo genera il PC (`SecureRandom`) e vale 5 minuti. Dopo un errore ne esce uno nuovo; dopo 3 errori il
@@ -297,7 +299,8 @@ finestra. Non si usa JmDNS: ascolterebbe lui sulla porta 5353, e il firewall lo 
   - ognuno dimostra all'altro di avere la chiave;
   - poi ogni messaggio è cifrato con AES-256-GCM e numerato: un messaggio cambiato, ripetuto o fuori ordine chiude la
     connessione.
-  - Mezzi tutti presenti in Android 8 e in Java 21; Bouncy Castle serve solo per l'abbinamento.
+  - Chi fa cosa: Bouncy Castle (solo API leggera, nessun provider registrato) per J-PAKE, ECDH P-256 e HKDF; dalla
+    piattaforma (Android 8 e Java 21) AES-GCM, HMAC, SHA-256 e `SecureRandom`.
 - **Chi è sulla rete senza abbinamento** vede solo che lì c'è un Brotify; non legge e non scrive niente. Una
   connessione senza prova valida si chiude entro 2 secondi; al massimo 5 tentativi al minuto per indirizzo.
 - Niente HTTP: un collegamento TCP diretto. La configurazione di rete del telefono (`rete.xml`, solo HTTPS) riguarda
@@ -521,7 +524,7 @@ comune o app, tre revisori), con le regole di questa fase.
 ### Z5. Protocollo e sicurezza (Opus)
 - **Cosa:**
   - messaggi a pacchetti;
-  - abbinamento EC J-PAKE con il codice;
+  - abbinamento J-PAKE classico (NIST_3072, SHA-256) con il codice;
   - apertura di sessione (ECDH, HKDF, prova reciproca);
   - cifratura AES-GCM numerata, messaggi JSON compressi, versione del protocollo.
   - Bouncy Castle nel catalogo e nel comune (dipendenza dichiarata), solo l'API leggera, nessun "provider" registrato.
@@ -657,7 +660,7 @@ come sempre.
 | Un allineamento che cancella quello che non doveva (orologio sbagliato, unione sbagliata) | Orologio ibrido e stop oltre 24 ore; freno; copie automatiche; anteprima della prima unione; prova a caso con tre dispositivi che devono arrivare uguali |
 | Doppioni dopo la prima unione (la copia già ripristinata sul PC) | Chiavi prese dai dati (brano più ora, numero più ora di creazione); prova con i dati veri del tar e di `copia-F12.json` |
 | Abbinare per sbaglio il dispositivo di un'altra persona (le librerie si uniscono) | Testo chiaro nell'anteprima; copie automatiche; "Torna a questa copia" |
-| Qualcuno sulla rete legge o scrive | EC J-PAKE per il codice, ECDH e AES-GCM per ogni connessione; prove con l'intermediario e con i pacchetti a caso; revisione con la lente sicurezza; chiavi fuori dalla copia e dal backup di Google |
+| Qualcuno sulla rete legge o scrive | J-PAKE per il codice, ECDH e AES-GCM per ogni connessione; prove con l'intermediario e con i pacchetti a caso; revisione con la lente sicurezza; chiavi fuori dalla copia e dal backup di Google |
 | Il firewall di Windows blocca | Il PC non ascolta mai; la ricerca passa dal servizio DNS di Windows; regole contate prima e dopo nelle prove |
 | Reti che tengono separati i dispositivi (Wi-Fi per ospiti, alcuni router) | Non si può aggirare: messaggio chiaro (parte 4) |
 | Il telefono in secondo piano non risponde (Doze, Xiaomi) | Promessa chiara nei testi: "subito con Brotify aperto o con la musica, altrimenti entro poco"; lavoro periodico; esenzione dal risparmio batteria già chiesta |

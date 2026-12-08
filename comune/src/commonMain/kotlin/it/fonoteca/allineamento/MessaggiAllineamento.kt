@@ -15,10 +15,28 @@ import kotlin.io.encoding.Base64
 @Serializable
 data class MessaggioAllineamento(val tipo: String, val dati: JsonElement = JsonNull) {
     companion object {
-        /** Il tipo generico per un blocco di dati dell'allineamento. */
+        /**
+         * Il tipo generico per un blocco di dati dell'allineamento: l'unico che può arrivare a
+         * [ProtocolloAllineamento.LIMITE_MESSAGGIO] (8 MB); gli altri tipi si fermano a
+         * [ProtocolloAllineamento.LIMITE_MESSAGGIO_NON_BLOCCO]. Il tetto di 8 MB limita i byte, non gli elementi: un
+         * blocco di `[0,0,0,...]` diventa milioni di oggetti in memoria. La Z4 deve quindi decodificare i blocchi a
+         * pezzi (elemento per elemento) oppure contare gli elementi, e non affidarsi solo a questo tetto.
+         */
         const val BLOCCO = "blocco"
     }
 }
+
+/** L'inizio che [scriviJson] dà a ogni [MessaggioAllineamento] di tipo [MessaggioAllineamento.BLOCCO] (il tipo è il primo campo). */
+private val INIZIO_BLOCCO = "{\"tipo\":\"${MessaggioAllineamento.BLOCCO}\"".encodeToByteArray()
+
+/**
+ * Il messaggio (JSON già decompresso) può avere questa lunghezza? Oltre [ProtocolloAllineamento.LIMITE_MESSAGGIO_NON_BLOCCO]
+ * solo se comincia come un blocco: si guardano i byte, senza decodificare il JSON.
+ */
+internal fun lunghezzaAmmessa(json: ByteArray): Boolean =
+    json.size <= ProtocolloAllineamento.LIMITE_MESSAGGIO_NON_BLOCCO ||
+        (json.size <= ProtocolloAllineamento.LIMITE_MESSAGGIO &&
+            json.size >= INIZIO_BLOCCO.size && INIZIO_BLOCCO.indices.all { json[it] == INIZIO_BLOCCO[it] })
 
 /**
  * Primo messaggio di ogni collegamento, dal PC e in chiaro: la versione in testa, poi lo scopo ("abbina" o

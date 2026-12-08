@@ -154,10 +154,12 @@ class RobustezzaAllineamentoTest {
             }
             for (codiceTelefono in listOf("042517", "042518")) {
                 val (pc, tel) = coppiaDiTubi()
+                // Il secondo tentativo, con il codice sbagliato, parte da archivi vuoti: un id già abbinato si ferma prima.
+                val (daiPc, daiTel) = if (codiceTelefono == "042517") archivioPc to archivioTel else ArchivioInMemoria() to ArchivioInMemoria()
                 inParallelo(
                     pc, tel,
-                    { AbbinamentoAllineamento.chiama(pc, identitaPc, CodiceAbbinamento.nuovo(0L, generatore), archivioPc, { 0L }) },
-                    { RisponditoreAllineamento.rispondi(tel, identitaTelefono, archivioTel, SportelloAbbinamento(), { codiceTelefono }) },
+                    { AbbinamentoAllineamento.chiama(pc, identitaPc, CodiceAbbinamento.nuovo(0L, generatore), daiPc, { 0L }) },
+                    { RisponditoreAllineamento.rispondi(tel, identitaTelefono, daiTel, SportelloAbbinamento(), { codiceTelefono }) },
                 )
                 pc.close()
                 tel.close()

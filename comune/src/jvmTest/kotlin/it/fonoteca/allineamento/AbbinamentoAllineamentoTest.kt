@@ -85,6 +85,28 @@ class AbbinamentoAllineamentoTest {
     }
 
     @Test
+    fun `id gia abbinato su un lato - l'abbinamento si ferma e il vecchio resta`() {
+        val vecchiaChiave = ByteArray(32) { 9 }
+        // Il PC ha già un abbinamento con l'id del telefono.
+        val archivioPc = ArchivioInMemoria().apply { salva(Abbinamento(identitaTelefono.id, "Vecchio telefono", vecchiaChiave)) }
+        val sulPc = abbina(archivioPc = archivioPc)
+        assertEquals(MotivoAllineamento.ID_GIA_ABBINATO, sulPc.esitoPc.motivo())
+        assertEquals(MotivoAllineamento.ID_GIA_ABBINATO, sulPc.esitoTelefono.motivo())
+        assertArrayEquals(vecchiaChiave, archivioPc.trova(identitaTelefono.id)!!.chiave())
+        assertEquals("Vecchio telefono", archivioPc.trova(identitaTelefono.id)!!.nomeAltro)
+        assertTrue(sulPc.archivioTelefono.abbinamenti.isEmpty())
+
+        // Il telefono ha già un abbinamento con l'id del PC.
+        val archivioTelefono = ArchivioInMemoria().apply { salva(Abbinamento(identitaPc.id, "Vecchio PC", vecchiaChiave)) }
+        val sulTelefono = abbina(archivioTelefono = archivioTelefono)
+        assertEquals(MotivoAllineamento.ID_GIA_ABBINATO, sulTelefono.esitoTelefono.motivo())
+        assertEquals(MotivoAllineamento.ID_GIA_ABBINATO, sulTelefono.esitoPc.motivo())
+        assertArrayEquals(vecchiaChiave, archivioTelefono.trova(identitaPc.id)!!.chiave())
+        assertEquals("Vecchio PC", archivioTelefono.trova(identitaPc.id)!!.nomeAltro)
+        assertTrue(sulTelefono.archivioPc.abbinamenti.isEmpty())
+    }
+
+    @Test
     fun `codice scritto male - conta come sbagliato`() {
         val prova = abbina(codiceTelefono = "04251")
         assertEquals(MotivoAllineamento.CODICE_SBAGLIATO, prova.esitoPc.motivo())

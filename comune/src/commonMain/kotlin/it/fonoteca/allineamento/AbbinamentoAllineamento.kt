@@ -73,6 +73,8 @@ object AbbinamentoAllineamento {
         // Da qui il telefono aspetta la nostra prova: se qualcosa non va glielo diciamo, invece di lasciarlo in attesa.
         val chiavi = try {
             if (!codice.valido(adesso())) throw ErroreAllineamento(MotivoAllineamento.CODICE_SCADUTO)
+            // Un id già abbinato non si sostituisce in silenzio: prima della prova, così il telefono non salva niente.
+            if (archivio.trova(risposta.id) != null) throw ErroreAllineamento(MotivoAllineamento.ID_GIA_ABBINATO)
             // Bouncy Castle vuole il proprio secondo giro creato prima di validare quello dell'altro.
             val giro2 = conBouncyCastle {
                 jpake.validateRound1PayloadReceived(giro1DaByte(daBase64(risposta.giro1), RISPONDITORE))
@@ -156,6 +158,8 @@ object AbbinamentoAllineamento {
                 if (!CifrarioAllineamento.uguali(daBase64(prova.prova), CifrarioAllineamento.hmac(chiavi.conferma, CHIAMANTE))) {
                     throw ErroreAllineamento(sportello.errore())
                 }
+                // Un id già abbinato non si sostituisce in silenzio: l'altro lo riceve come rifiuto firmato dalla prova.
+                if (archivio.trova(saluto.id) != null) throw ErroreAllineamento(MotivoAllineamento.ID_GIA_ABBINATO)
                 val abbinamento = Abbinamento(saluto.id, saluto.nome, chiavi.chiave)
                 archivio.salva(abbinamento)
                 sportello.chiudi()

@@ -60,7 +60,7 @@ class SessioneAllineamentoTest {
             val (pc, telefono) = apri(archivioPc, archivioTelefono, intermediario.tuboPc to intermediario.tuboTelefono)
                 .let { it.first.getOrThrow() to it.second.getOrThrow() }
             // Byte a caso in Base64: non si comprimono, circa 7,5 MB di JSON.
-            val grande = MessaggioAllineamento("prova", JsonPrimitive(Base64.encode(Random(1).nextBytes(5_600_000))))
+            val grande = MessaggioAllineamento(MessaggioAllineamento.BLOCCO, JsonPrimitive(Base64.encode(Random(1).nextBytes(5_600_000))))
             pc.invia(grande)
             assertEquals(grande, telefono.ricevi())
             val ripetuto = blocco("Bohemian Rhapsody ".repeat(300_000))
@@ -104,6 +104,44 @@ class SessioneAllineamentoTest {
         )
         assertEquals(MotivoAllineamento.TROPPO_GRANDE, runCatching { altroPc.ricevi() }.motivo())
         altroTelefono.close()
+    }
+
+    @Test
+    fun `messaggio che non e un blocco oltre 64 KB - respinto prima di decodificare il JSON`() {
+        // 1 MB di [0,0,0,...] in un messaggio JSON valido di tipo "prova": se si decodificasse, passerebbe.
+        val json = ("{\"tipo\":\"prova\",\"dati\":[" + "0,".repeat(500_000) + "0]}").encodeToByteArray()
+        assertTrue(json.size > 1_000_000)
+        val (canalePc, socketTelefono) = canaleControUnSocket()
+        val telefono = TuboSocket(socketTelefono)
+        telefono.scriviPacchetto(
+            CifrarioAllineamento.cifra(CifrarioAllineamento.nuovoAesGcm(), javax.crypto.spec.SecretKeySpec(CHIAVE_VERSO_PC, "AES"), 0, CifrarioAllineamento.comprimi(json)),
+        )
+        assertEquals(MotivoAllineamento.TROPPO_GRANDE, runCatching { canalePc.ricevi() }.motivo())
+        telefono.close()
+
+        // Lo stesso contenuto con tipo "blocco" passa il controllo sui byte e si decodifica.
+        val (altroPc, altroSocket) = canaleControUnSocket()
+        val altroTelefono = TuboSocket(altroSocket)
+        altroTelefono.scriviPacchetto(
+            CifrarioAllineamento.cifra(
+                CifrarioAllineamento.nuovoAesGcm(), javax.crypto.spec.SecretKeySpec(CHIAVE_VERSO_PC, "AES"), 0,
+                CifrarioAllineamento.comprimi(json.decodeToString().replace("\"prova\"", "\"blocco\"").encodeToByteArray()),
+            ),
+        )
+        assertEquals(MessaggioAllineamento.BLOCCO, altroPc.ricevi().tipo)
+        altroTelefono.close()
+    }
+
+    @Test
+    fun `messaggio che non e un blocco oltre 64 KB - respinto anche da chi manda`() {
+        val (archivioPc, archivioTelefono) = archivi()
+        val (pc, telefono) = apri(archivioPc, archivioTelefono).let { it.first.getOrThrow() to it.second.getOrThrow() }
+        val troppo = MessaggioAllineamento("prova", JsonPrimitive("x".repeat(ProtocolloAllineamento.LIMITE_MESSAGGIO_NON_BLOCCO)))
+        assertEquals(MotivoAllineamento.TROPPO_GRANDE, runCatching { pc.invia(troppo) }.motivo())
+        pc.invia(blocco("dopo"))
+        assertEquals(blocco("dopo"), telefono.ricevi())
+        pc.close()
+        telefono.close()
     }
 
     @Test

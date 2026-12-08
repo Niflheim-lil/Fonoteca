@@ -16,8 +16,18 @@ object ProtocolloAllineamento {
     /** La versione più vecchia con cui si parla ancora; sotto, il messaggio "aggiorna". */
     const val VERSIONE_MINIMA = 1
 
-    /** Il messaggio più grande, sia come pacchetto in rete sia una volta decompresso: 8 MB. */
+    /**
+     * Il messaggio più grande, sia come pacchetto in rete sia una volta decompresso: 8 MB. Vale solo per il tipo
+     * [MessaggioAllineamento.BLOCCO]; ogni altro tipo si ferma a [LIMITE_MESSAGGIO_NON_BLOCCO].
+     */
     const val LIMITE_MESSAGGIO = 8 * 1024 * 1024
+
+    /**
+     * Il tetto, dopo la decompressione, dei messaggi che non sono blocchi di dati (saluti, risposte, rifiuti, comandi):
+     * 64 KB. Si controlla sui byte, prima di decodificare il JSON, perché 8 MB di `[0,0,0,...]` diventano milioni di
+     * oggetti in memoria.
+     */
+    const val LIMITE_MESSAGGIO_NON_BLOCCO = 64 * 1024
 
     /** Prima della prova reciproca i messaggi sono piccoli (J-PAKE circa 2 KB): chi non è abbinato non fa allocare di più. */
     const val LIMITE_APERTURA = 64 * 1024
@@ -66,6 +76,12 @@ enum class MotivoAllineamento(internal val parola: String) {
 
     /** Un messaggio oltre [ProtocolloAllineamento.LIMITE_MESSAGGIO]. */
     TROPPO_GRANDE("grande"),
+
+    /**
+     * L'altro dispositivo è già nell'elenco degli abbinati con lo stesso id: l'abbinamento si ferma senza toccare
+     * niente. L'interfaccia può dire "togli prima l'abbinamento con «nome»" (il nome sta nell'archivio, si cerca con l'id).
+     */
+    ID_GIA_ABBINATO("gia"),
 
     /** Byte che non sono un messaggio di Brotify. */
     PROTOCOLLO("protocollo"),
