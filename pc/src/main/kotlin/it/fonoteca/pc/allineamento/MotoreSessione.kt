@@ -48,7 +48,10 @@ class ConversazioneTelefono internal constructor(
     private val tempi: TempiCollegamento,
     private val io: CoroutineDispatcher,
 ) {
+    /** L'identità del telefono per l'allineamento: l'id dell'abbinamento, verificato dalla prova. */
     val idTelefono: String get() = canale.idAltro
+
+    /** Solo da mostrare: il telefono può cambiarlo e due telefoni possono averlo uguale, mai usarlo come identità. */
     val nomeTelefono: String get() = canale.nomeAltro
 
     /** La versione del protocollo comune ai due. */

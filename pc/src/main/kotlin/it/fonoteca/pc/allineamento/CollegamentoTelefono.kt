@@ -32,7 +32,11 @@ data class StatoTelefono(
     val strada: OrigineStrada? = null,
     /** I giri del motore riusciti da quando Brotify è aperto. */
     val giri: Int = 0,
-    /** Perché l'ultimo tentativo o l'ultimo collegamento non sono andati (mai byte ricevuti o chiavi). */
+    /**
+     * Perché l'ultimo tentativo o l'ultimo collegamento non sono andati (mai byte ricevuti o chiavi). Solo da mostrare:
+     * "non_abbinato", "versione", "occupato", "id_gia_abbinato" arrivano prima della prova, non firmati, e chiunque sulla
+     * rete può mandarli, quindi non devono mai togliere l'abbinamento né portare ad azioni distruttive.
+     */
     val ultimoErrore: String? = null,
 )
 

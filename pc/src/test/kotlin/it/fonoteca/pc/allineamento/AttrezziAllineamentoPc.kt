@@ -14,10 +14,14 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 val ID_TELEFONO = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+/** Un secondo telefono abbinato, con lo stesso nome del primo: si distinguono solo per l'id. */
+val ID_ALTRO_TELEFONO = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
 val CHIAVE_PROVA = ByteArray(32) { (it * 7 + 3).toByte() }
 
 /** Una cassaforte che rovescia i byte: per le prove che non riguardano DPAPI. */
@@ -46,15 +50,19 @@ fun archivioTelefonoPer(archivioPc: ArchivioAbbinamentiPc): ArchivioTelefono =
 /**
  * Un telefono finto su 127.0.0.1 con il risponditore vero della Z5: la porta in ascolto esiste solo nelle prove e solo
  * sull'indirizzo di loopback, mai su tutte le reti. Con [rispondeAiSaluti] falso fa da telefono congelato dopo la
- * sessione: legge ma non risponde.
+ * sessione: legge ma non risponde. Con [mutoDopo] risponde a quei saluti e poi né legge né scrive finché la prova non
+ * chiama [riprendi]; da lì legge soltanto, per vedere se il PC ha chiuso il collegamento.
  */
 class TelefonoFinto(
     private val archivio: ArchivioAbbinamenti,
     private val rispondeAiSaluti: Boolean = true,
+    id: String = ID_TELEFONO,
+    private val mutoDopo: Int? = null,
 ) : AutoCloseable {
-    private val io = IdentitaDispositivo(ID_TELEFONO, "Redmi 12")
+    private val io = IdentitaDispositivo(id, "Redmi 12")
     private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
     private val aperti: MutableList<Socket> = Collections.synchronizedList(ArrayList())
+    private val ripresa = CountDownLatch(1)
     val porta: Int get() = server.localPort
     val sessioni = AtomicInteger()
     val salutiRicevuti = AtomicInteger()
@@ -70,16 +78,28 @@ class TelefonoFinto(
         }
     }
 
+    /** I telefoni muti tornano a leggere, fino alla fine del flusso. */
+    fun riprendi() = ripresa.countDown()
+
     private fun servi(s: Socket) {
         val tubo = TuboSocket(s)
         try {
             val canale = (RisponditoreAllineamento.rispondi(tubo, io, archivio, null, { null }) as CollegamentoRicevuto.Sessione).canale
             sessioni.incrementAndGet()
-            while (true) {
+            var risposti = 0
+            while (mutoDopo == null || risposti < mutoDopo) {
                 if (canale.ricevi().tipo != MotoreFinto.SALUTO) continue
                 salutiRicevuti.incrementAndGet()
-                if (rispondeAiSaluti) canale.invia(MessaggioAllineamento(MotoreFinto.SALUTO, JsonPrimitive("ciao dal telefono")))
+                if (rispondeAiSaluti) {
+                    canale.invia(MessaggioAllineamento(MotoreFinto.SALUTO, JsonPrimitive("ciao dal telefono")))
+                    risposti++
+                }
             }
+            ripresa.await()
+            val ingresso = s.getInputStream()
+            val pezzo = ByteArray(64 * 1024)
+            while (ingresso.read(pezzo) >= 0) Unit
+            chiusi.incrementAndGet()
         } catch (_: IOException) {
             chiusi.incrementAndGet()
         } finally {
@@ -88,8 +108,39 @@ class TelefonoFinto(
     }
 
     override fun close() {
+        ripresa.countDown()
         server.close()
         synchronized(aperti) { aperti.forEach { runCatching { it.close() } } }
+        filo.join(2_000)
+    }
+}
+
+/**
+ * Un "telefono" che al saluto del PC risponde con il rifiuto in chiaro [parola] ("sconosciuto", "versione",
+ * "occupato"...), come può fare chiunque sulla rete: nessuna firma, nessuna chiave.
+ */
+class RifiutoFinto(private val parola: String) : AutoCloseable {
+    private val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+    val porta: Int get() = server.localPort
+    val rifiuti = AtomicInteger()
+
+    private val filo = thread(name = "rifiuto finto") {
+        while (!server.isClosed) {
+            val s = try { server.accept() } catch (_: IOException) { break }
+            s.use {
+                val tubo = TuboSocket(it)
+                try {
+                    tubo.leggiPacchetto(64 * 1024)
+                    tubo.scriviPacchetto("{\"protocollo\":1,\"esito\":\"$parola\"}".encodeToByteArray())
+                    rifiuti.incrementAndGet()
+                } catch (_: IOException) {
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        server.close()
         filo.join(2_000)
     }
 }

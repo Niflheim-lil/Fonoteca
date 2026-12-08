@@ -1,6 +1,7 @@
 package it.fonoteca.pc.allineamento
 
 import it.fonoteca.allineamento.Abbinamento
+import it.fonoteca.allineamento.MessaggioAllineamento
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -8,6 +9,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -21,10 +23,13 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Base64
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.random.Random
 
 /**
  * Il PC chiama un telefono finto su 127.0.0.1 con la sessione vera della Z5 e il motore finto. Il PC non apre mai porte
@@ -47,7 +52,8 @@ class CollegamentoTelefonoTest {
         creaRicerca: ((List<RecordDns>) -> Unit) -> RicercaTelefoni? = { null },
         gateway: () -> InetAddress? = { null },
         connetti: (Socket, InetSocketAddress, Int) -> Unit = { s, a, ms -> s.connect(a, ms) },
-    ) = AllineamentoPc(archivio, MotoreFinto(), creaRicerca, gateway, fissa, tempi, Dispatchers.IO, connetti).also { creati += it }
+        motore: MotoreSessione = MotoreFinto(),
+    ) = AllineamentoPc(archivio, motore, creaRicerca, gateway, fissa, tempi, Dispatchers.IO, connetti).also { creati += it }
 
     @Test fun collegatoAlTelefonoFintoConGiriEChiusuraOrdinata() {
         val archivio = archivioPcAbbinato(cartelle.root)
@@ -179,6 +185,105 @@ class CollegamentoTelefonoTest {
             assertEquals(0, stato.giri)
             assertEquals("IOException", stato.ultimoErrore)
             a.close()
+        }
+    }
+
+    @Test fun telefonoMutoDopoLaProvaChiusoAlControllo() {
+        // Dopo la prova il canale non ha scadenza: il lettore del PC resta in una lettura senza fine. Il controllo dei
+        // 30 s (qui 300 ms) non riceve risposta e chiude il socket da un altro thread.
+        val archivio = archivioPcAbbinato(cartelle.root)
+        TelefonoFinto(archivioTelefonoPer(archivio), mutoDopo = 1).use { telefono ->
+            val a = allineamento(
+                archivio, InetSocketAddress(loopback, telefono.porta),
+                TempiCollegamento(controlloMs = 300, rispostaMs = 500, primaAttesaMs = 60_000),
+            )
+            a.avvia()
+            // "In attesa" vuol dire che la conversazione è finita, e finisce solo quando il lettore bloccato è uscito.
+            assertTrue(aspetta(10_000) { a.stato().telefoni.single().let { it.giri == 1 && it.stato == "in attesa" } })
+            assertEquals("IOException", a.stato().telefoni.single().ultimoErrore)
+            assertEquals(1, telefono.salutiRicevuti.get())
+            // Il telefono torna a leggere e trova il collegamento chiuso dal PC.
+            telefono.riprendi()
+            assertTrue(aspetta(5_000) { telefono.chiusi.get() == 1 })
+            assertEquals(1, telefono.sessioni.get())
+            a.close()
+        }
+    }
+
+    @Test fun scritturaBloccataChiusaDaUnAltroThread() {
+        // Il telefono dopo la prova non legge più: i blocchi grandi riempiono i buffer e la scrittura del PC si ferma.
+        val archivio = archivioPcAbbinato(cartelle.root)
+        TelefonoFinto(archivioTelefonoPer(archivio), mutoDopo = 0).use { telefono ->
+            val motore = MotoreCheScriveTanto()
+            val a = allineamento(
+                archivio, InetSocketAddress(loopback, telefono.porta),
+                TempiCollegamento(invioMs = 500, rispostaMs = 60_000, primaAttesaMs = 60_000), motore = motore,
+            )
+            a.avvia()
+            assertTrue(aspetta(15_000) { a.stato().telefoni.single().stato == "in attesa" })
+            // La scrittura bloccata cade perché la guardia ha chiuso il socket, non per la risposta mancata.
+            assertEquals("SocketException", a.stato().telefoni.single().ultimoErrore)
+            assertTrue("blocchi mandati ${motore.mandati.get()}", motore.mandati.get() < MotoreCheScriveTanto.BLOCCHI)
+            telefono.riprendi()
+            assertTrue(aspetta(10_000) { telefono.chiusi.get() == 1 })
+            a.close()
+        }
+    }
+
+    @Test fun rispondeUnAltroTelefonoAbbinatoConLoStessoNome() {
+        // Due telefoni abbinati con lo stesso nome; all'indirizzo risponde solo il secondo. Conta l'id, mai il nome.
+        val archivio = archivioPcAbbinato(cartelle.root)
+        archivio.salva(Abbinamento(ID_ALTRO_TELEFONO, "Redmi 12", CHIAVE_PROVA))
+        TelefonoFinto(archivioTelefonoPer(archivio), id = ID_ALTRO_TELEFONO).use { telefono ->
+            val a = allineamento(archivio, InetSocketAddress(loopback, telefono.porta), TempiCollegamento(controlloMs = 200, primaAttesaMs = 200))
+            a.avvia()
+            fun di(id: String) = a.stato().telefoni.firstOrNull { it.id == id }
+            assertTrue(aspetta(10_000) { (di(ID_ALTRO_TELEFONO)?.giri ?: 0) >= 1 && di(ID_TELEFONO)?.ultimoErrore == "non_abbinato" })
+            assertEquals(0, di(ID_TELEFONO)!!.giri)
+            a.close()
+        }
+        // Il telefono sbagliato all'indirizzo non toglie niente.
+        assertNotNull(archivio.trova(ID_TELEFONO))
+        assertNotNull(archivio.trova(ID_ALTRO_TELEFONO))
+    }
+
+    @Test fun rifiutiNonFirmatiNonTolgonoLAbbinamento() {
+        // Prima della prova chiunque sulla rete può rispondere così: è solo uno stato da mostrare, e il PC riprova.
+        val casi = listOf("sconosciuto" to "non_abbinato", "versione" to "versione", "occupato" to "occupato", "gia" to "id_gia_abbinato")
+        for ((parola, motivo) in casi) {
+            val cartella = cartelle.newFolder()
+            val archivio = archivioPcAbbinato(cartella)
+            RifiutoFinto(parola).use { rifiuto ->
+                val a = allineamento(archivio, InetSocketAddress(loopback, rifiuto.porta), TempiCollegamento(primaAttesaMs = 100))
+                a.avvia()
+                assertTrue(parola, aspetta(5_000) { rifiuto.rifiuti.get() >= 3 })
+                val stato = a.stato().telefoni.single()
+                assertEquals(parola, motivo, stato.ultimoErrore)
+                assertEquals(parola, 0, stato.giri)
+                a.close()
+            }
+            assertNotNull(parola, archivio.trova(ID_TELEFONO))
+            assertNotNull(parola, ArchivioAbbinamentiPc(cartella, CassaforteFinta).trova(ID_TELEFONO))
+        }
+    }
+
+    /** Manda blocchi da 4 MB che non si comprimono, senza aspettare risposte: con un telefono che non legge la scrittura si blocca. */
+    private class MotoreCheScriveTanto : MotoreSessione {
+        private val dati = JsonPrimitive(Base64.getEncoder().encodeToString(Random(1).nextBytes(3 * 1024 * 1024)))
+        val mandati = AtomicInteger()
+
+        override suspend fun giro(conversazione: ConversazioneTelefono, arrivato: MessaggioAllineamento?) {
+            repeat(BLOCCHI) {
+                conversazione.invia(MessaggioAllineamento(MessaggioAllineamento.BLOCCO, dati))
+                mandati.incrementAndGet()
+            }
+            conversazione.ricevi()
+        }
+
+        override fun impronta() = "tanto"
+
+        companion object {
+            const val BLOCCHI = 30
         }
     }
 
