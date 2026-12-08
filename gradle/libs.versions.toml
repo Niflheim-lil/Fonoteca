@@ -38,6 +38,9 @@ jna = "5.14.0"
 # Solo sul PC (fase 3, X3): la finestra di accesso a YouTube Music di Brotify (strada B, WebView2 di Windows) con SWT per
 # Windows (EPL 2.0), nel pacchetto con la sua licenza. L'APK non la porta.
 swt = "3.135.0"
+# Fase 5 (Z5): abbinamento e sessioni fra telefono e PC con l'API leggera di Bouncy Castle (J-PAKE classico, ECDH
+# P-256, HKDF), nessun provider registrato. Licenza Bouncy Castle (testo MIT). Nel comune: arriva nell'APK e nel PC.
+bouncycastle = "1.87"
 
 [libraries]
 newpipe-extractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipeExtractor" }
@@ -91,6 +94,7 @@ swt-win32 = { module = "org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64"
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 # DPAPI di Windows per la chiave dell'account di YouTube Music sul PC (fase 3, X2): la stessa versione di JNA.
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

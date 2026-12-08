@@ -262,7 +262,9 @@ compose.desktop {
             // (un modulo che manca si vede solo eseguendo Brotify.exe: prova di fumo sull'exe): java.desktop e
             // java.logging (li mette anche il plugin), jdk.crypto.ec per le connessioni HTTPS moderne (curve
             // ellittiche), java.naming, jdk.localedata per date e numeri in italiano e jdk.accessibility per i lettori
-            // di schermo, come con il JDK intero di installDist. java.sql non serve (nessun jar lo usa).
+            // di schermo, come con il JDK intero di installDist. java.sql non serve: suggestRuntimeModules lo propone
+            // per Bouncy Castle (il suo module-info e x509.util.LDAPStoreHelper), ma l'API leggera che Brotify usa per
+            // l'allineamento non lo tocca (prova Z0b: la sonda gira sul Java ridotto senza java.sql).
             modules(
                 "java.desktop", "java.logging", "java.instrument", "java.management", "java.net.http", "java.naming",
                 "jdk.dynalink", "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata", "jdk.accessibility",

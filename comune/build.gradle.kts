@@ -58,6 +58,9 @@ kotlin {
             // androidx.lifecycle 2.11.1 dell'app, che ha anche la variante per il PC.
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.lifecycle.runtime.compose)
+            // L'allineamento fra telefono e PC (pacchetto allineamento): J-PAKE, ECDH e HKDF dall'API leggera di Bouncy
+            // Castle, stesso codice sui due lati; nessun provider registrato. AES-GCM e HMAC restano della piattaforma.
+            implementation(libs.bouncycastle.bcprov)
         }
         androidMain.dependencies {
             // Il delegato preferencesDataStore, che sul telefono tiene un solo DataStore delle impostazioni per processo.

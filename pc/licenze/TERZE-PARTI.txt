@@ -108,6 +108,11 @@ nanojson (la copia di TeamNewPipe del progetto di mmastrac), licenza Apache 2.0 
   Legge i dati in formato JSON per NewPipe Extractor. Sorgente: https://github.com/TeamNewPipe/nanojson
   (originale: https://github.com/mmastrac/nanojson)
 
+Bouncy Castle (bcprov-jdk18on, versione 1.87), licenza Bouncy Castle, che è la licenza MIT (testo: MIT.txt)
+  Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.
+  L'abbinamento dei dispositivi con il codice di 6 cifre e la cifratura dei loro collegamenti; Brotify usa solo la
+  sua parte leggera, senza modificarla. Sorgente: https://github.com/bcgit/bc-java
+
 JSR 305 (jsr305, annotazioni per Java), licenza BSD a 3 clausole nei sorgenti (testo: BSD-3-Clausole.txt);
 il suo pacchetto Maven dichiara la Apache 2.0 (testo: Apache-2.0.txt)
   Copyright (c) 2007-2009, JSR305 expert group

@@ -85,6 +85,8 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        // I testi dei certificati X.509 di Bouncy Castle (circa 15 KB): l'allineamento usa solo l'API leggera.
+        resources.excludes += "org/bouncycastle/x509/CertPathReviewerMessages*.properties"
     }
 }
 
