@@ -1,48 +1,82 @@
 Programmi di terzi che Brotify usa e distribuisce
-Questi sono i programmi e le librerie di altri autori che porta con sé, con la
-loro licenza. I testi completi delle licenze stanno in questa stessa cartella: LGPL-3.0.txt, GPL-3.0.txt,
-MPL-2.0.txt, Apache-2.0.txt, MIT.txt e BSD-3-Clausole.txt. I caratteri hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt).
+Questi sono i programmi e le librerie di altri autori che porta con sé, con la loro licenza e chi ne detiene i
+diritti. I testi completi delle licenze stanno in questa stessa cartella: LGPL-3.0.txt, GPL-3.0.txt, MPL-2.0.txt,
+Apache-2.0.txt, MIT.txt e BSD-3-Clausole.txt (gli ultimi due con le righe di copyright di ogni libreria). I caratteri
+hanno il loro file a parte (CARATTERI.txt e OFL-Oxanium.txt) e le loro righe di copyright in fondo a questo elenco.
 
-FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 (testo: LGPL-3.0.txt)
+FFmpeg (ffmpeg.exe e le sue librerie), licenza LGPL versione 3 o successiva (testo: LGPL-3.0.txt)
+  Copyright (c) 2000-2026 the FFmpeg developers
   Decodifica e fa suonare i brani. Si usa la compilazione per Windows del progetto bytedeco (JavaCV), versione 8.1.2.
   Il codice sorgente e le istruzioni per ricostruirla: https://github.com/bytedeco/javacpp-presets (cartella ffmpeg)
   e https://ffmpeg.org/download.html. Brotify lo avvia come programma separato e non lo modifica.
+  Questa compilazione porta dentro le sue librerie LAME, Speex, opencore-amr, VisualOn AMR-WB, OpenSSL, OpenH264,
+  libvpx, FreeType, HarfBuzz, Opus, libxml2, SRT, libwebp, libaom, SVT-AV1, zimg, Intel Media SDK e zlib, con le
+  licenze dei loro progetti.
+  Nello stesso pacchetto del progetto bytedeco ci sono anche:
+  libwinpthread-1.dll (winpthreads di MinGW-w64), licenza MIT, Copyright (c) 2011 mingw-w64 project, e in parte
+  BSD a 3 clausole, (C) 2010 Lockless Inc. (testi: MIT.txt e BSD-3-Clausole.txt).
+  Le DLL di collegamento jni*.dll di JavaCPP Presets (Samuel Audet), licenza Apache 2.0 (testo: Apache-2.0.txt).
 
-NewPipe Extractor, licenza GPL versione 3 (testo: GPL-3.0.txt)
+NewPipe Extractor (Team NewPipe e collaboratori), licenza GPL versione 3 o successiva (testo: GPL-3.0.txt)
   Trova i brani e i loro indirizzi su YouTube e SoundCloud. Sorgente: https://github.com/TeamNewPipe/NewPipeExtractor
 
-SMTCAdapter.dll ricompilata da sorgente MIT: SMTCAdapter.cpp di JavaMediaTransportControls (JMTC 0.0.3, di Selemba),
+SMTCAdapter.dll ricompilata da sorgente MIT: SMTCAdapter.cpp di JavaMediaTransportControls (JMTC 0.0.3),
 licenza MIT (testo: MIT.txt)
+  Copyright (c) 2023 Selemba
   Collega Brotify ai controlli multimediali di Windows (riquadro del volume e tasti della tastiera). Brotify la
   costruisce dal sorgente con piccole modifiche (errori catturati, esito dell'avvio), nella cartella pc/nativo/smtc
   del suo repository. Sorgente originale: https://github.com/Selemba1000/JavaMediaTransportControls
 
-JNA (Java Native Access), licenza Apache 2.0 (testo: Apache-2.0.txt)
+JNA e JNA Platform (Java Native Access, di Timothy Wall, Matthias Bläsing e collaboratori), licenza a scelta LGPL 2.1
+o successiva oppure Apache 2.0: Brotify sceglie la Apache 2.0 (testo: Apache-2.0.txt)
   Chiama le funzioni di Windows dal programma. Sorgente: https://github.com/java-native-access/jna
 
-Compose Multiplatform e Skiko (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+Compose Multiplatform e Skiko (JetBrains, con il codice Compose di The Android Open Source Project),
+licenza Apache 2.0 (testo: Apache-2.0.txt)
   Disegnano la finestra. Sorgente: https://github.com/JetBrains/compose-multiplatform e https://github.com/JetBrains/skiko
 
-OkHttp (Square), Coil, kotlinx.coroutines e kotlinx.serialization, librerie AndroidX di Room, DataStore e ciclo di vita,
-licenza Apache 2.0 (testo: Apache-2.0.txt)
-  Rete, copertine, lavoro in parallelo, lettura dei dati e raccolta dei brani.
+Librerie AndroidX (The Android Open Source Project): Room, SQLite, DataStore, ciclo di vita, ViewModel, SavedState,
+NavigationEvent, Collection, Annotation, Arch Core e Graphics Shapes, licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Lettura e scrittura dei dati, impostazioni e stato delle schermate. Sorgente: https://android.googlesource.com/platform/frameworks/support
 
-Kotlin e la sua libreria standard (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+OkHttp e Okio (Square, Inc.), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Le richieste di rete. Sorgente: https://github.com/square/okhttp e https://github.com/square/okio
 
-Rhino (Mozilla), licenza Mozilla Public License 2.0 (testo: MPL-2.0.txt)
+Coil (Coil Contributors), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Le copertine. Sorgente: https://github.com/coil-kt/coil
+
+Kotlin e la sua libreria standard, kotlinx.coroutines, kotlinx.serialization, kotlinx-datetime, atomicfu,
+JetBrains Annotations e JBR API (JetBrains), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Il linguaggio, il lavoro in parallelo, la lettura dei dati e le date. Sorgente: https://github.com/JetBrains e
+  https://github.com/Kotlin
+
+Reorderable (Calvin Liang), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Spostare le righe trascinandole. Sorgente: https://github.com/Calvin-LL/Reorderable
+
+JSpecify (il progetto JSpecify), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Annotazioni usate da alcune librerie; non fanno nulla a programma acceso. Sorgente: https://github.com/jspecify/jspecify
+
+Rhino (The Mozilla Foundation), licenza Mozilla Public License 2.0 (testo: MPL-2.0.txt)
   Esegue i piccoli programmi JavaScript che NewPipe Extractor usa per leggere YouTube. Brotify lo usa senza modificarlo.
   Il codice sorgente di Rhino, che resta disponibile sotto la stessa licenza: https://github.com/mozilla/rhino
 
-Protocol Buffers (protobuf-javalite, Google), licenza BSD a 3 clausole (testo e copyright: BSD-3-Clausole.txt)
+Protocol Buffers (protobuf-javalite, e la sua copia dentro DataStore), licenza BSD a 3 clausole
+(testo: BSD-3-Clausole.txt)
+  Copyright 2008 Google Inc.
   Lo usa DataStore per salvare le impostazioni. Sorgente: https://github.com/protocolbuffers/protobuf
 
-jsoup (Jonathan Hedley), licenza MIT (testo e copyright: MIT.txt)
+jsoup, licenza MIT (testo: MIT.txt)
+  Copyright (c) 2009-2026 Jonathan Hedley
   Legge le pagine web per NewPipe Extractor. Sorgente: https://github.com/jhy/jsoup
 
-nanojson (Mike Mastracci, con la copia di TeamNewPipe), licenza MIT o Apache 2.0, a scelta (Apache-2.0.txt)
-  Legge i dati in formato JSON per NewPipe Extractor. Sorgente: https://github.com/mmastrac/nanojson
+nanojson (la copia di TeamNewPipe del progetto di mmastrac), licenza Apache 2.0 (testo: Apache-2.0.txt)
+  Copyright 2011 The nanojson Authors
+  Legge i dati in formato JSON per NewPipe Extractor. Sorgente: https://github.com/TeamNewPipe/nanojson
+  (originale: https://github.com/mmastrac/nanojson)
 
-JSR 305 (jsr305, annotazioni per Java), licenza BSD a 3 clausole (testo e copyright: BSD-3-Clausole.txt)
+JSR 305 (jsr305, annotazioni per Java), licenza BSD a 3 clausole nei sorgenti (testo: BSD-3-Clausole.txt);
+il suo pacchetto Maven dichiara la Apache 2.0 (testo: Apache-2.0.txt)
+  Copyright (c) 2007-2009, JSR305 expert group
   Annotazioni usate da alcune librerie; non fa nulla a programma acceso.
 
 SQLite, di pubblico dominio (nessuna licenza da riportare)
@@ -51,3 +85,12 @@ SQLite, di pubblico dominio (nessuna licenza da riportare)
 Java (OpenJDK, distribuzione Eclipse Temurin), licenza GPL versione 2 con eccezione Classpath
   Il pacchetto per Windows include una copia ridotta di Java: i suoi avvisi di licenza stanno nella cartella legal
   dentro la cartella runtime del programma.
+
+Caratteri, tutti con licenza SIL Open Font License 1.1 (testo: OFL-Oxanium.txt)
+  Oxanium: Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
+  Chakra Petch: Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)
+  Silkscreen: Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
+  VT323: Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
+  IBM Plex Sans Condensed: Copyright 2019 IBM Corp. All rights reserved.
+  Archivo: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+  JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)

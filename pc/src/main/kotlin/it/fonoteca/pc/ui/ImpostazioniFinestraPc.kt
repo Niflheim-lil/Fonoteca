@@ -74,7 +74,7 @@ object LicenzeCaratteri {
 
 /**
  * L'elenco dei programmi di terzi con la loro licenza (FFmpeg, NewPipe Extractor, SMTCAdapter.dll, JNA, Compose...),
- * dal file TERZE-PARTI.txt: i testi completi (LGPL v3, GPL v3, Apache 2.0, MIT) stanno nella cartella licenze del
+ * dal file TERZE-PARTI.txt: i testi completi (LGPL v3, GPL v3, MPL 2.0, Apache 2.0, MIT, BSD) stanno nella cartella licenze del
  * pacchetto.
  */
 object LicenzeTerzeParti {

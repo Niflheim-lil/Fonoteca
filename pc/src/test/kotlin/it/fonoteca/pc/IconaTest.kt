@@ -62,7 +62,14 @@ class IconaTest {
         assertTrue("Mozilla Public License Version 2.0" in File(cartella, "MPL-2.0.txt").readText())
         assertTrue("Redistributions in binary form" in File(cartella, "BSD-3-Clausole.txt").readText())
         val elenco = File(cartella, "TERZE-PARTI.txt").readText()
-        listOf("Rhino", "protobuf-javalite", "jsoup", "nanojson", "jsr305").forEach { assertTrue("$it manca in TERZE-PARTI.txt", it in elenco) }
+        listOf("Rhino", "protobuf-javalite", "jsoup", "nanojson", "jsr305", "libwinpthread-1.dll", "Reorderable", "JSpecify")
+            .forEach { assertTrue("$it manca in TERZE-PARTI.txt", it in elenco) }
+        // Le righe di copyright lette dal sorgente di ogni libreria (nanojson: le intestazioni dei file della copia di
+        // TeamNewPipe, perché il suo POM e il suo jar non ne hanno).
+        listOf("Copyright 2011 The nanojson Authors", "Copyright (c) 2023 Selemba", "Copyright (c) 2000-2026 the FFmpeg developers")
+            .forEach { assertTrue("manca \"$it\" in TERZE-PARTI.txt", it in elenco) }
+        assertTrue("(C) 2010 Lockless Inc." in File(cartella, "BSD-3-Clausole.txt").readText())
+        assertTrue("Copyright (c) 2011 mingw-w64 project" in File(cartella, "MIT.txt").readText())
     }
 
     /** Le Informazioni leggono l'elenco dal jar del PC: se processResources non portasse più la cartella licenze la voce sparirebbe in silenzio. */

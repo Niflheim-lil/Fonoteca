@@ -205,7 +205,7 @@ val startScripts = tasks.register<CreateStartScripts>("startScripts") {
 // Le licenze dei caratteri (SIL OFL 1.1, clausola 2: il testo va con ogni copia dei 20 TTF che il jar del comune porta):
 // gli stessi file dell'APK, nella cartella licenze del pacchetto e nel jar del PC, da cui le Informazioni le mostrano.
 // Nei testi il nome del programma è quello dell'interfaccia. Con loro vanno le licenze dei programmi di terzi
-// (licenze/TERZE-PARTI.txt e i testi LGPL v3, GPL v3, Apache 2.0, MIT): la cartella pc/licenze, che prende anche il
+// (licenze/TERZE-PARTI.txt e i testi LGPL v3, GPL v3, MPL 2.0, Apache 2.0, MIT, BSD): la cartella pc/licenze, che prende anche il
 // plugin del pacchetto con Java incluso.
 val licenzeCaratteri = project(":app").layout.projectDirectory.dir("src/main/assets/licenze")
 val licenzeTerzeParti = layout.projectDirectory.dir("licenze")

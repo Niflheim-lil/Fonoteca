@@ -1,7 +1,8 @@
 MIT License
 
-Copyright (c) 2023 Selemba (JavaMediaTransportControls e SMTCAdapter.dll)
+Copyright (c) 2023 Selemba (SMTCAdapter.cpp di JavaMediaTransportControls, da cui è costruita SMTCAdapter.dll)
 Copyright (c) 2009-2026 Jonathan Hedley (jsoup)
+Copyright (c) 2011 mingw-w64 project (winpthreads: libwinpthread-1.dll della compilazione di FFmpeg)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
