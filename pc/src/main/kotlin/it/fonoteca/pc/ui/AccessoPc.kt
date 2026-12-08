@@ -2,6 +2,7 @@ package it.fonoteca.pc.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -133,7 +134,9 @@ fun PaginaAccessoPc(giro: GiroAccesso, incollaAperta: Boolean = false) {
         }
         // L'errore in un riquadro chiaro sopra la pagina, come sul telefono.
         (fase as? FaseAccesso.Errore)?.let { e ->
-            Box(Modifier.fillMaxSize().background(tema.colori.fondo.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
+            // Il velo consuma i clic: la pagina oscurata sotto non si può usare.
+            Box(Modifier.fillMaxSize().background(tema.colori.fondo.copy(alpha = 0.82f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}, contentAlignment = Alignment.Center) {
                 Pannello(Modifier.padding(24.dp).widthIn(max = 560.dp).fillMaxWidth()) {
                     Column(Modifier.padding(18.dp)) {
                         Text(TestiAccessoPc.NON_COMPLETATO, style = tema.stileTitolo(20.sp))
@@ -142,6 +145,7 @@ fun PaginaAccessoPc(giro: GiroAccesso, incollaAperta: Boolean = false) {
                         FlowRow(Modifier.offset(x = (-8).dp)) {
                             AzioneTesto(TestiAccessoPc.RIPROVA) { giro.riprova() }
                             if (e.finestraB) AzioneTesto(TestiAccessoPc.FINESTRA_B) { giro.apriFinestraB() }
+                            AzioneTesto(TestiAccessoPc.INCOLLA_ORA) { giro.torna(); incolla = true }
                             AzioneTesto(TestiAccessoPc.INDIETRO) { nav.indietro() }
                         }
                     }

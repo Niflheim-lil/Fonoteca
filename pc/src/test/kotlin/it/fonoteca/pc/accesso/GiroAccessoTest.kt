@@ -63,6 +63,17 @@ class GiroAccessoTest {
         StradaAccesso { diario, aperta -> volte.incrementAndGet(); aperta(dove); tappe.forEach(diario); esito }
 
     @Test
+    fun `dal riquadro di errore si torna alla pagina per incollare la chiave`() {
+        val g = giro(strada(EsitoAccesso.FinestraChiusa))
+        g.apri()
+        g.aspetta("errore") { it is FaseAccesso.Errore }
+        g.torna()
+        assertEquals(FaseAccesso.Pronta, g.fase.value)
+        g.torna()
+        assertEquals(FaseAccesso.Pronta, g.fase.value)
+    }
+
+    @Test
     fun `l'intero giro con il browser finto della X1 fino a collegato`() {
         val cartella = cartelle.newFolder("accesso")
         val processo = ProcessoFinto()

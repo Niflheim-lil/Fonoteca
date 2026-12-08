@@ -3,7 +3,9 @@ package it.fonoteca.pc.accesso
 import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -139,11 +141,12 @@ class BrowserDiAccesso(
         try {
             diario("apro l'accesso di Google con ${trovato.nome}")
             val avviato = try {
-                withContext(Dispatchers.IO) { avvia(comandoBrowser(trovato.eseguibile, profilo)) }
+                withContext(NonCancellable + Dispatchers.IO) { avvia(comandoBrowser(trovato.eseguibile, profilo)) }
             } catch (e: IOException) {
                 return EsitoAccesso.NonParte("${trovato.nome} non parte").also { diario(it.motivo) }
             }
             processo = avviato
+            currentCoroutineContext().ensureActive()
             aperto(trovato)
             val vivo = { avviato.vivo }
             val (porta, percorso) = aspettaPorta(profilo, vivo, attesaPortaMs)

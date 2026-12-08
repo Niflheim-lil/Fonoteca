@@ -6,12 +6,14 @@ import it.fonoteca.pc.ui.TestiAccessoPc
 import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Una strada dell'accesso a YouTube Music: apre la sua finestra, dice dove accedere ([aperta], con il nome del browser
@@ -71,6 +73,11 @@ class GiroAccesso(
     /** "Usa la finestra di Brotify" del riquadro di errore. */
     fun apriFinestraB() = tentativo(Strada.B, FaseAccesso.InAttesa(null)) { accedi(Strada.B) }
 
+    /** "Incolla la chiave a mano" del riquadro di errore: si torna alla pagina, dove c'è il campo. */
+    fun torna() {
+        if (_fase.value is FaseAccesso.Errore) _fase.value = FaseAccesso.Pronta
+    }
+
     /** "Riprova": la stessa strada dell'ultimo tentativo; dopo la chiave incollata torna alla pagina, con il campo. */
     fun riprova() {
         when (ultima) {
@@ -105,7 +112,9 @@ class GiroAccesso(
     /** Uscendo dalla pagina: la finestra di accesso si chiude e il diario del tentativo resta, come sul telefono. */
     fun chiudi() {
         lavoro?.cancel()
-        collegamento.salvaDiario()
+        // Durante la verifica il diario lo salva la verifica stessa, che non si interrompe: due salvataggi insieme
+        // si perderebbero una scrittura.
+        if (_fase.value !is FaseAccesso.Collego) collegamento.salvaDiario()
     }
 
     private fun tentativo(strada: Strada, inizio: FaseAccesso, blocco: suspend () -> Unit) {
@@ -143,14 +152,17 @@ class GiroAccesso(
     /** La verifica con YouTube Music, come sul telefono: "collegato" e indietro, o il motivo nel riquadro. */
     private suspend fun verifica(cookie: String, strada: Strada) {
         _fase.value = FaseAccesso.Collego
-        val motivo = collega(cookie)
-        if (motivo == null) {
-            tappa("collegato")
-            collegamento.salvaDiario()
-            _fase.value = FaseAccesso.Collegato
-        } else {
-            tappa("non collegato: $motivo")
-            errore(motivo, strada)
+        // Non si interrompe: l'account e il diario si scrivono in un colpo solo anche se chi guarda esce dalla pagina.
+        withContext(NonCancellable) {
+            val motivo = collega(cookie)
+            if (motivo == null) {
+                tappa("collegato")
+                collegamento.salvaDiario()
+                _fase.value = FaseAccesso.Collegato
+            } else {
+                tappa("non collegato: $motivo")
+                errore(motivo, strada)
+            }
         }
     }
 

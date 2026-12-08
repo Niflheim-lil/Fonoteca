@@ -5,7 +5,9 @@ import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -69,15 +71,17 @@ suspend fun accediConFinestraB(
     val profilo = nuovoProfilo(cartella)
     val avvio = ProcessBuilder(comando(profilo)).redirectError(ProcessBuilder.Redirect.DISCARD)
     avvio.environment()["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=0"
+    // L'avvio non si interrompe a metà: un processo nato senza padrone resterebbe aperto (il finally sotto lo chiude).
     val processo = try {
-        withContext(Dispatchers.IO) { avvio.start() }
+        withContext(NonCancellable + Dispatchers.IO) { avvio.start() }
     } catch (e: IOException) {
         cancellaConTentativi(profilo)
         return EsitoAccesso.NonParte("la finestra di accesso non parte").also { diario(it.motivo) }
     }
-    aperta()
     val sistema = ProcessoDiSistema(processo)
     try {
+        currentCoroutineContext().ensureActive()
+        aperta()
         return coroutineScope {
             val scaduto = AtomicBoolean(false)
             val letto = AtomicBoolean(false)

@@ -56,6 +56,7 @@ object TestiAccessoPc {
     const val NON_COMPLETATO = "Accesso non completato"
     const val RIPROVA = "Riprova"
     const val INDIETRO = "Indietro"
+    const val INCOLLA_ORA = "Incolla la chiave"
     val FINESTRA_B = "Usa la finestra di ${Marchio.NOME}"
     const val FINESTRA_CHIUSA = "La finestra di accesso si è chiusa prima che YouTube Music avesse la chiave."
     const val TEMPO_SCADUTO = "Dieci minuti senza accesso: la finestra si è chiusa da sola."
