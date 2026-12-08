@@ -172,6 +172,30 @@ class RegoleSulDatabaseTest {
     }
 
     /**
+     * L'immagine scelta a mano ha un percorso diverso su ogni dispositivo: non entra nel vocabolario, né per la
+     * playlist viva né per quella cancellata, e il testo della riga si rilegge uguale (andata e ritorno).
+     */
+    @Test fun immagineSceltaAManoNonCambiaImpronta() = runBlocking {
+        suspend fun db(nome: String, percorso: String): FonotecaDb = nuovo(nome).also { d ->
+            val viva = d.playlist().crea(PlaylistEntita(nome = "Sera", origine = "fonoteca", creataIl = 10, modificataIl = 10, copertina = percorso))
+            d.voci(viva, 1, 2)
+            val morta = d.playlist().crea(PlaylistEntita(nome = "Via", origine = "fonoteca", creataIl = 20, modificataIl = 20, copertina = percorso))
+            d.playlist().elimina(morta)
+        }
+        val a = db("telefono", "file:/data/user/0/it.fonoteca.prova/files/immagini-playlist/playlist-3-123.jpg")
+        val b = db("pc", "file:/C:/Users/x/Brotify/immagini-playlist/playlist-7-456.jpg")
+        assertEquals(vista(a.statoAllineato()), vista(b.statoAllineato()))
+        assertEquals(impronta(a.statoAllineato()), impronta(b.statoAllineato()))
+        val riga = b.allineamento().tutti().single { it.tipo == TipoElemento.PLAYLIST.codice && it.cancellato }
+        val valore = DatiPlaylist.daValore(riga.valore!!).also { assertEquals(DatiPlaylist.SCELTA_A_MANO, it.copertina) }
+        assertEquals(riga.valore, valore.comeTesto())
+        assertEquals(valore, DatiPlaylist.da(valore.comeValore()))
+        val automatica = DatiPlaylist("A", "soundcloud", true, "io", "sc:pl:1", "https://x/y.jpg", 5)
+        assertEquals(automatica, DatiPlaylist.da(automatica.comeValore()))
+        assertEquals(automatica, DatiPlaylist.daValore(automatica.comeTesto()))
+    }
+
+    /**
      * Un solo posto per il vocabolario: i file del database non scrivono a mano codici dei tipi, separatori o prefissi
      * dei codici delle playlist, li prendono da VocabolarioAllineamento.kt.
      */

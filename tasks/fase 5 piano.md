@@ -139,7 +139,7 @@ tramite un parametro nuovo con predefinito null: senza abbinamenti il telefono s
 |---|---|
 | Preferito | chiave del brano |
 | Album preferito | id dell'album |
-| Playlist | colonna nuova `uid` nella tabella `playlist`. È l'unico cambio a una tabella esistente. Importate o seguite: "ext:" più `idEsterno`. Create a mano prima dell'aggiornamento: "p:" più ora di creazione più numero della playlist. Così la copia del telefono già ripristinata sul PC (fase 2, W3) ha lo stesso codice, perché la copia conserva numero e ora di creazione. Nuove dopo l'aggiornamento: un codice a caso |
+| Playlist | colonna nuova `uid` nella tabella `playlist`. È l'unico cambio a una tabella esistente. Importate o seguite: "ext:" più `idEsterno`. Create a mano prima dell'aggiornamento: "p:" più ora di creazione più numero della playlist. Così la copia del telefono già ripristinata sul PC (fase 2, W3) ha lo stesso codice, perché la copia conserva numero e ora di creazione. Nuove dopo l'aggiornamento: "p:" più ora di creazione e numero, come quelle di prima (lo scrive l'innesco `allinea_pl_ins`); suffisso a caso solo se il codice c'è già (vedi 2.7) |
 | Brano dentro una playlist | codice della playlist più chiave del brano (se la risposta alla domanda 1 è "per brano") |
 | Ordine dei brani di una playlist | codice della playlist |
 | Ascolto | chiave del brano più ora di inizio |
@@ -178,7 +178,7 @@ transazione. O passa tutta, o il database resta com'era.
 3. I segni di tutti gli elementi che ci sono già, con le ore che il database conosce:
    - preferiti e album preferiti: `quando`;
    - playlist e loro brani: `modificataIl`;
-   - ascolti: `inizio`;
+   - ascolti: nessun segno (la tabella `ascolti` è già il registro, vedi 2.7);
    - abbinamenti: `quando`;
    - impostazioni: ora zero.
 4. Solo alla fine, gli inneschi.
@@ -262,9 +262,18 @@ Le regole (Z1) e il database (Z2) erano state scritte in parallelo, ciascuna con
     cancellazione (tolto e poi aggiunto di nuovo: l'aggiunta non lascia segno) **c'è**: è la strada che non perde
     ascolti, ed è quello che l'app mostra. Per la Z4: chi riceve applica prima i segni e poi gli ascolti nuovi
     (inseriti solo se mancano), così l'ascolto aggiunto di nuovo resta anche dall'altra parte.
-  - *Codice delle playlist nuove.* "p:" più ora di creazione e numero anche per quelle nuove (non a caso, come diceva
-    2.2): una copia vecchia ripristinata darebbe altrimenti due codici alla stessa playlist e la prima unione la
+  - *Codice delle playlist nuove.* "p:" più ora di creazione e numero anche per quelle nuove (non a caso: la tabella di
+    2.2 è stata corretta): una copia vecchia ripristinata darebbe altrimenti due codici alla stessa playlist e la prima unione la
     raddoppierebbe. Suffisso a caso solo se il codice c'è già.
+  - *Immagine scelta a mano.* Il suo indirizzo `file:` è un percorso locale, diverso su ogni dispositivo: nel
+    vocabolario (valore di `Valore.Playlist` e segno di una playlist cancellata) al posto del percorso c'è solo
+    `file:`, così due dispositivi con le stesse playlist hanno la stessa impronta. L'immagine viaggia a parte (Z4,
+    "con le immagini", come nella copia) e chi la riceve scrive il proprio percorso locale.
+  - *Segni da mandare (Z4).* Le righe di `daInviare` hanno valore null per ordini, playlist, abbinamenti, impostazioni
+    e ascolti modificati: ogni segno presente si manda col valore letto dalle tabelle, come fa `statoAllineato`
+    (ordine dalle voci, playlist da `DatiPlaylist.di(...).comeValore()`, ascolto e abbinamento da `comeValore()`,
+    impostazioni da `allinea_impostazioni`), mai come arriva dalla riga. Per salvare un segno di cancellazione ricevuto
+    o prodotto dalla prima unione: `DatiPlaylist.da(valore).comeTesto()`.
   - *Cancellazione di una playlist.* Coerente con la Z1: solo il suo segno, con nome e dati; voci e ordine restano,
     l'ordine fissato con la stessa versione.
   - *Segno d'ordine in sospeso.* Resta il limite accettato nella Z2 (l'ordine non ancora partito tiene l'ora della

@@ -186,10 +186,11 @@ object InneschiAllineamento {
         "WHERE tipo = ${VocabolarioSql.tipo(TipoElemento.ORDINE_PLAYLIST)} AND chiave = ${uidDi(riga)} AND valore IS NULL " +
         "AND numero > (SELECT inviato $DA_STATO))"
 
-    /** I dati di una playlist cancellata, come li legge [DatiPlaylist.daValore]. */
+    /** I dati di una playlist cancellata, come li legge [DatiPlaylist.daValore] (l'immagine scelta a mano senza percorso). */
     private val valorePlaylist = with(VocabolarioSql) {
         listOf("OLD.nome", "OLD.origine", "OLD.seguita", "ifnull(OLD.autore, $NULLO)", "ifnull(OLD.idEsterno, $NULLO)",
-            "ifnull(OLD.copertina, $NULLO)", "OLD.creataIl").joinToString(" || $SEPARATORE || ")
+            "CASE WHEN substr(OLD.copertina, 1, 5) = '${DatiPlaylist.SCELTA_A_MANO}' THEN '${DatiPlaylist.SCELTA_A_MANO}' " +
+                "ELSE ifnull(OLD.copertina, $NULLO) END", "OLD.creataIl").joinToString(" || $SEPARATORE || ")
     }
 
     private val COLONNE_PLAYLIST = listOf("nome", "origine", "seguita", "autore", "idEsterno", "copertina")

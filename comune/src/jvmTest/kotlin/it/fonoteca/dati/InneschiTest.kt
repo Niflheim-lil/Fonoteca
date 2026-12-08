@@ -167,7 +167,8 @@ class InneschiTest {
         assertEquals("l'ordine non ancora fissato si fissa prima della cancellazione, senza cambiare versione",
             "yt:id1${s}yt:id2${s}yt:id3", db.allineamento().segno(TipoElemento.ORDINE_PLAYLIST.codice, u)!!.valore)
         val dati = DatiPlaylist.daValore(db.allineamento().segno(TipoElemento.PLAYLIST.codice, u)!!.valore!!)
-        assertEquals(DatiPlaylist("Sera", "fonoteca", false, null, null, "file:/x.jpg", 100), dati)
+        assertEquals("l'immagine scelta a mano non porta il percorso locale",
+            DatiPlaylist("Sera", "fonoteca", false, null, null, DatiPlaylist.SCELTA_A_MANO, 100), dati)
     }
 
     @Test fun playlistEliminaDaSoundCloud() = runBlocking {

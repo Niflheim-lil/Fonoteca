@@ -84,6 +84,10 @@ data class ImpostazioniAllineate(@PrimaryKey val gruppo: String, val valore: Str
  * dati) e come li conserva il [RigaAllineamento.valore] del segno di una playlist cancellata, che servono se l'altro
  * dispositivo la riporta in vita aggiungendole un brano. Campi separati da [SEPARATORE_ALLINEAMENTO], null scritto come
  * [NULLO_ALLINEAMENTO]: lo stesso testo che scrive l'innesco allinea_pl_del (InneschiAllineamento.valorePlaylist).
+ *
+ * Un'immagine scelta a mano ([ImmaginiPlaylist.sceltaAMano]) ha un indirizzo locale, diverso su ogni dispositivo: nel
+ * vocabolario ([comeValore], [comeTesto] e l'innesco) c'è solo [SCELTA_A_MANO], così due database con le stesse
+ * playlist hanno la stessa impronta. L'immagine viaggia a parte, come nella copia, e chi la riceve scrive il suo percorso.
  */
 data class DatiPlaylist(
     val nome: String,
@@ -94,15 +98,37 @@ data class DatiPlaylist(
     val copertina: String?,
     val creataIl: Long,
 ) {
-    /** Per le regole: nome, seguita (blocco unico) e il resto in un solo testo, nello stesso formato del segno. */
-    fun comeValore(): Valore.Playlist =
-        Valore.Playlist(nome, seguita, listOf(origine, autore, idEsterno, copertina, creataIl.toString()).joinToString(SEP) { it ?: NULLO })
+    /**
+     * Per le regole: nome, seguita (blocco unico) e il resto (origine, autore, idEsterno, copertina, creazione: cinque
+     * campi) in un solo testo. L'immagine scelta a mano vale [SCELTA_A_MANO], uguale su tutti i dispositivi.
+     */
+    fun comeValore(): Valore.Playlist {
+        val c = if (ImmaginiPlaylist.sceltaAMano(copertina)) SCELTA_A_MANO else copertina
+        return Valore.Playlist(nome, seguita, listOf(origine, autore, idEsterno, c, creataIl.toString()).joinToString(SEP) { it ?: NULLO })
+    }
+
+    /** Il testo del segno di una playlist cancellata (sette campi): quello che scrive l'innesco allinea_pl_del. */
+    fun comeTesto(): String {
+        val c = if (ImmaginiPlaylist.sceltaAMano(copertina)) SCELTA_A_MANO else copertina
+        return listOf(nome, origine, if (seguita) "1" else "0", autore, idEsterno, c, creataIl.toString()).joinToString(SEP) { it ?: NULLO }
+    }
 
     companion object {
+        /** Il posto dell'indirizzo di un'immagine scelta a mano nel vocabolario: l'indirizzo vero è locale. */
+        const val SCELTA_A_MANO = "file:"
+
         private const val SEP = "$SEPARATORE_ALLINEAMENTO"
         private const val NULLO = "$NULLO_ALLINEAMENTO"
 
         fun di(p: PlaylistEntita) = DatiPlaylist(p.nome, p.origine, p.seguita, p.autore, p.idEsterno, p.copertina, p.creataIl)
+
+        /** L'inverso di [comeValore]: i dati di una playlist dal valore delle regole. */
+        fun da(valore: Valore.Playlist): DatiPlaylist {
+            val c = valore.dati.split(SEP)
+            require(c.size == 5) { "Dati di playlist con ${c.size} campi invece di 5" }
+            fun forse(s: String) = s.takeIf { it != NULLO }
+            return DatiPlaylist(valore.nome, c[0], valore.bloccoUnico, forse(c[1]), forse(c[2]), forse(c[3]), c[4].toLong())
+        }
 
         fun daValore(valore: String): DatiPlaylist {
             val c = valore.split(SEP)

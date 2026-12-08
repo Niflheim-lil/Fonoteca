@@ -78,8 +78,13 @@ data class ChiaveElemento(val tipo: TipoElemento, val chiave: String)
  *   altrimenti un terzo dispositivo che chiede "le novità dal numero N" non lo riceverebbe (catena telefono-PC-telefono);
  * - prima di applicare si porta l'orologio oltre tutte le versioni ricevute ([Orologio.dopo]): una modifica fatta dopo
  *   aver ricevuto vince sempre;
- * - le novità di un dispositivo sono i suoi segni (AllineamentoDao.daInviare, con il valore dell'ordine letto dalle voci
- *   se è null) più i suoi ascolti nuovi (ascoltiDopo); chi riceve applica **prima i segni e poi gli ascolti nuovi**,
+ * - le novità di un dispositivo sono i suoi segni (AllineamentoDao.daInviare) più i suoi ascolti nuovi (ascoltiDopo).
+ *   Le righe di daInviare hanno valore null per ordini, playlist, abbinamenti, impostazioni e ascolti modificati: ogni
+ *   segno presente si manda col valore letto dalle tabelle, come fa statoAllineato (ordine dalle voci, playlist da
+ *   DatiPlaylist.comeValore, ascolto e abbinamento da comeValore, impostazioni da allinea_impostazioni), mai null.
+ *   Un segno di cancellazione di playlist ricevuto o prodotto dalla prima unione si salva con DatiPlaylist.da(valore)
+ *   .comeTesto(). L'immagine scelta a mano ha nel valore solo "file:": viaggia a parte e chi la riceve scrive il suo
+ *   percorso. Chi riceve applica **prima i segni e poi gli ascolti nuovi**,
  *   inserendo un ascolto solo se manca (brano e inizio): così un ascolto aggiunto di nuovo dopo una cancellazione resta,
  *   come sul dispositivo che lo manda;
  * - le tabelle vere devono mostrare la [vista] dei segni; un blocco può portare le voci di una playlist prima della
