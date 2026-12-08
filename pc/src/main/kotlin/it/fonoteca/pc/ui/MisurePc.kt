@@ -8,6 +8,9 @@ import it.fonoteca.ui.numeroColonne
 /** Larghezza minima di una colonna degli elenchi che si affiancano (risultati, album, playlist, consigliati). */
 private val COLONNA_MINIMA: Dp = 440.dp
 
+/** Sotto questa larghezza del contenuto la tabella dei brani perde la colonna Album (decisione del 08/12: titolo e artista respirano). */
+internal val LARGHEZZA_MINIMA_ALBUM: Dp = 520.dp
+
 /** Il massimo di colonne affiancate: oltre, le righe diventano troppo corte. */
 private const val COLONNE_MASSIME = 3
 
@@ -31,19 +34,20 @@ fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista
 
 /**
  * Le misure delle schermate comuni sul PC (layout del 26/11), per un contenuto largo [larghezza] dp: righe dei brani da
- * 52 dp (56 nella colonna stretta) con la copertina da 40, colonne affiancate dove c'è posto, carte della Home e degli
+ * 56 dp con la copertina da 40, colonne affiancate dove c'è posto, carte della Home e degli
  * album più grandi dallo schermo largo. La [tabella] la decide la larghezza della finestra ([Disposizione.tabella]), non
- * quella del contenuto. Il pannello ha la sua larghezza (340 dp): righe da 52, mai tabella né colonne.
+ * quella del contenuto, che decide solo se la tabella ha la colonna Album ([LARGHEZZA_MINIMA_ALBUM]). Il pannello ha la
+ * sua larghezza (340 dp): righe da 56, mai tabella né colonne.
  */
 fun misureElencoPc(fascia: LayoutFinestra, larghezza: Dp, tabella: Boolean = false): MisureElenco {
-    val stretta = fascia == LayoutFinestra.COLONNA || fascia == LayoutFinestra.STRISCIA
     val largo = fascia == LayoutFinestra.LARGO
     return MisureElenco(
-        altezzaRiga = if (stretta) 56.dp else 52.dp,
+        altezzaRiga = 56.dp,
         copertinaRiga = 40.dp,
         copertinaTabella = 36.dp,
         copertinaCoda = 40.dp,
         tabella = tabella,
+        colonnaAlbum = larghezza >= LARGHEZZA_MINIMA_ALBUM,
         colonne = numeroColonne(larghezza, COLONNA_MINIMA, COLONNE_MASSIME),
         cartaBrano = if (largo) 152.dp else 128.dp,
         cartaAlbum = if (largo) 156.dp else 132.dp,

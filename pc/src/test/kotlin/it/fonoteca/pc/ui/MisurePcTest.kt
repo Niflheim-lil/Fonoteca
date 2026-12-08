@@ -13,13 +13,22 @@ import org.junit.Test
 
 /** Le misure del PC per le schermate comuni: righe, tabella, colonne, carte e la larghezza che il contenuto ha davvero. */
 class MisurePcTest {
-    @Test fun righeDa52ECopertinaDa40ENellaColonna56() {
-        for (f in listOf(ICONE, BARRA, LARGO)) {
+    @Test fun righeDa56ECopertinaDa40InOgniDisposizione() {
+        for (f in listOf(ICONE, BARRA, LARGO, COLONNA, STRISCIA)) {
             val m = misureElencoPc(f, 700.dp)
-            assertEquals("$f", 52.dp, m.altezzaRiga)
+            assertEquals("$f", 56.dp, m.altezzaRiga)
             assertEquals(40.dp, m.copertinaRiga)
         }
-        for (f in listOf(COLONNA, STRISCIA)) assertEquals("$f", 56.dp, misureElencoPc(f, 500.dp).altezzaRiga)
+    }
+
+    @Test fun laColonnaAlbumSparisceSottoLaSogliaDi520() {
+        assertFalse(misureElencoPc(ICONE, 519.dp, tabella = true).colonnaAlbum)
+        assertTrue(misureElencoPc(ICONE, 520.dp, tabella = true).colonnaAlbum)
+        assertEquals(520.dp, LARGHEZZA_MINIMA_ALBUM)
+        // Finestra da 880 con il pannello aperto: il contenuto è di circa 452 dp, niente Album; a pannello chiuso sì.
+        val d = disposizione(880f, 800f)
+        assertFalse(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true) - 14.dp, d.tabella).colonnaAlbum)
+        assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, false), d.tabella).colonnaAlbum)
     }
 
     @Test fun colonneSecondoLaLarghezzaDelContenutoETabellaDaChiLaDecide() {
@@ -34,7 +43,7 @@ class MisurePcTest {
         val m = misureElencoPc(LARGO, MisureFinestra.PANNELLO)
         assertFalse(m.tabella)
         assertEquals(1, m.colonne)
-        assertEquals(52.dp, m.altezzaRiga)
+        assertEquals(56.dp, m.altezzaRiga)
         assertEquals(40.dp, m.copertinaCoda)
     }
 

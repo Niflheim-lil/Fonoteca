@@ -132,6 +132,7 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
 internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina: String?) {
     val r = LocalRiproduzione.current
     val tabella = LocalMisureElenco.current.tabella
+    val conAlbum = LocalMisureElenco.current.colonnaAlbum
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
@@ -143,11 +144,11 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina:
             }
         }
         item { AvanzamentoScaricamento(brani) }
-        if (tabella) item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conCopertina = true) } }
+        if (tabella) item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conAlbum = conAlbum, conCopertina = true) } }
         itemsIndexed(brani, key = { i, b -> "$i${b.id}" }) { i, b ->
             Box(Modifier.padding(horizontal = 16.dp)) {
                 RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                    numero = if (tabella) i + 1 else null, album = if (tabella) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+                    numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
             }
         }
     }

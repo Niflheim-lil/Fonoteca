@@ -140,11 +140,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                         Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
                         it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
                     } }
-                    if (misure.tabella) item { IntestazioneTabella(conCopertina = true) }
+                    if (misure.tabella) item { IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true) }
                     itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
                         val b = brani[i]
                         RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                            numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella) b.album.orEmpty() else null, inTabella = misure.tabella) { r?.suona(brani, i) }
+                            numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella && misure.colonnaAlbum) b.album.orEmpty() else null, inTabella = misure.tabella) { r?.suona(brani, i) }
                     }
                 }
                 if (albumPreferiti.isNotEmpty()) {
@@ -350,6 +350,7 @@ fun PaginaPlaylistLocale(id: Long) {
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val tabella = LocalMisureElenco.current.tabella
+    val conAlbum = LocalMisureElenco.current.colonnaAlbum
     val pl by app.db.playlistViste().playlist(id).collectAsState(initial = null)
     val entita by app.db.playlistViste().brani(id).collectAsState(initial = emptyList())
     var lista by remember(entita) { mutableStateOf(entita) }
@@ -403,7 +404,7 @@ fun PaginaPlaylistLocale(id: Long) {
                 }
                 // Nello stesso elemento dei comandi: gli indici dei brani, che il riordino conta, non cambiano. Dopo il menu ⋯
                 // della riga hanno posto i tasti Togli (48 dp) e Trascina (44 dp).
-                if (tabella && brani.isNotEmpty()) IntestazioneTabella(conCopertina = true, codaExtra = 92.dp)
+                if (tabella && brani.isNotEmpty()) IntestazioneTabella(conAlbum = conAlbum, conCopertina = true, codaExtra = 92.dp)
             }
         }
         if (brani.isEmpty()) item { Text("Playlist vuota: aggiungi brani dal menu ⋯ di qualunque brano.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
@@ -414,7 +415,7 @@ fun PaginaPlaylistLocale(id: Long) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                            numero = if (tabella) i + 1 else null, album = if (tabella) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+                            numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
                     }
                     TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
                         app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)

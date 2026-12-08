@@ -40,6 +40,8 @@ data class MisureElenco(
     val copertinaCoda: Dp = 44.dp,
     /** Brani in forma di tabella (numero, titolo e artista, album, durata) con la sua intestazione. */
     val tabella: Boolean = false,
+    /** Con la tabella, se ha la colonna Album: il PC la toglie quando il contenuto è stretto, titolo e artista prendono il posto. */
+    val colonnaAlbum: Boolean = true,
     /** Colonne degli elenchi che si possono affiancare (risultati, album, playlist, consigliati). */
     val colonne: Int = 1,
     /** I lati delle carte della Home, degli album in fila e delle raccolte; il mosaico di una raccolta è la metà. */
