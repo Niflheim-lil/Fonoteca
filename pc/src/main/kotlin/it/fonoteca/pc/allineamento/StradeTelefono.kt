@@ -97,6 +97,8 @@ class TempiCollegamento(
     val connessioneGatewayMs: Long = 2_000,
     /** Per ogni risposta del telefono durante un giro. */
     val rispostaMs: Long = 5_000,
+    /** Per la risposta all'ultimo blocco del PC: il telefono la manda dopo aver applicato tutti i blocchi. */
+    val applicazioneMs: Long = 120_000,
     /** Per mandare un messaggio: oltre, il telefono non legge più e il collegamento si chiude. */
     val invioMs: Long = 30_000,
     /** Fra un giro e l'altro quando nessuno ha niente da dire: il controllo che il telefono c'è ancora. */

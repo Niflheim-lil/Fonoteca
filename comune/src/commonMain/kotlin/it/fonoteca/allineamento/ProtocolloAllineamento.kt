@@ -29,6 +29,13 @@ object ProtocolloAllineamento {
      */
     const val LIMITE_MESSAGGIO_NON_BLOCCO = 64 * 1024
 
+    /**
+     * Quanti valori JSON può avere un messaggio (contati sui byte prima di decodificarlo, [valoriEntro]): l'albero in
+     * memoria resta di qualche decina di MB anche su un telefono con Android 8. Un blocco vero del motore ne ha molti
+     * meno: il motore lo compone sotto questo tetto.
+     */
+    const val LIMITE_VALORI = 200_000
+
     /** Prima della prova reciproca i messaggi sono piccoli (J-PAKE circa 2 KB): chi non è abbinato non fa allocare di più. */
     const val LIMITE_APERTURA = 64 * 1024
 

@@ -21,8 +21,15 @@ import kotlinx.coroutines.flow.map
  * Impostazioni dell'app salvate sul dispositivo (telefono o PC). Valori sconosciuti (per esempio da versioni future) tornano al predefinito.
  * Il DataStore arriva da fuori, uno solo per file: su Android Preferenze(context), sul PC Preferenze(archivioPreferenzePc(file)).
  * Nomi e tipi delle chiavi non cambiano mai, altrimenti chi aggiorna perde le impostazioni in silenzio.
+ *
+ * [allinea] (fase 5, piano 2.1): chi lo passa riceve il testo di un gruppo allineato ([GruppiImpostazioni]) a ogni
+ * salvataggio di Aspetto, dell'audio e del modo della radio, e lo scrive in `allinea_impostazioni` (dove l'innesco
+ * lascia il segno). Null, il predefinito: nessun segno, tutto come prima della fase 5.
  */
-class Preferenze(private val ds: DataStore<Preferences>) {
+class Preferenze(
+    private val ds: DataStore<Preferences>,
+    private val allinea: (suspend (gruppo: String, valore: String) -> Unit)? = null,
+) {
 
     private object K {
         val modo = stringPreferencesKey("aspetto_modo")
@@ -56,6 +63,7 @@ class Preferenze(private val ds: DataStore<Preferences>) {
             imp.perFascia.forEach { (f, t) -> p[K.fascia(f)] = t.name }
             p[K.riduci] = imp.riduciAnimazioni
         }
+        allinea?.invoke(GruppiImpostazioni.ASPETTO, GruppiImpostazioni.aspetto(imp))
     }
 
     /** Conta un'apertura dell'app e restituisce quante ce n'erano prima di questa. */
@@ -86,10 +94,13 @@ class Preferenze(private val ds: DataStore<Preferences>) {
             precarica = p[A.precarica].enumO(Precarica.WIFI),
         )
     }
-    suspend fun salvaAudio(a: ImpostazioniAudio) = ds.edit { p ->
-        p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
-        p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
-        p[A.precarica] = a.precarica.name
+    suspend fun salvaAudio(a: ImpostazioniAudio) {
+        ds.edit { p ->
+            p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
+            p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
+            p[A.precarica] = a.precarica.name
+        }
+        allinea?.invoke(GruppiImpostazioni.AUDIO, GruppiImpostazioni.audio(a))
     }
 
     // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
@@ -100,7 +111,47 @@ class Preferenze(private val ds: DataStore<Preferences>) {
 
     private val kModoRadio = stringPreferencesKey("coda_modo_radio")
     val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }
-    suspend fun salvaModoRadio(m: ModoRadio) { ds.edit { p -> p[kModoRadio] = m.name } }
+    suspend fun salvaModoRadio(m: ModoRadio) {
+        ds.edit { p -> p[kModoRadio] = m.name }
+        allinea?.invoke(GruppiImpostazioni.RADIO, GruppiImpostazioni.radio(m))
+    }
+
+    /** Il testo di adesso del gruppo allineato [gruppo] ([GruppiImpostazioni]); null se il gruppo non esiste. */
+    suspend fun valoreAllineato(gruppo: String): String? = when (gruppo) {
+        GruppiImpostazioni.ASPETTO -> GruppiImpostazioni.aspetto(aspetto.first())
+        GruppiImpostazioni.AUDIO -> GruppiImpostazioni.audio(audio.first())
+        GruppiImpostazioni.RADIO -> GruppiImpostazioni.radio(modoRadio.first())
+        else -> null
+    }
+
+    /**
+     * Scrive il gruppo arrivato dall'altro dispositivo (motore dell'allineamento) senza passare da [allinea]: il segno
+     * l'ha già scritto il motore, con la versione di chi l'ha cambiato. Un testo che non si legge non cambia niente;
+     * valori sconosciuti (di una versione più nuova) tornano al predefinito alla lettura, come sempre.
+     */
+    suspend fun applicaAllineato(gruppo: String, valore: String) {
+        fun <T> leggi(s: kotlinx.serialization.KSerializer<T>): T? = try {
+            GruppiImpostazioni.json.decodeFromString(s, valore)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        when (gruppo) {
+            GruppiImpostazioni.ASPETTO -> leggi(GruppiImpostazioni.Aspetto.serializer())?.let { a ->
+                ds.edit { p ->
+                    p[K.modo] = a.modo
+                    p[K.temaFisso] = a.temaFisso
+                    p[K.inRotazione] = a.inRotazione.toSet()
+                    p[K.tipo] = a.tipo
+                    Fascia.entries.forEach { f -> a.perFascia[f.name]?.let { p[K.fascia(f)] = it } }
+                    p[K.riduci] = a.riduciAnimazioni
+                }
+            }
+            GruppiImpostazioni.AUDIO -> leggi(GruppiImpostazioni.Audio.serializer())?.let { a ->
+                ds.edit { p -> p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi }
+            }
+            GruppiImpostazioni.RADIO -> leggi(GruppiImpostazioni.Radio.serializer())?.let { r -> ds.edit { p -> p[kModoRadio] = r.modo } }
+        }
+    }
 
     private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")
     private val kPosizioneCoda = longPreferencesKey("coda_posizione_ms")

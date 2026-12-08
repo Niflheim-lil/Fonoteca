@@ -66,9 +66,9 @@ class AllineamentoPc internal constructor(
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
     private val connetti: (Socket, InetSocketAddress, Int) -> Unit = { s, a, ms -> s.connect(a, ms) },
 ) : AutoCloseable {
-    /** Brotify sul PC: archivio nella [cartella] dei dati, ricerca di Windows, motore finto finché non c'è la Z4. */
-    constructor(cartella: File) : this(
-        ArchivioAbbinamentiPc(cartella), MotoreFinto(), RicercaDnsSd::crea, ::gatewayDelPc, indirizzoFisso(cartella), TempiCollegamento(),
+    /** Brotify sul PC: archivio nella [cartella] dei dati, ricerca di Windows, il [motore] del database del PC. */
+    constructor(cartella: File, motore: MotoreSessione) : this(
+        ArchivioAbbinamentiPc(cartella), motore, RicercaDnsSd::crea, ::gatewayDelPc, indirizzoFisso(cartella), TempiCollegamento(),
     )
 
     private val ambito = CoroutineScope(SupervisorJob() + dispatcherIo)

@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
 import it.fonoteca.allineamento.NULLO_ALLINEAMENTO
 import it.fonoteca.allineamento.SEPARATORE_ALLINEAMENTO
 import it.fonoteca.allineamento.TipoElemento
@@ -198,6 +200,49 @@ interface AllineamentoDao {
     suspend fun fissaOrdini() {
         val ordine = TipoElemento.ORDINE_PLAYLIST.codice
         for (uid in senzaValore(ordine)) scriviValore(ordine, uid, testoOrdine(braniInOrdine(uid)))
+    }
+
+    // ---- Motore dell'allineamento (fetta Z4): nessuna tabella nuova, solo letture e scritture di quelle che ci sono.
+
+    /** L'orologio ibrido portato almeno a [ora] (versioni ricevute, piano 2.3): una modifica fatta dopo vince sempre. */
+    @Query("UPDATE allinea_stato SET orologio = max(orologio, :ora) WHERE id = 1") suspend fun portaOrologio(ora: Long)
+
+    @Query("SELECT * FROM allinea_dispositivi WHERE id = :id") suspend fun dispositivo(id: String): DispositivoAllineato?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun aggiungiDispositivo(d: DispositivoAllineato)
+    @Query("UPDATE allinea_dispositivi SET ricevutoFino = :segni, ascoltiFino = :ascolti, ultimoAllineamento = :quando WHERE id = :id")
+    suspend fun segnaRicevuto(id: String, segni: Long, ascolti: Long, quando: Long)
+    @Query("UPDATE allinea_dispositivi SET primaUnioneIl = :quando WHERE id = :id") suspend fun segnaPrimaUnione(id: String, quando: Long)
+    @Query("UPDATE allinea_dispositivi SET ultimoAllineamento = :quando WHERE id = :id") suspend fun segnaAllineato(id: String, quando: Long)
+
+    @Query("SELECT max(id) FROM ascolti") suspend fun ultimoAscolto(): Long?
+    @Query("SELECT * FROM brani WHERE chiave IN (:chiavi)") suspend fun brani(chiavi: List<String>): List<BranoEntita>
+    @Query("SELECT chiave FROM brani WHERE chiave IN (:chiavi)") suspend fun braniPresenti(chiavi: List<String>): List<String>
+    @Query("SELECT * FROM album WHERE id IN (:id)") suspend fun album(id: List<String>): List<AlbumEntita>
+    @Query("SELECT id FROM album WHERE id IN (:id)") suspend fun albumPresenti(id: List<String>): List<String>
+    @Query("SELECT * FROM playlist WHERE uid = :uid") suspend fun playlist(uid: String): PlaylistEntita?
+    @Update suspend fun aggiornaPlaylist(p: PlaylistEntita)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mettiPreferitoBrano(p: PreferitoBrano)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mettiPreferitoAlbum(p: PreferitoAlbum)
+    @Query("DELETE FROM abbinamenti_spotify WHERE chiaveSpotify = :chiave") suspend fun togliAbbinamento(chiave: String)
+
+    @Query("SELECT * FROM ascolti WHERE chiaveBrano = :brano AND inizio = :inizio") suspend fun ascoltiDi(brano: String, inizio: Long): List<Ascolto>
+    @Query("UPDATE ascolti SET secondi = :secondi, saltato = :saltato WHERE chiaveBrano = :brano AND inizio = :inizio")
+    suspend fun cambiaAscolto(brano: String, inizio: Long, secondi: Int, saltato: Boolean)
+    @Query("DELETE FROM ascolti WHERE chiaveBrano = :brano AND inizio = :inizio") suspend fun togliAscolto(brano: String, inizio: Long)
+    @Insert suspend fun mettiAscolto(a: Ascolto)
+
+    @Query("SELECT valore FROM allinea_impostazioni WHERE gruppo = :gruppo") suspend fun impostazione(gruppo: String): String?
+    @Upsert suspend fun scriviImpostazione(i: ImpostazioniAllineate)
+    @Query("DELETE FROM allinea_impostazioni WHERE gruppo = :gruppo") suspend fun togliImpostazione(gruppo: String)
+
+    /**
+     * L'aggancio delle [Preferenze] (piano 2.1): scrive il gruppo solo se è cambiato, così risalvare le stesse
+     * impostazioni non lascia segni nuovi (l'innesco segna ogni scrittura).
+     */
+    @Transaction
+    suspend fun cambiaImpostazione(gruppo: String, valore: String) {
+        if (impostazione(gruppo) != valore) scriviImpostazione(ImpostazioniAllineate(gruppo, valore))
     }
 }
 

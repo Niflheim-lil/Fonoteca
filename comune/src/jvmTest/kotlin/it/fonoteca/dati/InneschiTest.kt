@@ -417,6 +417,48 @@ class InneschiTest {
         assertEquals(false, db.allineamento().stato()!!.applica)
     }
 
+    /**
+     * Le scritture del motore (Z4): i dispositivi e l'orologio non lasciano segni; quelle delle tabelle allineate li
+     * lascerebbero come le scritture dell'app, perciò il motore le fa sempre dentro [scriviRicevuti]; cambiaImpostazione
+     * (l'aggancio delle Preferenze) segna solo se il valore cambia.
+     */
+    @Test fun allineamentoScrittureDelMotore() = runBlocking {
+        val a = db.allineamento()
+        nessuno { a.portaOrologio(5) }
+        nessuno { a.aggiungiDispositivo(DispositivoAllineato(id = "t", nome = "Telefono", tipo = "telefono", abbinatoIl = 1)) }
+        nessuno { a.segnaRicevuto("t", 4, 3, 2) }
+        nessuno { a.segnaPrimaUnione("t", 6) }
+        nessuno { a.segnaAllineato("t", 7) }
+        assertEquals(DispositivoAllineato("t", "Telefono", "telefono", 1, 4, 3, 6, 7), a.dispositivo("t"))
+
+        val id = playlist("Sera", false, null, 1, 2)
+        val p = a.playlist(uid(id))!!
+        db.preferiti().salvaAlbum(AlbumEntita("MPREb_1", "A", null, null, null, null, null))
+        db.ascolti().registra(Ascolto(chiaveBrano = "yt:id1", inizio = 50, secondi = 10, saltato = false))
+        db.copia().mettiAbbinamenti(listOf(AbbinamentoSpotify("s1", "T", "A", "yt:id1", "CERTO", 0.9, 1)))
+        val ascolto = "as yt:id1${s}50"
+        nessuno {
+            db.scriviRicevuti {
+                a.mettiPreferitoBrano(PreferitoBrano("yt:id2", 1))
+                a.mettiPreferitoAlbum(PreferitoAlbum("MPREb_1", 1))
+                a.aggiornaPlaylist(p.copy(nome = "Notte"))
+                a.togliAbbinamento("s1")
+                a.cambiaAscolto("yt:id1", 50, 20, true)
+                a.mettiAscolto(Ascolto(chiaveBrano = "yt:id3", inizio = 60, secondi = 10, saltato = false))
+                a.togliAscolto("yt:id3", 60)
+                a.scriviImpostazione(ImpostazioniAllineate("radio", "x"))
+                a.togliImpostazione("radio")
+            }
+        }
+        assertEquals(listOf("pb yt:id3 +"), segni { a.mettiPreferitoBrano(PreferitoBrano("yt:id3", 1)) })
+        assertEquals(listOf("pl ${uid(id)} +"), segni { a.aggiornaPlaylist(p.copy(nome = "Alba")) })
+        assertEquals(listOf("$ascolto +"), segni { a.cambiaAscolto("yt:id1", 50, 30, false) })
+        assertEquals(listOf("$ascolto -"), segni { a.togliAscolto("yt:id1", 50) })
+        assertEquals(listOf("im audio +"), segni { a.cambiaImpostazione("audio", "{}") })
+        nessuno { a.cambiaImpostazione("audio", "{}") }
+        assertEquals(listOf("im audio -"), segni { a.togliImpostazione("audio") })
+    }
+
     @Test fun impostazioniAllineateSegnanoIlGruppo() = runBlocking {
         assertEquals(listOf("im aspetto +"), segni { sql("INSERT INTO allinea_impostazioni VALUES ('aspetto', 'scuro')") })
         assertEquals(listOf("im aspetto +"), segni { sql("UPDATE allinea_impostazioni SET valore = 'chiaro'") })
@@ -465,7 +507,9 @@ class InneschiTest {
             // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
             // le prove sono in CopiaAllineamentoTest.
             AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +
-                "impostaContatore orologioOltreISegni cambiaDispositivo",
+                "impostaContatore orologioOltreISegni cambiaDispositivo portaOrologio aggiungiDispositivo segnaRicevuto segnaPrimaUnione " +
+                "segnaAllineato aggiornaPlaylist mettiPreferitoBrano mettiPreferitoAlbum togliAbbinamento cambiaAscolto " +
+                "togliAscolto mettiAscolto scriviImpostazione togliImpostazione cambiaImpostazione",
         )
         val leggono = mapOf<KClass<*>, String>(
             BraniDao::class to "trova",
@@ -478,7 +522,8 @@ class InneschiTest {
             PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
             CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo",
-            AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine",
+            AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +
+                "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione",
         )
         assertEquals("tutti i DAO di FonotecaDb", FonotecaDb::class.java.declaredMethods
             .filter { java.lang.reflect.Modifier.isAbstract(it.modifiers) }.map { it.returnType.kotlin }.toSet(), scrivono.keys)

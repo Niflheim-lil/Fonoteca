@@ -2,6 +2,7 @@ package it.fonoteca.pc
 
 import it.fonoteca.ServiziApp
 import it.fonoteca.account.CollegamentoSoundCloud
+import it.fonoteca.allineamento.MotoreAllineamento
 import it.fonoteca.archivio.Scaricamenti
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
@@ -15,6 +16,7 @@ import it.fonoteca.importa.MotoreImportaSpotify
 import it.fonoteca.importa.RicercheImportazione
 import it.fonoteca.importa.RicercheInRete
 import it.fonoteca.pc.allineamento.AllineamentoPc
+import it.fonoteca.pc.allineamento.MotoreAllineamentoPc
 import it.fonoteca.pc.importa.ImportazionePc
 import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +55,8 @@ class ServiziPc(
     override val db: FonotecaDb by database
     /** Il solo DataStore del processo: le Preferenze comuni e le impostazioni del solo PC ci stanno insieme. */
     private val datastore by lazy { archivioPreferenzePc(File(cartella, "impostazioni.preferences_pb")) }
-    override val preferenze: Preferenze by lazy { Preferenze(datastore) }
+    /** Le impostazioni della parte 1 cambiate sul PC lasciano il loro segno per l'allineamento (fase 5). */
+    override val preferenze: Preferenze by lazy { Preferenze(datastore) { gruppo, valore -> db.allineamento().cambiaImpostazione(gruppo, valore) } }
     private val impostazioni = lazy { ImpostazioniPc(datastore, ambito) }
     val impostazioniPc: ImpostazioniPc by impostazioni
     override val temi by lazy { MotoreTemi(preferenze, ambito) }
@@ -78,7 +81,9 @@ class ServiziPc(
     /** Il lavoro dell'importazione da Spotify, uno per processo: la pagina Importa, la ricerca (link) e l'area di notifica. */
     val importazione: ImportazionePc by lavoroImporta
     override val importatoreSpotify: ImportatoreSpotify get() = importazione
-    private val allineamentoPigro = lazy { AllineamentoPc(cartella) }
+    private val allineamentoPigro = lazy {
+        AllineamentoPc(cartella, MotoreAllineamentoPc(MotoreAllineamento(db, cartella, versione, preferenze)))
+    }
     /** L'allineamento con i telefoni abbinati (fase 5): parte con [avvia]; senza abbinamenti non fa niente in rete. */
     val allineamento: AllineamentoPc by allineamentoPigro
 

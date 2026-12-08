@@ -1,28 +1,30 @@
 package it.fonoteca.pc.allineamento
 
 import it.fonoteca.allineamento.CanaleSicuro
+import it.fonoteca.allineamento.ConversazioneAllineamento
 import it.fonoteca.allineamento.ErroreAllineamento
 import it.fonoteca.allineamento.MessaggioAllineamento
-import it.fonoteca.allineamento.MotivoAllineamento
+import it.fonoteca.allineamento.MotoreAllineamento
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 
 /**
- * Ciò che il collegamento con un telefono chiede al motore dell'allineamento. Lo implementerà la Z4, con un adattatore
- * del suo `MotoreAllineamento` del comune; fino ad allora c'è [MotoreFinto]. Il contratto:
+ * Ciò che il collegamento con un telefono chiede al motore dell'allineamento: [MotoreAllineamentoPc], l'adattatore del
+ * [MotoreAllineamento] del comune (nelle prove anche motori finti). Il contratto:
  * - [giro] parte sempre dal PC, che parla per primo: con [ConversazioneTelefono.invia] e [ConversazioneTelefono.ricevi]
  *   manda e riceve [MessaggioAllineamento] (i blocchi di dati con il tipo [MessaggioAllineamento.BLOCCO], gli altri
  *   tipi li sceglie il motore) e torna quando i due dispositivi sono uguali (piano 3.6: prima le novità del telefono,
  *   poi quelle del PC);
- * - ogni risposta del telefono deve arrivare entro [TempiCollegamento.rispostaMs], altrimenti [ConversazioneTelefono.ricevi]
- *   lancia una IOException: un telefono congelato accetta la connessione ma non risponde;
+ * - ogni risposta del telefono deve arrivare entro [TempiCollegamento.rispostaMs] ([TempiCollegamento.applicazioneMs]
+ *   quella che arriva dopo aver applicato), altrimenti [ConversazioneTelefono.ricevi] lancia una IOException: un
+ *   telefono congelato accetta la connessione ma non risponde;
  * - un errore (IOException, [ErroreAllineamento]) chiude il collegamento, che riprova con le attese crescenti: il giro
  *   deve poter ricominciare da dove si era fermato (ogni blocco applicato con il suo punto di arrivo);
  * - un giro senza novità è anche il controllo dei 30 secondi e deve costare un messaggio per verso;
@@ -47,7 +49,7 @@ class ConversazioneTelefono internal constructor(
     private val arrivi: ReceiveChannel<MessaggioAllineamento>,
     private val tempi: TempiCollegamento,
     private val io: CoroutineDispatcher,
-) {
+) : ConversazioneAllineamento {
     /** L'identità del telefono per l'allineamento: l'id dell'abbinamento, verificato dalla prova. */
     val idTelefono: String get() = canale.idAltro
 
@@ -58,7 +60,7 @@ class ConversazioneTelefono internal constructor(
     val versione: Int get() = canale.versione
 
     /** Manda un messaggio; se il telefono non lo prende entro [TempiCollegamento.invioMs] il canale si chiude. */
-    suspend fun invia(messaggio: MessaggioAllineamento) = coroutineScope {
+    override suspend fun invia(messaggio: MessaggioAllineamento): Unit = coroutineScope {
         // Una scrittura su un socket pieno non ha tempo massimo: la guardia chiude il canale, e la scrittura cade.
         val guardia = launch {
             delay(tempi.invioMs)
@@ -71,26 +73,27 @@ class ConversazioneTelefono internal constructor(
         }
     }
 
-    /** La risposta seguente del telefono, entro [TempiCollegamento.rispostaMs]. */
-    suspend fun ricevi(): MessaggioAllineamento =
-        withTimeoutOrNull(tempi.rispostaMs) { arrivi.receive() }
-            ?: throw IOException("nessuna risposta dal telefono entro ${tempi.rispostaMs} ms")
+    /**
+     * La risposta seguente del telefono, entro [TempiCollegamento.rispostaMs]; con [lunga] entro
+     * [TempiCollegamento.applicazioneMs], perché il telefono risponde dopo aver applicato tutto quello che ha ricevuto.
+     */
+    override suspend fun ricevi(lunga: Boolean): MessaggioAllineamento {
+        val attesa = if (lunga) tempi.applicazioneMs else tempi.rispostaMs
+        return withTimeoutOrNull(attesa) { arrivi.receive() }
+            ?: throw IOException("nessuna risposta dal telefono entro $attesa ms")
+    }
 }
 
 /**
- * Il motore finto finché non c'è la Z4: un giro è un saluto mandato e uno ricevuto. Non tocca nessun dato; l'impronta
- * è fissa.
+ * Il motore vero (Z4) dietro il collegamento: un giro è [MotoreAllineamento.chiama], che finisce esplicitamente (l'ultimo
+ * blocco di ognuno dei due, poi la risposta del telefono) e lascia il suo esito in [MotoreAllineamento.esiti]. L'avviso
+ * del telefono ([arrivato]) non serve: il giro chiede comunque tutte le novità.
  */
-class MotoreFinto : MotoreSessione {
+class MotoreAllineamentoPc(private val motore: MotoreAllineamento) : MotoreSessione {
     override suspend fun giro(conversazione: ConversazioneTelefono, arrivato: MessaggioAllineamento?) {
-        conversazione.invia(MessaggioAllineamento(SALUTO, JsonPrimitive("ciao")))
-        if (conversazione.ricevi().tipo != SALUTO) throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO)
+        motore.chiama(conversazione, conversazione.idTelefono, conversazione.nomeTelefono)
     }
 
-    override fun impronta() = IMPRONTA
-
-    companion object {
-        const val SALUTO = "saluto"
-        const val IMPRONTA = "finta"
-    }
+    // Chiamata dal thread del socket di prova (STATO), mai da una coroutine.
+    override fun impronta(): String = runBlocking { motore.impronta() }
 }

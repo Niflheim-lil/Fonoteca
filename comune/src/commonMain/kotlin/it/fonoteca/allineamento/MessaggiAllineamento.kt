@@ -19,11 +19,38 @@ data class MessaggioAllineamento(val tipo: String, val dati: JsonElement = JsonN
          * Il tipo generico per un blocco di dati dell'allineamento: l'unico che può arrivare a
          * [ProtocolloAllineamento.LIMITE_MESSAGGIO] (8 MB); gli altri tipi si fermano a
          * [ProtocolloAllineamento.LIMITE_MESSAGGIO_NON_BLOCCO]. Il tetto di 8 MB limita i byte, non gli elementi: un
-         * blocco di `[0,0,0,...]` diventa milioni di oggetti in memoria. La Z4 deve quindi decodificare i blocchi a
-         * pezzi (elemento per elemento) oppure contare gli elementi, e non affidarsi solo a questo tetto.
+         * blocco di `[0,0,0,...]` diventerebbe milioni di oggetti in memoria. Per questo, prima di decodificarlo, si
+         * contano i suoi valori sui byte ([valoriEntro], tetto [ProtocolloAllineamento.LIMITE_VALORI]); il motore (Z4)
+         * compone blocchi ben sotto tutti e due i tetti.
          */
         const val BLOCCO = "blocco"
     }
+}
+
+/**
+ * Il JSON ha al massimo [massimo] valori? Si contano, senza decodificare, le virgole, i due punti e le parentesi
+ * aperte fuori dalle stringhe: ogni valore del JSON ne porta almeno uno. Serve a non costruire in memoria l'albero di
+ * un messaggio che a parità di byte ha milioni di elementi.
+ */
+internal fun valoriEntro(json: ByteArray, massimo: Int): Boolean {
+    var valori = 1
+    var inStringa = false
+    var dopoBarra = false
+    for (b in json) {
+        if (inStringa) {
+            when {
+                dopoBarra -> dopoBarra = false
+                b == '\\'.code.toByte() -> dopoBarra = true
+                b == '"'.code.toByte() -> inStringa = false
+            }
+            continue
+        }
+        when (b) {
+            '"'.code.toByte() -> inStringa = true
+            ','.code.toByte(), ':'.code.toByte(), '['.code.toByte(), '{'.code.toByte() -> if (++valori > massimo) return false
+        }
+    }
+    return true
 }
 
 /** L'inizio che [scriviJson] dà a ogni [MessaggioAllineamento] di tipo [MessaggioAllineamento.BLOCCO] (il tipo è il primo campo). */

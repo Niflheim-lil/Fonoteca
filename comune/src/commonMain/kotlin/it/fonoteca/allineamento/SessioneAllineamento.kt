@@ -161,7 +161,9 @@ class CanaleSicuro internal constructor(
     fun invia(messaggio: MessaggioAllineamento) = synchronized(bloccoUscita) {
         if (chiuso) throw IOException("canale chiuso")
         val json = scriviJson(messaggio)
-        if (!lunghezzaAmmessa(json)) throw ErroreAllineamento(MotivoAllineamento.TROPPO_GRANDE)
+        if (!lunghezzaAmmessa(json) || !valoriEntro(json, ProtocolloAllineamento.LIMITE_VALORI)) {
+            throw ErroreAllineamento(MotivoAllineamento.TROPPO_GRANDE)
+        }
         val compresso = CifrarioAllineamento.comprimi(json)
         // GCM aggiunge 16 byte: il controllo va fatto prima di cifrare, perché un numero usato non si riusa.
         if (compresso.size + 16 > ProtocolloAllineamento.LIMITE_MESSAGGIO) throw ErroreAllineamento(MotivoAllineamento.TROPPO_GRANDE)
@@ -177,8 +179,11 @@ class CanaleSicuro internal constructor(
             val pacchetto = tubo.leggiPacchetto(ProtocolloAllineamento.LIMITE_MESSAGGIO)
             val compresso = CifrarioAllineamento.decifra(cifrarioIngresso, chiaveIngresso, numeroIngresso++, pacchetto)
             val json = CifrarioAllineamento.decomprimi(compresso, ProtocolloAllineamento.LIMITE_MESSAGGIO)
-            // Prima della lettura del JSON: un messaggio che non è un blocco e supera 64 KB non si decodifica nemmeno.
-            if (!lunghezzaAmmessa(json)) throw ErroreAllineamento(MotivoAllineamento.TROPPO_GRANDE)
+            // Prima della lettura del JSON: un messaggio che non è un blocco e supera 64 KB, o che ha troppi valori, non si
+            // decodifica nemmeno.
+            if (!lunghezzaAmmessa(json) || !valoriEntro(json, ProtocolloAllineamento.LIMITE_VALORI)) {
+                throw ErroreAllineamento(MotivoAllineamento.TROPPO_GRANDE)
+            }
             leggiJson<MessaggioAllineamento>(json)
         }
     }

@@ -119,17 +119,25 @@ class SessioneAllineamentoTest {
         assertEquals(MotivoAllineamento.TROPPO_GRANDE, runCatching { canalePc.ricevi() }.motivo())
         telefono.close()
 
-        // Lo stesso contenuto con tipo "blocco" passa il controllo sui byte e si decodifica.
-        val (altroPc, altroSocket) = canaleControUnSocket()
-        val altroTelefono = TuboSocket(altroSocket)
-        altroTelefono.scriviPacchetto(
-            CifrarioAllineamento.cifra(
-                CifrarioAllineamento.nuovoAesGcm(), javax.crypto.spec.SecretKeySpec(CHIAVE_VERSO_PC, "AES"), 0,
-                CifrarioAllineamento.comprimi(json.decodeToString().replace("\"prova\"", "\"blocco\"").encodeToByteArray()),
-            ),
-        )
-        assertEquals(MessaggioAllineamento.BLOCCO, altroPc.ricevi().tipo)
-        altroTelefono.close()
+        // Lo stesso contenuto con tipo "blocco" passa il controllo sui byte, ma ha 500.000 valori: oltre
+        // LIMITE_VALORI non si decodifica nemmeno (Z4). Con meno valori e sempre oltre 64 KB si decodifica.
+        fun bloccoDa(valori: Int): MotivoAllineamento? {
+            val (altroPc, altroSocket) = canaleControUnSocket()
+            val altroTelefono = TuboSocket(altroSocket)
+            val blocco = "{\"tipo\":\"blocco\",\"dati\":[" + "0,".repeat(valori - 1) + "0]}"
+            altroTelefono.scriviPacchetto(
+                CifrarioAllineamento.cifra(
+                    CifrarioAllineamento.nuovoAesGcm(), javax.crypto.spec.SecretKeySpec(CHIAVE_VERSO_PC, "AES"), 0,
+                    CifrarioAllineamento.comprimi(blocco.encodeToByteArray()),
+                ),
+            )
+            val esito = runCatching { altroPc.ricevi() }
+            altroTelefono.close()
+            if (esito.isSuccess) assertEquals(MessaggioAllineamento.BLOCCO, esito.getOrThrow().tipo)
+            return esito.exceptionOrNull()?.let { (it as? ErroreAllineamento)?.motivo ?: throw it }
+        }
+        assertEquals(MotivoAllineamento.TROPPO_GRANDE, bloccoDa(500_001))
+        assertEquals(null, bloccoDa(100_000))
     }
 
     @Test
