@@ -19,8 +19,10 @@ import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -34,13 +36,15 @@ val VERSIONE_PC: String =
  * I servizi delle schermate comuni sul PC, come FonotecaApp sul telefono: un solo database e un solo DataStore per
  * processo nella [cartella] dei dati (due DataStore sullo stesso file si rompono a vicenda), creati la prima volta che
  * servono. Niente scaricamenti. L'account di YouTube Music è [AccountPc] (fase 3); l'importazione da Spotify (fase 3)
- * usa il motore comune con le [ricercheImportazione] (finte solo nelle prove).
+ * usa il motore comune con le [ricercheImportazione] (finte solo nelle prove). [attesaChiusuraMs] è quanto [close] aspetta
+ * che i lavori dei servizi si fermino prima di chiudere il database, come in [ImportazionePc].
  */
 class ServiziPc(
     cartella: File,
     override val versione: String = VERSIONE_PC,
     override val rete: OsservatoreRete = OsservatoreRetePc(),
     private val ricercheImportazione: RicercheImportazione = RicercheInRete,
+    private val attesaChiusuraMs: Long = 3_000,
 ) : ServiziApp, AutoCloseable {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val cartellaDati: File = cartella
@@ -84,7 +88,12 @@ class ServiziPc(
         if (impostazioni.isInitialized()) impostazioni.value.scriviOra()
         // Prima l'importazione (si ferma e lascia il database), poi il resto: il suo file resta per la ripresa.
         if (lavoroImporta.isInitialized()) lavoroImporta.value.close()
-        ambito.cancel()
+        // I lavori dei servizi si fermano e si aspettano per poco: uno ancora dentro il database (la DELETE di Scollega
+        // di SoundCloud già partita) cadeva con "Database is closed", o apriva il database pigro dopo la chiusura.
+        // Quelli che si fermano subito non allungano l'uscita; passata l'attesa si chiude comunque.
+        val lavori = ambito.coroutineContext.job
+        lavori.cancel()
+        if (!lavori.isCompleted && attesaChiusuraMs > 0) runBlocking { withTimeoutOrNull(attesaChiusuraMs) { lavori.join() } }
         (rete as? AutoCloseable)?.close()
         if (database.isInitialized()) database.value.close()
     }

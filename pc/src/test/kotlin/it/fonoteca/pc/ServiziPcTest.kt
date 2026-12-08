@@ -7,13 +7,17 @@ import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +29,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class ServiziPcTest {
     @get:Rule val cartelle = TemporaryFolder()
@@ -118,6 +125,65 @@ class ServiziPcTest {
             withTimeout(10_000) { s.ambito.coroutineContext.job.children.toList().forEach { it.join() } }
             assertNull(s.db.playlist().perIdEsterno("sc:mi_piace:193"))
         }
+    }
+
+    /**
+     * Un lavoro dei servizi ancora dentro il database quando Brotify si chiude (come la DELETE di Scollega già partita,
+     * che l'annullamento non ferma a metà): close() lo aspetta e poi chiude il database, senza "Database is closed".
+     */
+    @Test fun laChiusuraAspettaIlLavoroInCorsoSulDatabase() {
+        val cartella = cartelle.newFolder("dati")
+        val s = ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} })
+        runBlocking {
+            s.db.playlist().crea(PlaylistEntita(nome = "Mi piace su SoundCloud", origine = "soundcloud", creataIl = 1, modificataIl = 1,
+                seguita = true, idEsterno = "sc:mi_piace:193"))
+        }
+        val iniziato = CountDownLatch(1)
+        val errore = AtomicReference<Throwable?>()
+        val lavoro = s.ambito.launch(Dispatchers.IO) {
+            withContext(NonCancellable) {
+                iniziato.countDown()
+                Thread.sleep(500)
+                try { s.db.playlist().eliminaDaSoundCloud() } catch (e: Throwable) { errore.set(e) }
+            }
+        }
+        assertTrue(iniziato.await(10, TimeUnit.SECONDS))
+        val ms = misuraMs { s.close() }
+        assertTrue("il lavoro doveva finire prima della chiusura del database", lavoro.isCompleted)
+        assertNull(errore.get())
+        assertTrue("chiusura di $ms ms", ms < 3_000)
+        ServiziPc(cartella, rete = OsservatoreRete { AutoCloseable {} }).use { r ->
+            assertNull(runBlocking { r.db.playlist().perIdEsterno("sc:mi_piace:193") })
+        }
+    }
+
+    /** Un lavoro che non si ferma non tiene aperto Brotify: passata l'attesa il database si chiude comunque. */
+    @Test fun laChiusuraNonAspettaOltreIlLimite() {
+        val s = ServiziPc(cartelle.newFolder("dati"), rete = OsservatoreRete { AutoCloseable {} }, attesaChiusuraMs = 200)
+        s.db
+        val iniziato = CountDownLatch(1)
+        val lavoro = s.ambito.launch(Dispatchers.IO) { withContext(NonCancellable) { iniziato.countDown(); Thread.sleep(2_000) } }
+        assertTrue(iniziato.await(10, TimeUnit.SECONDS))
+        val ms = misuraMs { s.close() }
+        assertTrue("chiusura di $ms ms", ms in 150..1_500)
+        assertFalse(lavoro.isCompleted)
+        runBlocking { lavoro.join() }
+    }
+
+    /** Senza lavori lenti (solo quelli che si fermano subito, come il tema dell'apertura) la chiusura non aspetta. */
+    @Test fun laChiusuraSenzaLavoriInCorsoNonSiAllunga() = runBlocking {
+        val s = ServiziPc(cartelle.newFolder("dati"), rete = OsservatoreRete { AutoCloseable {} })
+        s.avvia()
+        s.temi.pronto.first { it }
+        assertEquals(0, s.db.ascolti().quanti())
+        val ms = misuraMs { s.close() }
+        assertTrue("chiusura di $ms ms", ms < 1_000)
+    }
+
+    private fun misuraMs(azione: () -> Unit): Long {
+        val inizio = System.nanoTime()
+        azione()
+        return (System.nanoTime() - inizio) / 1_000_000
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
