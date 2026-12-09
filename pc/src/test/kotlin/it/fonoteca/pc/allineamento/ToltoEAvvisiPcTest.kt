@@ -256,7 +256,7 @@ class ToltoEAvvisiPcTest {
         val riletto = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta)
         assertTrue(riletto.tolto(ID_TELEFONO))
         assertTrue(riletto.abbinati.value.isEmpty())
-        assertEquals(listOf(ID_TELEFONO), riletto.daAvvisare.value.map { it.idAltro })
+        assertEquals(listOf(ID_TELEFONO), riletto.daAvvisare.map { it.idAltro })
 
         // Il telefono torna: la sessione dopo glielo dice, senza giri del motore e senza righe.
         a.avvia()

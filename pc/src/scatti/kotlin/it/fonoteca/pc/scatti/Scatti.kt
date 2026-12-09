@@ -13,6 +13,9 @@ import it.fonoteca.ui.tema.IdTema
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.TimeZone
 import kotlin.system.exitProcess
 
 /**
@@ -45,6 +48,21 @@ private fun misuraDaFiltro(testo: String): MisuraScatto {
     return if (finestra) MisuraScatto(l - BORDI_LARGHEZZA, a - BORDI_ALTEZZA, DpSize(l.dp, a.dp)) else MisuraScatto(l, a)
 }
 
+/** L'ora del giorno delle foto: il saluto della Home è sempre "Buongiorno". */
+private const val ORA_DELLE_FOTO = 10
+
+/**
+ * Il saluto della Home dipende dall'ora (Buongiorno, Buon pomeriggio, Buonasera): perché le foto non cambino fra mattina e
+ * pomeriggio, lo strumento sposta il proprio fuso in modo che qui siano le [ORA_DELLE_FOTO] (i minuti restano quelli veri).
+ * Solo nello strumento, il programma non ne sa niente; le ore fisse delle scene della fase 5 sono scritte nello stesso
+ * fuso e si leggono uguali.
+ */
+private fun oraFissaDelleFoto() {
+    val oraUtc = ZonedDateTime.now(ZoneOffset.UTC).hour
+    val scarto = Math.floorMod(ORA_DELLE_FOTO - oraUtc, 24).let { if (it > 12) it - 24 else it }
+    TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.ofHours(scarto)))
+}
+
 /** Lo zoom di Windows al 100, 125 e 150 %. */
 private val DENSITA = listOf(1f, 1.25f, 1.5f)
 
@@ -58,6 +76,7 @@ private val DENSITA = listOf(1f, 1.25f, 1.5f)
 @OptIn(coil3.annotation.DelicateCoilApi::class)
 fun main(args: Array<String>) {
     ReteBloccata.installa()
+    oraFissaDelleFoto()
     val uscita = File(requireNotNull(args.firstOrNull()) { "Manca la cartella delle foto" })
     val filtri = args.drop(1).associate { a -> a.substringBefore('=') to a.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() } }
     val temi = IdTema.entries.filter { t -> filtri["temi"]?.any { it.equals(t.nome, true) || it.equals(t.name, true) } ?: true }

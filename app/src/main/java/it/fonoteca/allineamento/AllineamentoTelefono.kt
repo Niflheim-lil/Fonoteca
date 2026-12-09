@@ -283,7 +283,7 @@ class AllineamentoTelefono(
         // Il lavoro può far partire il processo: prima l'identità (il database si legge sospendendo, e [seriale] nel
         // frattempo esegue altro).
         pronto.await()
-        val conAbbinamenti = withContext(seriale) { condizioni.abbinamenti || archivio.haAbbinamenti() }
+        val conAbbinamenti = withContext(seriale) { rileggiAbbinamenti() }
         if (!conAbbinamenti) {
             LavoroAllineamento.togli(context)
             return
@@ -306,6 +306,19 @@ class AllineamentoTelefono(
                 valuta()
             }
         }
+    }
+
+    /**
+     * A ogni lavoro periodico (Z9): l'archivio toglie i PC "tolti, da avvisare" scaduti nel frattempo, e l'ultimo di
+     * loro non tiene più acceso il telefono.
+     */
+    private fun rileggiAbbinamenti(): Boolean {
+        val ci = archivio.haAbbinamenti()
+        if (!ci && condizioni.abbinamenti) {
+            condizioni = condizioni.copy(abbinamenti = false)
+            valuta()
+        }
+        return ci
     }
 
     // ------------------------------------------------------------------ Interruttore di prova (prova e misura)

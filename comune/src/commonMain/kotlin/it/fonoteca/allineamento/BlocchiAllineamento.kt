@@ -70,9 +70,22 @@ object AvvisiSessione {
 /** L'altro ha mandato [AvvisiSessione.tolto] nella sessione cifrata: il collegamento finisce e l'abbinamento si toglie anche qui. */
 class AbbinamentoToltoDallAltro : java.io.IOException("allineamento: abbinamento tolto dall'altro")
 
-/** La richiesta del PC: le novità dopo il numero [segniDa] e gli ascolti dopo l'id [ascoltiDa]. */
+/**
+ * La richiesta del PC: le novità dopo il numero [segniDa] e gli ascolti dopo l'id [ascoltiDa].
+ *
+ * Dalla Z9 anche fin dove arrivano le novità del PC ([contatore], [ultimoAscolto]) e la sua [ora]: il telefono che
+ * risponde con un blocco vuoto sa così se il PC non ha niente da mandargli e può dirsi allineato subito (senza blocchi
+ * del PC non riceverebbe altro). Null da un PC che non li manda: allora il telefono si dice allineato solo dopo
+ * l'ultimo blocco del PC.
+ */
 @Serializable
-internal data class Richiesta(val segniDa: Long, val ascoltiDa: Long)
+internal data class Richiesta(
+    val segniDa: Long,
+    val ascoltiDa: Long,
+    val contatore: Long? = null,
+    val ultimoAscolto: Long? = null,
+    val ora: Long? = null,
+)
 
 /** Un segno come viaggia: il valore come lo scrive una riga di `allinea_righe` ([testoDelValore]). */
 @Serializable

@@ -150,6 +150,9 @@ class MotoreAllineamento(
     private val _avanzamento = MutableStateFlow<Map<String, Avanzamento>>(emptyMap())
     private val _domandeFreno = MutableStateFlow<Map<String, DomandaFreno>>(emptyMap())
 
+    /** Sul telefono: i PC a cui l'ultima risposta a DAI non era l'ultimo blocco (flusso a metà). */
+    private val datiAMeta: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** L'esito dell'ultimo allineamento con ogni dispositivo, per id. */
     override val esiti: StateFlow<Map<String, EsitoAllineamento>> = _esiti.asStateFlow()
 
@@ -197,6 +200,7 @@ class MotoreAllineamento(
     /** Il collegamento con [idAltro] è caduto: i blocchi ricevuti a metà di un flusso non valgono. */
     fun chiuso(idAltro: String) {
         ricezioni.remove(idAltro)
+        datiAMeta.remove(idAltro)
         finito(idAltro)
     }
 
@@ -250,7 +254,8 @@ class MotoreAllineamento(
         var ascoltiDa = d.ascoltiFino
         val letti = mutableListOf<BloccoLetto>()
         while (true) {
-            c.invia(messaggio(TipiMotore.DAI, Richiesta.serializer(), Richiesta(segniDa, ascoltiDa)))
+            val ultimoAscolto = db.allineamento().ultimoAscolto() ?: 0
+            c.invia(messaggio(TipiMotore.DAI, Richiesta.serializer(), Richiesta(segniDa, ascoltiDa, statoDb().contatore, ultimoAscolto, adesso())))
             val blocco = c.ricevi(MessaggioAllineamento.BLOCCO).leggi(BloccoAllineamento.serializer())
             aggiungi(letti, BloccoLetto(blocco))
             avanza(d.id, letti)
@@ -359,7 +364,10 @@ class MotoreAllineamento(
                     preparaImpostazioni()
                     val d = dispositivo(idAltro, nomeAltro, TIPO_PC)
                     val blocco = componi(r.segniDa, r.ascoltiDa, primo = false, risposta = d)
-                    if (giroSenzaNovita(d, blocco)) db.allineamento().segnaAllineato(idAltro, adesso())
+                    // Un blocco vuoto dopo altri dello stesso flusso: il PC deve ancora applicarli, e poi li rimanda.
+                    val seguito = idAltro in datiAMeta
+                    if (blocco.ultimo) datiAMeta -= idAltro else datiAMeta += idAltro
+                    if (!seguito && giroSenzaNovita(d, blocco, r)) db.allineamento().segnaAllineato(idAltro, adesso())
                     bloccoComeMessaggio(blocco)
                 }
                 MessaggioAllineamento.BLOCCO -> riceviDalPc(idAltro, nomeAltro, messaggio.leggi(BloccoAllineamento.serializer()))
@@ -369,14 +377,19 @@ class MotoreAllineamento(
         }
 
     /**
-     * Il PC ha già tutto quello che c'è qui (Z8b): la risposta a DAI è un blocco solo e vuoto, dopo la prima unione e
-     * senza una domanda del freno in sospeso. Allora anche il telefono è allineato adesso, come il PC alla fine del suo
-     * giro: senza novità del PC il telefono non riceve blocchi e la sua riga resterebbe ferma. Il PING (il PC aspetta
-     * "Unisci" o una risposta) non conta: lì non si è allineato niente. La riga può anticipare di poco la fine del giro
-     * del PC: se i suoi blocchi cadono a metà, resta "allineato" fino al giro dopo.
+     * Un giro senza novità in tutti e due i versi (Z8b, Z9): la risposta a DAI è un blocco solo e vuoto, dopo la prima
+     * unione e senza una domanda del freno in sospeso, e la richiesta [r] dice che il PC non ha niente da mandare (il suo
+     * contatore è quello già ricevuto qui, nessun ascolto nuovo) con un orologio entro il limite. Allora il telefono è
+     * allineato adesso, come il PC alla fine del suo giro: senza blocchi del PC la sua riga resterebbe ferma. Se il PC ha
+     * qualcosa da mandare, il telefono si dice allineato solo dopo il suo ultimo blocco ([riceviDalPc]). Il PING (il PC
+     * aspetta "Unisci" o una risposta) non conta: lì non si è allineato niente.
      */
-    private fun giroSenzaNovita(d: DispositivoAllineato, b: BloccoAllineamento): Boolean =
-        b.ultimo && b.segni.isEmpty() && b.ascolti.isEmpty() && d.primaUnioneIl != null && !b.freno
+    private fun giroSenzaNovita(d: DispositivoAllineato, b: BloccoAllineamento, r: Richiesta): Boolean {
+        val vuoto = b.ultimo && b.segni.isEmpty() && b.ascolti.isEmpty() && d.primaUnioneIl != null && !b.freno
+        val pcSenzaNovita = r.contatore == d.ricevutoFino && r.ultimoAscolto != null && r.ultimoAscolto <= d.ascoltiFino
+        val orologiVicini = r.ora != null && abs(r.ora - adesso()) <= LIMITE_OROLOGI_MS
+        return vuoto && pcSenzaNovita && orologiVicini
+    }
 
     private suspend fun riceviDalPc(idAltro: String, nomeAltro: String, blocco: BloccoAllineamento): MessaggioAllineamento {
         if (blocco.primo) ricezioni[idAltro] = mutableListOf()

@@ -158,6 +158,13 @@ class AllineamentoPc internal constructor(
                 riconsideraRicerca(lista.isNotEmpty() || tolti.isNotEmpty(), registra = true)
             }
         }
+        // A ogni giro di chiamate (Z9): un telefono tolto e mai più visto scade anche con il PC acceso per giorni.
+        ambito.launch {
+            while (true) {
+                delay(tempi.controlloMs)
+                archivio.togliScaduti()
+            }
+        }
     }
 
     /**

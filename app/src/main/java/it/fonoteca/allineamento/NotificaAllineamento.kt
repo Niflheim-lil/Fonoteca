@@ -58,7 +58,9 @@ class NotificaAllineamento(private val context: Context, private val allineament
     private fun mostra(d: DomandaFreno): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
-        gestore.createNotificationChannel(NotificationChannel(CANALE, TestiAllineamento.CANALE_NOTIFICHE, NotificationManager.IMPORTANCE_DEFAULT))
+        // Discreta (piano 2.6): nell'area delle notifiche, senza suono né vibrazione. Un canale già creato più forte scende
+        // da solo a questa importanza, finché chi usa il telefono non l'ha cambiata a mano.
+        gestore.createNotificationChannel(NotificationChannel(CANALE, TestiAllineamento.CANALE_NOTIFICHE, NotificationManager.IMPORTANCE_LOW))
         // Il nome scelto qui per quel PC, come nella sezione.
         val nomePc = allineamento.abbinati.value.firstOrNull { it.idAltro == d.idAltro }?.nomeAltro ?: d.nomeAltro
         val apri = Intent(context, MainActivity::class.java)

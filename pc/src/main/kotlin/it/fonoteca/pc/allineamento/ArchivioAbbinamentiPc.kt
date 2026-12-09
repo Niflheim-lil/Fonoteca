@@ -70,7 +70,6 @@ class ArchivioAbbinamentiPc(
     private var identita: IdentitaDispositivo? = null
     private val voci = LinkedHashMap<String, Voce>()
     private val elenco = MutableStateFlow<List<Abbinamento>>(emptyList())
-    private val elencoDaAvvisare = MutableStateFlow<List<Abbinamento>>(emptyList())
     private val elencoRimandate = MutableStateFlow<Set<String>>(emptySet())
     private val elencoInsieme = MutableStateFlow<Pair<List<Abbinamento>, List<Abbinamento>>>(emptyList<Abbinamento>() to emptyList())
 
@@ -81,16 +80,13 @@ class ArchivioAbbinamentiPc(
             return elenco.asStateFlow()
         }
 
-    /** I telefoni tolti qui e non ancora avvisati: il PC li chiama solo per dirglielo. */
-    val daAvvisare: StateFlow<List<Abbinamento>>
-        get() {
-            synchronized(this) { carica() }
-            return elencoDaAvvisare.asStateFlow()
-        }
+    /** I telefoni tolti qui e non ancora avvisati: il PC li chiama solo per dirglielo. Letti da [tuttiDaChiamare]. */
+    val daAvvisare: List<Abbinamento> get() = tuttiDaChiamare.value.second
 
     /**
-     * [abbinati] e [daAvvisare] cambiati nello stesso momento: chi tiene i collegamenti non vede mai metà di un "Togli"
-     * (il telefono sparito da tutti e due gli elenchi chiuderebbe il collegamento che deve dirglielo).
+     * Gli abbinati e i tolti da avvisare in un valore solo, cambiato nello stesso momento: chi tiene i collegamenti (e
+     * chi decide se cercare) non vede mai metà di un "Togli" (il telefono sparito da tutti e due gli elenchi chiuderebbe
+     * il collegamento che deve dirglielo). [abbinati] lo segue, per le righe della sezione.
      */
     val tuttiDaChiamare: StateFlow<Pair<List<Abbinamento>, List<Abbinamento>>>
         get() {
@@ -227,7 +223,6 @@ class ArchivioAbbinamentiPc(
         val tolti = voci.values.filter { it.toltoIl != null }.map { it.abbinamento }
         elencoInsieme.value = validi to tolti
         elenco.value = validi
-        elencoDaAvvisare.value = tolti
         elencoRimandate.value = voci.values.filter { it.rimandata }.map { it.abbinamento.idAltro }.toSet()
     }
 
@@ -273,9 +268,28 @@ class ArchivioAbbinamentiPc(
             scaduti = false
         }
         pubblica()
-        // I scaduti si tolgono dal file anche solo al prossimo salvataggio: una scrittura che fallisce (antivirus, disco
-        // pieno) non deve lasciare la sessione senza gli abbinamenti già letti.
-        if (scaduti) try {
+        if (scaduti) riscriviSeSiPuo()
+    }
+
+    /**
+     * La scadenza dei "tolti" vale anche con il PC acceso per giorni (Z9): [AllineamentoPc] la controlla a ogni giro di
+     * chiamate, non solo alla prima lettura. Un telefono scaduto sparisce da [tuttiDaChiamare] e il suo collegamento si chiude.
+     */
+    @Synchronized
+    fun togliScaduti() {
+        carica()
+        val ora = adesso()
+        if (!voci.values.removeIf { v -> v.toltoIl != null && ora - v.toltoIl > SCADENZA_TOLTI_MS }) return
+        pubblica()
+        riscriviSeSiPuo()
+    }
+
+    /**
+     * Dopo aver tolto i scaduti: una scrittura che fallisce (antivirus, disco pieno) non deve lasciare la sessione senza
+     * gli abbinamenti già letti; il file si sistema alla prossima scrittura, che riscrive tutto.
+     */
+    private fun riscriviSeSiPuo() {
+        try {
             scrivi()
         } catch (e: Exception) {
             Registro.w(ETICHETTA, "$FILE non riscritto (${e::class.simpleName})")
@@ -312,7 +326,7 @@ class ArchivioAbbinamentiPc(
     companion object {
         const val FILE = "allineamento.bin"
 
-        /** Un telefono tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (la scadenza si controlla alla lettura del file, cioè al prossimo avvio). */
+        /** Un telefono tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (alla lettura del file e a ogni giro di chiamate, [togliScaduti]). */
         const val SCADENZA_TOLTI_MS = 30L * 24 * 60 * 60 * 1000
 
         /** Il nome del computer, finché nell'interfaccia (Z8) non se ne sceglie un altro: corto e senza caratteri di controllo. */

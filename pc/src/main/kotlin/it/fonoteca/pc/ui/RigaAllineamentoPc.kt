@@ -20,8 +20,9 @@ import it.fonoteca.ui.tema.LocalTema
 val LocalRegiaAllineamento = staticCompositionLocalOf<RegiaAllineamento?> { null }
 
 /**
- * La riga piccola in fondo alla barra laterale (Z8): "Allineato con Redmi 12", "Allineo con…", "«Redmi 12» non
- * raggiungibile". Senza abbinamenti non c'è, e la barra resta com'era.
+ * La riga piccola in fondo alla barra laterale (Z8), il testo di [TestiAllineamento.rigaBreve]: "Una domanda da Redmi 12",
+ * "Allineo con Redmi 12…", "Allineato con Redmi 12", "Collegato con Redmi 12", "Redmi 12 non raggiungibile" (i nomi
+ * senza virgolette). Senza abbinamenti non c'è, e la barra resta com'era.
  */
 @Composable
 fun RigaAllineamentoPc() {

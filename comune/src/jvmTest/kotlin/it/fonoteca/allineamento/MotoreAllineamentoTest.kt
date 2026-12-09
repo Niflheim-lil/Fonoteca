@@ -502,6 +502,41 @@ class MotoreAllineamentoTest {
         assertTrue("ultimo allineamento del telefono: $ultimo", ultimo != null && ultimo >= prima)
     }
 
+    @Test fun conNovitaDelPcIlTelefonoSiSegnaAllineatoSoloDopoLUltimoBlocco() = runBlocking {
+        val (pc, telefono) = coppiaUnita()
+        allineati(pc, telefono)
+        pc.cuore(5)
+        telefono.db.allineamento().segnaAllineato(pc.id, 1L)
+        // Il collegamento cade quando il PC manda il suo blocco (messaggio 1, dopo DAI): il cuore non è arrivato.
+        try {
+            allinea(pc, telefono, guastoDopo = 1)
+            fail("atteso il collegamento caduto")
+        } catch (_: IOException) {
+        }
+        assertEquals("il telefono non ha ancora quello che il PC ha", 1L, telefono.db.allineamento().dispositivo(pc.id)?.ultimoAllineamento)
+        val prima = System.currentTimeMillis()
+        allineati(pc, telefono)
+        val ultimo = telefono.db.allineamento().dispositivo(pc.id)?.ultimoAllineamento
+        assertTrue("dopo l'ultimo blocco: $ultimo", ultimo != null && ultimo >= prima)
+    }
+
+    @Test fun unBloccoVuotoInFondoAUnFlussoNonSegnaAllineatoIlTelefono() = runBlocking {
+        val (pc, telefono) = coppiaUnita(quanti = 2)
+        allineati(pc, telefono)
+        allineati(pc, telefono)
+        // Esattamente un blocco pieno: il secondo DAI riceve un blocco vuoto, ma il PC deve ancora applicare il primo.
+        telefono.cuore(11); telefono.cuore(12)
+        telefono.db.allineamento().segnaAllineato(pc.id, 1L)
+        val conversazione = ConversazioneDiProva(telefono, pc, guastoDopo = 2)
+        try {
+            pc.motore.chiama(conversazione, telefono.id, "Telefono")
+            fail("atteso il collegamento caduto")
+        } catch (_: IOException) {
+        }
+        assertEquals(listOf(TipiMotore.DAI, MessaggioAllineamento.BLOCCO, TipiMotore.DAI, MessaggioAllineamento.BLOCCO), conversazione.tipi)
+        assertEquals(1L, telefono.db.allineamento().dispositivo(pc.id)?.ultimoAllineamento)
+    }
+
     @Test fun conLaPrimaUnioneInAttesaIlTelefonoNonSiSegnaAllineato() = runBlocking {
         val pc = dispositivo("pc")
         val telefono = dispositivo("telefono")

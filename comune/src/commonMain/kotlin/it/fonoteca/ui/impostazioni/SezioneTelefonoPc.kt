@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,7 +97,8 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
     NonSiVedono(s.dispositivi.isNotEmpty() && s.dispositivi.none { it.raggiungibile })
     val passo = s.abbinamento
     if (passo == null) {
-        Row(Modifier.offset(x = (-8).dp)) {
+        // Sul PC il tasto parte dal margine del testo; sul telefono resta come gli altri tasti delle Impostazioni.
+        Row(Modifier.offset(x = if (sulPc) 0.dp else (-8).dp)) {
             AzioneTesto(if (sulPc) T.ABBINA_UN_TELEFONO else T.ABBINA_UN_PC, primaria = true) { regia.piattaforma.apriAbbinamento() }
         }
     } else {
@@ -152,7 +155,11 @@ private fun RigaDispositivo(d: DispositivoInSezione, adesso: Long, aperto: Boole
     if (aperto) AzioniDispositivo(d, regia)
 }
 
-/** Toccando un dispositivo abbinato: [Allinea adesso] [Cambia nome] [Togli abbinamento], con la conferma di "Togli". */
+/**
+ * Toccando un dispositivo abbinato: [Allinea adesso] [Cambia nome] [Togli abbinamento], con la conferma di "Togli". I
+ * tre tasti vanno a capo quando non stanno in una riga (telefono stretto, caratteri larghi di Segnale): nessun testo tagliato.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento) {
     var modo by remember(d.id) { mutableStateOf(ModoAzioni.TASTI) }
@@ -160,7 +167,7 @@ private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento)
     RiquadroSezione {
         when (modo) {
             ModoAzioni.TASTI -> {
-                Row(Modifier.offset(x = (-8).dp)) {
+                FlowRow(Modifier.offset(x = (-8).dp)) {
                     AzioneTesto(T.ALLINEA_ADESSO) {
                         regia.piattaforma.allineaAdesso(d.id)
                         nota = if (d.raggiungibile) null else T.nonRaggiungibileAdesso(d.nome)
@@ -331,7 +338,8 @@ private fun ElencoCopie(copie: List<CopiaAutomatica>, senzaAbbinamenti: Boolean,
         }
     }
     if (copie.isNotEmpty() && !senzaAbbinamenti) Nota(T.SOLO_SENZA_ABBINAMENTI)
-    regia.piattaforma.apriCartellaCopie?.let { apri -> Row(Modifier.offset(x = (-8).dp)) { AzioneTesto(T.APRI_LA_CARTELLA, alTocco = apri) } }
+    // Solo sul PC: il tasto parte dal margine del testo, come "Abbina un telefono".
+    regia.piattaforma.apriCartellaCopie?.let { apri -> AzioneTesto(T.APRI_LA_CARTELLA, alTocco = apri) }
 }
 
 @Composable

@@ -160,8 +160,39 @@ class ArchivioAbbinamentiTelefono(
         file.delete()
     }
 
+    /** Legge il file la prima volta; poi, a ogni uso, toglie i PC "tolti, da avvisare" scaduti nel frattempo. */
     private fun carica() {
-        if (letto) return
+        if (letto) togliScaduti() else leggi()
+    }
+
+    /**
+     * La scadenza dei "tolti" vale anche con l'app aperta per giorni (Z9): si controlla a ogni uso dell'archivio, cioè a
+     * ogni sessione di un PC e a ogni lavoro periodico, non solo alla prima lettura.
+     */
+    private fun togliScaduti() {
+        val ora = adesso()
+        val scaduti = tolti.filterValues { ora - it > SCADENZA_TOLTI_MS }.keys
+        if (scaduti.isEmpty()) return
+        for (id in scaduti) {
+            tolti -= id
+            voci.remove(id)
+        }
+        riscriviSeSiPuo()
+    }
+
+    /**
+     * Dopo aver tolto i scaduti: una scrittura che fallisce (disco pieno, Keystore che non risponde) non toglie alla
+     * sessione gli abbinamenti già letti; il file si sistema alla prossima scrittura, che riscrive tutto.
+     */
+    private fun riscriviSeSiPuo() {
+        try {
+            if (voci.isEmpty()) file.delete() else scrivi()
+        } catch (e: Exception) {
+            Registro.w(ETICHETTA_TELEFONO, "$FILE non riscritto (${e::class.simpleName})")
+        }
+    }
+
+    private fun leggi() {
         letto = true
         if (!file.isFile) return
         var scaduti = false
@@ -184,7 +215,7 @@ class ArchivioAbbinamentiTelefono(
             tolti.clear()
             return
         }
-        if (scaduti) if (voci.isEmpty()) file.delete() else scrivi()
+        if (scaduti) riscriviSeSiPuo()
     }
 
     private fun scrivi() {
@@ -210,7 +241,7 @@ class ArchivioAbbinamentiTelefono(
     companion object {
         const val FILE = "abbinamenti.bin"
 
-        /** Un PC tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (la scadenza si controlla alla lettura, cioè al prossimo avvio). */
+        /** Un PC tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (la scadenza si controlla a ogni uso dell'archivio). */
         const val SCADENZA_TOLTI_MS = 30L * 24 * 60 * 60 * 1000
     }
 }
