@@ -372,7 +372,8 @@ class MotoreAllineamento(
      * Il PC ha già tutto quello che c'è qui (Z8b): la risposta a DAI è un blocco solo e vuoto, dopo la prima unione e
      * senza una domanda del freno in sospeso. Allora anche il telefono è allineato adesso, come il PC alla fine del suo
      * giro: senza novità del PC il telefono non riceve blocchi e la sua riga resterebbe ferma. Il PING (il PC aspetta
-     * "Unisci" o una risposta) non conta: lì non si è allineato niente.
+     * "Unisci" o una risposta) non conta: lì non si è allineato niente. La riga può anticipare di poco la fine del giro
+     * del PC: se i suoi blocchi cadono a metà, resta "allineato" fino al giro dopo.
      */
     private fun giroSenzaNovita(d: DispositivoAllineato, b: BloccoAllineamento): Boolean =
         b.ultimo && b.segni.isEmpty() && b.ascolti.isEmpty() && d.primaUnioneIl != null && !b.freno

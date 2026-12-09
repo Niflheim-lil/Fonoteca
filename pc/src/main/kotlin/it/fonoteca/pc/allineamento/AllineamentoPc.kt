@@ -215,7 +215,7 @@ class AllineamentoPc internal constructor(
     }
 
     /** Telefoni da cercare in rete: quelli abbinati e quelli tolti da avvisare. */
-    private fun daCercare() = archivio.abbinati.value.isNotEmpty() || archivio.daAvvisare.value.isNotEmpty()
+    private fun daCercare() = archivio.tuttiDaChiamare.value.let { (abbinati, tolti) -> abbinati.isNotEmpty() || tolti.isNotEmpty() }
 
     /** Il collegamento con un telefono tolto e non ancora avvisato lavora senza comparire nelle righe. */
     private fun visibile(id: String) = !archivio.tolto(id)
@@ -299,7 +299,7 @@ class AllineamentoPc internal constructor(
             _nomeQui.value = archivio.nomeQui()
             synchronized(bloccoCollegamenti) {
                 collegamenti.keys.toList().forEach { id -> collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() } }
-                aggiornaCollegamenti(archivio.abbinati.value + archivio.daAvvisare.value)
+                aggiornaCollegamenti(archivio.tuttiDaChiamare.value.let { (abbinati, tolti) -> abbinati + tolti })
             }
         }
     }

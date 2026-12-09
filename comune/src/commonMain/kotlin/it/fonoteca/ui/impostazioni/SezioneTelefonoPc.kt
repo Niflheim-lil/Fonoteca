@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -25,11 +23,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,6 +46,9 @@ import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.Pannello
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlin.math.roundToInt
 
 /**
  * La sezione "Telefono e PC" delle Impostazioni (fase 5, fetta Z8, parte 4 del piano), la stessa sul telefono e sul PC:
@@ -101,25 +105,26 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
 }
 
 /**
- * Aperta dalla notifica del freno (sul telefono): la pagina scorre finché il titolo della sezione è in alto. Le sezioni
- * sopra possono allungarsi mentre arrivano i loro dati, quindi si riprova per qualche fotogramma.
+ * Aperta dalla notifica del freno (sul telefono): la pagina scorre finché il titolo della sezione è in alto, come per il
+ * pannello SoundCloud (un segno alto zero sopra la sezione, poi [ScrollState.scrollTo]). Le sezioni sopra possono
+ * allungarsi mentre arrivano i loro dati, quindi si segue il segno finché resta fermo per [FERMO_IN_VISTA_MS].
  */
 @Composable
 private fun PortaInVista(regia: RegiaAllineamento) {
-    val richiesta = remember { BringIntoViewRequester() }
+    val scorrimento = LocalScorrimentoImpostazioni.current
+    var cima by remember { mutableStateOf<Int?>(null) }
     val mostra by regia.mostraSezione.collectAsState()
-    LaunchedEffect(mostra) {
+    LaunchedEffect(mostra, scorrimento) {
         if (!mostra) return@LaunchedEffect
-        // Prima il titolo in vista (anche se la pagina era scorsa oltre), poi un rettangolo più alto dello schermo che
-        // parte dal titolo: lo scorrimento porta il suo inizio in cima.
-        repeat(VOLTE_IN_VISTA) {
-            richiesta.bringIntoView(Rect(0f, 0f, 1f, 1f))
-            richiesta.bringIntoView(Rect(0f, 0f, 1f, ALTEZZA_IN_VISTA))
-            delay(PAUSA_IN_VISTA_MS)
+        if (scorrimento == null) return@LaunchedEffect regia.sezioneMostrata()
+        snapshotFlow { cima }.filterNotNull().collectLatest { c ->
+            scorrimento.scrollTo(c)
+            val inizio = withFrameMillis { it }
+            while (withFrameMillis { it } - inizio < FERMO_IN_VISTA_MS) Unit
+            regia.sezioneMostrata()
         }
-        regia.sezioneMostrata()
     }
-    Spacer(Modifier.bringIntoViewRequester(richiesta))
+    Spacer(Modifier.onPlaced { cima = it.positionInParent().y.roundToInt() })
 }
 
 /** Il messaggio della rete, solo se dura: all'apertura il PC ha bisogno di qualche secondo per trovare il telefono. */
@@ -344,9 +349,7 @@ private fun Testo(testo: String) {
 
 private const val RINFRESCO_MS = 30_000L
 
-private const val VOLTE_IN_VISTA = 10
-private const val PAUSA_IN_VISTA_MS = 50L
-private const val ALTEZZA_IN_VISTA = 100_000f
+private const val FERMO_IN_VISTA_MS = 400L
 
 /** Dopo quanto, senza nessun dispositivo raggiungibile, si dice che non si vedono. */
 private const val ATTESA_RETE_MS = 20_000L

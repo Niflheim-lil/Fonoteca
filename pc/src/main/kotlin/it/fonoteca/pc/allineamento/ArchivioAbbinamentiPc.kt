@@ -272,8 +272,14 @@ class ArchivioAbbinamentiPc(
             voci.clear()
             scaduti = false
         }
-        if (scaduti) scrivi()
         pubblica()
+        // I scaduti si tolgono dal file anche solo al prossimo salvataggio: una scrittura che fallisce (antivirus, disco
+        // pieno) non deve lasciare la sessione senza gli abbinamenti già letti.
+        if (scaduti) try {
+            scrivi()
+        } catch (e: Exception) {
+            Registro.w(ETICHETTA, "$FILE non riscritto (${e::class.simpleName})")
+        }
     }
 
     private fun scrivi() {
@@ -306,7 +312,7 @@ class ArchivioAbbinamentiPc(
     companion object {
         const val FILE = "allineamento.bin"
 
-        /** Un telefono tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo. */
+        /** Un telefono tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (la scadenza si controlla alla lettura del file, cioè al prossimo avvio). */
         const val SCADENZA_TOLTI_MS = 30L * 24 * 60 * 60 * 1000
 
         /** Il nome del computer, finché nell'interfaccia (Z8) non se ne sceglie un altro: corto e senza caratteri di controllo. */

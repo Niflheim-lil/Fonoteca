@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -71,6 +72,7 @@ fun SchermataImpostazioni(suSoundCloud: Boolean = false, scorsa: () -> Unit = {}
             TastoIcona(Icone.indietro, "Indietro", alTocco = nav.indietro)
             TitoloSchermata("Impostazioni", pagina = "P900")
         }
+        CompositionLocalProvider(LocalScorrimentoImpostazioni provides scorrimento) {
         Column(Modifier.fillMaxSize().verticalScroll(scorrimento).padding(horizontal = 16.dp)) {
             SezioneAspetto()
             SezioneAudio()
@@ -90,8 +92,12 @@ fun SchermataImpostazioni(suSoundCloud: Boolean = false, scorsa: () -> Unit = {}
             SezioneInformazioni()
             Spacer(Modifier.height(32.dp))
         }
+        }
     }
 }
+
+/** Lo scorrimento della pagina, per le sezioni che vogliono essere portate in vista (Telefono e PC dalla notifica). */
+val LocalScorrimentoImpostazioni = staticCompositionLocalOf<ScrollState?> { null }
 
 /** Quanto il pannello SoundCloud resta fermo, aprendo la pagina scorsa, prima di lasciare lo scorrimento a chi la usa. */
 private const val FERMO_MS = 300L

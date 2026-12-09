@@ -39,6 +39,7 @@ import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.tema.*
 import it.fonoteca.ui.pagine.LocalNavigazione
+import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.PaginaDestinazione
 import it.fonoteca.ui.pagine.StatoNavigazione
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,7 +67,10 @@ fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
             if (richiesta) {
                 apriTelefonoPc.value = false
                 nav.pagina = Pagina.NESSUNA
-                nav.apriImpostazioni()
+                // Sopra le Impostazioni una loro sotto-pagina (Aspetto, Audio...): si torna a loro, senza una seconda copia.
+                if (Destinazione.Impostazioni in nav.pila) {
+                    while (nav.destinazione != Destinazione.Impostazioni) nav.togliUltima()
+                } else nav.apriImpostazioni()
             }
         }
     }

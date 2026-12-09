@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) daNotifica(intent)
+        if (savedInstanceState == null) daNotifica(intent) else riapriAbbinamento()
         // Tutti e tre i temi sono scuri: icone di sistema (ora, batteria) sempre chiare.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -99,9 +99,23 @@ class MainActivity : ComponentActivity() {
         daNotifica(intent)
     }
 
+    /**
+     * Una rotazione ricrea l'Activity e la pila delle pagine riparte vuota: con l'abbinamento in corso ("Abbina un PC"
+     * con lo sportello aperto) si riapre la sezione, che entro la grazia di [RegiaAllineamento.RITARDO_CHIUSURA_MS] dice
+     * di nuovo "pagina aperta" e lo sportello resta com'è.
+     */
+    private fun riapriAbbinamento() {
+        val app = application as FonotecaApp
+        if (app.allineamento.domanda.passo.value == null) return
+        app.regiaAllineamento.portaInVista()
+        apriTelefonoPc.value = true
+    }
+
     /** Aperta dalla notifica del freno: la sezione "Telefono e PC", portata in vista. Una volta sola per tocco. */
     private fun daNotifica(intent: Intent?) {
         if (intent?.getBooleanExtra(APRI_TELEFONO_PC, false) != true) return
+        // Riaperta da Recenti con lo stesso intent della notifica: non è un nuovo tocco.
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         intent.removeExtra(APRI_TELEFONO_PC)
         (application as FonotecaApp).regiaAllineamento.portaInVista()
         apriTelefonoPc.value = true

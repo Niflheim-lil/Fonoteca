@@ -210,7 +210,7 @@ class ArchivioAbbinamentiTelefono(
     companion object {
         const val FILE = "abbinamenti.bin"
 
-        /** Un PC tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo. */
+        /** Un PC tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo (la scadenza si controlla alla lettura, cioè al prossimo avvio). */
         const val SCADENZA_TOLTI_MS = 30L * 24 * 60 * 60 * 1000
     }
 }
