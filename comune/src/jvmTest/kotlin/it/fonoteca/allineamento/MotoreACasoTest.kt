@@ -1,5 +1,6 @@
 package it.fonoteca.allineamento
 
+import it.fonoteca.sorgenti.Rete
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -24,7 +25,12 @@ class MotoreACasoTest(private val seme: Long) {
     @get:Rule val cartella = TemporaryFolder()
     private val aperti = mutableListOf<DispositivoDiProva>()
 
-    @After fun chiudi() = aperti.forEach { it.close() }
+    private val passatePrima = Rete.vigile.passate
+
+    @After fun chiudi() {
+        aperti.forEach { it.close() }
+        assertEquals("nessuna richiesta a YouTube", passatePrima, Rete.vigile.passate)
+    }
 
     @Test fun treDispositiviArrivanoUguali() = runBlocking {
         val caso = Random(seme)

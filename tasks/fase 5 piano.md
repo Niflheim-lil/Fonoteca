@@ -663,7 +663,8 @@ comune o app, tre revisori), con le regole di questa fase.
   - chiavi con il Keystore, cartella `allineamento` esclusa dal backup;
   - porta fissa 47123 solo nelle varianti prova e misura, con un interruttore di prova;
   - collegare `LimiteTentativi` (5 connessioni al minuto per indirizzo) prima di `RisponditoreAllineamento.rispondi`, e creare l'id con `IdentitaDispositivo.nuovoId`;
-  - `chiediCodice` deve restituire (null compreso) entro `DURATA_CODICE_MS`: lo sportello resta occupato finché non torna.
+  - `chiediCodice` deve restituire (null compreso) entro `DURATA_CODICE_MS`: lo sportello resta occupato finché non torna;
+  - collegare le impostazioni: le Preferenze dell'app costruite con l'aggancio dei segni (`Preferenze(ds) { g, v -> db.allineamento().cambiaImpostazione(g, v) }`, secondo parametro della fabbrica androidMain, predefinito null) e la stessa istanza passata a `MotoreAllineamento` e a `MotoreTemi` (vedi il KDoc del motore).
 - **Prove automatiche:**
   - regole pure di acceso e spento;
   - sulla variante misura, una sessione completa dal PC attraverso `adb forward`.

@@ -14,6 +14,9 @@ import it.fonoteca.ui.tema.ImpostazioniAspetto
 import it.fonoteca.ui.tema.ModoAspetto
 import it.fonoteca.ui.tema.TipoRotazione
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -24,12 +27,22 @@ import kotlinx.coroutines.flow.map
  *
  * [allinea] (fase 5, piano 2.1): chi lo passa riceve il testo di un gruppo allineato ([GruppiImpostazioni]) a ogni
  * salvataggio di Aspetto, dell'audio e del modo della radio, e lo scrive in `allinea_impostazioni` (dove l'innesco
- * lascia il segno). Null, il predefinito: nessun segno, tutto come prima della fase 5.
+ * lascia il segno), ma solo se il testo del gruppo è davvero cambiato. Null, il predefinito: nessun segno, tutto come
+ * prima della fase 5.
  */
 class Preferenze(
     private val ds: DataStore<Preferences>,
     private val allinea: (suspend (gruppo: String, valore: String) -> Unit)? = null,
 ) {
+
+    private val _allineati = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /**
+     * Il gruppo ([GruppiImpostazioni]) appena scritto da [applicaAllineato]: chi tiene i valori in memoria (MotoreTemi)
+     * li rilegge, altrimenti il tema arrivato dall'altro dispositivo si vedrebbe solo al riavvio e il primo cambio a
+     * mano lo cancellerebbe.
+     */
+    val allineati: SharedFlow<String> = _allineati.asSharedFlow()
 
     private object K {
         val modo = stringPreferencesKey("aspetto_modo")
@@ -55,6 +68,7 @@ class Preferenze(
     }
 
     suspend fun salvaAspetto(imp: ImpostazioniAspetto) {
+        val cambiato = cambia(GruppiImpostazioni.ASPETTO, GruppiImpostazioni.aspetto(imp))
         ds.edit { p ->
             p[K.modo] = imp.modo.name
             p[K.temaFisso] = imp.temaFisso.name
@@ -63,7 +77,7 @@ class Preferenze(
             imp.perFascia.forEach { (f, t) -> p[K.fascia(f)] = t.name }
             p[K.riduci] = imp.riduciAnimazioni
         }
-        allinea?.invoke(GruppiImpostazioni.ASPETTO, GruppiImpostazioni.aspetto(imp))
+        cambiato?.let { allinea?.invoke(GruppiImpostazioni.ASPETTO, it) }
     }
 
     /** Conta un'apertura dell'app e restituisce quante ce n'erano prima di questa. */
@@ -95,12 +109,13 @@ class Preferenze(
         )
     }
     suspend fun salvaAudio(a: ImpostazioniAudio) {
+        val cambiato = cambia(GruppiImpostazioni.AUDIO, GruppiImpostazioni.audio(a))
         ds.edit { p ->
             p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
             p[A.uniforme] = a.volumeUniforme; p[A.compressione] = a.compressione; p[A.dissolvenza] = a.dissolvenzaSecondi
             p[A.precarica] = a.precarica.name
         }
-        allinea?.invoke(GruppiImpostazioni.AUDIO, GruppiImpostazioni.audio(a))
+        cambiato?.let { allinea?.invoke(GruppiImpostazioni.AUDIO, it) }
     }
 
     // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
@@ -112,9 +127,14 @@ class Preferenze(
     private val kModoRadio = stringPreferencesKey("coda_modo_radio")
     val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }
     suspend fun salvaModoRadio(m: ModoRadio) {
+        val cambiato = cambia(GruppiImpostazioni.RADIO, GruppiImpostazioni.radio(m))
         ds.edit { p -> p[kModoRadio] = m.name }
-        allinea?.invoke(GruppiImpostazioni.RADIO, GruppiImpostazioni.radio(m))
+        cambiato?.let { allinea?.invoke(GruppiImpostazioni.RADIO, it) }
     }
+
+    /** [nuovo] se è diverso dal testo salvato del gruppo (e se c'è chi lo allinea), altrimenti null: salvare lo stesso valore non lascia segni. */
+    private suspend fun cambia(gruppo: String, nuovo: String): String? =
+        if (allinea != null && valoreAllineato(gruppo) != nuovo) nuovo else null
 
     /** Il testo di adesso del gruppo allineato [gruppo] ([GruppiImpostazioni]); null se il gruppo non esiste. */
     suspend fun valoreAllineato(gruppo: String): String? = when (gruppo) {
@@ -151,6 +171,7 @@ class Preferenze(
             }
             GruppiImpostazioni.RADIO -> leggi(GruppiImpostazioni.Radio.serializer())?.let { r -> ds.edit { p -> p[kModoRadio] = r.modo } }
         }
+        _allineati.tryEmit(gruppo)
     }
 
     private val kIndiceCoda = androidx.datastore.preferences.core.intPreferencesKey("coda_indice")

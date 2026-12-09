@@ -21,6 +21,7 @@ import it.fonoteca.dati.leggiStatoAllineato
 import it.fonoteca.dati.scriviRicevuti
 import it.fonoteca.dati.statoAllineato
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.encoding.Base64
+import kotlin.math.abs
 
 /**
  * La sessione cifrata con l'altro dispositivo vista dal motore: un messaggio alla volta, in tutti e due i versi.
@@ -95,6 +97,11 @@ data class DomandaFreno(val idAltro: String, val nomeAltro: String, val cancella
  * try { while (true) canale.invia(motore.rispondi(canale.idAltro, canale.nomeAltro, canale.ricevi())) }
  * finally { motore.chiuso(canale.idAltro); canale.close() }
  * ```
+ * Per le impostazioni la Z7 deve anche costruire le Preferenze dell'app con l'aggancio dei segni, come fa il PC in
+ * ServiziPc (`Preferenze(ds) { g, v -> db.allineamento().cambiaImpostazione(g, v) }`, per esempio con un secondo
+ * parametro della fabbrica androidMain, predefinito null), e passare quelle stesse Preferenze (la stessa istanza che
+ * usa MotoreTemi) a questo motore come [preferenze]: senza l'aggancio un tema cambiato sul telefono non lascia un
+ * segno e il PC non lo riceve mai; con un'altra istanza il tema ricevuto non si vede fino al riavvio.
  * Quando il database cambia (un cuore, una playlist) il telefono può mandare da solo [avviso]: il PC fa un giro subito.
  * L'avviso si può mandare in ogni momento (da un altro thread, [CanaleSicuro.invia] è sicuro): durante un giro il PC lo
  * mette da parte e, finito il giro, ne fa un altro.
@@ -106,9 +113,9 @@ data class DomandaFreno(val idAltro: String, val nomeAltro: String, val cancella
  * chi la riceve la scrive nella sua cartella. Mai una richiesta a YouTube o SoundCloud: il motore scrive il database
  * senza passare da Libreria (un cuore ricevuto non manda il "mi piace") e la Home non si rifà.
  *
- * **Momenti rischiosi:** prima della prima unione (sul PC dopo la conferma, [confermaPrimaUnione]; sul telefono al
- * primo blocco dal PC) e prima di applicare quando scatta il freno si fa una copia automatica ([CopieAutomatiche]); se
- * non riesce, non si applica niente. Il freno non scatta nella prima unione, che ha la sua anteprima.
+ * **Momenti rischiosi:** prima della prima unione (sul PC dopo la conferma, [confermaPrimaUnione]; sul telefono dopo
+ * l'ultimo blocco dal PC, prima di applicarlo) e prima di applicare quando scatta il freno si fa una copia automatica
+ * ([CopieAutomatiche]); se non riesce, non si applica niente. Il freno non scatta nella prima unione, che ha la sua anteprima.
  *
  * [preferenze]: le impostazioni ricevute si scrivono lì (senza, restano solo nel database); i gruppi che nessuno ha
  * cambiato da quando ci sono i segni (ora zero) prendono il valore di adesso, così la prima unione sceglie quelle del
@@ -201,7 +208,7 @@ class MotoreAllineamento(
         return ricevuto.copy(mandati = mandati)
     }
 
-    /** I blocchi del telefono fino all'ultimo, senza applicare niente. */
+    /** I blocchi del telefono fino all'ultimo (o fino al primo, se gli orologi sono già oltre il limite), senza applicare niente. */
     private suspend fun scarica(c: AscoltoDegliAvvisi, d: DispositivoAllineato): List<BloccoLetto> {
         var segniDa = d.ricevutoFino
         var ascoltiDa = d.ascoltiFino
@@ -211,6 +218,8 @@ class MotoreAllineamento(
             val blocco = c.ricevi(MessaggioAllineamento.BLOCCO).leggi(BloccoAllineamento.serializer())
             aggiungi(letti, BloccoLetto(blocco))
             if (blocco.ultimo) return letti
+            // Orologi oltre il limite: chi chiama si ferma sul primo blocco, senza chiedere (e buttare) tutti gli altri.
+            if (abs(letti.first().blocco.ora - adesso()) > LIMITE_OROLOGI_MS) return letti
             if (blocco.segni.isEmpty() && blocco.ascolti.isEmpty()) throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO)
             segniDa = blocco.segniFino
             ascoltiDa = blocco.ascoltiFino
@@ -223,8 +232,7 @@ class MotoreAllineamento(
      * transazione (o tutto o niente: una prima unione a metà non deve restare).
      */
     private suspend fun unisciLaPrimaVolta(idAltro: String, nomeAltro: String, letti: List<BloccoLetto>): EsitoAllineamento {
-        val segni = letti.flatMap { it.segni }
-        val orologi = controllaOrologi(adesso(), letti.first().blocco.ora, segni)
+        val orologi = controllaOrologiDi(letti)
         if (orologi is EsitoOrologi.Stop) return EsitoAllineamento.OrologiDiversi(orologi.differenzaMs, orologi.modificaNelFuturo)
         val remoto = statoRemoto(letti)
         val locale = db.statoAllineato()
@@ -239,8 +247,7 @@ class MotoreAllineamento(
             return EsitoAllineamento.PrimaUnioneDaConfermare(anteprima)
         }
         copie.fai(db, MotivoCopia.PRIMA_UNIONE)
-        val ricevuti = scrivi(idAltro, letti, unione.modifiche, emptyMap())
-        db.allineamento().segnaPrimaUnione(idAltro, adesso())
+        val ricevuti = scrivi(idAltro, letti, unione.modifiche, emptyMap(), primaUnione = true)
         unioniConfermate -= idAltro
         anteprime -= idAltro
         return EsitoAllineamento.Allineati(ricevuti, 0, (orologi as? EsitoOrologi.Avviso)?.differenzaMs)
@@ -254,6 +261,18 @@ class MotoreAllineamento(
             stato[id] = Segno(id.tipo, id.chiave, stato[id]?.versione ?: Versione(x.inizio, ""), valore = x.comeValore())
         }
         return stato
+    }
+
+    /**
+     * Gli orologi: l'ora dell'altro, i segni ricevuti e anche gli ascolti (non hanno segno ma portano avanti l'orologio
+     * fino al loro inizio): uno oltre il limite nel futuro ferma tutto come un segno.
+     */
+    private fun controllaOrologiDi(letti: List<BloccoLetto>): EsitoOrologi {
+        val ora = letti.first().blocco.ora
+        val esito = controllaOrologi(adesso(), ora, letti.flatMap { it.segni })
+        if (esito is EsitoOrologi.Stop) return esito
+        val futuro = letti.flatMap { it.ascolti }.maxOfOrNull { it.inizio }?.takeIf { it > adesso() + LIMITE_OROLOGI_MS }
+        return if (futuro != null) EsitoOrologi.Stop(ora - adesso(), futuro) else esito
     }
 
     private fun nuoviIn(finale: Vista, prima: Vista) = Conteggi(
@@ -316,7 +335,6 @@ class MotoreAllineamento(
         val d = dispositivo(idAltro, nomeAltro, TIPO_PC)
         val esito = ricevi(idAltro, nomeAltro, letti, primaVolta = d.primaUnioneIl == null)
         if (esito is EsitoAllineamento.Allineati) {
-            if (d.primaUnioneIl == null) db.allineamento().segnaPrimaUnione(idAltro, adesso())
             db.allineamento().segnaAllineato(idAltro, adesso())
         }
         registra(idAltro, esito)
@@ -337,16 +355,21 @@ class MotoreAllineamento(
      */
     private suspend fun ricevi(idAltro: String, nomeAltro: String, letti: List<BloccoLetto>, primaVolta: Boolean): EsitoAllineamento {
         val segni = letti.flatMap { it.segni }
-        val orologi = controllaOrologi(adesso(), letti.first().blocco.ora, segni)
+        val orologi = controllaOrologiDi(letti)
         if (orologi is EsitoOrologi.Stop) return EsitoAllineamento.OrologiDiversi(orologi.differenzaMs, orologi.modificaNelFuturo)
         val avviso = (orologi as? EsitoOrologi.Avviso)?.differenzaMs
         if (primaVolta) {
             copie.fai(db, MotivoCopia.PRIMA_UNIONE)
-            return EsitoAllineamento.Allineati(scrivi(idAltro, letti, emptyList(), emptyMap()), 0, avviso)
+            return EsitoAllineamento.Allineati(scrivi(idAltro, letti, emptyList(), emptyMap(), primaUnione = true), 0, avviso)
         }
         val locale = db.statoAllineato()
         val c = cancellazioni(locale, segni)
-        if (c.nessuna || !freno.scatta(c)) return EsitoAllineamento.Allineati(scrivi(idAltro, letti, emptyList(), emptyMap()), 0, avviso)
+        if (c.nessuna || !freno.scatta(c)) {
+            // Una risposta vale solo per il giro che la usa: se il freno non scatta più, non resta per una volta futura.
+            domande -= idAltro
+            risposte -= idAltro
+            return EsitoAllineamento.Allineati(scrivi(idAltro, letti, emptyList(), emptyMap()), 0, avviso)
+        }
         val risposta = risposte[idAltro]
         if (risposta == null || !c.chiavi.all { (tipo, chiavi) -> risposta.second.chiavi[tipo].orEmpty().containsAll(chiavi) }) {
             risposte -= idAltro
@@ -368,16 +391,20 @@ class MotoreAllineamento(
     /**
      * Scrive i blocchi [letti], ognuno in una transazione con il suo punto di arrivo; con modifiche locali ([locali]:
      * prima unione, "No, tienili") tutto in una transazione sola, perché a metà non deve restare. Prima di tutto
-     * l'orologio va oltre ogni versione ricevuta. Restituisce quanti elementi sono cambiati.
+     * l'orologio va oltre ogni versione ricevuta. Restituisce quanti elementi sono cambiati. La [primaUnione] è sempre
+     * in una transazione sola, che segna anche la prima unione fatta: chiudere l'app a metà non lascia metà dei dati.
      */
-    private suspend fun scrivi(idAltro: String, letti: List<BloccoLetto>, locali: List<Segno>, immagini: Map<String, ByteArray>): Int {
+    private suspend fun scrivi(
+        idAltro: String, letti: List<BloccoLetto>, locali: List<Segno>, immagini: Map<String, ByteArray>, primaUnione: Boolean = false,
+    ): Int {
         val oraMassima = letti.flatMap { it.segni }.maxOfOrNull { it.versione.ora }
-        if (locali.isEmpty()) return letti.withIndex().sumOf { (i, l) -> scriviInsieme(idAltro, listOf(l), emptyList(), emptyMap(), oraMassima.takeIf { i == 0 }) }
-        return scriviInsieme(idAltro, letti, locali, immagini, oraMassima)
+        if (locali.isEmpty() && !primaUnione) return letti.withIndex().sumOf { (i, l) -> scriviInsieme(idAltro, listOf(l), emptyList(), emptyMap(), oraMassima.takeIf { i == 0 }) }
+        return scriviInsieme(idAltro, letti, locali, immagini, oraMassima, primaUnione)
     }
 
     private suspend fun scriviInsieme(
         idAltro: String, letti: List<BloccoLetto>, locali: List<Segno>, immagini: Map<String, ByteArray>, oraMassima: Long?,
+        primaUnione: Boolean = false,
     ): Int {
         val dopo = DopoLaScrittura()
         val cambiati = try {
@@ -390,14 +417,18 @@ class MotoreAllineamento(
                 if (locali.isNotEmpty()) n += db.applicaSegni(locali, Allegati(emptyList(), emptyList(), immagini), cartellaDati, dopo)
                 val ultimo = letti.last().blocco
                 a.segnaRicevuto(idAltro, ultimo.segniFino, ultimo.ascoltiFino, adesso())
+                if (primaUnione) a.segnaPrimaUnione(idAltro, adesso())
                 n
             }
         } catch (e: Throwable) {
-            withContext(Dispatchers.IO) { dopo.fileNuovi.forEach { it.delete() } }
+            withContext(NonCancellable + Dispatchers.IO) { dopo.fileNuovi.forEach { it.delete() } }
             throw e
         }
-        withContext(Dispatchers.IO) { dopo.fileVecchi.forEach { it.delete() } }
-        preferenze?.let { p -> dopo.impostazioni.forEach { (gruppo, valore) -> p.applicaAllineato(gruppo, valore) } }
+        // Dopo il commit niente si annulla a metà: le tabelle dicono già "allineato", il DataStore e i file devono seguirle.
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { dopo.fileVecchi.forEach { it.delete() } }
+            preferenze?.let { p -> dopo.impostazioni.forEach { (gruppo, valore) -> p.applicaAllineato(gruppo, valore) } }
+        }
         return cambiati
     }
 
@@ -525,8 +556,11 @@ class MotoreAllineamento(
     private fun bloccoDi(idAltro: String): Mutex = blocchi.getOrPut(idAltro) { Mutex() }
 
     private fun registra(idAltro: String, esito: EsitoAllineamento) {
+        val prima = _esiti.value[idAltro]
         _esiti.update { it + (idAltro to esito) }
-        if (esito is EsitoAllineamento.Allineati && esito.differenzaOrologiMs != null) {
+        // Una riga sola finché la differenza c'è: il giro si ripete ogni 30 secondi.
+        val avvisatoGia = prima is EsitoAllineamento.Allineati && prima.differenzaOrologiMs != null
+        if (esito is EsitoAllineamento.Allineati && esito.differenzaOrologiMs != null && !avvisatoGia) {
             Registro.w(ETICHETTA, "orologi diversi di ${esito.differenzaOrologiMs / 1000} secondi")
         }
     }

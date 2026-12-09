@@ -1,5 +1,6 @@
 package it.fonoteca.ui.tema
 
+import it.fonoteca.dati.GruppiImpostazioni
 import it.fonoteca.dati.Preferenze
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -36,6 +37,11 @@ class MotoreTemi(private val preferenze: Preferenze, private val ambito: Corouti
         _tema.value = scelto
         preferenze.salvaUltimoTema(scelto)
         _pronto.value = true
+        // L'Aspetto arrivato dall'altro dispositivo (allineamento): si rilegge, senza salvare. Dopo non è più "vecchio" in
+        // memoria, che altrimenti il primo cambio fatto a mano lo rimetterebbe indietro su tutti e due.
+        ambito.launch {
+            preferenze.allineati.collect { if (it == GruppiImpostazioni.ASPETTO) applica(preferenze.aspetto.first()) }
+        }
         ambito.launch {
             while (isActive) {
                 delay(60_000)
@@ -46,9 +52,14 @@ class MotoreTemi(private val preferenze: Preferenze, private val ambito: Corouti
 
     /** L'utente ha cambiato qualcosa nella pagina Aspetto: si salva e si applica subito. */
     fun aggiorna(nuove: ImpostazioniAspetto) {
+        applica(nuove)
+        ambito.launch { preferenze.salvaAspetto(nuove) }
+    }
+
+    /** Mette [nuove] in memoria e sceglie il tema che ne segue, senza salvare niente. */
+    private fun applica(nuove: ImpostazioniAspetto) {
         val vecchie = _impostazioni.value
         _impostazioni.value = nuove
-        ambito.launch { preferenze.salvaAspetto(nuove) }
         val tema = when {
             nuove.modo == ModoAspetto.FISSO -> nuove.temaFisso
             // Passando alla rotazione o cambiando il tipo si sceglie subito il tema giusto per adesso.

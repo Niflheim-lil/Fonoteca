@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
+import it.fonoteca.dati.GruppiImpostazioni
 import it.fonoteca.dati.ImpostazioniAudio
 import it.fonoteca.player.audio.BANDE
 import it.fonoteca.player.audio.Preset
@@ -39,6 +40,7 @@ import it.fonoteca.ui.Testata
 import it.fonoteca.ui.schermate.Interruttore
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +54,14 @@ fun SchermataAudio(chiudi: () -> Unit, daImpostazioni: Boolean = false, indietro
     val salvate by preferenze.audio.collectAsState(initial = null)
     var a by remember { mutableStateOf<ImpostazioniAudio?>(null) }
     LaunchedEffect(salvate) { if (a == null) a = salvate }
+    // I valori condivisi arrivati dall'altro dispositivo (allineamento): senza, il prossimo interruttore li risalverebbe vecchi.
+    LaunchedEffect(preferenze) {
+        preferenze.allineati.collect { gruppo ->
+            if (gruppo != GruppiImpostazioni.AUDIO) return@collect
+            val nuove = preferenze.audio.first()
+            a = a?.copy(volumeUniforme = nuove.volumeUniforme, compressione = nuove.compressione, dissolvenzaSecondi = nuove.dissolvenzaSecondi)
+        }
+    }
     val ambito = rememberCoroutineScope()
     fun cambia(n: ImpostazioniAudio) { a = n; ambito.launch { preferenze.salvaAudio(n) } }
     // Prima del return qui sotto, come sempre: il gesto indietro c'è anche mentre le impostazioni si caricano.

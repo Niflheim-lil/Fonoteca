@@ -1,5 +1,7 @@
 package it.fonoteca.allineamento
 
+import it.fonoteca.dati.GruppiImpostazioni
+
 // Il vocabolario dell'allineamento fra telefono e PC in un solo posto (fetta Z2u): codici dei tipi, separatori e
 // formato delle chiavi e dei codici delle playlist, in Kotlin per le regole (Z1) e il motore (Z4) e in SQL
 // ([VocabolarioSql]) per la migrazione e gli inneschi del database (Z2). Tutto quello che sta qui è già scritto nei
@@ -61,7 +63,7 @@ const val PREFISSO_ESTERNO = "ext:"
 const val PREFISSO_A_MANO = "p:"
 
 /** I gruppi di impostazioni allineati: hanno un segno con l'ora zero da subito (se nessuno li cambia, vale il telefono). */
-val GRUPPI_IMPOSTAZIONI: List<String> = listOf("aspetto", "audio", "radio")
+val GRUPPI_IMPOSTAZIONI: List<String> = listOf(GruppiImpostazioni.ASPETTO, GruppiImpostazioni.AUDIO, GruppiImpostazioni.RADIO)
 
 /** Chiave della voce di [brano] nella playlist [uid]. */
 fun chiaveVoce(uid: String, brano: String): String = "$uid$SEPARATORE_ALLINEAMENTO$brano"

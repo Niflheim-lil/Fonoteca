@@ -328,6 +328,15 @@ class MotoreAllineamentoTest {
         assertEquals(prima, pc.impronta() to telefono.impronta())
     }
 
+    @Test fun unAscoltoNelFuturoFermaTuttoComeUnSegno() = runBlocking {
+        val (pc, telefono) = coppiaUnita()
+        telefono.ascolto(3, telefono.adesso() + 400 * 86_400_000L)
+        val prima = pc.impronta() to telefono.impronta()
+        val esito = allinea(pc, telefono)
+        assertTrue("$esito", esito is EsitoAllineamento.OrologiDiversi && esito.modificaNelFuturo != null)
+        assertEquals(prima, pc.impronta() to telefono.impronta())
+    }
+
     // ---------------------------------------------------------------------------------------- interruzioni e blocchi
 
     @Test fun unCollegamentoCheCadeDopoOgniBloccoRiprendeEArrivaUguale() = runBlocking {
