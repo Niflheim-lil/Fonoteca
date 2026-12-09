@@ -170,12 +170,14 @@ data class StatoFinestra(
  * risposta 401 di YouTube Music ai cookie dell'account, senza nessuna richiesta: l'account diventa da ricollegare)
  * solo nelle cartelle di prova, cioè diverse da %APPDATA%\Brotify: nella cartella vera nessuno può spegnere, spostare o
  * ridimensionare la finestra di Claudio, né toccarne la libreria o la musica, da fuori. Separati dal socket per poterli
- * provare uno per uno. STATO aggiunge lo stato dell'[allineamento] con i telefoni (fase 5), se c'è.
+ * provare uno per uno. STATO aggiunge lo stato dell'[allineamento] con i telefoni (fase 5), se c'è. ALLINEA <azione>
+ * (Z9, [ProvaAllineamentoPc]) fa sul PC le azioni della prova con due istanze.
  */
 class Comandi(
     private val azioni: AzioniFinestra,
     dati: File,
     appData: String? = System.getenv("APPDATA"),
+    private val provaAllineamento: ((String) -> String)? = null,
     private val allineamento: () -> StatoAllineamentoPc? = { null },
 ) {
     private val consentitoDiProva = !eCartellaVera(dati, appData)
@@ -214,6 +216,11 @@ class Comandi(
             }
             "PAUSA" -> tenta { azioni.pausa(); "OK" }
             "RIFIUTO_YTM" -> tenta { AccountYtm.alRifiuto?.invoke(); "OK" }
+            "ALLINEA" -> {
+                val prova = provaAllineamento ?: return "ERRORE allineamento non disponibile"
+                if (argomento.isEmpty()) return "ERRORE uso: ALLINEA <azione> [argomento]"
+                tenta { prova(argomento).replace('\n', ' ') }
+            }
             "RIDUCI" -> tenta { azioni.riduci(); "OK" }
             "NASCONDI" -> tenta { azioni.nascondi(); "OK" }
             "SCHERMO_INTERO" -> {
@@ -249,7 +256,7 @@ class Comandi(
 
     private companion object {
         val COMANDI_DI_PROVA = setOf("STATO", "ESCI", "SCHEDA", "IN_ASCOLTO", "MISURA", "SALVA", "RIPRISTINA", "SUONA", "PAUSA", "RIDUCI", "NASCONDI",
-            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI", "IN_CODA", "DISSOLVENZA", "RIFIUTO_YTM")
+            "SCHERMO_INTERO", "TASTO_MEDIA", "PRENDI_TASTI", "IN_CODA", "DISSOLVENZA", "RIFIUTO_YTM", "ALLINEA")
 
         /** Dalla finestra più piccola che Windows lascia fare a uno schermo 8K. */
         val MISURE_AMMESSE = 100..8000

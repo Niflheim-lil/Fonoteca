@@ -4,6 +4,7 @@ import it.fonoteca.Registro
 import it.fonoteca.allineamento.Abbinamento
 import it.fonoteca.allineamento.AbbinamentoAllineamento
 import it.fonoteca.allineamento.CodiceAbbinamento
+import it.fonoteca.allineamento.PassoAbbinamento
 import it.fonoteca.allineamento.TelefonoPronto
 import it.fonoteca.allineamento.TestiAllineamento
 import it.fonoteca.allineamento.TuboSocket
@@ -47,6 +48,11 @@ data class StatoAllineamentoPc(
     val telefoni: List<StatoTelefono>,
     /** L'impronta dei dati allineati, dal motore. */
     val impronta: String,
+    /**
+     * "Abbina un telefono" (Z9): il passo, e le cifre del codice mostrato, per la prova con due istanze che le scrive sul
+     * telefono con adb. STATO risponde solo nelle cartelle di prova.
+     */
+    val abbinamento: PassoAbbinamento? = null,
 ) {
     /** Il JSON dello stato, senza l'impronta (che STATO scrive a parte). */
     fun json(): String = buildJsonObject {
@@ -61,6 +67,17 @@ data class StatoAllineamentoPc(
                 put("errore", t.ultimoErrore)
             }
         }))
+        abbinamento?.let { p ->
+            put("abbinamento", buildJsonObject {
+                when (p) {
+                    is PassoAbbinamento.CercaTelefoni -> { put("passo", "pronti"); put("pronti", p.pronti.size) }
+                    is PassoAbbinamento.MostraCodice -> { put("passo", "codice"); put("cifre", p.cifre); put("errore", p.errore) }
+                    is PassoAbbinamento.Riuscito -> { put("passo", "riuscito"); put("nome", p.nome) }
+                    is PassoAbbinamento.Fermo -> { put("passo", "fermo"); put("testo", p.testo) }
+                    is PassoAbbinamento.AttesaPc, is PassoAbbinamento.ScriviCodice -> put("passo", "telefono")
+                }
+            })
+        }
     }.toString()
 }
 
@@ -233,7 +250,7 @@ class AllineamentoPc internal constructor(
      * Annullare chiude il socket.
      */
     private suspend fun provaAbbinamento(telefono: TelefonoPronto, codice: CodiceAbbinamento): Abbinamento = coroutineScope {
-        val indirizzi = elenco.perId(telefono.id).filter { it.abbina }
+        val indirizzi = if (fissa != null && telefono.id == ID_FISSO) listOf(fissa) else elenco.perId(telefono.id).filter { it.abbina }
             .flatMap { s -> s.porta?.let { p -> s.indirizzi.map { InetSocketAddress(it, p) } }.orEmpty() }.distinct()
         if (indirizzi.isEmpty()) throw IOException("telefono non più in rete")
         val socket = AtomicReference<Socket?>()
@@ -319,7 +336,7 @@ class AllineamentoPc internal constructor(
         _messaggio.value = null
     }
 
-    fun stato() = StatoAllineamentoPc(statoRicerca, collegamenti.values.map { it.first.stato }, motore.impronta())
+    fun stato() = StatoAllineamentoPc(statoRicerca, collegamenti.values.map { it.first.stato }, motore.impronta(), abbinamento.passo.value)
 
     private suspend fun tieniApertaLaRicerca() {
         val r = ricerca
@@ -405,6 +422,12 @@ class AllineamentoPc internal constructor(
      * tolto e non ancora avvisato si può abbinare di nuovo: il nuovo abbinamento prende il suo posto.
      */
     private fun aggiornaPronti() {
+        // Con l'indirizzo fisso delle prove (Z9: emulatore dietro adb forward, l'mDNS non arriva) il telefono pronto è
+        // quello all'indirizzo fisso: il suo id vero arriva con l'abbinamento.
+        if (fissa != null) {
+            _pronti.value = listOf(TelefonoPronto(ID_FISSO, TELEFONO_ALL_INDIRIZZO_FISSO))
+            return
+        }
         _pronti.value = elenco.pronti().mapNotNull { s ->
             val id = s.id?.takeIf { archivio.nomeAbbinato(it) == null } ?: return@mapNotNull null
             TelefonoPronto(id, s.modello ?: "Telefono")
@@ -452,5 +475,9 @@ class AllineamentoPc internal constructor(
 
         /** Ogni risoluzione tiene un thread fino a [TempiCollegamento.risoluzioneMs]: poche insieme, anche con una rete ostile. */
         const val RISOLUZIONI_MASSIME = 2
+
+        /** Il telefono pronto all'indirizzo fisso delle prove: non è un id di telefono (quelli sono 32 cifre esadecimali). */
+        const val ID_FISSO = "indirizzo-fisso"
+        const val TELEFONO_ALL_INDIRIZZO_FISSO = "Telefono all'indirizzo di prova"
     }
 }

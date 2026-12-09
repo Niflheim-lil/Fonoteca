@@ -156,7 +156,7 @@ fun main(argomenti: Array<String>) {
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
     val regia = servizi.regiaAllineamento
     try {
-        istanza.ascolta(Comandi(azioni, cartella, allineamento = servizi.allineamento::stato))
+        istanza.ascolta(Comandi(azioni, cartella, allineamento = servizi.allineamento::stato, provaAllineamento = ProvaAllineamentoPc(servizi)::esegui))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
     } catch (e: Exception) {
         Registro.w("Brotify", "istanza principale senza socket: un secondo avvio non potra' portare avanti la finestra", e)

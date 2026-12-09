@@ -360,6 +360,20 @@ class ComandiTest {
             "\"nome\":\"Redmi \\\"12\\\"\",\"stato\":\"collegato\",\"strada\":\"ricerca\",\"giri\":3,\"errore\":null}]},\"impronta\":\"finta\"}"))
     }
 
+    /** Z9: ALLINEA passa l'azione alla prova con due istanze, su una riga; mai nella cartella vera, mai senza azione. */
+    @Test fun allineaSoloNelleCartelleDiProva() {
+        val ricevute = mutableListOf<String>()
+        val prova = Comandi(AzioniFinte(), cartelle.newFolder("z9"), appData = null, provaAllineamento = { ricevute += it; "{\"a\":1}\n" })
+        assertEquals("{\"a\":1} ", prova.esegui("ALLINEA rinomina Vecchia|Nuova"))
+        assertEquals(listOf("rinomina Vecchia|Nuova"), ricevute)
+        assertTrue(prova.esegui("ALLINEA").startsWith("ERRORE"))
+        assertTrue(Comandi(AzioniFinte(), cartelle.newFolder("z9b"), appData = null).esegui("ALLINEA stato").startsWith("ERRORE"))
+        val roaming = cartelle.newFolder("roaming-z9")
+        val vera = Comandi(AzioniFinte(), File(roaming, "Brotify").apply { mkdirs() }, appData = roaming.path, provaAllineamento = { ricevute += it; "OK" })
+        assertTrue(vera.esegui("ALLINEA cuore").startsWith("ERRORE"))
+        assertEquals(1, ricevute.size)
+    }
+
     @Test fun esciDopoSoloNumeriPositivi() {
         assertEquals(20L, esciDopoSecondi("20"))
         assertNull(esciDopoSecondi("0"))

@@ -84,8 +84,11 @@ class ServiziPc(
     /** Il lavoro dell'importazione da Spotify, uno per processo: la pagina Importa, la ricerca (link) e l'area di notifica. */
     val importazione: ImportazionePc by lavoroImporta
     override val importatoreSpotify: ImportatoreSpotify get() = importazione
-    /** Il motore dell'allineamento, uno per processo: lo usano i collegamenti e la sezione "Telefono e PC". */
-    private val motoreAllineamento by lazy { MotoreAllineamento(db, cartella, versione, preferenze) }
+    /**
+     * Il motore dell'allineamento, uno per processo: lo usano i collegamenti, la sezione "Telefono e PC" e, nelle
+     * cartelle di prova, il comando ALLINEA del socket ([ProvaAllineamentoPc]).
+     */
+    internal val motoreAllineamento by lazy { MotoreAllineamento(db, cartella, versione, preferenze) }
     private val allineamentoPigro = lazy {
         AllineamentoPc(cartella, MotoreAllineamentoPc(motoreAllineamento), ModificheDelPc.di(db))
     }
