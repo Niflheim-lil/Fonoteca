@@ -155,7 +155,7 @@ class ArchivioAbbinamentiPcTest {
         assertNull("tolto anche dal file", ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { 0L }.trova(ID_TELEFONO))
     }
 
-    /** Z9: se la riscrittura dopo i scaduti fallisce, gli abbinamenti letti restano e il file si sistema alla scrittura dopo. */
+    /** Z9: se la riscrittura dopo gli scaduti fallisce, gli abbinamenti letti restano e il file si sistema alla scrittura dopo. */
     @Test fun unaScritturaCheFallisceNonTogliGliAbbinamentiLetti() {
         var adesso = 1_000_000_000_000L
         ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { adesso }.apply {

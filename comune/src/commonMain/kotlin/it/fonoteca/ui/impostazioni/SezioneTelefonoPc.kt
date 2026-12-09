@@ -167,7 +167,7 @@ private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento)
     RiquadroSezione {
         when (modo) {
             ModoAzioni.TASTI -> {
-                FlowRow(Modifier.offset(x = (-8).dp)) {
+                FlowRow(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
                     AzioneTesto(T.ALLINEA_ADESSO) {
                         regia.piattaforma.allineaAdesso(d.id)
                         nota = if (d.raggiungibile) null else T.nonRaggiungibileAdesso(d.nome)
@@ -180,7 +180,7 @@ private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento)
             ModoAzioni.NOME -> CampoNome(d.nome, fatto = { nuovo -> nuovo?.let { regia.piattaforma.rinomina(d.id, it) }; modo = ModoAzioni.TASTI })
             ModoAzioni.TOGLI -> {
                 Testo(T.togliDomanda(d.nome))
-                Row(Modifier.offset(x = (-8).dp)) {
+                Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
                     AzioneTesto(T.TOGLI, primaria = true) { regia.piattaforma.togli(d.id) }
                     AzioneTesto(T.ANNULLA) { modo = ModoAzioni.TASTI }
                 }
@@ -200,14 +200,14 @@ private fun PannelloDomanda(d: DispositivoInSezione, domanda: DomandaInSezione, 
                 Text(T.primaUnioneCon(d.nome), style = tema.stileTesto(16.sp, FontWeight.SemiBold))
                 T.anteprima(domanda.anteprima).forEach { Testo(it) }
                 Testo(T.PRIMA_DI_UNIRE)
-                Row(Modifier.offset(x = (-8).dp)) {
+                Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
                     AzioneTesto(T.UNISCI, primaria = true) { regia.unisci(d.id) }
                     AzioneTesto(T.NON_ORA) { regia.nonOra(d.id) }
                 }
             }
             is DomandaInSezione.Freno -> {
                 Testo(T.freno(domanda.domanda.cancellazioni, sulPc))
-                Row(Modifier.offset(x = (-8).dp)) {
+                Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
                     AzioneTesto(T.SI_TOGLI) { regia.rispondiFreno(d.id, togli = true) }
                     AzioneTesto(T.NO_TIENILI, primaria = true) { regia.rispondiFreno(d.id, togli = false) }
                 }
@@ -265,7 +265,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
             is PassoAbbinamento.Fermo -> Nota(passo.testo, accento = true)
         }
         Nota(T.RETE_CONDIVISA)
-        Row(Modifier.offset(x = (-8).dp)) {
+        Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
             val finito = passo is PassoAbbinamento.Riuscito || passo is PassoAbbinamento.Fermo
             AzioneTesto(if (finito) T.FINE else T.ANNULLA) { p.chiudiAbbinamento() }
         }
@@ -329,7 +329,7 @@ private fun ElencoCopie(copie: List<CopiaAutomatica>, senzaAbbinamenti: Boolean,
         }
         if (scelta == c) RiquadroSezione {
             Testo(if (seconda) T.TORNA_SICURO else T.tornaDomanda(c, adesso))
-            Row(Modifier.offset(x = (-8).dp)) {
+            Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
                 AzioneTesto(if (seconda) T.SI_TORNA else T.TORNA, primaria = true) {
                     if (!seconda) seconda = true else { regia.tornaACopia(c); scelta = null }
                 }

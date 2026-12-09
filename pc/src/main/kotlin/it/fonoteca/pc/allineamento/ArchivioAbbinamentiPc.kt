@@ -285,7 +285,7 @@ class ArchivioAbbinamentiPc(
     }
 
     /**
-     * Dopo aver tolto i scaduti: una scrittura che fallisce (antivirus, disco pieno) non deve lasciare la sessione senza
+     * Dopo aver tolto gli scaduti: una scrittura che fallisce (antivirus, disco pieno) non deve lasciare la sessione senza
      * gli abbinamenti già letti; il file si sistema alla prossima scrittura, che riscrive tutto.
      */
     private fun riscriviSeSiPuo() {

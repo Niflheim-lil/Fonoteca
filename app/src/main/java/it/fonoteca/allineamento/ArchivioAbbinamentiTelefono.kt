@@ -181,7 +181,7 @@ class ArchivioAbbinamentiTelefono(
     }
 
     /**
-     * Dopo aver tolto i scaduti: una scrittura che fallisce (disco pieno, Keystore che non risponde) non toglie alla
+     * Dopo aver tolto gli scaduti: una scrittura che fallisce (disco pieno, Keystore che non risponde) non toglie alla
      * sessione gli abbinamenti già letti; il file si sistema alla prossima scrittura, che riscrive tutto.
      */
     private fun riscriviSeSiPuo() {

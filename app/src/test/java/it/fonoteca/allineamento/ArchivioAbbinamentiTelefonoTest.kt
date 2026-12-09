@@ -162,7 +162,7 @@ class ArchivioAbbinamentiTelefonoTest {
         assertFalse(File(cartella, ArchivioAbbinamentiTelefono.FILE).exists())
     }
 
-    /** Z9: se la riscrittura dopo i scaduti fallisce, gli altri abbinamenti letti restano e il file si sistema dopo. */
+    /** Z9: se la riscrittura dopo gli scaduti fallisce, gli altri abbinamenti letti restano e il file si sistema dopo. */
     @Test fun unaScritturaCheFallisceNonTogliGliAbbinamentiLetti() {
         val cartella = cartelle.newFolder()
         var adesso = 1_000L
