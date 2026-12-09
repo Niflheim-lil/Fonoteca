@@ -5,11 +5,14 @@ import it.fonoteca.allineamento.CodiceAbbinamento
 import it.fonoteca.allineamento.ErroreAllineamento
 import it.fonoteca.allineamento.MotivoAllineamento
 import it.fonoteca.allineamento.PassoAbbinamento
+import it.fonoteca.allineamento.ProtocolloAllineamento
 import it.fonoteca.allineamento.TelefonoPronto
 import it.fonoteca.allineamento.TestiAllineamento
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,7 @@ class AbbinamentoDalPc internal constructor(
     internal suspend fun abbina(telefono: TelefonoPronto) {
         var errore: String? = null
         var cifrePrima: String? = null
+        var sbagliati = 0
         while (true) {
             val codice = nuovoCodice(cifrePrima)
             cifrePrima = codice.cifre
@@ -78,14 +82,23 @@ class AbbinamentoDalPc internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErroreAllineamento) {
+                currentCoroutineContext().ensureActive()
                 if (e.motivo == MotivoAllineamento.CODICE_SBAGLIATO) {
+                    // Il telefono vero chiude da solo dopo ERRORI_MASSIMI; un dispositivo finto no: tetto anche qui.
+                    if (++sbagliati > ProtocolloAllineamento.ERRORI_MASSIMI) {
+                        _passo.value = PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_TENTATIVI)
+                        return
+                    }
                     errore = TestiAllineamento.CODICE_NUOVO_SUL_PC
                     continue
                 }
                 PassoAbbinamento.Fermo(testo(e.motivo, telefono))
             } catch (_: IOException) {
+                // Annulla chiude il socket: l'IOException che ne nasce non deve rimettere un passo dopo chiudi().
+                currentCoroutineContext().ensureActive()
                 PassoAbbinamento.Fermo(TestiAllineamento.RETE)
             }
+            currentCoroutineContext().ensureActive()
             _passo.value = fine
             return
         }

@@ -169,4 +169,33 @@ class AbbinamentoDalPcTest {
             ambito.cancel()
         }
     }
+
+    @Test fun annullareDuranteLaProvaNonLasciaUnPassoVecchio() {
+        val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val inProva = java.util.concurrent.CountDownLatch(1)
+            val abbinamento = AbbinamentoDalPc(
+                ambito, MutableStateFlow(listOf(TelefonoPronto(ID_TELEFONO, "Redmi 12"))), {},
+                // Come il socket chiuso da Annulla: l'annullamento esce con una IOException.
+                { _, _ ->
+                    try {
+                        inProva.countDown()
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        @Suppress("ThrowInsideFinallyBlock")
+                        throw IOException("finto: socket chiuso")
+                    }
+                },
+                { null },
+            )
+            abbinamento.apri()
+            abbinamento.scegli(ID_TELEFONO)
+            assertTrue(inProva.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            abbinamento.chiudi()
+            Thread.sleep(500)
+            assertNull(abbinamento.passo.value)
+        } finally {
+            ambito.cancel()
+        }
+    }
 }

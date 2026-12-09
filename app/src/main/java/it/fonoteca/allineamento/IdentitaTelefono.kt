@@ -49,13 +49,18 @@ class IdentitaTelefono(private val cartella: File, private val db: FonotecaDb) {
 
     /** "Cambia nome" di questo telefono (Z8): stesso codice, nome nuovo nella copia. */
     fun cambiaNome(io: IdentitaDispositivo, nome: String): IdentitaDispositivo =
-        IdentitaDispositivo(io.id, nome).also(::scriviCopia)
+        IdentitaDispositivo(io.id, nome).also { scriviCopia(it, tieniLaVecchia = true) }
 
-    private fun scriviCopia(io: IdentitaDispositivo) {
+    /** [tieniLaVecchia]: la copia buona non si cancella mai (c'è già e ha abbinamenti); se la rinomina fallisce si lancia IOException. */
+    private fun scriviCopia(io: IdentitaDispositivo, tieniLaVecchia: Boolean = false) {
         cartella.mkdirs()
         val temp = File(cartella, "$FILE.nuovo")
         temp.writeText(Json.encodeToString(Copia.serializer(), Copia(io.id, io.nome)))
         if (!temp.renameTo(file)) {
+            if (tieniLaVecchia) {
+                temp.delete()
+                throw java.io.IOException("copia dell'identità non sostituita")
+            }
             file.delete()
             temp.renameTo(file)
         }

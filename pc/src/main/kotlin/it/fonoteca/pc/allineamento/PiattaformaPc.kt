@@ -47,7 +47,7 @@ class PiattaformaPc(
                 val cartella = File(cartellaDati, CopieAutomatiche.CARTELLA).apply { mkdirs() }
                 Desktop.getDesktop().open(cartella)
             } catch (e: Exception) {
-                Registro.w(ETICHETTA,"cartella delle copie non aperta: ${e::class.simpleName}")
+                Registro.w(ETICHETTA, "cartella delle copie non aperta: ${e::class.simpleName}")
             }
         }, "brotify-apri-copie").apply { isDaemon = true }.start()
     }

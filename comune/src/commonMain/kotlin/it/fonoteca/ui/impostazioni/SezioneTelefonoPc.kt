@@ -186,6 +186,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (sulPc) T.questoPc(nomeQui) else T.questoTelefono(nomeQui), style = tema.stileTesto(14.sp, FontWeight.Normal), modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
                 AzioneTesto(T.CAMBIA_NOME) { cambiaNome = true }
             }
         }
@@ -223,7 +224,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
         Nota(T.RETE_CONDIVISA)
         Row(Modifier.offset(x = (-8).dp)) {
             val finito = passo is PassoAbbinamento.Riuscito || passo is PassoAbbinamento.Fermo
-            AzioneTesto(if (finito) "Fine" else T.ANNULLA) { p.chiudiAbbinamento() }
+            AzioneTesto(if (finito) T.FINE else T.ANNULLA) { p.chiudiAbbinamento() }
         }
     }
 }
@@ -243,7 +244,7 @@ private fun CampoCodice(inProva: Boolean, abbina: (String) -> Unit) {
             decorationBox = { campo -> if (cifre.isEmpty()) Text("_ _ _ _ _ _", style = tema.stileTesto(22.sp, colore = tema.colori.testoTenue)); campo() },
         )
         Spacer(Modifier.width(8.dp))
-        if (inProva) Nota("Un momento…")
+        if (inProva) Nota(T.UN_MOMENTO)
         else AzioneTesto(T.ABBINA, primaria = true) {
             if (cifre.length == 6) {
                 abbina(cifre)
@@ -264,7 +265,7 @@ private fun CampoNome(iniziale: String, fatto: (String?) -> Unit) {
             textStyle = tema.stileTesto(15.sp), cursorBrush = SolidColor(tema.colori.accento),
             modifier = Modifier.weight(1f).clip(tema.forme.tasto).background(tema.colori.fondo.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 10.dp),
         )
-        AzioneTesto("Salva", primaria = true) { fatto(testo.trim().takeIf { it.isNotEmpty() }) }
+        AzioneTesto(T.SALVA, primaria = true) { fatto(testo.trim().takeIf { it.isNotEmpty() }) }
         AzioneTesto(T.ANNULLA) { fatto(null) }
     }
 }

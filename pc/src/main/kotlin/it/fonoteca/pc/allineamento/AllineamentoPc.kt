@@ -99,6 +99,9 @@ class AllineamentoPc internal constructor(
     private val _pronti = MutableStateFlow<List<TelefonoPronto>>(emptyList())
     private val _messaggio = MutableStateFlow<String?>(null)
     private val bloccoRicerca = Any()
+
+    /** Chiamano aggiornaCollegamenti sia l'elenco degli abbinamenti sia "Cambia nome": mai due insieme (due collegamenti per lo stesso id). */
+    private val bloccoCollegamenti = Any()
     private var lavoroRicerca: Job? = null
     private var lavoroModifiche: Job? = null
 
@@ -188,7 +191,14 @@ class AllineamentoPc internal constructor(
     private fun cercaPerAbbinare(acceso: Boolean) {
         if (abbinando == acceso) return
         abbinando = acceso
-        if (!acceso) _pronti.value = emptyList()
+        if (!acceso) {
+            _pronti.value = emptyList()
+            // Spegnere la ricerca di Windows può aspettare fino a 2 s: non sul thread della finestra.
+            ambito.launch { riconsideraRicerca(archivio.abbinati.value.isNotEmpty(), registra = false) }
+            return
+        }
+        // La ricerca può essere già aperta per i telefoni abbinati: i record arrivati prima vanno mostrati subito.
+        aggiornaPronti()
         riconsideraRicerca(archivio.abbinati.value.isNotEmpty(), registra = false)
     }
 
@@ -260,8 +270,10 @@ class AllineamentoPc internal constructor(
         ambito.launch {
             archivio.cambiaNome(nome)
             _nomeQui.value = archivio.nomeQui()
-            collegamenti.keys.toList().forEach { id -> collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() } }
-            aggiornaCollegamenti(archivio.abbinati.value)
+            synchronized(bloccoCollegamenti) {
+                collegamenti.keys.toList().forEach { id -> collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() } }
+                aggiornaCollegamenti(archivio.abbinati.value)
+            }
         }
     }
 
@@ -302,13 +314,13 @@ class AllineamentoPc internal constructor(
         statoRicerca = nuovoStato
     }
 
-    private fun aggiornaCollegamenti(lista: List<Abbinamento>) {
+    private fun aggiornaCollegamenti(lista: List<Abbinamento>) = synchronized(bloccoCollegamenti) {
         val ids = lista.map { it.idAltro }.toSet()
         collegamenti.keys.filter { it !in ids }.forEach { id ->
             collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() }
         }
         _telefoni.update { stati -> stati.filterKeys { it in ids } }
-        if (lista.isEmpty() || chiuso) return
+        if (lista.isEmpty() || chiuso) return@synchronized
         val io = archivio.identita()
         for (a in lista) {
             if (collegamenti.containsKey(a.idAltro)) continue

@@ -100,7 +100,7 @@ fun ApplicationScope.VassoioBrotify(
     val telefoni by remember(regia) {
         regia?.dispositivi?.map(TestiAllineamento::rigaBreve)?.distinctUntilChanged() ?: flowOf(null)
     }.collectAsState(null)
-    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s, spotify, telefoni),onAction = { azioni.esegui(VoceVassoio.APRI) }) {
+    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s, spotify, telefoni), onAction = { azioni.esegui(VoceVassoio.APRI) }) {
         vociVassoio(s).forEach { v ->
             if (v.voce == VoceVassoio.ESCI) Separator()
             Item(v.testo, enabled = v.attiva, onClick = { azioni.esegui(v.voce) })

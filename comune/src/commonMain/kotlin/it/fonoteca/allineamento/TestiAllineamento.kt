@@ -56,7 +56,7 @@ object TestiAllineamento {
     const val NON_RIUSCITO = "L'abbinamento non è riuscito: ricomincia dall'inizio."
     fun abbinato(nome: String) = "Abbinato con «$nome»."
     fun giaAbbinato(nome: String?) =
-        if (nome == null) "Questo dispositivo è già abbinato." else "È già abbinato: togli prima l'abbinamento con «$nome»."
+        if (nome == null) "L'altro dispositivo ha ancora l'abbinamento: toglilo anche lì (Impostazioni, Telefono e PC) e riprova." else "È già abbinato: togli prima l'abbinamento con «$nome»."
 
     // ---- Altri messaggi
     const val RETE = "Il telefono e il PC non si vedono: sono sullo stesso Wi-Fi? Alcune reti per ospiti tengono separati i dispositivi."
@@ -99,7 +99,7 @@ object TestiAllineamento {
     const val TOGLI = "Togli"
     const val ANNULLA = "Annulla"
     fun togliDomanda(nome: String) =
-        "Togli l'abbinamento con «$nome»? Su tutti e due resta tutto quello che c'è adesso; da ora le modifiche non passano più."
+        "Togli l'abbinamento con «$nome»? Su tutti e due resta tutto quello che c'è adesso; da ora le modifiche non passano più. Se l'altro dispositivo non è collegato in questo momento, toglilo a mano anche lì."
 
     /** Solo per un rifiuto firmato ([AvvisiSessione.tolto] nella sessione cifrata), mai per un rifiuto in chiaro. */
     fun nonRiconosce(nomeAltro: String, sulPc: Boolean) =
@@ -159,7 +159,12 @@ object TestiAllineamento {
     }
 
     // ---- Righe di stato
-    const val NON_ORA_GIRO_DOPO = "Unione da confermare"
+    const val UNIONE_DA_CONFERMARE = "Unione da confermare"
+    const val FERMO_CON_DOMANDA = "Allineamento fermo: c'è una domanda"
+    const val COLLEGATO_NON_ALLINEATO = "Collegato, non ancora allineato"
+    const val FINE = "Fine"
+    const val SALVA = "Salva"
+    const val UN_MOMENTO = "Un momento…"
 
     /** Il numero con il punto delle migliaia: 1.200, 3.400. */
     fun migliaia(n: Int): String = String.format(Locale.ITALY, "%,d", n)
@@ -196,9 +201,9 @@ object TestiAllineamento {
         d.avanzamento?.let { return "Allineo… ${migliaia(it.fatti)} di ${migliaia(it.totale)}" }
         val ultimo = d.ultimoAllineamento
         if (!d.raggiungibile) return if (ultimo == null) "Non raggiungibile" else "Non raggiungibile. Ultimo allineamento ${quando(ultimo, adesso, zona)}"
-        if (d.domanda is DomandaInSezione.PrimaUnione) return NON_ORA_GIRO_DOPO
-        if (d.domanda is DomandaInSezione.Freno) return "Allineamento fermo: c'è una domanda"
-        return if (ultimo == null) "Collegato, non ancora allineato" else "Allineato ${quando(ultimo, adesso, zona)}"
+        if (d.domanda is DomandaInSezione.PrimaUnione) return UNIONE_DA_CONFERMARE
+        if (d.domanda is DomandaInSezione.Freno) return FERMO_CON_DOMANDA
+        return if (ultimo == null) COLLEGATO_NON_ALLINEATO else "Allineato ${quando(ultimo, adesso, zona)}"
     }
 
     /**
