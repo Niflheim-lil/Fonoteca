@@ -34,7 +34,8 @@ fun <T : RoomDatabase> RoomDatabase.Builder<T>.regoleFonoteca(): RoomDatabase.Bu
  * importate e le seguite, "p:" più ora di creazione e numero per le altre), le quattro tabelle `allinea_*`, i segni degli elementi
  * che ci sono già (con le ore che il database conosce, numero 0) e solo alla fine gli inneschi. Room la esegue in una
  * sola transazione: o passa tutta o il database resta alla 4. Si scrive solo `migrate(SQLiteConnection)`, che Room chiama sia sul telefono
- * (SQLite di sistema) sia sul PC (SQLite incluso).
+ * (SQLite di sistema) sia sul PC (SQLite incluso). Prima di tutto la copia del database com'era
+ * ([CopiaPrimaDellaCinque], fetta Z10): se non riesce, la migrazione non parte.
  *
  * **Regola per le versioni dalla 6 in poi.** Niente migrazioni automatiche che ricostruiscono una tabella allineata
  * (`_new_x`, `DROP TABLE`, `RENAME`): sul PC il RENAME fallisce se un innesco nomina la tabella, e il DROP si porta via
@@ -43,6 +44,7 @@ fun <T : RoomDatabase> RoomDatabase.Builder<T>.regoleFonoteca(): RoomDatabase.Bu
  */
 object Migrazione4a5 : Migration(4, 5) {
     override fun migrate(connection: SQLiteConnection) {
+        CopiaPrimaDellaCinque.fai(connection)
         InneschiAllineamento.MIGRAZIONE_4_5.forEach(connection::execSQL)
     }
 }

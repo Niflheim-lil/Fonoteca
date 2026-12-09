@@ -195,6 +195,12 @@ Regole:
   indietro si reinstalla l'APK vecchio con i dati salvati.
 - Gli inneschi lavorano anche senza abbinamenti. Così, quando un amico abbina per la prima volta, il database sa
   già cosa ha cancellato dopo l'aggiornamento.
+- **Copia prima della migrazione (Z10, 09/12/2026):** `Migrazione4a5` comincia con `CopiaPrimaDellaCinque.fai`: dentro
+  la transazione esclusiva, prima di ogni scrittura, copia `fonoteca.db` e il suo `-wal` in `fonoteca-prima-della-5.db`
+  (e `-wal`) accanto all'originale (telefono: databases/, PC: cartella dei dati). Il `-shm` no (SQLite lo rifà; su
+  Windows è bloccato). Solo per `fonoteca.db` alla 4 (mai per migrazione5.db e gli altri database delle prove, mai per
+  database nuovi o già alla 5); una copia che c'è già non si tocca; se la copia non riesce la migrazione non parte.
+  Esclusa dal backup di Google e dal passaggio a un telefono nuovo. Prove: `CopiaPrimaDellaCinqueTest`.
 
 ### 2.5 La prima unione
 

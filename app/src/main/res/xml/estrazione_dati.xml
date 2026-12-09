@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backup e passaggio a un telefono nuovo (Android 12 e successivi): esclusi account e brani archiviati (troppo grandi).
-     L'allineamento con il PC è escluso anche dal passaggio: un telefono nuovo con la stessa identità sarebbe due telefoni uguali. -->
+     L'allineamento con il PC è escluso anche dal passaggio: un telefono nuovo con la stessa identità sarebbe due telefoni uguali.
+     La copia del database fatta prima della migrazione alla 5 è esclusa da tutti e due: è grande quanto la libreria. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="account_ytm.bin" />
@@ -9,10 +10,14 @@
         <exclude domain="file" path="importa/" />
         <exclude domain="file" path="copie-allineamento/" />
         <exclude domain="file" path="allineamento/" />
+        <exclude domain="database" path="fonoteca-prima-della-5.db" />
+        <exclude domain="database" path="fonoteca-prima-della-5.db-wal" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="account_ytm.bin" />
         <exclude domain="sharedpref" path="account.xml" />
         <exclude domain="file" path="allineamento/" />
+        <exclude domain="database" path="fonoteca-prima-della-5.db" />
+        <exclude domain="database" path="fonoteca-prima-della-5.db-wal" />
     </device-transfer>
 </data-extraction-rules>

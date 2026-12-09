@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backup di Google (Android 11 e precedenti): libreria e playlist sì; account (cookie cifrati) e brani archiviati no.
-     Allineamento con il PC no: identità del telefono e chiavi degli abbinamenti restano su questo telefono. -->
+     Allineamento con il PC no: identità del telefono e chiavi degli abbinamenti restano su questo telefono.
+     La copia del database fatta prima della migrazione alla 5 no: è grande quanto la libreria. -->
 <full-backup-content>
     <exclude domain="file" path="account_ytm.bin" />
     <exclude domain="sharedpref" path="account.xml" />
@@ -8,4 +9,6 @@
     <exclude domain="file" path="importa/" />
     <exclude domain="file" path="copie-allineamento/" />
     <exclude domain="file" path="allineamento/" />
+    <exclude domain="database" path="fonoteca-prima-della-5.db" />
+    <exclude domain="database" path="fonoteca-prima-della-5.db-wal" />
 </full-backup-content>
