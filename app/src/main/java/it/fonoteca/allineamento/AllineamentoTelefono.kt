@@ -55,7 +55,12 @@ class AllineamentoTelefono(
     private var rete: ReteTelefono? = null
     private var nsd: PubblicazioneNsd? = null
     private var spegnimento: Job? = null
+
+    // Letto anche dai thread dei collegamenti della porta.
+    @Volatile
     private var sportelloAperto: SportelloTelefono? = null
+    private var chiusuraSportello: Job? = null
+    private var controlloRete: Job? = null
 
     /** I giri riusciti con un PC da quando il processo è vivo: il lavoro periodico finisce al primo. */
     private val giri = AtomicInteger()
@@ -205,16 +210,58 @@ class AllineamentoTelefono(
             rete = null
         }
         condizioni = condizioni.copy(reteLocale = rete?.presente() == true)
+        valutaControlloRete(serveRete)
+        valutaChiusuraSportello()
         val io = identita
         if (AccensioneAllineamento.acceso(condizioni) && io != null) {
             spegnimento?.cancel()
             spegnimento = null
             accendi(io)
-        } else if ((porta != null || sportelloAperto != null) && spegnimento == null) {
+        } else if (porta != null && spegnimento == null) {
             spegnimento = ambito.launch {
                 delay(AccensioneAllineamento.RITARDO_SPEGNIMENTO_MS)
                 spegnimento = null
                 spegni()
+            }
+        }
+    }
+
+    /**
+     * L'hotspot e un Wi-Fi che si perde non sempre avvisano le app (e a volte l'interfaccia ha ancora l'indirizzo quando
+     * il richiamo dice che la rete è persa): finché la rete serve e il telefono ha motivo di rispondere, la si riguarda
+     * ogni [INTERVALLO_RETE_MS] e si rivaluta solo se è cambiata.
+     */
+    private fun valutaControlloRete(serveRete: Boolean) {
+        val serve = serveRete && (condizioni.visibile || condizioni.musica || condizioni.lavoro)
+        if (!serve) {
+            controlloRete?.cancel()
+            controlloRete = null
+        } else if (controlloRete == null) {
+            controlloRete = ambito.launch {
+                while (true) {
+                    delay(INTERVALLO_RETE_MS)
+                    if ((rete?.presente() == true) != condizioni.reteLocale) valuta()
+                }
+            }
+        }
+    }
+
+    /**
+     * Lo sportello si chiude quando Brotify esce dallo schermo, anche se la porta resta accesa per la musica o per il
+     * lavoro periodico (revisione di sicurezza Z5). Il ritardo è quello dello spegnimento; tornare sullo schermo lo annulla.
+     */
+    private fun valutaChiusuraSportello() {
+        if (sportelloAperto == null || condizioni.visibile) {
+            chiusuraSportello?.cancel()
+            chiusuraSportello = null
+        } else if (chiusuraSportello == null) {
+            chiusuraSportello = ambito.launch {
+                delay(AccensioneAllineamento.RITARDO_SPEGNIMENTO_MS)
+                chiusuraSportello = null
+                if (!condizioni.visibile) {
+                    dimenticaSportello()
+                    valuta()
+                }
             }
         }
     }
@@ -244,16 +291,12 @@ class AllineamentoTelefono(
         n.pubblica(portaAperta, io.id, pubblicatoConSportello, io.nome)
     }
 
-    /** Il controllo che spegne: pubblicazione, porta e collegamenti; lo sportello si chiude se Brotify non è più sullo schermo. */
+    /** Il controllo che spegne: pubblicazione, porta e collegamenti. */
     private fun spegni() {
         if (AccensioneAllineamento.acceso(condizioni)) return
         if (porta != null) {
             chiudiPorta()
             Registro.i(ETICHETTA_TELEFONO, "telefono non più raggiungibile")
-        }
-        if (!condizioni.visibile && sportelloAperto != null) {
-            dimenticaSportello()
-            valuta()
         }
     }
 
@@ -296,6 +339,7 @@ class AllineamentoTelefono(
     companion object {
         /** La cartella esclusa dal backup di Google (backup_regole.xml ed estrazione_dati.xml). */
         const val CARTELLA = "allineamento"
+        private const val INTERVALLO_RETE_MS = 10_000L
         private const val FILE_PORTA = "porta"
         private const val FILE_PROVA = "prova"
     }

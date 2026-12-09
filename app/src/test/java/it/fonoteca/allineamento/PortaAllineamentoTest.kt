@@ -90,7 +90,7 @@ class PortaAllineamentoTest {
             }
             assertEquals(telefono.id, canale.idAltro)
         }
-        assertEquals(3, giri.get())
+        assertTrue(aspetta(2_000) { giri.get() == 3 })
     }
 
     @Test fun unPcNonAbbinatoNonPassa() {

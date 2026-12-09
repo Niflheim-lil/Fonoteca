@@ -80,7 +80,15 @@ class PortaAllineamento(
 
     private fun accetta(s: ServerSocket) {
         while (!chiusa) {
-            val c = try { s.accept() } catch (_: IOException) { break }
+            val c = try {
+                s.accept()
+            } catch (e: IOException) {
+                if (chiusa || s.isClosed) break
+                // Un errore passeggero (troppi file aperti): la porta resta, si riprova fra poco.
+                Registro.w(ETICHETTA_TELEFONO, "accettazione non riuscita (${e::class.simpleName})")
+                try { Thread.sleep(PAUSA_ERRORE_MS) } catch (_: InterruptedException) { break }
+                continue
+            }
             val chiave = AccensioneAllineamento.chiaveIndirizzo(c.inetAddress.address)
             // Prima del protocollo: chi è oltre il limite non riceve nemmeno un byte.
             val ammesso = limite.permesso(chiave, adesso()) && synchronized(aperti) {
@@ -166,6 +174,8 @@ class PortaAllineamento(
     companion object {
         /** Più di così insieme no: uno sportello occupato e qualche PC abbinato bastano. */
         const val COLLEGAMENTI_MASSIMI = 4
+
+        private const val PAUSA_ERRORE_MS = 200L
 
         /** Il silenzio massimo di un PC collegato: fa un giro almeno ogni 30 secondi. */
         const val SILENZIO_MASSIMO_MS = 90_000
