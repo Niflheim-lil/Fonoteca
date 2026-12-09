@@ -91,8 +91,9 @@ data class DomandaFreno(val idAltro: String, val nomeAltro: String, val cancella
  * 3. manda al telefono le sue novità dopo il punto di arrivo che il telefono ha detto, allo stesso modo: il telefono
  *    risponde [TipiMotore.RICEVUTO] a ogni blocco e [TipiMotore.FATTO] all'ultimo, dopo averli applicati tutti.
  *
- * **Il telefono ([rispondi]), per la Z7:** dopo `RisponditoreAllineamento.rispondi` (sessione aperta) il telefono legge
- * un messaggio alla volta dal canale e manda la risposta di [rispondi]: sempre una, anche a un tipo che non conosce.
+ * **Il telefono ([rispondi]), fatto in [CicloTelefono] (Z4t):** dopo `RisponditoreAllineamento.rispondi` (sessione
+ * aperta) il telefono legge un messaggio alla volta dal canale e manda la risposta di [rispondi]: sempre una, anche a un
+ * tipo che non conosce.
  * ```
  * try { while (true) canale.invia(motore.rispondi(canale.idAltro, canale.nomeAltro, canale.ricevi())) }
  * finally { motore.chiuso(canale.idAltro); canale.close() }

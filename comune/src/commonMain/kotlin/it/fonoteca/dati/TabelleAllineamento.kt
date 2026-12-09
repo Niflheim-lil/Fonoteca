@@ -215,6 +215,13 @@ interface AllineamentoDao {
     @Query("UPDATE allinea_dispositivi SET ultimoAllineamento = :quando WHERE id = :id") suspend fun segnaAllineato(id: String, quando: Long)
 
     @Query("SELECT max(id) FROM ascolti") suspend fun ultimoAscolto(): Long?
+
+    /**
+     * Il numero più alto fra i segni con la versione di questo dispositivo: cresce solo con le modifiche fatte qui (un
+     * segno ricevuto porta la versione di chi l'ha fatto). Per l'avviso del telefono senza eco (CicloTelefono).
+     */
+    @Query("SELECT ifnull(max(r.numero), 0) FROM allinea_righe r JOIN allinea_stato s ON s.id = 1 AND r.dispositivo = s.dispositivo")
+    suspend fun ultimoSegnoMio(): Long
     @Query("SELECT * FROM brani WHERE chiave IN (:chiavi)") suspend fun brani(chiavi: List<String>): List<BranoEntita>
     @Query("SELECT chiave FROM brani WHERE chiave IN (:chiavi)") suspend fun braniPresenti(chiavi: List<String>): List<String>
     @Query("SELECT * FROM album WHERE id IN (:id)") suspend fun album(id: List<String>): List<AlbumEntita>

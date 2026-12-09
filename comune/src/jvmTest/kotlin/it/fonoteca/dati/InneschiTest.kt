@@ -523,7 +523,9 @@ class InneschiTest {
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
             CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo",
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +
-                "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione",
+                "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione " +
+                // ultimoSegnoMio (Z4t): la prova è in CicloTelefonoTest (avviso senza eco).
+                "ultimoSegnoMio",
         )
         assertEquals("tutti i DAO di FonotecaDb", FonotecaDb::class.java.declaredMethods
             .filter { java.lang.reflect.Modifier.isAbstract(it.modifiers) }.map { it.returnType.kotlin }.toSet(), scrivono.keys)

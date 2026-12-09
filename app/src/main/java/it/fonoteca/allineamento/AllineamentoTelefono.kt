@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class AllineamentoTelefono(
     private val context: Context,
     private val db: () -> FonotecaDb,
-    private val motore: MotoreTelefono = MotoreTelefonoFinto(),
+    private val motore: MotoreTelefono,
 ) {
     private val cartella = File(context.filesDir, CARTELLA)
     val archivio = ArchivioAbbinamentiTelefono(cartella)

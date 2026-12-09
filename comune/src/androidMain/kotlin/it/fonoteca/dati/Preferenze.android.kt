@@ -11,5 +11,11 @@ import androidx.datastore.preferences.preferencesDataStore
  */
 private val Context.archivioPreferenze: DataStore<Preferences> by preferencesDataStore(name = "impostazioni")
 
-/** Le impostazioni del telefono: si può chiamare più volte (FonotecaApp e ServizioFonoteca), il DataStore è sempre lo stesso. */
-fun Preferenze(context: Context): Preferenze = Preferenze(context.applicationContext.archivioPreferenze)
+/**
+ * Le impostazioni del telefono: il DataStore è sempre lo stesso. [allinea] è l'aggancio dei segni dell'allineamento
+ * (vedi [Preferenze]); l'app ne costruisce una sola istanza, con l'aggancio, in FonotecaApp.
+ */
+fun Preferenze(
+    context: Context,
+    allinea: (suspend (gruppo: String, valore: String) -> Unit)? = null,
+): Preferenze = Preferenze(context.applicationContext.archivioPreferenze, allinea)

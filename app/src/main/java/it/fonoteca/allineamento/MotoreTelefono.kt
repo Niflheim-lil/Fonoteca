@@ -1,6 +1,5 @@
 package it.fonoteca.allineamento
 
-import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -13,16 +12,19 @@ class ConversazionePc internal constructor(
     private val canale: CanaleSicuro,
     private val guardia: ScheduledExecutorService,
     private val alGiro: () -> Unit,
-) {
+) : SessioneConPc {
     /** L'id del PC, verificato dalla prova: l'unica identità da usare (il nome è solo da mostrare). */
-    val idPc: String get() = canale.idAltro
+    override val idPc: String get() = canale.idAltro
+
+    override val nomePc: String get() = canale.nomeAltro
 
     /** La versione del protocollo comune ai due. */
     val versione: Int get() = canale.versione
 
-    fun ricevi(): MessaggioAllineamento = canale.ricevi()
+    override fun ricevi(): MessaggioAllineamento = canale.ricevi()
 
-    fun invia(messaggio: MessaggioAllineamento) {
+    /** Dal ciclo e dall'avviso, anche insieme: il canale manda un messaggio alla volta. */
+    override fun invia(messaggio: MessaggioAllineamento) {
         val chiusura = guardia.schedule({ canale.close() }, INVIO_MASSIMO_MS, TimeUnit.MILLISECONDS)
         try {
             canale.invia(messaggio)
@@ -32,7 +34,7 @@ class ConversazionePc internal constructor(
     }
 
     /** Un giro con il PC è finito: il lavoro periodico che lo aspettava può chiudere. */
-    fun giroFatto() = alGiro()
+    override fun giroFatto() = alGiro()
 
     companion object {
         const val INVIO_MASSIMO_MS = 30_000L
@@ -41,28 +43,16 @@ class ConversazionePc internal constructor(
 
 /**
  * Ciò che il telefono fa con una sessione aperta: risponde ai giri del PC (che parla sempre per primo) finché il
- * collegamento non cade. Lo implementerà la Z4; fino ad allora c'è [MotoreTelefonoFinto]. Ogni IOException chiude il
- * collegamento.
+ * collegamento non cade. Ogni IOException chiude il collegamento.
  */
 fun interface MotoreTelefono {
     fun conversa(pc: ConversazionePc)
 }
 
 /**
- * Il motore finto finché non c'è la Z4: a ogni saluto del motore finto del PC risponde con un saluto. Non tocca nessun
- * dato.
+ * Il motore vero (Z4t): il [CicloTelefono] del comune, con il motore dell'allineamento del database del telefono. Il
+ * ciclo si crea solo al primo PC collegato: con zero abbinamenti non si crea mai.
  */
-class MotoreTelefonoFinto : MotoreTelefono {
-    override fun conversa(pc: ConversazionePc) {
-        while (true) {
-            if (pc.ricevi().tipo != SALUTO) throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO)
-            pc.invia(MessaggioAllineamento(SALUTO, JsonPrimitive("ciao dal telefono")))
-            pc.giroFatto()
-        }
-    }
-
-    companion object {
-        /** Lo stesso tipo del motore finto del PC (MotoreFinto.SALUTO nel modulo pc). */
-        const val SALUTO = "saluto"
-    }
+class MotoreTelefonoVero(private val ciclo: () -> CicloTelefono) : MotoreTelefono {
+    override fun conversa(pc: ConversazionePc) = ciclo().conversa(pc)
 }

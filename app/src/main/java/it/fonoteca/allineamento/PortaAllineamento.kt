@@ -130,8 +130,13 @@ class PortaAllineamento(
                 }
             }
         } catch (e: Exception) {
-            // Nel registro solo il motivo: la pila delle cause può contenere pezzi del JSON ricevuto.
-            val motivo = (e as? ErroreAllineamento)?.motivo?.name?.lowercase() ?: e::class.simpleName
+            // Nel registro solo il motivo: la pila delle cause può contenere pezzi del JSON ricevuto. Il PC che chiude fra
+            // un messaggio e l'altro è la fine normale, non un errore di protocollo.
+            val motivo = when {
+                fineNormale(e) -> "fine"
+                e is ErroreAllineamento -> e.motivo.name.lowercase()
+                else -> e::class.simpleName
+            }
             Registro.d(ETICHETTA_TELEFONO, "collegamento chiuso ($motivo)")
         } finally {
             if (tubo != null) tubo.close() else try { c.close() } catch (_: IOException) {}

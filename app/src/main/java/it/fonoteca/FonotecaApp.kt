@@ -26,7 +26,11 @@ import kotlinx.coroutines.launch
 class FonotecaApp : Application(), ServiziApp {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val db by lazy { FonotecaDb.di(this) }
-    override val preferenze by lazy { Preferenze(this) }
+    /**
+     * L'unica istanza delle impostazioni (MotoreTemi, pagine, lettore e motore dell'allineamento): un tema cambiato qui
+     * lascia il suo segno per il PC, e uno arrivato dal PC si vede subito (fase 5).
+     */
+    override val preferenze by lazy { Preferenze(this) { gruppo, valore -> db.allineamento().cambiaImpostazione(gruppo, valore) } }
     override val temi by lazy { MotoreTemi(preferenze, ambito) }
     override val libreria by lazy { it.fonoteca.dati.Libreria(db, ambito, filesDir) { it.fonoteca.account.Account.stato.value.collegato } }
     override val home by lazy { it.fonoteca.home.MotoreHome({ db }, java.io.File(filesDir, "home.json")) }
@@ -42,8 +46,13 @@ class FonotecaApp : Application(), ServiziApp {
     // Con -prova e -misura nelle varianti, come prima nelle Informazioni.
     override val versione: String get() = BuildConfig.VERSION_NAME
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
+    /** Il motore dell'allineamento con i PC: uno solo per il database, creato al primo PC collegato. */
+    internal val motoreAllineamento by lazy { it.fonoteca.allineamento.MotoreAllineamento(db, filesDir, versione, preferenze) }
+    private val cicloAllineamento by lazy { it.fonoteca.allineamento.CicloTelefono(motoreAllineamento, db) }
     /** Telefono e PC (fase 5): con zero abbinamenti non pubblica niente e non apre porte. */
-    val allineamento by lazy { it.fonoteca.allineamento.AllineamentoTelefono(this, { db }) }
+    val allineamento by lazy {
+        it.fonoteca.allineamento.AllineamentoTelefono(this, { db }, it.fonoteca.allineamento.MotoreTelefonoVero { cicloAllineamento })
+    }
 
     override fun onCreate() {
         super.onCreate()

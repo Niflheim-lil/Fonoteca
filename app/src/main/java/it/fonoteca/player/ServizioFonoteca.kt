@@ -603,7 +603,7 @@ class ServizioFonoteca : MediaLibraryService() {
         if (!semiRadio.add(seme.id) && !ripartiAllaFine) return
         val presenti = (0 until player.mediaItemCount).mapNotNull { Riproducibile.brano(player.getMediaItemAt(it)) }
         ambito.launch {
-            val modo = it.fonoteca.dati.Preferenze(this@ServizioFonoteca).modoRadio.first()
+            val modo = (application as it.fonoteca.FonotecaApp).preferenze.modoRadio.first()
             val nuovi = CostruttoreRadio.brani(seme, presenti, modo, (application as it.fonoteca.FonotecaApp).db).map { b -> Riproducibile.voce(b, Riproducibile.Origine.RADIO) }
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 // Intanto i lettori possono essersi scambiati: si lavora su quello della sessione di adesso.

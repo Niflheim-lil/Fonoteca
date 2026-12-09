@@ -16,10 +16,16 @@ import java.net.SocketTimeoutException
 open class TuboAllineamento(ingresso: InputStream, private val uscita: OutputStream) : AutoCloseable {
     private val lettore = DataInputStream(ingresso)
 
-    /** Legge un pacchetto intero; oltre [limite] byte lo respinge senza leggerlo. */
+    /**
+     * Legge un pacchetto intero; oltre [limite] byte lo respinge senza leggerlo. Il collegamento chiuso dall'altro fra un
+     * pacchetto e l'altro è sempre [MotivoAllineamento.PROTOCOLLO], ma con la causa [FineDelCollegamento]: nel registro
+     * è la fine normale, non un pacchetto troncato.
+     */
     fun leggiPacchetto(limite: Int): ByteArray {
         val lunghezza = try {
-            lettore.readInt()
+            val primo = lettore.read()
+            if (primo < 0) throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO, causa = FineDelCollegamento())
+            (primo shl 24) or (lettore.readUnsignedByte() shl 16) or (lettore.readUnsignedByte() shl 8) or lettore.readUnsignedByte()
         } catch (e: EOFException) {
             throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO, causa = e)
         }
@@ -53,6 +59,12 @@ open class TuboAllineamento(ingresso: InputStream, private val uscita: OutputStr
         try { uscita.close() } catch (_: IOException) {}
     }
 }
+
+/** L'altro ha chiuso il collegamento fra un pacchetto e l'altro: la causa di un [ErroreAllineamento] che è la fine normale. */
+class FineDelCollegamento : EOFException("collegamento chiuso dall'altro")
+
+/** Vero se [e] è la fine normale del collegamento (l'altro ha chiuso fra un pacchetto e l'altro), non un errore. */
+fun fineNormale(e: Throwable): Boolean = e is ErroreAllineamento && e.cause is FineDelCollegamento
 
 /** Il tubo su un socket TCP: la scadenza diventa il tempo di attesa del socket, ricalcolato prima di ogni lettura. */
 class TuboSocket private constructor(private val socket: Socket, private val ingresso: IngressoConScadenza) :
