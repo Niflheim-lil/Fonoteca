@@ -188,10 +188,8 @@ class Riproduzione(
      * che diventa anche la scelta della Coda.
      */
     override fun avviaRadio(b: Brano, m: ModoRadio) {
-        ambito.launch {
-            preferenze.salvaModoRadio(m)
-            withContext(Dispatchers.Main) { suona(listOf(b)) }
-        }
+        ambito.launch { preferenze.salvaModoRadio(m) }
+        ambito.launch(Dispatchers.Main) { suona(listOf(b)) }
     }
 
     /** Toglie dalla coda i brani aggiunti dalla radio dopo quello in ascolto; restano quelli messi a mano. */

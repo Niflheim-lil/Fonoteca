@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Impostazioni dell'app salvate sul dispositivo (telefono o PC). Valori sconosciuti (per esempio da versioni future) tornano al predefinito.
@@ -67,7 +69,13 @@ class Preferenze(
         )
     }
 
-    suspend fun salvaAspetto(imp: ImpostazioniAspetto) {
+    /**
+     * Lettura del valore vecchio, scrittura e segno sono un passo solo: due salvataggi ravvicinati dello stesso gruppo
+     * (due tocchi veloci) non devono leggere lo stesso valore vecchio e lasciare nel database un segno che non c'è più.
+     */
+    private val salvataggiAllineati = Mutex()
+
+    suspend fun salvaAspetto(imp: ImpostazioniAspetto) = salvataggiAllineati.withLock {
         val cambiato = cambia(GruppiImpostazioni.ASPETTO, GruppiImpostazioni.aspetto(imp))
         ds.edit { p ->
             p[K.modo] = imp.modo.name
@@ -78,6 +86,7 @@ class Preferenze(
             p[K.riduci] = imp.riduciAnimazioni
         }
         cambiato?.let { allinea?.invoke(GruppiImpostazioni.ASPETTO, it) }
+        Unit
     }
 
     /** Conta un'apertura dell'app e restituisce quante ce n'erano prima di questa. */
@@ -108,7 +117,7 @@ class Preferenze(
             precarica = p[A.precarica].enumO(Precarica.WIFI),
         )
     }
-    suspend fun salvaAudio(a: ImpostazioniAudio) {
+    suspend fun salvaAudio(a: ImpostazioniAudio) = salvataggiAllineati.withLock {
         val cambiato = cambia(GruppiImpostazioni.AUDIO, GruppiImpostazioni.audio(a))
         ds.edit { p ->
             p[A.eq] = a.eqAttivo; p[A.guadagni] = a.guadagni.joinToString(","); a.preset?.let { p[A.preset] = it } ?: p.remove(A.preset)
@@ -116,6 +125,7 @@ class Preferenze(
             p[A.precarica] = a.precarica.name
         }
         cambiato?.let { allinea?.invoke(GruppiImpostazioni.AUDIO, it) }
+        Unit
     }
 
     // ---- Come continua la musica a fine coda (scelta nella Coda, 26/11)
@@ -126,10 +136,11 @@ class Preferenze(
 
     private val kModoRadio = stringPreferencesKey("coda_modo_radio")
     val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }
-    suspend fun salvaModoRadio(m: ModoRadio) {
+    suspend fun salvaModoRadio(m: ModoRadio) = salvataggiAllineati.withLock {
         val cambiato = cambia(GruppiImpostazioni.RADIO, GruppiImpostazioni.radio(m))
         ds.edit { p -> p[kModoRadio] = m.name }
         cambiato?.let { allinea?.invoke(GruppiImpostazioni.RADIO, it) }
+        Unit
     }
 
     /** [nuovo] se è diverso dal testo salvato del gruppo (e se c'è chi lo allinea), altrimenti null: salvare lo stesso valore non lascia segni. */

@@ -124,8 +124,9 @@ class CicloTelefono(
                 if (resta > 0) delay(resta)
                 // Dopo la pausa il motore può aver ripreso: l'avviso aspetta che finisca.
                 while (applicando.get() > 0) delay(ATTESA_MOTORE_MS)
-                visti.segni.set(maxOf(visti.segni.get(), segni))
-                visti.ascolti.set(maxOf(visti.ascolti.get(), ascolti))
+                // Riletti dopo la pausa: le modifiche arrivate intanto partono con questo avviso, non con un terzo.
+                visti.segni.set(maxOf(visti.segni.get(), segni, db.allineamento().ultimoSegnoMio()))
+                visti.ascolti.set(maxOf(visti.ascolti.get(), ascolti, db.allineamento().ultimoAscolto() ?: 0))
                 pc.invia(motore.avviso())
                 ultimoAvviso = System.currentTimeMillis()
             }

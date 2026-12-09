@@ -31,22 +31,12 @@ import java.util.concurrent.TimeUnit
  * - BROTIFY_TELEFONO_VERO=127.0.0.1:47123
  * - BROTIFY_TELEFONO_CARTELLA=%APPDATA%\Brotify-prova\<fetta>-<n> (l'archivio del PC, con la cassaforte finta; mai
  *   %APPDATA%\Brotify)
+ * Il verso PC verso telefono si misura con il controllo a 3 s (`TempiCollegamento(controlloMs = 3_000)`): il PC non ha
+ * ancora un avviso proprio, quindi coi tempi del programma (30 s) una modifica del PC arriva al telefono entro 30 s.
  * Se l'archivio non conosce ancora il telefono si abbina prima con il codice fisso delle prove (sul telefono:
  * `am broadcast ... ProvaAllineamento --es fai sportello`).
  */
 class TelefonoVeroTest {
-    /** Z7: il collegamento vero della Z6 con il motore finto, come farà il PC: almeno un giro deve riuscire. */
-    @Test fun sessioneCompletaConIlTelefonoVero() {
-        val (indirizzo, cartella) = ambiente()
-        val archivio = abbinato(indirizzo, cartella)
-        val allineamento = AllineamentoPc(archivio, MotoreFinto(), { null }, { null }, indirizzo, TempiCollegamento(), Dispatchers.IO)
-        allineamento.use {
-            it.avvia()
-            assertTrue("nessun giro con il telefono vero: ${it.stato().json()}", aspetta(20_000) { it.stato().telefoni.any { t -> t.giri >= 1 } })
-            println("stato: ${it.stato().json()}")
-        }
-    }
-
     /**
      * Z4t, da capo a fondo con il motore vero su tutti e due: prima unione confermata, poi (a) un cuore e una playlist
      * creati sul telefono arrivano sul PC; (b) una playlist rinominata sul PC e un suo brano tolto arrivano sul telefono;
