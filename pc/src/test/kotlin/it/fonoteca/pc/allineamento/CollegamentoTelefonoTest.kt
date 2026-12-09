@@ -107,7 +107,7 @@ class CollegamentoTelefonoTest {
             ))
             // Il gateway dopo la ricerca: comunque cadano i giri, l'ultimo prova le tre strade nell'ordine.
             trovato.set(true)
-            assertTrue(aspetta(10_000) { a.stato().telefoni.single().stato == "collegato" })
+            assertTrue(aspetta(10_000) { a.stato().telefoni.singleOrNull()?.stato == "collegato" })
             assertEquals(listOf("10.0.0.1:$porta", "10.0.0.2:${porta + 1}", "10.0.0.3:$porta"), tentativi.takeLast(3))
             assertEquals(OrigineStrada.GATEWAY, a.stato().telefoni.single().strada)
             // La strada che ha funzionato diventa la prima della volta dopo.
@@ -165,7 +165,7 @@ class CollegamentoTelefonoTest {
             while (ingresso.read() >= 0) Unit
             val durata = (System.nanoTime() - accettato) / 1_000_000
             assertTrue("chiuso dopo $durata ms", durata < 3_500)
-            assertTrue(aspetta(2_000) { a.stato().telefoni.single().ultimoErrore == "SocketTimeoutException" })
+            assertTrue(aspetta(2_000) { a.stato().telefoni.singleOrNull()?.ultimoErrore == "SocketTimeoutException" })
             a.close()
             accettati.forEach { it.first.close() }
         }
@@ -199,7 +199,7 @@ class CollegamentoTelefonoTest {
             )
             a.avvia()
             // "In attesa" vuol dire che la conversazione è finita, e finisce solo quando il lettore bloccato è uscito.
-            assertTrue(aspetta(10_000) { a.stato().telefoni.single().let { it.giri == 1 && it.stato == "in attesa" } })
+            assertTrue(aspetta(10_000) { a.stato().telefoni.singleOrNull()?.let { it.giri == 1 && it.stato == "in attesa" } == true })
             assertEquals("IOException", a.stato().telefoni.single().ultimoErrore)
             assertEquals(1, telefono.salutiRicevuti.get())
             // Il telefono torna a leggere e trova il collegamento chiuso dal PC.
@@ -220,7 +220,7 @@ class CollegamentoTelefonoTest {
                 TempiCollegamento(invioMs = 500, rispostaMs = 60_000, primaAttesaMs = 60_000), motore = motore,
             )
             a.avvia()
-            assertTrue(aspetta(15_000) { a.stato().telefoni.single().stato == "in attesa" })
+            assertTrue(aspetta(15_000) { a.stato().telefoni.singleOrNull()?.stato == "in attesa" })
             // La scrittura bloccata cade perché la guardia ha chiuso il socket, non per la risposta mancata.
             assertEquals("SocketException", a.stato().telefoni.single().ultimoErrore)
             assertTrue("blocchi mandati ${motore.mandati.get()}", motore.mandati.get() < MotoreCheScriveTanto.BLOCCHI)
