@@ -26,11 +26,21 @@ class Abbinamento(val idAltro: String, val nomeAltro: String, chiave: ByteArray)
 /**
  * Dove stanno le chiavi degli abbinamenti: sul telefono un file cifrato con il Keystore (Z7), sul PC un file cifrato
  * con DPAPI (Z6). Il protocollo legge e salva solo da qui.
+ *
+ * Dalla Z8b [trova] restituisce anche gli abbinamenti "tolti, da avvisare" ([tolto]): tolti qui quando l'altro non era
+ * collegato, restano solo per aprire una sessione firmata e dirgli [AvvisiSessione.tolto]. Non si allineano più e non
+ * fermano un abbinamento nuovo con lo stesso dispositivo, che li sostituisce ([salva]).
  */
 interface ArchivioAbbinamenti {
     fun trova(idAltro: String): Abbinamento?
     fun salva(abbinamento: Abbinamento)
+
+    /** L'abbinamento con [idAltro] è stato tolto qui e l'altro non lo sa ancora. */
+    fun tolto(idAltro: String): Boolean = false
 }
+
+/** Un abbinamento che conta: c'è e non è stato tolto (solo questi fermano un abbinamento nuovo con lo stesso id). */
+internal fun ArchivioAbbinamenti.attivo(idAltro: String): Boolean = trova(idAltro) != null && !tolto(idAltro)
 
 /**
  * Il codice di 6 cifre che il PC mostra. Vale [ProtocolloAllineamento.DURATA_CODICE_MS] e un solo tentativo: serve

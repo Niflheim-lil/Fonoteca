@@ -137,7 +137,7 @@ class MotoreAllineamento(
     private val freno: Freno = Freno(),
     private val quantiPerBlocco: Int = QUANTI_PER_BLOCCO,
     private val tettoBlocco: Int = TETTO_BLOCCO,
-) {
+) : MotoreVisto {
     private val copie = CopieAutomatiche(cartellaDati, versioneApp, adesso)
     private val blocchi = ConcurrentHashMap<String, Mutex>()
     private val ricezioni = ConcurrentHashMap<String, MutableList<BloccoLetto>>()
@@ -148,24 +148,31 @@ class MotoreAllineamento(
     private val _esiti = MutableStateFlow<Map<String, EsitoAllineamento>>(emptyMap())
     private val _giri = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val _avanzamento = MutableStateFlow<Map<String, Avanzamento>>(emptyMap())
+    private val _domandeFreno = MutableStateFlow<Map<String, DomandaFreno>>(emptyMap())
 
     /** L'esito dell'ultimo allineamento con ogni dispositivo, per id. */
-    val esiti: StateFlow<Map<String, EsitoAllineamento>> = _esiti.asStateFlow()
+    override val esiti: StateFlow<Map<String, EsitoAllineamento>> = _esiti.asStateFlow()
 
     /**
-     * Quanti giri sono finiti con ogni dispositivo (Z8): cresce anche quando l'esito resta uguale, così "Non ora" della
-     * prima unione dura fino al giro dopo.
+     * Quanti giri sono finiti con ogni dispositivo (Z8): cresce anche quando l'esito resta uguale, così una risposta al
+     * freno nasconde la domanda fino al giro dopo.
      */
-    val giri: StateFlow<Map<String, Int>> = _giri.asStateFlow()
+    override val giri: StateFlow<Map<String, Int>> = _giri.asStateFlow()
 
     /** Gli allineamenti lunghi in corso (più di un blocco), per id; finito il giro, l'id sparisce. */
-    val avanzamento: StateFlow<Map<String, Avanzamento>> = _avanzamento.asStateFlow()
+    override val avanzamento: StateFlow<Map<String, Avanzamento>> = _avanzamento.asStateFlow()
+
+    /**
+     * Le domande del freno ancora senza risposta, per id (Z8b): sul telefono la notifica, che sparisce appena c'è una
+     * risposta, anche se l'esito cambia solo al giro dopo.
+     */
+    val domandeFreno: StateFlow<Map<String, DomandaFreno>> = _domandeFreno.asStateFlow()
 
     /** L'impronta dei dati allineati di questo database ([impronta] delle regole). */
     suspend fun impronta(): String = impronta(db.statoAllineato())
 
     /** "Unisci" nell'anteprima: la prima unione con [idAltro] si fa al giro dopo, sui dati di quel momento. */
-    fun confermaPrimaUnione(idAltro: String) {
+    override fun confermaPrimaUnione(idAltro: String) {
         unioniConfermate += idAltro
     }
 
@@ -173,9 +180,15 @@ class MotoreAllineamento(
      * La risposta alla domanda del freno: [togli] vero è "Sì, togli", falso "No, tienili" (quegli elementi tornano
      * presenti con l'ora di adesso, anche sull'altro). Vale al giro dopo, per le cancellazioni della domanda.
      */
-    fun rispondiFreno(idAltro: String, togli: Boolean) {
+    override fun rispondiFreno(idAltro: String, togli: Boolean) {
         val domanda = domande[idAltro] ?: return
         risposte[idAltro] = togli to domanda.cancellazioni
+        aggiornaDomande()
+    }
+
+    /** Dopo ogni cambio di [domande] o [risposte]. */
+    private fun aggiornaDomande() {
+        _domandeFreno.value = domande.filterKeys { risposte[it] == null }
     }
 
     /** L'avviso "ho novità" che il telefono manda da solo. */
@@ -345,13 +358,24 @@ class MotoreAllineamento(
                     ricezioni.remove(idAltro)
                     preparaImpostazioni()
                     val d = dispositivo(idAltro, nomeAltro, TIPO_PC)
-                    bloccoComeMessaggio(componi(r.segniDa, r.ascoltiDa, primo = false, risposta = d))
+                    val blocco = componi(r.segniDa, r.ascoltiDa, primo = false, risposta = d)
+                    if (giroSenzaNovita(d, blocco)) db.allineamento().segnaAllineato(idAltro, adesso())
+                    bloccoComeMessaggio(blocco)
                 }
                 MessaggioAllineamento.BLOCCO -> riceviDalPc(idAltro, nomeAltro, messaggio.leggi(BloccoAllineamento.serializer()))
                 TipiMotore.PING -> MessaggioAllineamento(TipiMotore.PONG, VUOTO)
                 else -> MessaggioAllineamento(TipiMotore.IGNOTO, VUOTO)
             }
         }
+
+    /**
+     * Il PC ha già tutto quello che c'è qui (Z8b): la risposta a DAI è un blocco solo e vuoto, dopo la prima unione e
+     * senza una domanda del freno in sospeso. Allora anche il telefono è allineato adesso, come il PC alla fine del suo
+     * giro: senza novità del PC il telefono non riceve blocchi e la sua riga resterebbe ferma. Il PING (il PC aspetta
+     * "Unisci" o una risposta) non conta: lì non si è allineato niente.
+     */
+    private fun giroSenzaNovita(d: DispositivoAllineato, b: BloccoAllineamento): Boolean =
+        b.ultimo && b.segni.isEmpty() && b.ascolti.isEmpty() && d.primaUnioneIl != null && !b.freno
 
     private suspend fun riceviDalPc(idAltro: String, nomeAltro: String, blocco: BloccoAllineamento): MessaggioAllineamento {
         if (blocco.primo) ricezioni[idAltro] = mutableListOf()
@@ -399,6 +423,7 @@ class MotoreAllineamento(
             // Una risposta vale solo per il giro che la usa: se il freno non scatta più, non resta per una volta futura.
             domande -= idAltro
             risposte -= idAltro
+            aggiornaDomande()
             return EsitoAllineamento.Allineati(scrivi(idAltro, letti, emptyList(), emptyMap()), 0, avviso)
         }
         val risposta = risposte[idAltro]
@@ -406,6 +431,7 @@ class MotoreAllineamento(
             risposte -= idAltro
             val domanda = DomandaFreno(idAltro, nomeAltro, c)
             domande[idAltro] = domanda
+            aggiornaDomande()
             return EsitoAllineamento.FrenoDaConfermare(domanda)
         }
         copie.fai(db, MotivoCopia.FRENO)
@@ -416,6 +442,7 @@ class MotoreAllineamento(
         val ricevuti = scrivi(idAltro, letti, tenuti, immagini)
         domande -= idAltro
         risposte -= idAltro
+        aggiornaDomande()
         return EsitoAllineamento.Allineati(ricevuti, 0, avviso)
     }
 

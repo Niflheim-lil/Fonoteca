@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * - un codice sbagliato torna ad aspettare il PC con "Codice sbagliato. Sul PC c'è un codice nuovo: riprova.";
  * - al terzo "Troppi tentativi: ricomincia dall'inizio." e il passo resta fermo: nessuna domanda nuova finché chi usa il
  *   telefono non ricomincia a mano (lo sportello del protocollo è già chiuso).
+ *
+ * Ogni [apri] e ogni [chiudi] cambia la [generazione] (Z8b): domande ed esiti portano quella del loro sportello, e uno
+ * di una generazione passata (un tentativo ancora in corso quando si è toccato Annulla e poi "Abbina un PC") non tocca
+ * la pagina riaperta.
  */
 class DomandaCodice {
     private val _passo = MutableStateFlow<PassoAbbinamento?>(null)
@@ -24,18 +28,30 @@ class DomandaCodice {
     private var attesa: CompletableDeferred<String?>? = null
     private var errore: String? = null
 
+    /** La pagina di adesso: cresce a ogni apertura e chiusura. */
+    @Volatile
+    var generazione = 0
+        private set
+
+    /** Apre la pagina e restituisce la sua generazione, da dare allo sportello. */
     @Synchronized
-    fun apri() {
+    fun apri(): Int {
         attesa?.complete(null)
         attesa = null
         errore = null
+        generazione++
         _passo.value = PassoAbbinamento.AttesaPc()
+        return generazione
     }
 
-    /** La domanda del protocollo: le 6 cifre scritte, o null se la pagina si chiude (o è ferma). */
-    suspend fun chiedi(nomePc: String): String? {
+    /**
+     * La domanda del protocollo: le 6 cifre scritte, o null se la pagina si chiude (o è ferma, o è di un'altra
+     * [generazione] da quella dello sportello che chiede).
+     */
+    suspend fun chiedi(nomePc: String, generazione: Int = this.generazione): String? {
         val risposta = CompletableDeferred<String?>()
         synchronized(this) {
+            if (generazione != this.generazione) return null
             if (_passo.value !is PassoAbbinamento.AttesaPc && _passo.value !is PassoAbbinamento.ScriviCodice) return null
             attesa?.complete(null)
             attesa = risposta
@@ -62,10 +78,14 @@ class DomandaCodice {
         a.complete(cifre)
     }
 
-    /** L'esito di un tentativo in cui il codice è stato chiesto: [abbinamento] se è riuscito, altrimenti il [motivo]. */
+    /**
+     * L'esito di un tentativo in cui il codice è stato chiesto: [abbinamento] se è riuscito, altrimenti il [motivo]. Vale
+     * solo per la pagina della sua [generazione]: quello di un tentativo partito prima di Annulla non tocca la pagina
+     * riaperta.
+     */
     @Synchronized
-    fun esito(abbinamento: Abbinamento?, motivo: MotivoAllineamento?) {
-        if (_passo.value == null) return
+    fun esito(abbinamento: Abbinamento?, motivo: MotivoAllineamento?, generazione: Int = this.generazione) {
+        if (generazione != this.generazione || _passo.value == null) return
         _passo.value = when {
             abbinamento != null -> PassoAbbinamento.Riuscito(abbinamento.nomeAltro)
             motivo == MotivoAllineamento.TROPPI_TENTATIVI -> PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_TENTATIVI)
@@ -84,6 +104,7 @@ class DomandaCodice {
         attesa?.complete(null)
         attesa = null
         errore = null
+        generazione++
         _passo.value = null
     }
 }

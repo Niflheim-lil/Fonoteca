@@ -1,5 +1,6 @@
 package it.fonoteca.allineamento
 
+import it.fonoteca.Marchio
 import it.fonoteca.conNumero
 import it.fonoteca.dati.CopiaAutomatica
 import it.fonoteca.dati.MotivoCopia
@@ -98,8 +99,9 @@ object TestiAllineamento {
     const val TOGLI_ABBINAMENTO = "Togli abbinamento"
     const val TOGLI = "Togli"
     const val ANNULLA = "Annulla"
+    /** Parte 4 del piano: se l'altro non è collegato lo saprà alla prossima volta (Z8b), non serve toglierlo a mano. */
     fun togliDomanda(nome: String) =
-        "Togli l'abbinamento con «$nome»? Su tutti e due resta tutto quello che c'è adesso; da ora le modifiche non passano più. Se l'altro dispositivo non è collegato in questo momento, toglilo a mano anche lì."
+        "Togli l'abbinamento con «$nome»? Su tutti e due resta tutto quello che c'è adesso; da ora le modifiche non passano più."
 
     /** Solo per un rifiuto firmato ([AvvisiSessione.tolto] nella sessione cifrata), mai per un rifiuto in chiaro. */
     fun nonRiconosce(nomeAltro: String, sulPc: Boolean) =
@@ -133,6 +135,12 @@ object TestiAllineamento {
     // ---- Freno (piano 2.6)
     const val SI_TOGLI = "Sì, togli"
     const val NO_TIENILI = "No, tienili"
+
+    /** La notifica del telefono in secondo piano quando scatta il freno (Z8b): l'unica notifica dell'allineamento. */
+    fun notificaFreno(nomePc: String) = "${Marchio.NOME}: una domanda sull'allineamento con «$nomePc»"
+
+    /** Il nome del canale delle notifiche nelle impostazioni di Android. */
+    const val CANALE_NOTIFICHE = TITOLO
 
     /** "Il PC vuole togliere 150 preferiti da questo telefono. Va bene?" */
     fun freno(c: Cancellazioni, sulPc: Boolean): String {
@@ -191,11 +199,14 @@ object TestiAllineamento {
     private fun data(d: LocalDate, oggi: LocalDate): String =
         "il ${d.dayOfMonth} ${MESI[d.monthValue - 1]}" + if (d.year != oggi.year) " ${d.year}" else ""
 
+    /** Il nome di un dispositivo come lo mostra la sezione: «Redmi 12». */
+    fun nome(nome: String) = "«$nome»"
+
     /**
      * La riga di un dispositivo abbinato: «PC di casa»: Allineato adesso / oggi alle 21:14 / Non raggiungibile. Ultimo
-     * allineamento ieri alle 22:03 / Allineo… 1.200 di 3.400.
+     * allineamento ieri alle 22:03 / Allineo… 1.200 di 3.400. La sezione la mostra su due righe: [nome] sopra, [stato] sotto.
      */
-    fun rigaStato(d: DispositivoInSezione, adesso: Long, zona: ZoneId = ZoneId.systemDefault()): String = "«${d.nome}»: ${stato(d, adesso, zona)}"
+    fun rigaStato(d: DispositivoInSezione, adesso: Long, zona: ZoneId = ZoneId.systemDefault()): String = "${nome(d.nome)}: ${stato(d, adesso, zona)}"
 
     fun stato(d: DispositivoInSezione, adesso: Long, zona: ZoneId = ZoneId.systemDefault()): String {
         d.avanzamento?.let { return "Allineo… ${migliaia(it.fatti)} di ${migliaia(it.totale)}" }

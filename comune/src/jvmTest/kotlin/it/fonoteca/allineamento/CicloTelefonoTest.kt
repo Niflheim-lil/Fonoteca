@@ -55,10 +55,17 @@ class CicloTelefonoTest {
         pausaAvvisiMs: Long = 100,
         attesaSpintaMs: Long = 300,
         var guastoDopo: Int? = null,
+        /** Il PC tolto sul telefono e non ancora avvisato (Z8b): qui, finché [alTolto] non lo cancella. */
+        val tolti: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet(),
     ) : ConversazioneAllineamento {
         private val alTelefono = LinkedBlockingQueue<Any>()
         private val alPc = LinkedBlockingQueue<MessaggioAllineamento>()
-        val ciclo = CicloTelefono(telefono.motore, telefono.db, pausaAvvisiMs, attesaSpintaMs)
+        val cancellati = CopyOnWriteArrayList<String>()
+        val ciclo = CicloTelefono(
+            telefono.motore, telefono.db, pausaAvvisiMs, attesaSpintaMs,
+            alTolto = { id -> tolti -= id; cancellati += id },
+            daCongedare = { id -> id in tolti },
+        )
         val mandatiDalTelefono = CopyOnWriteArrayList<String>()
         val giri = AtomicInteger()
         var errore: Throwable? = null
@@ -117,6 +124,18 @@ class CicloTelefonoTest {
             }
         }
 
+        /** Un messaggio del PC fuori da un giro, come [AvvisiSessione.tolto]. */
+        fun daAlPc(m: MessaggioAllineamento) = alTelefono.put(viaggia(m))
+
+        /** Il prossimo messaggio del telefono al PC entro [ms], o null. */
+        fun prossimo(ms: Long): MessaggioAllineamento? = alPc.poll(ms, TimeUnit.MILLISECONDS)
+
+        /** Il filo del telefono è finito entro [ms]. */
+        fun finito(ms: Long): Boolean {
+            filo.join(ms)
+            return !filo.isAlive
+        }
+
         fun chiudi() {
             alTelefono.put(Fine)
             filo.join(5_000)
@@ -125,8 +144,9 @@ class CicloTelefonoTest {
         private fun viaggia(m: MessaggioAllineamento): MessaggioAllineamento = leggiJson(scriviJson(m))
     }
 
-    private fun collega(telefono: DispositivoDiProva, pc: DispositivoDiProva, guastoDopo: Int? = null) =
-        Collegamento(telefono, pc, guastoDopo = guastoDopo).also { collegamenti += it }
+    private fun collega(telefono: DispositivoDiProva, pc: DispositivoDiProva, guastoDopo: Int? = null, tolti: Set<String> = emptySet()) =
+        Collegamento(telefono, pc, guastoDopo = guastoDopo, tolti = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply { addAll(tolti) })
+            .also { collegamenti += it }
 
     private suspend fun riempi(pc: DispositivoDiProva, telefono: DispositivoDiProva) {
         telefono.brani(*(1..20).toList().toIntArray())
@@ -239,6 +259,43 @@ class CicloTelefonoTest {
         }
         assertEquals(1, c.avvisiEntro(1_000))
         assertEquals(1, c.avvisiEntro(3_500))
+    }
+
+    // ------------------------------------------------------------------------------- togliere alla prossima volta
+
+    @Test fun unPcToltoQuiSiSenteDireToltoESoloLaSuaConfermaCancellaLaChiave() = runBlocking {
+        val pc = dispositivo("pc")
+        val telefono = dispositivo("telefono")
+        riempi(pc, telefono)
+        val c = collega(telefono, pc, tolti = setOf(pc.id))
+        // Appena si apre la sessione il telefono lo dice, e non risponde più ai giri: niente dati.
+        assertEquals(TipiMotore.TOLTO, c.prossimo(5_000)?.tipo)
+        c.daAlPc(MessaggioAllineamento(TipiMotore.DAI, VUOTO))
+        assertEquals(null, c.prossimo(500))
+        assertEquals(emptyList<String>(), c.cancellati)
+        // Una risposta che non è la conferma ("ignoto" da una versione vecchia): il PC resta da avvisare.
+        c.daAlPc(MessaggioAllineamento(TipiMotore.IGNOTO, VUOTO))
+        assertEquals(null, c.prossimo(500))
+        assertEquals(emptyList<String>(), c.cancellati)
+        // La conferma del PC: chiave cancellata, nessuna risposta, il collegamento finisce.
+        c.daAlPc(AvvisiSessione.tolto())
+        assertTrue(c.finito(5_000))
+        assertTrue("${c.errore}", c.errore is AbbinamentoToltoDallAltro)
+        assertEquals(listOf(pc.id), c.cancellati)
+        assertEquals(null, c.prossimo(200))
+        assertEquals(emptySet<String>(), c.tolti)
+    }
+
+    @Test fun ilToltoDelPcSiConfermaESiToglieAncheQui() = runBlocking {
+        val pc = dispositivo("pc")
+        val telefono = dispositivo("telefono")
+        riempi(pc, telefono)
+        val c = collega(telefono, pc)
+        c.daAlPc(AvvisiSessione.tolto())
+        assertEquals(TipiMotore.TOLTO, c.prossimo(5_000)?.tipo)
+        assertTrue(c.finito(5_000))
+        assertTrue("${c.errore}", c.errore is AbbinamentoToltoDallAltro)
+        assertEquals(listOf(pc.id), c.cancellati)
     }
 
     @Test fun laFineNormaleDelCollegamentoNonEUnPacchettoTroncato() {

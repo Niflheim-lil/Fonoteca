@@ -7,12 +7,15 @@ import java.net.Socket
 import java.util.Collections
 import kotlin.concurrent.thread
 
-/** L'archivio delle prove, in memoria. */
+/** L'archivio delle prove, in memoria; [tolti] come gli archivi veri dalla Z8b (un abbinamento nuovo li sostituisce). */
 class ArchivioInMemoria : ArchivioAbbinamenti {
     val abbinamenti = Collections.synchronizedMap(LinkedHashMap<String, Abbinamento>())
+    val tolti: MutableSet<String> = Collections.synchronizedSet(HashSet())
     override fun trova(idAltro: String) = abbinamenti[idAltro]
+    override fun tolto(idAltro: String) = idAltro in tolti
     override fun salva(abbinamento: Abbinamento) {
         abbinamenti[abbinamento.idAltro] = abbinamento
+        tolti -= abbinamento.idAltro
     }
 }
 

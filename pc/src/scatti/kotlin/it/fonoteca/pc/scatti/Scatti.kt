@@ -86,8 +86,10 @@ fun main(args: Array<String>) {
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()
                     val aggiornatore = s.aggiornatore(servizi.versione)
+                    // Solo le scene della fase 5 hanno la regia dell'allineamento: le altre restano come prima.
+                    val regia = AllineamentoDiScena.prepara(s, servizi.versione)
                     ScenaSenzaSchermo(m.l, m.a, d) {
-                        RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, aggiornatore = aggiornatore, contenuto = contenuto)
+                        RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, aggiornatore = aggiornatore, regia = regia, contenuto = contenuto)
                     }.use { scena ->
                         s.prepara(scena, copia, cartella)
                         scena.fotogrammaAssestato().use { it.salvaPng(file) }
@@ -104,6 +106,7 @@ fun main(args: Array<String>) {
     } finally {
         ImportaDiScena.chiudi()
         AccessoDiScena.chiudi()
+        AllineamentoDiScena.chiudi()
         servizi.close()
         cartella.deleteRecursively()
     }

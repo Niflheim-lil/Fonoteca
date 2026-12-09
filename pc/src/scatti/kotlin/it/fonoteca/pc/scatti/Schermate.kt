@@ -15,6 +15,7 @@ import androidx.compose.ui.window.WindowState
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import it.fonoteca.allineamento.TestiAllineamento
 import it.fonoteca.dati.Copia
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
@@ -164,7 +165,37 @@ enum class SchermataScatto(val nome: String) {
     /** Fase 4: le Impostazioni scorse fino alla sezione Aggiornamenti, dopo "Controlla adesso" (già l'ultima versione). */
     IMPOSTAZIONI_AGGIORNAMENTI("impostazioni aggiornamenti"),
     /** L'avviso all'apertura con una versione più nuova, sopra la Home. */
-    AGGIORNAMENTO("aggiornamento");
+    AGGIORNAMENTO("aggiornamento"),
+    /** Fase 5 (Z8b, AllineamentoDiScena): la sezione "Telefono e PC" senza abbinamenti e senza copie automatiche. */
+    TELEFONO_PC("telefono e pc"),
+    /** "Abbina un telefono" con due telefoni pronti. */
+    TELEFONO_PC_PRONTI("telefono e pc telefoni pronti"),
+    /** Il codice grande da scrivere sul telefono. */
+    TELEFONO_PC_CODICE("telefono e pc codice"),
+    /** Il codice nuovo dopo un codice sbagliato. */
+    TELEFONO_PC_CODICE_SBAGLIATO("telefono e pc codice sbagliato"),
+    /** Fermo dopo troppi tentativi. */
+    TELEFONO_PC_TROPPI("telefono e pc troppi tentativi"),
+    /** L'anteprima della prima unione con [Unisci] [Non ora]. */
+    TELEFONO_PC_UNIONE("telefono e pc prima unione"),
+    /** La domanda del freno con [Sì, togli] [No, tienili]. */
+    TELEFONO_PC_FRENO("telefono e pc freno"),
+    /** Le righe di stato: adesso, oggi alle, ieri alle, non raggiungibile, Allineo… 1.200 di 3.400, unione da confermare. */
+    TELEFONO_PC_STATO("telefono e pc stato"),
+    /** La conferma di "Togli abbinamento", aperta toccando la riga. */
+    TELEFONO_PC_TOGLI("telefono e pc togli"),
+    /** Le copie automatiche senza abbinamenti, con "Torna a questa copia". */
+    TELEFONO_PC_COPIE("telefono e pc copie"),
+    /** Le copie automatiche con un telefono abbinato: si torna solo senza abbinamenti. */
+    TELEFONO_PC_COPIE_ABBINATO("telefono e pc copie con abbinamenti"),
+    /** La Home con la riga in fondo alla barra laterale: "Allineato con Redmi 12". */
+    BARRA_ALLINEAMENTO("barra allineamento");
+
+    /** Le scene con la sezione "Telefono e PC" e la riga della barra laterale (AllineamentoDiScena); le altre senza. */
+    val allineamento: Boolean get() = name.startsWith("TELEFONO_PC") || this == BARRA_ALLINEAMENTO
+
+    /** Le scene con le copie automatiche nella cartella della regia. */
+    val conCopie: Boolean get() = this == TELEFONO_PC_COPIE || this == TELEFONO_PC_COPIE_ABBINATO
 
     /** Le scene della pagina Importa, con il loro lavoro dell'importazione (ImportaDiScena). */
     val importa: Boolean get() = name.startsWith("IMPORTA")
@@ -191,7 +222,7 @@ enum class SchermataScatto(val nome: String) {
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
-        HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO -> StatoGuscioPc(Scheda.HOME)
+        HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO, BARRA_ALLINEAMENTO -> StatoGuscioPc(Scheda.HOME)
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
         LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
@@ -202,7 +233,9 @@ enum class SchermataScatto(val nome: String) {
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
         IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI,
-        IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE ->
+        IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE,
+        TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
+        TELEFONO_PC_FRENO, TELEFONO_PC_STATO, TELEFONO_PC_TOGLI, TELEFONO_PC_COPIE, TELEFONO_PC_COPIE_ABBINATO ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         ACCESSO, ACCESSO_ATTESA, ACCESSO_COLLEGO, ACCESSO_ERRORE, ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA ->
             StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.AccessoYtm) }
@@ -323,6 +356,30 @@ enum class SchermataScatto(val nome: String) {
                     scena.scorriFinoA(TestiFinestraPc.TERZE_PARTI)
                 }
             }
+            TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
+            TELEFONO_PC_FRENO, TELEFONO_PC_STATO, TELEFONO_PC_TOGLI, TELEFONO_PC_COPIE, TELEFONO_PC_COPIE_ABBINATO -> {
+                scena.assesta()
+                // Senza la regia (le prove dei testi) la sezione non c'è: niente da aspettare, scorrere o toccare.
+                val inVista = TestiAllineamento.SPIEGAZIONE in scena.testi()
+                AllineamentoDiScena.attesa(this, inVista)
+                if (inVista) scena.scorriFinoA(if (conCopie) TestiAllineamento.COPIE_AUTOMATICHE else TestiAllineamento.SPIEGAZIONE)
+                if (this == TELEFONO_PC_TOGLI && inVista) {
+                    scena.clicSu(TestiAllineamento.nome("Redmi 12"))
+                    scena.assesta()
+                    // Una riga a misura zero (la striscia) non si apre: la foto resta senza la conferma.
+                    if (TestiAllineamento.TOGLI_ABBINAMENTO in scena.testi()) {
+                        scena.clicSu(TestiAllineamento.TOGLI_ABBINAMENTO)
+                        scena.scorriFinoA(TestiAllineamento.SPIEGAZIONE)
+                    }
+                }
+            }
+            BARRA_ALLINEAMENTO -> {
+                scena.assesta()
+                // La barra laterale c'è solo nelle finestre larghe: lì si aspetta la riga, nelle altre no.
+                val fine = System.currentTimeMillis() + 2_000
+                while (RIGA_BARRA !in scena.testi() && System.currentTimeMillis() < fine) Thread.sleep(50)
+                scena.assesta()
+            }
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
             // quella della striscia.
             RIGA_SELEZIONATA, MENU_DESTRO, FRECCE_FILA, TRASCINAMENTO -> {
@@ -402,6 +459,9 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
     override fun ultimo() = """{"tag_name":"v$versione","assets":[{"name":"Brotify-Setup-$versione.exe","browser_download_url":"finto://x","size":1}]}"""
     override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
 }
+
+/** La riga in fondo alla barra laterale della foto BARRA_ALLINEAMENTO. */
+private const val RIGA_BARRA = "Allineato con Redmi 12"
 
 /** La riga delle Impostazioni con il diario dell'ultimo accesso (DiarioAccesso del comune). */
 private const val DIARIO_ACCESSO = "Ultimo tentativo di accesso"

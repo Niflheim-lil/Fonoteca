@@ -64,4 +64,6 @@ class PiattaformaPc(
     override fun togli(id: String) = allineamento.togli(id)
     override fun allineaAdesso(id: String) = allineamento.allineaAdesso(id)
     override fun dimenticaMessaggio() = allineamento.dimenticaMessaggio()
+    override val unioniRimandate: StateFlow<Set<String>> = allineamento.unioniRimandate
+    override fun rimandaUnione(id: String, rimandata: Boolean) = allineamento.rimandaUnione(id, rimandata)
 }

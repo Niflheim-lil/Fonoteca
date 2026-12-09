@@ -41,10 +41,15 @@ import it.fonoteca.ui.tema.*
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.pagine.PaginaDestinazione
 import it.fonoteca.ui.pagine.StatoNavigazione
+import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede. */
+/**
+ * Lo scheletro comune ai tre temi: sfondo vivo, contenuto della scheda, mini player, barra delle schede.
+ * [apriTelefonoPc] diventa vero a ogni tocco sulla notifica del freno (Z8b): chiude il player, apre le Impostazioni e lo
+ * rimette falso, così una ricomposizione del guscio non le riapre.
+ */
 @Composable
-fun Guscio() {
+fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
     val tema = LocalTema.current
     // Scheda, player e pagine aperte sopra la scheda (album, artisti, playlist) con le regole del comune, le stesse del
     // PC (W14). Scheda e player sopravvivono alla rotazione; la pila riparte vuota, come prima.
@@ -56,6 +61,15 @@ fun Guscio() {
     BackHandler(enabled = nav.indietroNellaPila) { nav.togliUltima() }
     // Con la tastiera aperta mini player e schede spariscono: lo spazio va a ciò che si sta scrivendo.
     val tastieraAperta = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    if (apriTelefonoPc != null) LaunchedEffect(apriTelefonoPc) {
+        apriTelefonoPc.collect { richiesta ->
+            if (richiesta) {
+                apriTelefonoPc.value = false
+                nav.pagina = Pagina.NESSUNA
+                nav.apriImpostazioni()
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalNavigazione provides nav.navigazione) { OspiteAzioniBrano {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {

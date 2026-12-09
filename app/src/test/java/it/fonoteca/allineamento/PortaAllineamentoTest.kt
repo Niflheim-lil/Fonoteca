@@ -59,7 +59,7 @@ class PortaAllineamentoTest {
         limite: LimiteTentativi = LimiteTentativi(),
         durataCodiceMs: Long = ProtocolloAllineamento.DURATA_CODICE_MS,
     ): Pair<PortaAllineamento, Int> {
-        val p = PortaAllineamento(telefono, archivio, MotoreTelefonoFinto(), sportello, { a, m -> motivi += m; esiti += a }, { giri.incrementAndGet() }, limite, durataCodiceMs = durataCodiceMs)
+        val p = PortaAllineamento(telefono, archivio, MotoreTelefonoFinto(), sportello, { _, a, m -> motivi += m; esiti += a }, { giri.incrementAndGet() }, limite, durataCodiceMs = durataCodiceMs)
         porte += p
         return p to (p.apri(listOf(0), loopback) ?: error("porta non aperta"))
     }

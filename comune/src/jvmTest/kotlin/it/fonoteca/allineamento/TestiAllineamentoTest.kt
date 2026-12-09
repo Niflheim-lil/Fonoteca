@@ -57,6 +57,15 @@ class TestiAllineamentoTest {
         )
     }
 
+    @Test fun laConfermaDiTogliELaNotificaDelFreno() {
+        // Parte 4 del piano, senza "togli a mano anche sull'altro": dalla Z8b l'altro lo sa alla prossima volta.
+        assertEquals(
+            "Togli l'abbinamento con «Redmi 12»? Su tutti e due resta tutto quello che c'è adesso; da ora le modifiche non passano più.",
+            TestiAllineamento.togliDomanda("Redmi 12"),
+        )
+        assertEquals("Brotify: una domanda sull'allineamento con «PC di casa»", TestiAllineamento.notificaFreno("PC di casa"))
+    }
+
     @Test fun nienteTrattiniLunghi() {
         val testi = listOf(
             TestiAllineamento.SPIEGAZIONE, TestiAllineamento.RETE, TestiAllineamento.RETE_CONDIVISA, TestiAllineamento.TROPPI_TENTATIVI,

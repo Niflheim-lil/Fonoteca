@@ -51,7 +51,12 @@ interface SessioneConPc {
  * del telefono se il PC poi non manda niente entro [attesaSpintaMs] (non aveva novità o aspetta una conferma).
  *
  * Il PC che manda [AvvisiSessione.tolto] (ha tolto l'abbinamento, Z8) chiude il collegamento: prima [alTolto] con il suo
- * id, che toglie l'abbinamento anche qui. Arriva nella sessione cifrata, quindi è firmato.
+ * id, che toglie l'abbinamento anche qui, e la conferma (lo stesso messaggio) al PC. Arriva nella sessione cifrata,
+ * quindi è firmato.
+ *
+ * Il PC che qui è stato tolto mentre non era collegato ([daCongedare], Z8b): appena la sessione si apre il telefono gli
+ * manda [AvvisiSessione.tolto] e non risponde più ai giri (niente motore, niente dati, niente avvisi); quando il PC
+ * conferma, [alTolto] cancella anche la chiave. Senza conferma l'abbinamento resta "da avvisare" per la volta dopo.
  *
  * Uno per database nel processo, come il motore: [applicando] vale per tutte le sessioni.
  */
@@ -61,22 +66,37 @@ class CicloTelefono(
     private val pausaAvvisiMs: Long = PAUSA_AVVISI_MS,
     private val attesaSpintaMs: Long = ATTESA_SPINTA_MS,
     private val alTolto: (idPc: String) -> Unit = {},
+    /** L'abbinamento con questo PC è stato tolto qui e il PC non lo sa ancora. */
+    private val daCongedare: (idPc: String) -> Boolean = { false },
 ) {
     private val applicando = AtomicInteger()
 
     /** Risponde al PC [pc] finché il collegamento non cade: l'errore (anche la fine normale) esce come IOException. */
     fun conversa(pc: SessioneConPc): Unit = runBlocking {
+        val congedo = daCongedare(pc.idPc)
+        if (congedo) pc.invia(AvvisiSessione.tolto())
         val visti = Visti(db.allineamento().ultimoSegnoMio(), db.allineamento().ultimoAscolto() ?: 0)
-        val osservatore = launch(Dispatchers.IO) { avvisa(pc, visti) }
+        val osservatore = if (congedo) null else launch(Dispatchers.IO) { avvisa(pc, visti) }
         var attesaSpinta: Job? = null
         try {
             while (true) {
                 // Il thread di runBlocking aspetta qui: quello che deve correre intanto ha il suo dispatcher.
                 val m = pc.ricevi()
                 if (AvvisiSessione.eTolto(m)) {
+                    // Il PC non ci riconosce più, oppure conferma il "tolto" partito da qui: in tutti e due i casi si toglie.
+                    val confermaDelNostro = daCongedare(pc.idPc)
                     alTolto(pc.idPc)
+                    if (!confermaDelNostro) {
+                        try {
+                            pc.invia(AvvisiSessione.tolto())
+                        } catch (_: IOException) {
+                            // Il PC ha già chiuso: ha tolto comunque, la conferma serviva solo a lui.
+                        }
+                    }
                     throw AbbinamentoToltoDallAltro()
                 }
+                // Tolto qui (anche a sessione aperta): si aspetta solo la conferma del PC, senza giri.
+                if (daCongedare(pc.idPc)) continue
                 attesaSpinta?.let { a ->
                     val inAttesa = a.isActive
                     a.cancel()
@@ -99,7 +119,7 @@ class CicloTelefono(
                 }
             }
         } finally {
-            osservatore.cancel()
+            osservatore?.cancel()
             attesaSpinta?.cancel()
             motore.chiuso(pc.idPc)
         }
@@ -135,6 +155,7 @@ class CicloTelefono(
                 // Riletti dopo la pausa: le modifiche arrivate intanto partono con questo avviso, non con un terzo.
                 visti.segni.set(maxOf(visti.segni.get(), segni, db.allineamento().ultimoSegnoMio()))
                 visti.ascolti.set(maxOf(visti.ascolti.get(), ascolti, db.allineamento().ultimoAscolto() ?: 0))
+                if (daCongedare(pc.idPc)) return@collect
                 pc.invia(motore.avviso())
                 ultimoAvviso = System.currentTimeMillis()
             }

@@ -68,4 +68,30 @@ class DomandaCodiceTest {
         assertNull(d.passo.value)
         assertNull(d.chiedi("PC di casa"))
     }
+
+    @Test fun lEsitoDiUnTentativoDiPrimaDiAnnullaNonToccaLaPaginaRiaperta() = runBlocking {
+        val d = DomandaCodice()
+        val vecchia = d.apri()
+        val risposta = async { d.chiedi("PC di casa", vecchia) }
+        d.aspettaCampo()
+        d.scrivi("123456")
+        assertEquals("123456", risposta.await())
+        // Annulla mentre il PC risponde, poi subito "Abbina un PC".
+        d.chiudi()
+        val nuova = d.apri()
+        assertTrue(nuova != vecchia)
+        // L'esito del tentativo vecchio arriva adesso: la pagina riaperta resta in attesa del PC, senza errori.
+        d.esito(null, MotivoAllineamento.TROPPI_TENTATIVI, vecchia)
+        d.esito(Abbinamento("pc", "PC di casa", ByteArray(32)), null, vecchia)
+        assertEquals(PassoAbbinamento.AttesaPc(), d.passo.value)
+        // Una domanda dello sportello vecchio non apre il campo; quella del nuovo sì, e il suo esito vale.
+        assertNull(d.chiedi("PC di casa", vecchia))
+        assertEquals(PassoAbbinamento.AttesaPc(), d.passo.value)
+        val seconda = async { d.chiedi("PC di casa", nuova) }
+        d.aspettaCampo()
+        d.scrivi("654321")
+        assertEquals("654321", seconda.await())
+        d.esito(null, MotivoAllineamento.CODICE_SBAGLIATO, nuova)
+        assertEquals(PassoAbbinamento.AttesaPc(TestiAllineamento.CODICE_SBAGLIATO), d.passo.value)
+    }
 }

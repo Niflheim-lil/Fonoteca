@@ -107,6 +107,27 @@ class AbbinamentoAllineamentoTest {
     }
 
     @Test
+    fun `tolto e non ancora avvisato - abbinarsi di nuovo sostituisce il vecchio`() {
+        val vecchiaChiave = ByteArray(32) { 9 }
+        // Tutti e due hanno tolto l'abbinamento senza che l'altro lo sapesse ancora (Z8b).
+        val archivioPc = ArchivioInMemoria().apply {
+            salva(Abbinamento(identitaTelefono.id, "Vecchio telefono", vecchiaChiave))
+            tolti += identitaTelefono.id
+        }
+        val archivioTelefono = ArchivioInMemoria().apply {
+            salva(Abbinamento(identitaPc.id, "Vecchio PC", vecchiaChiave))
+            tolti += identitaPc.id
+        }
+        val prova = abbina(archivioPc = archivioPc, archivioTelefono = archivioTelefono)
+        val nuova = prova.esitoPc.getOrThrow()
+        assertFalse(nuova.chiave().contentEquals(vecchiaChiave))
+        assertArrayEquals(nuova.chiave(), archivioPc.trova(identitaTelefono.id)!!.chiave())
+        assertArrayEquals(nuova.chiave(), archivioTelefono.trova(identitaPc.id)!!.chiave())
+        assertFalse(archivioPc.tolto(identitaTelefono.id))
+        assertFalse(archivioTelefono.tolto(identitaPc.id))
+    }
+
+    @Test
     fun `codice scritto male - conta come sbagliato`() {
         val prova = abbina(codiceTelefono = "04251")
         assertEquals(MotivoAllineamento.CODICE_SBAGLIATO, prova.esitoPc.motivo())

@@ -88,6 +88,55 @@ class ArchivioAbbinamentiPcTest {
         assertEquals(indirizzo, ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta).ultima(ID_TELEFONO))
     }
 
+    @Test fun toltoERimandataRestanoDopoUnRiavvio() {
+        val a = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta)
+        a.salva(Abbinamento(ID_TELEFONO, "Redmi 12", CHIAVE_PROVA))
+        a.salva(Abbinamento("pixel-8", "Pixel 8", CHIAVE_PROVA))
+        a.rimanda("pixel-8", true)
+        a.segnaTolto(ID_TELEFONO)
+        assertEquals(listOf("pixel-8"), a.abbinati.value.map { it.idAltro })
+        assertEquals(listOf(ID_TELEFONO), a.daAvvisare.value.map { it.idAltro })
+        assertEquals(a.abbinati.value to a.daAvvisare.value, a.tuttiDaChiamare.value)
+
+        val riletto = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta)
+        assertTrue(riletto.tolto(ID_TELEFONO))
+        assertArrayEquals(CHIAVE_PROVA, riletto.trova(ID_TELEFONO)!!.chiave())
+        assertNull("un tolto non conta per Abbina un telefono", riletto.nomeAbbinato(ID_TELEFONO))
+        assertEquals(setOf("pixel-8"), riletto.rimandate.value)
+        assertEquals(listOf("pixel-8"), riletto.abbinati.value.map { it.idAltro })
+        assertEquals(listOf(ID_TELEFONO), riletto.daAvvisare.value.map { it.idAltro })
+        riletto.rimanda("pixel-8", false)
+        assertTrue(ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta).rimandate.value.isEmpty())
+    }
+
+    @Test fun unAbbinamentoNuovoPrendeIlPostoDelTolto() {
+        val a = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta)
+        a.salva(Abbinamento(ID_TELEFONO, "Redmi 12", CHIAVE_PROVA))
+        a.segnaTolto(ID_TELEFONO)
+        val nuova = ByteArray(32) { 9 }
+        a.salva(Abbinamento(ID_TELEFONO, "Redmi 12", nuova))
+        assertFalse(a.tolto(ID_TELEFONO))
+        assertEquals(listOf(ID_TELEFONO), a.abbinati.value.map { it.idAltro })
+        assertTrue(a.daAvvisare.value.isEmpty())
+        val riletto = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta)
+        assertFalse(riletto.tolto(ID_TELEFONO))
+        assertArrayEquals(nuova, riletto.trova(ID_TELEFONO)!!.chiave())
+    }
+
+    @Test fun unToltoMaiAvvisatoSiCancellaDopoTrentaGiorni() {
+        var adesso = 1_000_000_000_000L
+        val a = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { adesso }
+        a.salva(Abbinamento(ID_TELEFONO, "Redmi 12", CHIAVE_PROVA))
+        a.segnaTolto(ID_TELEFONO)
+        adesso += ArchivioAbbinamentiPc.SCADENZA_TOLTI_MS - 1
+        assertTrue(ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { adesso }.tolto(ID_TELEFONO))
+        adesso += 2
+        val scaduto = ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { adesso }
+        assertNull(scaduto.trova(ID_TELEFONO))
+        assertTrue(scaduto.daAvvisare.value.isEmpty())
+        assertNull(ArchivioAbbinamentiPc(cartelle.root, CassaforteFinta) { adesso }.trova(ID_TELEFONO))
+    }
+
     @Test fun nomePredefinitoDelPc() {
         assertEquals("DESKTOP-ABC", ArchivioAbbinamentiPc.nomePredefinito("DESKTOP-ABC"))
         assertEquals("PC", ArchivioAbbinamentiPc.nomePredefinito(null))

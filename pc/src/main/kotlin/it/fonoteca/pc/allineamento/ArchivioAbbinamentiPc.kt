@@ -15,11 +15,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.net.InetSocketAddress
@@ -43,21 +45,64 @@ object CassaforteAllineamento : Cassaforte {
  * codice a caso e il nome), e per ogni telefono abbinato id, nome, chiave e l'ultimo indirizzo che ha funzionato.
  * Il file si legge la prima volta che serve e solo se c'è: senza abbinamenti non si crea niente. Un file che non si
  * apre (rovinato, di un altro utente di Windows) vale come nessun abbinamento. Le chiavi non vanno mai nel registro.
+ *
+ * Dalla Z8b, per ogni telefono anche due scelte che devono sopravvivere a un riavvio: "tolto, da avvisare" ([segnaTolto]:
+ * tolto qui mentre non era collegato, la chiave serve solo a dirglielo; dopo [SCADENZA_TOLTI_MS] si cancella da sola)
+ * e la prima unione rimandata con "Non ora" ([rimanda]). Un file senza queste scelte resta uguale a prima.
  */
-class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte = CassaforteAllineamento) : ArchivioAbbinamenti {
-    private class Voce(val abbinamento: Abbinamento, val ultima: String?)
+class ArchivioAbbinamentiPc(
+    cartella: File,
+    private val cassaforte: Cassaforte = CassaforteAllineamento,
+    private val adesso: () -> Long = System::currentTimeMillis,
+) : ArchivioAbbinamenti {
+    /** [toltoIl]: quando è stato tolto qui senza che il telefono lo sapesse, null se l'abbinamento vale. */
+    private class Voce(val abbinamento: Abbinamento, val ultima: String?, val toltoIl: Long? = null, val rimandata: Boolean = false) {
+        fun con(
+            abbinamento: Abbinamento = this.abbinamento,
+            ultima: String? = this.ultima,
+            toltoIl: Long? = this.toltoIl,
+            rimandata: Boolean = this.rimandata,
+        ) = Voce(abbinamento, ultima, toltoIl, rimandata)
+    }
 
     private val file = File(cartella, FILE)
     private var letto = false
     private var identita: IdentitaDispositivo? = null
     private val voci = LinkedHashMap<String, Voce>()
     private val elenco = MutableStateFlow<List<Abbinamento>>(emptyList())
+    private val elencoDaAvvisare = MutableStateFlow<List<Abbinamento>>(emptyList())
+    private val elencoRimandate = MutableStateFlow<Set<String>>(emptySet())
+    private val elencoInsieme = MutableStateFlow<Pair<List<Abbinamento>, List<Abbinamento>>>(emptyList<Abbinamento>() to emptyList())
 
-    /** I telefoni abbinati; cambia a ogni [salva]. */
+    /** I telefoni abbinati, senza quelli tolti; cambia a ogni [salva]. */
     val abbinati: StateFlow<List<Abbinamento>>
         get() {
             synchronized(this) { carica() }
             return elenco.asStateFlow()
+        }
+
+    /** I telefoni tolti qui e non ancora avvisati: il PC li chiama solo per dirglielo. */
+    val daAvvisare: StateFlow<List<Abbinamento>>
+        get() {
+            synchronized(this) { carica() }
+            return elencoDaAvvisare.asStateFlow()
+        }
+
+    /**
+     * [abbinati] e [daAvvisare] cambiati nello stesso momento: chi tiene i collegamenti non vede mai metà di un "Togli"
+     * (il telefono sparito da tutti e due gli elenchi chiuderebbe il collegamento che deve dirglielo).
+     */
+    val tuttiDaChiamare: StateFlow<Pair<List<Abbinamento>, List<Abbinamento>>>
+        get() {
+            synchronized(this) { carica() }
+            return elencoInsieme.asStateFlow()
+        }
+
+    /** Gli id con la prima unione rimandata ("Non ora"). */
+    val rimandate: StateFlow<Set<String>>
+        get() {
+            synchronized(this) { carica() }
+            return elencoRimandate.asStateFlow()
         }
 
     /** L'identità del PC: creata e salvata la prima volta che serve (il nome predefinito è quello del computer). */
@@ -71,6 +116,7 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
         return nuova
     }
 
+    /** Anche i telefoni tolti e non ancora avvisati: la loro chiave apre la sessione in cui lo si dice. */
     @Synchronized
     override fun trova(idAltro: String): Abbinamento? {
         carica()
@@ -78,12 +124,26 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
     }
 
     @Synchronized
+    override fun tolto(idAltro: String): Boolean {
+        carica()
+        return voci[idAltro]?.toltoIl != null
+    }
+
+    /** Il nome del telefono [idAltro] se è abbinato davvero (non tolto): per "Abbina un telefono". */
+    @Synchronized
+    fun nomeAbbinato(idAltro: String): String? {
+        carica()
+        return voci[idAltro]?.takeIf { it.toltoIl == null }?.abbinamento?.nomeAltro
+    }
+
+    /** Un abbinamento nuovo prende il posto di uno tolto e non ancora avvisato con lo stesso telefono, e riparte da capo. */
+    @Synchronized
     override fun salva(abbinamento: Abbinamento) {
         carica()
         if (identita == null) identita = IdentitaDispositivo(IdentitaDispositivo.nuovoId(), nomePredefinito())
         voci[abbinamento.idAltro] = Voce(abbinamento, voci[abbinamento.idAltro]?.ultima)
         scrivi()
-        elenco.value = voci.values.map { it.abbinamento }
+        pubblica()
     }
 
     /** Il nome di questo PC senza creare niente: senza abbinamenti né nome scelto, quello del computer. */
@@ -107,19 +167,41 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
         carica()
         val voce = voci[idAltro] ?: return
         val chiave = voce.abbinamento.chiave()
-        voci[idAltro] = Voce(Abbinamento(idAltro, nomePredefinito(nome), chiave), voce.ultima)
+        voci[idAltro] = voce.con(abbinamento = Abbinamento(idAltro, nomePredefinito(nome), chiave))
         chiave.fill(0)
         scrivi()
-        elenco.value = voci.values.map { it.abbinamento }
+        pubblica()
     }
 
-    /** Toglie l'abbinamento con [idAltro] (Z8): la chiave sparisce dal file; l'identità del PC resta. */
+    /** "Togli abbinamento" con il telefono [idAltro] non ancora avvisato (Z8b): resta solo per dirglielo. */
+    @Synchronized
+    fun segnaTolto(idAltro: String) {
+        carica()
+        val voce = voci[idAltro] ?: return
+        if (voce.toltoIl != null) return
+        voci[idAltro] = voce.con(toltoIl = adesso(), rimandata = false)
+        scrivi()
+        pubblica()
+    }
+
+    /** "Non ora" ([rimandata] vero) o "Unisci" (falso) della prima unione con [idAltro]; si scrive solo se cambia. */
+    @Synchronized
+    fun rimanda(idAltro: String, rimandata: Boolean) {
+        carica()
+        val voce = voci[idAltro] ?: return
+        if (voce.rimandata == rimandata || voce.toltoIl != null) return
+        voci[idAltro] = voce.con(rimandata = rimandata)
+        scrivi()
+        pubblica()
+    }
+
+    /** Toglie davvero l'abbinamento con [idAltro] (Z8): la chiave sparisce dal file; l'identità del PC resta. */
     @Synchronized
     fun togli(idAltro: String) {
         carica()
         if (voci.remove(idAltro) == null) return
         scrivi()
-        elenco.value = voci.values.map { it.abbinamento }
+        pubblica()
     }
 
     /** L'ultimo indirizzo che ha funzionato per il telefono [idAltro]. */
@@ -136,8 +218,17 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
         val voce = voci[idAltro] ?: return
         val testo = indirizzo.inTesto()
         if (voce.ultima == testo || indirizzoIpv4(testo) == null) return
-        voci[idAltro] = Voce(voce.abbinamento, testo)
+        voci[idAltro] = voce.con(ultima = testo)
         scrivi()
+    }
+
+    private fun pubblica() {
+        val validi = voci.values.filter { it.toltoIl == null }.map { it.abbinamento }
+        val tolti = voci.values.filter { it.toltoIl != null }.map { it.abbinamento }
+        elencoInsieme.value = validi to tolti
+        elenco.value = validi
+        elencoDaAvvisare.value = tolti
+        elencoRimandate.value = voci.values.filter { it.rimandata }.map { it.abbinamento.idAltro }.toSet()
     }
 
     private fun carica() {
@@ -153,6 +244,7 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
             Registro.w(ETICHETTA, "DPAPI non disponibile: nessun abbinamento (${e.message})")
             return
         }
+        var scaduti = false
         try {
             val o = Json.parseToJsonElement(testo).jsonObject
             val id = o["id"]?.jsonPrimitive?.contentOrNull
@@ -161,19 +253,27 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
             o["abbinati"]?.jsonArray?.forEach { e ->
                 val a = e.jsonObject
                 val idAltro = a["id"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                val toltoIl = a["tolto"]?.jsonPrimitive?.longOrNull
+                if (toltoIl != null && adesso() - toltoIl > SCADENZA_TOLTI_MS) {
+                    scaduti = true
+                    return@forEach
+                }
                 val chiave = a["chiave"]?.jsonPrimitive?.contentOrNull?.let { Base64.getDecoder().decode(it) } ?: return@forEach
                 if (chiave.size != 32) return@forEach
                 val abbinamento = Abbinamento(idAltro, a["nome"]?.jsonPrimitive?.contentOrNull.orEmpty(), chiave)
                 chiave.fill(0)
-                voci[idAltro] = Voce(abbinamento, a["ultima"]?.jsonPrimitive?.contentOrNull)
+                val rimandata = a["rimandata"]?.jsonPrimitive?.booleanOrNull == true
+                voci[idAltro] = Voce(abbinamento, a["ultima"]?.jsonPrimitive?.contentOrNull, toltoIl, rimandata)
             }
         } catch (_: Exception) {
             // Il messaggio dell'errore ripeterebbe il testo letto, chiavi comprese: nel registro solo che non si legge.
             Registro.w(ETICHETTA, "$FILE non leggibile: vale come nessun abbinamento")
             identita = null
             voci.clear()
+            scaduti = false
         }
-        elenco.value = voci.values.map { it.abbinamento }
+        if (scaduti) scrivi()
+        pubblica()
     }
 
     private fun scrivi() {
@@ -189,6 +289,8 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
                     put("nome", JsonPrimitive(v.abbinamento.nomeAltro))
                     put("chiave", JsonPrimitive(Base64.getEncoder().encodeToString(chiave)))
                     v.ultima?.let { put("ultima", JsonPrimitive(it)) }
+                    v.toltoIl?.let { put("tolto", JsonPrimitive(it)) }
+                    if (v.rimandata) put("rimandata", JsonPrimitive(true))
                 }).also { chiave.fill(0) }
             }))
         }
@@ -203,6 +305,9 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
 
     companion object {
         const val FILE = "allineamento.bin"
+
+        /** Un telefono tolto qui che non si fa più vedere: dopo 30 giorni la sua chiave si cancella senza avvisarlo. */
+        const val SCADENZA_TOLTI_MS = 30L * 24 * 60 * 60 * 1000
 
         /** Il nome del computer, finché nell'interfaccia (Z8) non se ne sceglie un altro: corto e senza caratteri di controllo. */
         fun nomePredefinito(nomeComputer: String? = System.getenv("COMPUTERNAME")): String =

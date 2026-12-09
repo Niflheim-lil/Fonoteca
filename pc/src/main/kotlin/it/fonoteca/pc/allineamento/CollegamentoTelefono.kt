@@ -51,9 +51,13 @@ data class StatoTelefono(
  * ascolto. [chiudi] chiude il socket aperto, così niente resta bloccato in una lettura o in una connessione.
  *
  * Dalla Z8: un giro subito anche quando cambia il database del PC ([novitaLocali]) o con "Allinea adesso"
- * ([giroAdesso]); "Togli abbinamento" lo dice al telefono ([diciTolto]); il telefono che lo dice a noi
- * ([AvvisiSessione.tolto], solo nella sessione cifrata) chiude il collegamento con [alTolto]. I rifiuti in chiaro
- * restano in [StatoTelefono.ultimoErrore] e non tolgono niente.
+ * ([giroAdesso]); il telefono che dice di aver tolto l'abbinamento ([AvvisiSessione.tolto], solo nella sessione
+ * cifrata) chiude il collegamento con [alTolto], dopo la conferma. I rifiuti in chiaro restano in
+ * [StatoTelefono.ultimoErrore] e non tolgono niente.
+ *
+ * Dalla Z8b un telefono tolto qui ([ArchivioAbbinamenti.tolto]) non fa più giri: alla prima sessione (subito se è
+ * collegato) il PC gli manda [AvvisiSessione.tolto] e aspetta la conferma; solo allora [alTolto] cancella la chiave.
+ * Senza conferma (un telefono della Z7 risponde "ignoto", o tace) resta da avvisare per la sessione dopo.
  */
 internal class CollegamentoTelefono(
     private val idTelefono: String,
@@ -68,7 +72,10 @@ internal class CollegamentoTelefono(
     private val connetti: (Socket, InetSocketAddress, Int) -> Unit = { s, a, ms -> s.connect(a, ms) },
     /** Ogni cambio dello [stato] (Z8: righe di stato, barra laterale, area di notifica). */
     private val alCambioStato: (StatoTelefono) -> Unit = {},
-    /** Il telefono ha mandato [AvvisiSessione.tolto] nella sessione cifrata (rifiuto firmato): l'abbinamento si toglie. */
+    /**
+     * Il telefono ha mandato [AvvisiSessione.tolto] nella sessione cifrata (rifiuto firmato, o la conferma del nostro):
+     * l'abbinamento si toglie.
+     */
     private val alTolto: (String) -> Unit = {},
     /** Avvolge ogni giro del motore: quello che il giro scrive non è una modifica del PC ([ModificheDelPc]). */
     private val mentreApplica: suspend (suspend () -> Unit) -> Unit = { it() },
@@ -102,20 +109,6 @@ internal class CollegamentoTelefono(
     /** "Allinea adesso": un giro subito se collegato, altrimenti un tentativo subito. */
     fun giroAdesso() {
         if (canaleAperto != null) locali.trySend(Unit) else sveglia()
-    }
-
-    /**
-     * "Togli abbinamento" con il telefono collegato: glielo dice subito, nella sessione cifrata. Bloccante (rete): da un
-     * thread di lavoro. false se non c'è una sessione aperta o non è partito.
-     */
-    fun diciTolto(): Boolean {
-        val c = canaleAperto ?: return false
-        return try {
-            c.invia(AvvisiSessione.tolto())
-            true
-        } catch (_: IOException) {
-            false
-        }
     }
 
     fun chiudi() = synchronized(bloccoSocket) {
@@ -194,6 +187,8 @@ internal class CollegamentoTelefono(
         try {
             var arrivato: MessaggioAllineamento? = null
             while (true) {
+                // Tolto qui (anche mentre la sessione era aperta): niente più giri, solo l'avviso.
+                if (archivio.tolto(idTelefono)) return@coroutineScope congeda(conversazione)
                 mentreApplica { motore.giro(conversazione, arrivato) }
                 stato = stato.copy(giri = stato.giri + 1)
                 // Il prossimo giro: un messaggio del telefono, una modifica del PC o il controllo dei 30 secondi.
@@ -208,6 +203,14 @@ internal class CollegamentoTelefono(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (e is AbbinamentoToltoDallAltro) {
+                // Il "tolto" che arriva per primo dal telefono vuole la conferma; dopo il nostro è già la conferma.
+                if (!archivio.tolto(idTelefono)) {
+                    try {
+                        conversazione.invia(AvvisiSessione.tolto())
+                    } catch (_: IOException) {
+                        // Il telefono ha già chiuso: ha tolto comunque, la conferma serviva solo a lui.
+                    }
+                }
                 Registro.i(ETICHETTA, "telefono ${breve(idTelefono)}: ha tolto l'abbinamento")
                 alTolto(idTelefono)
             } else {
@@ -218,6 +221,22 @@ internal class CollegamentoTelefono(
             canaleAperto = null
             canale.close()
             lettore.cancel()
+        }
+    }
+
+    /**
+     * Dice al telefono che qui è stato tolto e aspetta la conferma, saltando i suoi avvisi "ho novità". La conferma
+     * arriva come [AbbinamentoToltoDallAltro], che chiude come un "tolto" del telefono; qualunque altra risposta (un
+     * telefono della Z7 dice "ignoto") lascia l'abbinamento da avvisare per la volta dopo.
+     */
+    private suspend fun congeda(conversazione: ConversazioneTelefono) {
+        conversazione.invia(AvvisiSessione.tolto())
+        while (true) {
+            val risposta = conversazione.ricevi(lunga = false)
+            if (AvvisiSessione.eTolto(risposta)) throw AbbinamentoToltoDallAltro()
+            if (AvvisiSessione.eNovita(risposta)) continue
+            Registro.i(ETICHETTA, "telefono ${breve(idTelefono)}: tolto qui, non ancora avvisato (${risposta.tipo})")
+            return
         }
     }
 

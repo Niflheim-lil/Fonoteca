@@ -121,8 +121,16 @@ class AllineamentoTelefono(
         }
     }
 
+    private val _visibile = MutableStateFlow(false)
+
+    /** Brotify è sullo schermo (Z8b: la notifica del freno serve solo in secondo piano). */
+    val sulloSchermo: StateFlow<Boolean> = _visibile.asStateFlow()
+
     /** Brotify sullo schermo (onStart e onStop dell'attività). */
-    fun visibile(valore: Boolean) = cambia { copy(visibile = valore) }
+    fun visibile(valore: Boolean) {
+        _visibile.value = valore
+        cambia { copy(visibile = valore) }
+    }
 
     /** Suona musica (dal servizio di riproduzione). */
     fun musica(valore: Boolean) = cambia { copy(musica = valore) }
@@ -137,9 +145,9 @@ class AllineamentoTelefono(
         ambito.launch { apriAdesso(chiediCodice) }
     }
 
-    private fun apriAdesso(chiediCodice: suspend (nomePc: String) -> String?) {
+    private fun apriAdesso(chiediCodice: suspend (nomePc: String) -> String?, generazione: Int = 0) {
         sportelloAperto?.sportello?.chiudi()
-        sportelloAperto = SportelloTelefono(SportelloAbbinamento(), chiediCodice)
+        sportelloAperto = SportelloTelefono(SportelloAbbinamento(), generazione, chiediCodice)
         _sportello.value = true
         condizioni = condizioni.copy(sportello = true)
         valuta()
@@ -160,8 +168,8 @@ class AllineamentoTelefono(
      */
     fun abbinaUnPc() {
         ambito.launch {
-            domanda.apri()
-            apriAdesso(domanda::chiedi)
+            val generazione = domanda.apri()
+            apriAdesso({ nome -> domanda.chiedi(nome, generazione) }, generazione)
         }
     }
 
@@ -175,39 +183,49 @@ class AllineamentoTelefono(
     }
 
     /**
-     * "Togli abbinamento": se il PC è collegato glielo dice subito nella sessione cifrata e chiude; poi toglie la chiave.
-     * Con l'ultimo PC il telefono torna com'era senza abbinamenti (niente porta, niente lavoro periodico).
+     * "Togli abbinamento" (Z8b, parte 4 del piano): da subito il PC non compare più e non si allinea più niente con lui;
+     * la chiave resta solo per dirglielo. Se il PC è collegato glielo dice subito nella sessione cifrata, altrimenti alla
+     * prossima volta che si collega ([CicloTelefono], `daCongedare`); quando il PC conferma, [toltoDalPc] cancella la
+     * chiave. Con l'ultimo PC avvisato il telefono torna com'era senza abbinamenti (niente porta, niente lavoro periodico).
      */
     fun togli(idPc: String) {
         ambito.launch {
+            archivio.segnaTolto(idPc)
+            _abbinati.value = archivio.elenco()
             porta?.sessione(idPc)?.let { s ->
                 withContext(Dispatchers.IO) {
                     try {
                         s.invia(AvvisiSessione.tolto())
                     } catch (_: IOException) {
-                        // Il PC non c'è più: lo saprà quando tornerà, perché il telefono non lo riconosce.
+                        // Il collegamento è caduto: il PC lo saprà alla prossima sessione.
                     }
-                    s.chiudi()
                 }
             }
-            toglieQui(idPc)
             Registro.i(ETICHETTA_TELEFONO, "PC ${idPc.take(8)}: abbinamento tolto")
         }
     }
 
-    /** Dal ciclo: il PC ha detto nella sessione cifrata che non riconosce più questo telefono. */
+    /** Dal ciclo: l'abbinamento con il PC [idPc] è tolto qui e il PC non lo sa ancora. */
+    fun daCongedare(idPc: String): Boolean = archivio.tolto(idPc)
+
+    /**
+     * Dal ciclo, con [AvvisiSessione.tolto] arrivato nella sessione cifrata: il PC non riconosce più questo telefono
+     * (si toglie e si dice), oppure conferma il "tolto" partito da qui (si cancella la chiave e basta).
+     */
     fun toltoDalPc(idPc: String) {
         ambito.launch {
             val nomePc = archivio.trova(idPc)?.nomeAltro ?: return@launch
+            val confermaDelNostro = archivio.tolto(idPc)
             toglieQui(idPc)
-            _messaggio.value = TestiAllineamento.nonRiconosce(nomePc, sulPc = false)
+            if (confermaDelNostro) Registro.i(ETICHETTA_TELEFONO, "PC ${idPc.take(8)}: avvisato, chiave cancellata")
+            else _messaggio.value = TestiAllineamento.nonRiconosce(nomePc, sulPc = false)
         }
     }
 
     private fun toglieQui(idPc: String) {
         archivio.togli(idPc)
         _abbinati.value = archivio.elenco()
-        if (_abbinati.value.isEmpty() && condizioni.abbinamenti) {
+        if (!archivio.haAbbinamenti() && condizioni.abbinamenti) {
             condizioni = condizioni.copy(abbinamenti = false)
             LavoroAllineamento.togli(context)
         }
@@ -458,14 +476,18 @@ class AllineamentoTelefono(
         condizioni = condizioni.copy(sportello = false)
     }
 
-    /** Da un thread di un collegamento, dopo un tentativo di abbinamento: [motivo] se non è riuscito e lo si sa. */
-    private fun dopoAbbinamento(abbinamento: Abbinamento?, motivo: MotivoAllineamento?) {
+    /**
+     * Da un thread di un collegamento, dopo un tentativo di abbinamento allo [sportello]: [motivo] se non è riuscito e lo
+     * si sa. L'esito va alla pagina solo se è ancora quella dello sportello (Z8b: dopo Annulla e una pagina riaperta no).
+     */
+    private fun dopoAbbinamento(sportello: SportelloTelefono?, abbinamento: Abbinamento?, motivo: MotivoAllineamento?) {
         ambito.launch {
-            domanda.esito(abbinamento, motivo)
+            domanda.esito(abbinamento, motivo, sportello?.generazione ?: 0)
             // Riuscito (lo sportello si è chiuso), terzo codice sbagliato o un esito che ferma la pagina: lo sportello
             // non si riapre da solo.
             if (sportelloAperto?.sportello?.aperto() == false || domanda.passo.value is PassoAbbinamento.Fermo) dimenticaSportello()
             if (abbinamento != null) {
+                // Anche al posto di un abbinamento tolto e non ancora avvisato con lo stesso PC (Z8b).
                 _abbinati.value = archivio.elenco()
                 if (!condizioni.abbinamenti) {
                     condizioni = condizioni.copy(abbinamenti = true)

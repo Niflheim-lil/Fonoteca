@@ -116,10 +116,18 @@ class AllineamentoPc internal constructor(
     val messaggio: StateFlow<String?> = _messaggio.asStateFlow()
 
     /** "Abbina un telefono" (Z8): i telefoni pronti dalla ricerca, un codice nuovo per ogni tentativo. */
-    val abbinamento = AbbinamentoDalPc(ambito, _pronti.asStateFlow(), ::cercaPerAbbinare, ::provaAbbinamento, { archivio.trova(it)?.nomeAltro })
+    val abbinamento = AbbinamentoDalPc(ambito, _pronti.asStateFlow(), ::cercaPerAbbinare, ::provaAbbinamento, archivio::nomeAbbinato)
 
-    /** I telefoni abbinati: id e nome scelto qui. */
+    /** I telefoni abbinati: id e nome scelto qui. Senza quelli tolti e non ancora avvisati. */
     val abbinati: StateFlow<List<Abbinamento>> get() = archivio.abbinati
+
+    /** Gli id con la prima unione rimandata ("Non ora", Z8b), salvati nell'archivio: restano dopo un riavvio. */
+    val unioniRimandate: StateFlow<Set<String>> get() = archivio.rimandate
+
+    /** "Non ora" o "Unisci" della prima unione con [id]: si ricorda nell'archivio, fuori dal thread della finestra. */
+    fun rimandaUnione(id: String, rimandata: Boolean) {
+        ambito.launch { archivio.rimanda(id, rimandata) }
+    }
 
     private val _nomeQui = MutableStateFlow("")
 
@@ -136,14 +144,18 @@ class AllineamentoPc internal constructor(
     @Volatile
     private var chiuso = false
 
-    /** Segue gli abbinamenti: al primo telefono parte, quando non ce ne sono più si ferma. */
+    /**
+     * Segue gli abbinamenti: al primo telefono parte, quando non ce ne sono più si ferma. Un telefono tolto e non ancora
+     * avvisato (Z8b) tiene accesi ricerca e collegamento, solo per dirglielo; il database del PC si segue solo per gli
+     * abbinamenti che valgono.
+     */
     fun avvia() {
         ambito.launch { _nomeQui.value = archivio.nomeQui() }
         ambito.launch {
-            archivio.abbinati.collect { lista ->
-                aggiornaCollegamenti(lista)
+            archivio.tuttiDaChiamare.collect { (lista, tolti) ->
+                aggiornaCollegamenti(lista + tolti)
                 seguiModifiche(lista.isNotEmpty())
-                riconsideraRicerca(lista.isNotEmpty(), registra = true)
+                riconsideraRicerca(lista.isNotEmpty() || tolti.isNotEmpty(), registra = true)
             }
         }
     }
@@ -194,13 +206,19 @@ class AllineamentoPc internal constructor(
         if (!acceso) {
             _pronti.value = emptyList()
             // Spegnere la ricerca di Windows può aspettare fino a 2 s: non sul thread della finestra.
-            ambito.launch { riconsideraRicerca(archivio.abbinati.value.isNotEmpty(), registra = false) }
+            ambito.launch { riconsideraRicerca(daCercare(), registra = false) }
             return
         }
         // La ricerca può essere già aperta per i telefoni abbinati: i record arrivati prima vanno mostrati subito.
         aggiornaPronti()
-        riconsideraRicerca(archivio.abbinati.value.isNotEmpty(), registra = false)
+        riconsideraRicerca(daCercare(), registra = false)
     }
+
+    /** Telefoni da cercare in rete: quelli abbinati e quelli tolti da avvisare. */
+    private fun daCercare() = archivio.abbinati.value.isNotEmpty() || archivio.daAvvisare.value.isNotEmpty()
+
+    /** Il collegamento con un telefono tolto e non ancora avvisato lavora senza comparire nelle righe. */
+    private fun visibile(id: String) = !archivio.tolto(id)
 
     /**
      * Un tentativo di abbinamento con il telefono pronto [telefono] e il [codice] di questo tentativo: si prova a
@@ -242,22 +260,31 @@ class AllineamentoPc internal constructor(
     }
 
     /**
-     * "Togli abbinamento" (Z8): se il telefono è collegato glielo dice subito nella sessione cifrata, poi toglie la
-     * chiave. Se non è collegato lo saprà solo quando tornerà abbinato a qualcosa: il PC non lo chiama più.
+     * "Togli abbinamento" (Z8b, parte 4 del piano): da subito niente più giri né riga; la chiave resta solo per dirlo al
+     * telefono, nella sessione cifrata, subito se è collegato o alla prossima volta che si collega. Sparisce quando il
+     * telefono conferma ([toltoDalTelefono]).
      */
     fun togli(id: String) {
         ambito.launch {
-            collegamenti[id]?.first?.diciTolto()
-            archivio.togli(id)
-            Registro.i(ETICHETTA, "telefono ${breve(id)}: abbinamento tolto")
+            archivio.segnaTolto(id)
+            Registro.i(ETICHETTA, "telefono ${breve(id)}: abbinamento tolto, da avvisare")
+            collegamenti[id]?.first?.giroAdesso()
         }
     }
 
-    /** Il telefono ha detto, nella sessione cifrata, che non riconosce più questo PC. */
+    /**
+     * Il telefono ha detto, nella sessione cifrata, che non riconosce più questo PC; oppure ha confermato il "tolto"
+     * partito da qui, e allora la chiave si cancella senza messaggi.
+     */
     private fun toltoDalTelefono(id: String) {
         val nome = archivio.trova(id)?.nomeAltro ?: return
+        val avvisato = archivio.tolto(id)
         archivio.togli(id)
-        _messaggio.value = TestiAllineamento.nonRiconosce(nome, sulPc = true)
+        if (avvisato) {
+            Registro.i(ETICHETTA, "telefono ${breve(id)}: avvisato, chiave cancellata")
+        } else {
+            _messaggio.value = TestiAllineamento.nonRiconosce(nome, sulPc = true)
+        }
     }
 
     /** Il nome con cui il PC mostra il telefono [id]: le righe lo prendono da [abbinati]. */
@@ -272,7 +299,7 @@ class AllineamentoPc internal constructor(
             _nomeQui.value = archivio.nomeQui()
             synchronized(bloccoCollegamenti) {
                 collegamenti.keys.toList().forEach { id -> collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() } }
-                aggiornaCollegamenti(archivio.abbinati.value)
+                aggiornaCollegamenti(archivio.abbinati.value + archivio.daAvvisare.value)
             }
         }
     }
@@ -319,11 +346,16 @@ class AllineamentoPc internal constructor(
         collegamenti.keys.filter { it !in ids }.forEach { id ->
             collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() }
         }
-        _telefoni.update { stati -> stati.filterKeys { it in ids } }
+        _telefoni.update { stati -> stati.filterKeys { it in ids && visibile(it) } }
         if (lista.isEmpty() || chiuso) return@synchronized
         val io = archivio.identita()
         for (a in lista) {
-            if (collegamenti.containsKey(a.idAltro)) continue
+            val esistente = collegamenti[a.idAltro]?.first
+            if (esistente != null) {
+                // Un telefono tolto e abbinato di nuovo prima dell'avviso: il suo collegamento torna a comparire.
+                if (visibile(a.idAltro)) _telefoni.update { if (a.idAltro in it) it else it + (a.idAltro to esistente.stato) }
+                continue
+            }
             val c = CollegamentoTelefono(
                 a.idAltro, a.nomeAltro, io, archivio, motore, tempi,
                 strade = { stradeDaProvare(fissa, archivio.ultima(a.idAltro), elenco.perId(a.idAltro), if (fissa == null) gateway() else null) },
@@ -331,12 +363,12 @@ class AllineamentoPc internal constructor(
                 dispatcherIo = dispatcherIo,
                 connetti = connetti,
                 // Solo il collegamento ancora nell'elenco: uno tolto che finisce dopo non rimette la sua riga.
-                alCambioStato = { s -> if (collegamenti[s.id]?.first?.stato === s) _telefoni.update { it + (s.id to s) } },
+                alCambioStato = { s -> if (collegamenti[s.id]?.first?.stato === s && visibile(s.id)) _telefoni.update { it + (s.id to s) } },
                 alTolto = ::toltoDalTelefono,
                 mentreApplica = modifiche?.let { m -> { giro: suspend () -> Unit -> m.mentreApplica(giro) } } ?: { giro -> giro() },
             )
             collegamenti[a.idAltro] = c to ambito.launch { c.esegui() }
-            _telefoni.update { it + (a.idAltro to c.stato) }
+            if (visibile(a.idAltro)) _telefoni.update { it + (a.idAltro to c.stato) }
         }
     }
 
@@ -361,10 +393,13 @@ class AllineamentoPc internal constructor(
         cambi.daRisolvere.forEach(::risolviPiuTardi)
     }
 
-    /** I telefoni con lo sportello aperto, tranne quelli già abbinati (si abbinerebbero di nuovo con lo stesso id). */
+    /**
+     * I telefoni con lo sportello aperto, tranne quelli già abbinati (si abbinerebbero di nuovo con lo stesso id). Uno
+     * tolto e non ancora avvisato si può abbinare di nuovo: il nuovo abbinamento prende il suo posto.
+     */
     private fun aggiornaPronti() {
         _pronti.value = elenco.pronti().mapNotNull { s ->
-            val id = s.id?.takeIf { archivio.trova(it) == null } ?: return@mapNotNull null
+            val id = s.id?.takeIf { archivio.nomeAbbinato(it) == null } ?: return@mapNotNull null
             TelefonoPronto(id, s.modello ?: "Telefono")
         }
     }

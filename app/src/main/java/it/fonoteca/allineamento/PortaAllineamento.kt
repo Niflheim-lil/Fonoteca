@@ -19,9 +19,14 @@ import kotlin.concurrent.thread
 /**
  * Lo sportello dell'abbinamento aperto da "Abbina un PC": lo [sportello] della Z5 (un tentativo alla volta, chiuso dopo
  * 3 codici sbagliati o un abbinamento riuscito) e la domanda del codice a chi usa il telefono, che riceve il nome del PC
- * e restituisce le 6 cifre o null.
+ * e restituisce le 6 cifre o null. [generazione]: la pagina "Abbina un PC" che l'ha aperto (Z8b, [DomandaCodice]), così
+ * l'esito di un tentativo arriva solo a quella pagina.
  */
-class SportelloTelefono(val sportello: SportelloAbbinamento, val chiediCodice: suspend (nomePc: String) -> String?)
+class SportelloTelefono(
+    val sportello: SportelloAbbinamento,
+    val generazione: Int = 0,
+    val chiediCodice: suspend (nomePc: String) -> String?,
+)
 
 /**
  * La porta del telefono: UN solo [ServerSocket] per processo (lo tiene [AllineamentoTelefono], non un'attività: una
@@ -37,10 +42,10 @@ class PortaAllineamento(
     /** Lo sportello aperto adesso, null se il telefono non aspetta un abbinamento. */
     private val sportello: () -> SportelloTelefono?,
     /**
-     * Dopo ogni tentativo di abbinamento: riuscito ([Abbinamento]) o no (null, con il motivo se il protocollo l'ha dato:
-     * codice sbagliato, troppi tentativi...).
+     * Dopo ogni tentativo di abbinamento allo sportello che c'era quando il PC si è collegato: riuscito ([Abbinamento]) o
+     * no (null, con il motivo se il protocollo l'ha dato: codice sbagliato, troppi tentativi...).
      */
-    private val dopoAbbinamento: (Abbinamento?, MotivoAllineamento?) -> Unit,
+    private val dopoAbbinamento: (SportelloTelefono?, Abbinamento?, MotivoAllineamento?) -> Unit,
     private val alGiro: () -> Unit,
     private val limite: LimiteTentativi = LimiteTentativi(),
     private val adesso: () -> Long = System::currentTimeMillis,
@@ -124,20 +129,22 @@ class PortaAllineamento(
         // essersi chiuso (terzo codice sbagliato) e chi lo tiene deve saperlo.
         var tentato = false
         var motivo: MotivoAllineamento? = null
+        var sp: SportelloTelefono? = null
         try {
             // Prima del tubo: senza scadenza (dopo la prova) la lettura aspetta al massimo questo silenzio.
             c.soTimeout = SILENZIO_MASSIMO_MS
             c.tcpNoDelay = true
             tubo = TuboSocket(c)
-            val sp = sportello()
+            val aperto = sportello()
+            sp = aperto
             val chiedi: (String) -> String? = { nome ->
                 tentato = true
-                sp?.let { chiediEntro(it, nome, c) }
+                aperto?.let { chiediEntro(it, nome, c) }
             }
-            when (val r = RisponditoreAllineamento.rispondi(tubo, io, archivio, sp?.sportello, chiedi, SecureRandom())) {
+            when (val r = RisponditoreAllineamento.rispondi(tubo, io, archivio, aperto?.sportello, chiedi, SecureRandom())) {
                 is CollegamentoRicevuto.Abbinato -> {
                     tentato = false
-                    dopoAbbinamento(r.abbinamento, null)
+                    dopoAbbinamento(aperto, r.abbinamento, null)
                 }
                 is CollegamentoRicevuto.Sessione -> {
                     Registro.i(ETICHETTA_TELEFONO, "PC ${r.canale.idAltro.take(8)} collegato")
@@ -158,7 +165,7 @@ class PortaAllineamento(
         } finally {
             if (tubo != null) tubo.close() else try { c.close() } catch (_: IOException) {}
             synchronized(aperti) { aperti -= c }
-            if (tentato) dopoAbbinamento(null, motivo)
+            if (tentato) dopoAbbinamento(sp, null, motivo)
         }
     }
 

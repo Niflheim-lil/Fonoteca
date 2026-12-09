@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -19,8 +20,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * La regia della sezione "Telefono e PC" (Z8) con due database veri: la prima unione ("Non ora" non unisce niente e la
- * domanda torna al giro dopo, "Unisci" unisce al giro che parte subito) e il freno ("Sì, togli" e "No, tienili").
+ * La regia della sezione "Telefono e PC" (Z8) con due database veri: la prima unione ("Non ora" non unisce niente e,
+ * dalla Z8b, la domanda non torna da sola nemmeno dopo un riavvio; "Unisci" unisce al giro che parte subito), il freno
+ * ("Sì, togli" e "No, tienili") e la pagina che chiude l'abbinamento solo se non torna subito (rotazione).
  * Nessuna richiesta a YouTube.
  */
 class RegiaAllineamentoTest {
@@ -35,9 +37,17 @@ class RegiaAllineamentoTest {
         assertEquals("nessuna richiesta a YouTube", passatePrima, Rete.vigile.passate)
     }
 
-    /** La piattaforma finta: un telefono abbinato e collegato; "Allinea adesso" si conta e basta. */
+    /**
+     * La piattaforma finta: un telefono abbinato e collegato; "Allinea adesso" e "Chiudi l'abbinamento" si contano e
+     * basta. Le prime unioni rimandate stanno qui come nell'archivio del PC: sopravvivono a una regia e a un motore nuovi.
+     */
     private class PiattaformaFinta(id: String) : PiattaformaAllineamento {
         val adesso = mutableListOf<String>()
+        var chiusure = 0
+        override val unioniRimandate = MutableStateFlow<Set<String>>(emptySet())
+        override fun rimandaUnione(id: String, rimandata: Boolean) {
+            unioniRimandate.value = if (rimandata) unioniRimandate.value + id else unioniRimandate.value - id
+        }
         override val sulPc = true
         override val nomeQui: StateFlow<String> = MutableStateFlow("PC di casa")
         override val abbinati = MutableStateFlow(listOf(VoceAbbinata(id, "Redmi 12")))
@@ -47,7 +57,7 @@ class RegiaAllineamentoTest {
         override val messaggio: StateFlow<String?> = MutableStateFlow(null)
         override val apriCartellaCopie: (() -> Unit)? = null
         override fun apriAbbinamento() = Unit
-        override fun chiudiAbbinamento() = Unit
+        override fun chiudiAbbinamento() { chiusure++ }
         override fun scegli(id: String) = Unit
         override fun scriviCodice(cifre: String) = Unit
         override fun cambiaNomeQui(nome: String) = Unit
@@ -82,7 +92,7 @@ class RegiaAllineamentoTest {
         assertEquals(StatoSezione(nomeQui = "PC di casa"), withTimeout(10_000) { regia.stato.first { it.nomeQui.isNotEmpty() } })
     }
 
-    @Test fun primaUnioneNonOraNonUnisceETornaAlGiroDopo() = runBlocking {
+    @Test fun primaUnioneNonOraNonUnisceENonTornaDaSola() = runBlocking {
         val (pc, telefono, pr) = coppia()
         val (p, regia) = pr
         assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
@@ -91,16 +101,69 @@ class RegiaAllineamentoTest {
         val (improntaPc, improntaTelefono) = pc.impronta() to telefono.impronta()
 
         regia.nonOra(telefono.id)
-        regia.riga { it.domandaNascosta }
+        val nascosta = regia.riga { it.domandaNascosta }
+        assertEquals(TestiAllineamento.UNIONE_DA_CONFERMARE, TestiAllineamento.stato(nascosta, System.currentTimeMillis()))
         assertEquals(emptyList<String>(), p.adesso)
         assertEquals(improntaPc, pc.impronta())
         assertEquals(improntaTelefono, telefono.impronta())
 
-        // Il giro dopo: niente unito, la domanda torna.
-        assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
-        regia.riga { it.domanda is DomandaInSezione.PrimaUnione && !it.domandaNascosta }
+        // I giri dopo controllano soltanto: niente unito e la domanda resta nascosta.
+        repeat(3) { assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare) }
+        regia.riga { it.domandaNascosta && it.domanda is DomandaInSezione.PrimaUnione }
         assertEquals(improntaPc, pc.impronta())
         assertNotEquals(pc.impronta(), telefono.impronta())
+
+        // Toccando la riga l'anteprima torna; "Non ora" di nuovo la nasconde.
+        regia.riapri(telefono.id)
+        regia.riga { it.domanda is DomandaInSezione.PrimaUnione && !it.domandaNascosta }
+        regia.nonOra(telefono.id)
+        regia.riga { it.domandaNascosta }
+        assertEquals(improntaPc, pc.impronta())
+    }
+
+    @Test fun nonOraRestaDopoUnRiavvioDelMotore() = runBlocking {
+        val (pc, telefono, pr) = coppia()
+        val (p, regia) = pr
+        assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
+        regia.riga { it.domanda != null }
+        regia.nonOra(telefono.id)
+        regia.riga { it.domandaNascosta }
+        val improntaPc = pc.impronta()
+
+        // Brotify si chiude e riparte: motore e regia nuovi, la scelta resta nell'archivio della piattaforma.
+        pc.close()
+        aperti -= pc
+        val pcDopo = dispositivo("pc")
+        val regiaDopo = RegiaAllineamento(p, pcDopo.db, { pcDopo.motore }, pcDopo.dati, "0.10.0", ambito)
+        assertTrue(allinea(pcDopo, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
+        regiaDopo.riga { it.domanda is DomandaInSezione.PrimaUnione && it.domandaNascosta }
+        assertTrue(allinea(pcDopo, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
+        regiaDopo.riga { it.domandaNascosta }
+        assertEquals(improntaPc, pcDopo.impronta())
+
+        // "Unisci" dopo averla riaperta: la scelta si dimentica e il giro unisce.
+        regiaDopo.riapri(telefono.id)
+        regiaDopo.riga { !it.domandaNascosta }
+        regiaDopo.unisci(telefono.id)
+        assertEquals(emptySet<String>(), p.unioniRimandate.value)
+        assertTrue(allinea(pcDopo, telefono) is EsitoAllineamento.Allineati)
+        uguali(pcDopo, telefono)
+    }
+
+    @Test fun laPaginaChiusaChiudeLAbbinamentoSoloDopoUnAttimo() = runBlocking {
+        val pc = dispositivo("pc")
+        val p = PiattaformaFinta("telefono").apply { abbinati.value = emptyList() }
+        val regia = RegiaAllineamento(p, pc.db, { pc.motore }, pc.dati, "0.10.0", ambito, ritardoChiusuraMs = 300)
+        // Una rotazione: la pagina si chiude e si riapre subito, l'abbinamento resta aperto.
+        regia.paginaChiusa()
+        regia.paginaAperta()
+        delay(600)
+        assertEquals(0, p.chiusure)
+        // Uscire davvero: dopo il ritardo si chiude, una volta.
+        regia.paginaChiusa()
+        withTimeout(5_000) { while (p.chiusure == 0) delay(20) }
+        delay(400)
+        assertEquals(1, p.chiusure)
     }
 
     @Test fun unisciUnisceAlGiroCheParteSubito() = runBlocking {

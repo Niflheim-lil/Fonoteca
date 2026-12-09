@@ -46,10 +46,20 @@ class FonotecaApp : Application(), ServiziApp {
     // Con -prova e -misura nelle varianti, come prima nelle Informazioni.
     override val versione: String get() = BuildConfig.VERSION_NAME
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
-    /** Il motore dell'allineamento con i PC: uno solo per il database, creato al primo PC collegato. */
-    internal val motoreAllineamento by lazy { it.fonoteca.allineamento.MotoreAllineamento(db, filesDir, versione, preferenze) }
-    // Il PC che toglie l'abbinamento lo dice nella sessione cifrata: si toglie anche qui (Z8).
-    private val cicloAllineamento: it.fonoteca.allineamento.CicloTelefono by lazy { it.fonoteca.allineamento.CicloTelefono(motoreAllineamento, db, alTolto = allineamento::toltoDalPc) }
+    /**
+     * Il motore dell'allineamento con i PC: uno solo per il database, creato al primo PC collegato (o aprendo la sezione
+     * con un PC abbinato). Con lui parte la notifica del freno in secondo piano (Z8b): senza abbinamenti mai.
+     */
+    internal val motoreAllineamento by lazy {
+        it.fonoteca.allineamento.MotoreAllineamento(db, filesDir, versione, preferenze).also { m ->
+            it.fonoteca.allineamento.NotificaAllineamento(this, allineamento).segui(m, ambito)
+        }
+    }
+    // Il PC che toglie l'abbinamento lo dice nella sessione cifrata: si toglie anche qui (Z8); un PC tolto qui quando non
+    // era collegato lo sa alla sessione dopo (Z8b).
+    private val cicloAllineamento: it.fonoteca.allineamento.CicloTelefono by lazy {
+        it.fonoteca.allineamento.CicloTelefono(motoreAllineamento, db, alTolto = allineamento::toltoDalPc, daCongedare = allineamento::daCongedare)
+    }
     /** Telefono e PC (fase 5): con zero abbinamenti non pubblica niente e non apre porte. */
     val allineamento: it.fonoteca.allineamento.AllineamentoTelefono by lazy {
         it.fonoteca.allineamento.AllineamentoTelefono(this, { db }, it.fonoteca.allineamento.MotoreTelefonoVero { cicloAllineamento })

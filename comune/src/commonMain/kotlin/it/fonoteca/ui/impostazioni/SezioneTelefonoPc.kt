@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -47,33 +50,39 @@ import kotlinx.coroutines.delay
  * La sezione "Telefono e PC" delle Impostazioni (fase 5, fetta Z8, parte 4 del piano), la stessa sul telefono e sul PC:
  * spiegazione, una riga per dispositivo abbinato (toccandola: Allinea adesso, Cambia nome, Togli abbinamento), le
  * domande (prima unione, freno), l'abbinamento e le copie automatiche. Tutto dentro la pagina delle Impostazioni, senza
- * finestre sopra: uscendo dalla pagina l'abbinamento si chiude (sul telefono lo sportello).
+ * finestre sopra: uscendo dalla pagina l'abbinamento si chiude (sul telefono lo sportello), ma solo dopo un attimo
+ * ([RegiaAllineamento.paginaChiusa]): una rotazione del telefono ricompone la pagina e non lo interrompe.
  */
 @Composable
 fun SezioneTelefonoPc(regia: RegiaAllineamento) {
     val s by regia.stato.collectAsState()
     val sulPc = regia.sulPc
     // Le ore relative ("adesso", "oggi alle") si rinfrescano da sole.
-    var adesso by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var adesso by remember { mutableLongStateOf(regia.adesso()) }
     LaunchedEffect(Unit) {
         regia.aggiornaCopie()
         while (true) {
             delay(RINFRESCO_MS)
-            adesso = System.currentTimeMillis()
+            adesso = regia.adesso()
         }
     }
     DisposableEffect(regia) {
-        onDispose {
-            regia.piattaforma.chiudiAbbinamento()
-            regia.dimenticaMessaggio()
-        }
+        regia.paginaAperta()
+        onDispose { regia.paginaChiusa() }
     }
+    PortaInVista(regia)
     Sezione(T.TITOLO)
     Nota(T.SPIEGAZIONE)
     s.messaggio?.let { Nota(it, accento = true) }
     var aperto by remember { mutableStateOf<String?>(null) }
     s.dispositivi.forEach { d ->
-        RigaDispositivo(d, adesso, aperto == d.id, { aperto = if (aperto == d.id) null else d.id }, regia)
+        // Una prima unione rimandata ("Non ora"): toccando la riga si rivede l'anteprima, poi le azioni.
+        val tocca = if (d.domanda is DomandaInSezione.PrimaUnione && d.domandaNascosta) {
+            { regia.riapri(d.id) }
+        } else {
+            { aperto = if (aperto == d.id) null else d.id }
+        }
+        RigaDispositivo(d, adesso, aperto == d.id, tocca, regia)
     }
     s.dispositivi.forEach { d ->
         val domanda = d.domanda
@@ -89,6 +98,28 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
         PannelloAbbinamento(passo, s.nomeQui, sulPc, regia)
     }
     ElencoCopie(s.copie, s.dispositivi.isEmpty(), adesso, regia)
+}
+
+/**
+ * Aperta dalla notifica del freno (sul telefono): la pagina scorre finché il titolo della sezione è in alto. Le sezioni
+ * sopra possono allungarsi mentre arrivano i loro dati, quindi si riprova per qualche fotogramma.
+ */
+@Composable
+private fun PortaInVista(regia: RegiaAllineamento) {
+    val richiesta = remember { BringIntoViewRequester() }
+    val mostra by regia.mostraSezione.collectAsState()
+    LaunchedEffect(mostra) {
+        if (!mostra) return@LaunchedEffect
+        // Prima il titolo in vista (anche se la pagina era scorsa oltre), poi un rettangolo più alto dello schermo che
+        // parte dal titolo: lo scorrimento porta il suo inizio in cima.
+        repeat(VOLTE_IN_VISTA) {
+            richiesta.bringIntoView(Rect(0f, 0f, 1f, 1f))
+            richiesta.bringIntoView(Rect(0f, 0f, 1f, ALTEZZA_IN_VISTA))
+            delay(PAUSA_IN_VISTA_MS)
+        }
+        regia.sezioneMostrata()
+    }
+    Spacer(Modifier.bringIntoViewRequester(richiesta))
 }
 
 /** Il messaggio della rete, solo se dura: all'apertura il PC ha bisogno di qualche secondo per trovare il telefono. */
@@ -109,7 +140,7 @@ private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS) {
 private fun RigaDispositivo(d: DispositivoInSezione, adesso: Long, aperto: Boolean, tocca: () -> Unit, regia: RegiaAllineamento) {
     val tema = LocalTema.current
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = d.nome, onClick = tocca).padding(vertical = 10.dp)) {
-        Text("«${d.nome}»", style = tema.stileTesto(16.sp, FontWeight.SemiBold))
+        Text(T.nome(d.nome), style = tema.stileTesto(16.sp, FontWeight.SemiBold))
         Text(T.stato(d, adesso), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
         d.avviso?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.accento), modifier = Modifier.padding(top = 2.dp)) }
     }
@@ -196,7 +227,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
                 if (passo.pronti.isEmpty()) Nota(T.NESSUN_TELEFONO_PRONTO)
                 passo.pronti.forEach { t ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("«${t.nome}»", style = tema.stileTesto(15.sp), modifier = Modifier.weight(1f, fill = false))
+                        Text(T.nome(t.nome), style = tema.stileTesto(15.sp), modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(8.dp))
                         AzioneTesto(T.SCEGLI, primaria = true) { p.scegli(t.id) }
                     }
@@ -312,6 +343,10 @@ private fun Testo(testo: String) {
 }
 
 private const val RINFRESCO_MS = 30_000L
+
+private const val VOLTE_IN_VISTA = 10
+private const val PAUSA_IN_VISTA_MS = 50L
+private const val ALTEZZA_IN_VISTA = 100_000f
 
 /** Dopo quanto, senza nessun dispositivo raggiungibile, si dice che non si vedono. */
 private const val ATTESA_RETE_MS = 20_000L

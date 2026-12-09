@@ -7,10 +7,13 @@ import it.fonoteca.dati.FonotecaDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -64,7 +67,11 @@ data class DispositivoInSezione(
     val ultimoAllineamento: Long?,
     val avanzamento: Avanzamento? = null,
     val domanda: DomandaInSezione? = null,
-    /** La domanda c'è ma si è già risposto o si è scelto "Non ora": torna al giro dopo. */
+    /**
+     * La domanda c'è ma non si mostra: si è già risposto (torna al giro dopo, se serve ancora) o, per la prima unione, si è
+     * scelto "Non ora" (Z8b: non torna da sola, nemmeno dopo un riavvio; la riga dice "Unione da confermare" e toccandola
+     * si riapre).
+     */
     val domandaNascosta: Boolean = false,
     /** Orologi, versione, freno dell'altro: solo da leggere. */
     val avviso: String? = null,
@@ -126,13 +133,39 @@ interface PiattaformaAllineamento {
     /** Il nome con cui qui si mostra il dispositivo [id]. */
     fun rinomina(id: String, nome: String)
 
-    /** Toglie l'abbinamento; se l'altro è collegato glielo dice subito (nella sessione cifrata). */
+    /**
+     * Toglie l'abbinamento: da subito niente più giri e niente riga. Se l'altro è collegato glielo dice subito (nella
+     * sessione cifrata), altrimenti alla prossima volta che si collegano (Z8b, parte 4 del piano).
+     */
     fun togli(id: String)
 
     /** Un giro subito, se l'altro è collegato. */
     fun allineaAdesso(id: String)
 
     fun dimenticaMessaggio()
+
+    /**
+     * Gli id con la prima unione rimandata ("Non ora", Z8b): la domanda non si ripropone da sola, nemmeno dopo un
+     * riavvio. Solo sul PC, che calcola l'unione; sul telefono sempre vuota.
+     */
+    val unioniRimandate: StateFlow<Set<String>> get() = NESSUNA_RIMANDATA
+
+    /** "Non ora" ([rimandata] vero) o "Unisci" (falso): il PC lo ricorda nel suo archivio degli abbinamenti. */
+    fun rimandaUnione(id: String, rimandata: Boolean) = Unit
+}
+
+private val NESSUNA_RIMANDATA: StateFlow<Set<String>> = MutableStateFlow<Set<String>>(emptySet()).asStateFlow()
+
+/**
+ * Quello che la regia legge dal motore e gli chiede: il [MotoreAllineamento] vero; nelle foto del PC uno finto con
+ * esiti già pronti.
+ */
+interface MotoreVisto {
+    val esiti: StateFlow<Map<String, EsitoAllineamento>>
+    val giri: StateFlow<Map<String, Int>>
+    val avanzamento: StateFlow<Map<String, Avanzamento>>
+    fun confermaPrimaUnione(idAltro: String)
+    fun rispondiFreno(idAltro: String, togli: Boolean)
 }
 
 /**
@@ -142,25 +175,54 @@ interface PiattaformaAllineamento {
  *
  * Con zero abbinamenti non crea il motore e non osserva il database: legge solo nome, passo dell'abbinamento e copie
  * automatiche. Mai richieste a YouTube o SoundCloud.
+ *
+ * Dalla Z8b: "Non ora" della prima unione resta finché non si tocca la riga ([riapri]) e "Unisci", anche dopo un
+ * riavvio ([PiattaformaAllineamento.unioniRimandate]); la pagina che si chiude chiude l'abbinamento solo dopo
+ * [ritardoChiusuraMs] ([paginaChiusa]), così una rotazione del telefono (la pagina si ricompone subito) non lo interrompe;
+ * [orologio] dà l'ora delle righe di stato (le foto del PC la fissano).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegiaAllineamento(
     val piattaforma: PiattaformaAllineamento,
     private val db: FonotecaDb,
-    motore: () -> MotoreAllineamento,
+    motore: () -> MotoreVisto,
     cartellaDati: File,
     versioneApp: String,
     private val ambito: CoroutineScope,
+    private val orologio: () -> Long = System::currentTimeMillis,
+    private val ritardoChiusuraMs: Long = RITARDO_CHIUSURA_MS,
 ) {
     private val motore by lazy(motore)
     private val copieAutomatiche = CopieAutomatiche(cartellaDati, versioneApp)
 
-    /** Per id, il numero di giri quando la domanda è stata nascosta ("Non ora", risposta data): torna dal giro dopo. */
+    /** Per id, il numero di giri quando la domanda è stata nascosta (risposta data): torna dal giro dopo. */
     private val nascoste = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** Le prime unioni rimandate che chi usa l'app ha riaperto toccando la riga. */
+    private val riaperte = MutableStateFlow<Set<String>>(emptySet())
     private val copie = MutableStateFlow<List<CopiaAutomatica>>(emptyList())
     private val messaggioCopie = MutableStateFlow<String?>(null)
+    private val _mostraSezione = MutableStateFlow(false)
+    private var chiusura: Job? = null
 
     val sulPc: Boolean get() = piattaforma.sulPc
+
+    /** L'ora di adesso per le righe di stato ("adesso", "oggi alle"). */
+    fun adesso(): Long = orologio()
+
+    /**
+     * La sezione va portata in vista (sul telefono, aperta dalla notifica del freno): la sezione scorre fino a sé e poi
+     * chiama [sezioneMostrata].
+     */
+    val mostraSezione: StateFlow<Boolean> = _mostraSezione.asStateFlow()
+
+    fun portaInVista() {
+        _mostraSezione.value = true
+    }
+
+    fun sezioneMostrata() {
+        _mostraSezione.value = false
+    }
 
     /** I dispositivi abbinati con il loro stato; vuota senza abbinamenti. */
     val dispositivi: StateFlow<List<DispositivoInSezione>> = piattaforma.abbinati.flatMapLatest { lista ->
@@ -176,7 +238,8 @@ class RegiaAllineamento(
         val m = motore
         val rete = combine(db.allineamento().dispositiviOsservati(), piattaforma.collegati, piattaforma.problemi) { r, c, p -> Triple(r, c, p) }
         val motoreVisto = combine(m.esiti, m.giri, m.avanzamento) { e, g, a -> Triple(e, g, a) }
-        return combine(rete, motoreVisto, nascoste) { (righe, collegati, problemi), (esiti, giri, avanzamento), nascoste ->
+        val scelte = combine(nascoste, piattaforma.unioniRimandate, riaperte) { n, r, a -> Triple(n, r, a) }
+        return combine(rete, motoreVisto, scelte) { (righe, collegati, problemi), (esiti, giri, avanzamento), (nascoste, rimandate, riaperte) ->
             val perId = righe.associateBy { it.id }
             lista.map { v ->
                 val esito = esiti[v.id]
@@ -185,6 +248,8 @@ class RegiaAllineamento(
                     is EsitoAllineamento.FrenoDaConfermare -> DomandaInSezione.Freno(esito.domanda)
                     else -> null
                 }
+                val rispostaData = (nascoste[v.id] ?: -1) >= (giri[v.id] ?: 0)
+                val rimandata = domanda is DomandaInSezione.PrimaUnione && v.id in rimandate && v.id !in riaperte
                 DispositivoInSezione(
                     id = v.id,
                     nome = v.nome,
@@ -192,7 +257,7 @@ class RegiaAllineamento(
                     ultimoAllineamento = perId[v.id]?.ultimoAllineamento,
                     avanzamento = avanzamento[v.id],
                     domanda = domanda,
-                    domandaNascosta = domanda != null && (nascoste[v.id] ?: -1) >= (giri[v.id] ?: 0),
+                    domandaNascosta = domanda != null && (rispostaData || rimandata),
                     avviso = if (problemi[v.id] == "versione") TestiAllineamento.VERSIONE else TestiAllineamento.esito(esito, sulPc),
                 )
             }
@@ -202,12 +267,46 @@ class RegiaAllineamento(
     /** "Unisci": la prima unione si fa al giro dopo, che parte subito. */
     fun unisci(id: String) {
         motore.confermaPrimaUnione(id)
+        piattaforma.rimandaUnione(id, false)
+        riaperte.update { it - id }
         nascondi(id)
         piattaforma.allineaAdesso(id)
     }
 
-    /** "Non ora": non unisce niente; la domanda torna al giro dopo. */
-    fun nonOra(id: String) = nascondi(id)
+    /**
+     * "Non ora": non unisce niente e la domanda non torna da sola, nemmeno dopo un riavvio. La riga dice "Unione da
+     * confermare"; toccandola ([riapri]) si rivede l'anteprima. Intanto i giri fanno solo il controllo che l'altro c'è.
+     */
+    fun nonOra(id: String) {
+        piattaforma.rimandaUnione(id, true)
+        riaperte.update { it - id }
+    }
+
+    /** Toccando la riga di una prima unione rimandata: l'anteprima con [Unisci] [Non ora] si rivede. */
+    fun riapri(id: String) {
+        riaperte.update { it + id }
+    }
+
+    /** La sezione è sulla pagina (anche ricomposta dopo una rotazione): una chiusura in attesa non parte più. */
+    @Synchronized
+    fun paginaAperta() {
+        chiusura?.cancel()
+        chiusura = null
+    }
+
+    /**
+     * La sezione è uscita dalla pagina: dopo [ritardoChiusuraMs], se non è tornata, l'abbinamento si chiude (sul telefono
+     * lo sportello) e il messaggio si dimentica. Uscire davvero dalla pagina o dall'app lo chiude; una rotazione no.
+     */
+    @Synchronized
+    fun paginaChiusa() {
+        chiusura?.cancel()
+        chiusura = ambito.launch {
+            delay(ritardoChiusuraMs)
+            piattaforma.chiudiAbbinamento()
+            dimenticaMessaggio()
+        }
+    }
 
     /** "Sì, togli" ([togli] vero) o "No, tienili": vale al giro dopo, che parte subito. */
     fun rispondiFreno(id: String, togli: Boolean) {
@@ -248,5 +347,8 @@ class RegiaAllineamento(
     private companion object {
         /** Quanto le letture restano accese dopo che la sezione (o la riga della barra) smette di guardare. */
         const val ATTESA_MS = 5_000L
+
+        /** Più di una ricreazione dell'attività per una rotazione, anche su un telefono lento. */
+        const val RITARDO_CHIUSURA_MS = 3_000L
     }
 }

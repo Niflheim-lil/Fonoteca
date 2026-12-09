@@ -97,4 +97,53 @@ class ArchivioAbbinamentiTelefonoTest {
         assertFalse(riletto.haAbbinamenti())
         assertFalse(File(cartella, ArchivioAbbinamentiTelefono.FILE).exists())
     }
+
+    /**
+     * Z8b: un PC tolto mentre non era collegato sparisce dall'elenco ma la chiave resta, anche dopo un riavvio, finché
+     * il PC conferma ([ArchivioAbbinamentiTelefono.togli]); abbinarlo di nuovo prima lo rimette fra quelli che valgono.
+     */
+    @Test fun toltoDaAvvisareRestaFinoAllaConferma() {
+        val cartella = cartelle.newFolder()
+        val adesso = 1_000L
+        val archivio = ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }
+        archivio.salva(Abbinamento("pc1", "PC di casa", chiave))
+        archivio.segnaTolto("pc1")
+        assertEquals(emptyList<Abbinamento>(), archivio.elenco())
+        assertTrue(archivio.tolto("pc1"))
+        assertTrue("il telefono deve ancora farsi trovare per dirlo", archivio.haAbbinamenti())
+
+        val riletto = ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }
+        assertTrue(riletto.tolto("pc1"))
+        assertArrayEquals(chiave, riletto.trova("pc1")!!.chiave())
+        assertEquals(emptyList<Abbinamento>(), riletto.elenco())
+
+        // Abbinato di nuovo prima dell'avviso: la voce nuova prende il posto di quella tolta.
+        val nuova = ByteArray(32) { 5 }
+        riletto.salva(Abbinamento("pc1", "PC di casa", nuova))
+        assertFalse(riletto.tolto("pc1"))
+        assertEquals(listOf("pc1"), ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }.elenco().map { it.idAltro })
+
+        // Tolto di nuovo e confermato dal PC: chiave e file spariscono.
+        riletto.segnaTolto("pc1")
+        riletto.togli("pc1")
+        assertNull(riletto.trova("pc1"))
+        assertFalse(File(cartella, ArchivioAbbinamentiTelefono.FILE).exists())
+    }
+
+    @Test fun unToltoMaiAvvisatoScadeDopoTrentaGiorni() {
+        val cartella = cartelle.newFolder()
+        var adesso = 1_000L
+        ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }.apply {
+            salva(Abbinamento("pc1", "PC di casa", chiave))
+            salva(Abbinamento("pc2", "Portatile", chiave))
+            segnaTolto("pc1")
+        }
+        adesso += ArchivioAbbinamentiTelefono.SCADENZA_TOLTI_MS - 1
+        assertTrue(ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }.tolto("pc1"))
+        adesso += 2
+        val dopo = ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }
+        assertNull(dopo.trova("pc1"))
+        assertEquals(listOf("pc2"), dopo.elenco().map { it.idAltro })
+        assertNull(ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia) { adesso }.trova("pc1"))
+    }
 }

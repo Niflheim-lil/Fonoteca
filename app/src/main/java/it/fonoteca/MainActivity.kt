@@ -1,5 +1,6 @@
 package it.fonoteca
 
+import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -22,10 +23,15 @@ import it.fonoteca.ui.impostazioni.SezioneSchermoSpento
 import it.fonoteca.ui.impostazioni.SezioneTelefonoPc
 import it.fonoteca.ui.libreria.SceltaImmagineGalleria
 import it.fonoteca.ui.tema.RadiceTema
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    /** Vero dopo un tocco sulla notifica del freno (Z8b): il guscio apre Impostazioni, Telefono e PC e lo rimette falso. */
+    private val apriTelefonoPc = MutableStateFlow(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) daNotifica(intent)
         // Tutti e tre i temi sono scuri: icone di sistema (ora, batteria) sempre chiare.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -65,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     LocalAvvisi provides avvisatore,
                     LocalPartiPiattaforma provides parti,
                 ) {
-                    Guscio()
+                    Guscio(apriTelefonoPc)
                     // Avvisi all'apertura: aggiornamento disponibile, novità della versione appena installata, guida per
                     // i telefoni che fermano la musica.
                     it.fonoteca.ui.AvvisoAggiornamento()
@@ -86,5 +92,23 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         (application as FonotecaApp).allineamento.visibile(false)
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        daNotifica(intent)
+    }
+
+    /** Aperta dalla notifica del freno: la sezione "Telefono e PC", portata in vista. Una volta sola per tocco. */
+    private fun daNotifica(intent: Intent?) {
+        if (intent?.getBooleanExtra(APRI_TELEFONO_PC, false) != true) return
+        intent.removeExtra(APRI_TELEFONO_PC)
+        (application as FonotecaApp).regiaAllineamento.portaInVista()
+        apriTelefonoPc.value = true
+    }
+
+    companion object {
+        /** L'extra della notifica del freno (NotificaAllineamento). */
+        const val APRI_TELEFONO_PC = "it.fonoteca.apri_telefono_pc"
     }
 }

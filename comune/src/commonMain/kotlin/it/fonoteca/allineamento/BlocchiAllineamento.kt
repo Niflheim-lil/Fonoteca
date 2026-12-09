@@ -35,7 +35,10 @@ internal object TipiMotore {
     /** Risposta a un tipo che chi risponde non conosce (versione più nuova dall'altra parte). */
     const val IGNOTO = "ignoto"
 
-    /** Da tutti e due, da solo: "ho tolto l'abbinamento con te" (fetta Z8). */
+    /**
+     * Da tutti e due, da solo: "ho tolto l'abbinamento con te" (fetta Z8). Dalla Z8b chi lo riceve risponde con lo
+     * stesso messaggio, la conferma che anche lui l'ha tolto; un telefono della Z7 risponde [IGNOTO].
+     */
     const val TOLTO = "tolto"
 }
 
@@ -47,9 +50,17 @@ object AvvisiSessione {
     /** "Ho novità": l'altro (il PC) fa un giro subito. */
     fun novita() = MessaggioAllineamento(TipiMotore.NOVITA, VUOTO)
 
+    fun eNovita(m: MessaggioAllineamento) = m.tipo == TipiMotore.NOVITA
+
     /**
      * "Ho tolto l'abbinamento con te". Viaggia solo nella sessione cifrata, quindi è firmato: è l'unico rifiuto che toglie
      * l'abbinamento anche dall'altra parte. I rifiuti in chiaro (sconosciuto, versione, occupato) non tolgono mai niente.
+     *
+     * Dalla Z8b (togliere "alla prossima volta", parte 4 del piano): chi lo riceve toglie l'abbinamento e risponde con
+     * lo stesso messaggio, che per chi l'ha mandato è la conferma: solo allora cancella la chiave. Senza conferma (un
+     * telefono della Z7 risponde [TipiMotore.IGNOTO], o il collegamento cade) l'altro non è ancora avvisato e si
+     * riprova alla sessione dopo. Lo stesso messaggio nei due versi, così due dispositivi che si tolgono a vicenda
+     * nello stesso momento finiscono comunque tutti e due senza abbinamento.
      */
     fun tolto() = MessaggioAllineamento(TipiMotore.TOLTO, VUOTO)
 

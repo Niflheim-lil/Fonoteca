@@ -487,5 +487,29 @@ class MotoreAllineamentoTest {
         uguali(pc, telefono)
     }
 
+    // ------------------------------------------------------------------------------------------- riga del telefono
+
+    @Test fun unGiroSenzaNovitaSegnaAllineatoAncheIlTelefono() = runBlocking {
+        val (pc, telefono) = coppiaUnita()
+        // Il primo giro dopo l'unione riporta al PC i segni che il telefono ha scritto applicando i suoi blocchi.
+        allineati(pc, telefono)
+        telefono.db.allineamento().segnaAllineato(pc.id, 1L)
+        val prima = System.currentTimeMillis()
+        val conversazione = ConversazioneDiProva(telefono, pc)
+        assertTrue(pc.motore.chiama(conversazione, telefono.id, "Telefono") is EsitoAllineamento.Allineati)
+        assertEquals("nessun blocco dal PC", listOf(TipiMotore.DAI, MessaggioAllineamento.BLOCCO), conversazione.tipi)
+        val ultimo = telefono.db.allineamento().dispositivo(pc.id)?.ultimoAllineamento
+        assertTrue("ultimo allineamento del telefono: $ultimo", ultimo != null && ultimo >= prima)
+    }
+
+    @Test fun conLaPrimaUnioneInAttesaIlTelefonoNonSiSegnaAllineato() = runBlocking {
+        val pc = dispositivo("pc")
+        val telefono = dispositivo("telefono")
+        riempi(pc, telefono)
+        assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
+        assertTrue(allinea(pc, telefono) is EsitoAllineamento.PrimaUnioneDaConfermare)
+        assertNull(telefono.db.allineamento().dispositivo(pc.id)?.ultimoAllineamento)
+    }
+
     private fun valoriEntro(testo: String, massimo: Int) = valoriEntro(testo.encodeToByteArray(), massimo)
 }
