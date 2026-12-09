@@ -50,6 +50,9 @@ interface SessioneConPc {
  * La fine del giro per [SessioneConPc.giroFatto]: la risposta all'ultimo blocco del PC, il PONG, oppure l'ultimo blocco
  * del telefono se il PC poi non manda niente entro [attesaSpintaMs] (non aveva novità o aspetta una conferma).
  *
+ * Il PC che manda [AvvisiSessione.tolto] (ha tolto l'abbinamento, Z8) chiude il collegamento: prima [alTolto] con il suo
+ * id, che toglie l'abbinamento anche qui. Arriva nella sessione cifrata, quindi è firmato.
+ *
  * Uno per database nel processo, come il motore: [applicando] vale per tutte le sessioni.
  */
 class CicloTelefono(
@@ -57,6 +60,7 @@ class CicloTelefono(
     private val db: FonotecaDb,
     private val pausaAvvisiMs: Long = PAUSA_AVVISI_MS,
     private val attesaSpintaMs: Long = ATTESA_SPINTA_MS,
+    private val alTolto: (idPc: String) -> Unit = {},
 ) {
     private val applicando = AtomicInteger()
 
@@ -69,6 +73,10 @@ class CicloTelefono(
             while (true) {
                 // Il thread di runBlocking aspetta qui: quello che deve correre intanto ha il suo dispatcher.
                 val m = pc.ricevi()
+                if (AvvisiSessione.eTolto(m)) {
+                    alTolto(pc.idPc)
+                    throw AbbinamentoToltoDallAltro()
+                }
                 attesaSpinta?.let { a ->
                     val inAttesa = a.isActive
                     a.cancel()

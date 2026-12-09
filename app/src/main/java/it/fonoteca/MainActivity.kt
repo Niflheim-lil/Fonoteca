@@ -19,6 +19,7 @@ import it.fonoteca.ui.impostazioni.SezioneAggiornamenti
 import it.fonoteca.ui.impostazioni.SezioneLibreria
 import it.fonoteca.ui.impostazioni.SezioneScaricamenti
 import it.fonoteca.ui.impostazioni.SezioneSchermoSpento
+import it.fonoteca.ui.impostazioni.SezioneTelefonoPc
 import it.fonoteca.ui.libreria.SceltaImmagineGalleria
 import it.fonoteca.ui.tema.RadiceTema
 
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
             sezioneAggiornamenti = { SezioneAggiornamenti() },
             sezioneSchermoSpento = { SezioneSchermoSpento() },
             sceltaImmagine = { alRisultato -> SceltaImmagineGalleria(alRisultato) },
+            sezioneAllineamento = { SezioneTelefonoPc(app.regiaAllineamento) },
         )
         // Se in Android le animazioni sono spente (accessibilità), anche Fonoteca le riduce.
         val sistemaSenzaAnimazioni = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

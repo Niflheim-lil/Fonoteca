@@ -245,6 +245,10 @@ class FinestraPcTest {
         assertEquals("Brotify: Onde corte\nSpotify: 10 di 20", suggerimentoVassoio(StatoPlayer(brano), "Spotify: 10 di 20"))
         val lungo = suggerimentoVassoio(StatoPlayer(brano.copy(titolo = "x".repeat(300))), "Spotify: 1500 di 2000")
         assertTrue(lungo.length <= 127 && lungo.endsWith("\nSpotify: 1500 di 2000"))
+        // Z8: con un telefono abbinato anche la riga dell'allineamento; un nome lunghissimo non toglie il posto al titolo.
+        assertEquals("Brotify\nAllineato con Redmi 12", suggerimentoVassoio(StatoPlayer(), allineamento = "Allineato con Redmi 12"))
+        val tutto = suggerimentoVassoio(StatoPlayer(brano.copy(titolo = "x".repeat(300))), "Spotify: 1.500 di 2.000", "Allineato con " + "R".repeat(64))
+        assertTrue(tutto, tutto.length <= 127 && tutto.startsWith("Brotify: x") && "\nSpotify: 1.500 di 2.000\nAllineato con R" in tutto)
     }
 
     @Test fun leAzioniDelMenu() {

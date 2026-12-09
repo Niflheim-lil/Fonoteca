@@ -36,6 +36,9 @@ class ConversazionePc internal constructor(
     /** Un giro con il PC è finito: il lavoro periodico che lo aspettava può chiudere. */
     override fun giroFatto() = alGiro()
 
+    /** Chiude la sessione da un altro thread (Z8, dopo "Togli abbinamento"): la lettura del ciclo finisce. */
+    fun chiudi() = canale.close()
+
     companion object {
         const val INVIO_MASSIMO_MS = 30_000L
     }

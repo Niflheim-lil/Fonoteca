@@ -42,15 +42,23 @@ class IdentitaTelefono(private val cartella: File, private val db: FonotecaDb) {
         // Prima il database: se l'app si ferma qui, al prossimo avvio la copia non coincide e si rifà tutto.
         db.allineamento().cambiaDispositivo(nuova.id)
         archivio.dimenticaTutti()
+        scriviCopia(nuova)
+        Registro.i(ETICHETTA_TELEFONO, if (copia == null) "identità nuova del telefono" else "identità nuova: il database non è di questo telefono")
+        return nuova
+    }
+
+    /** "Cambia nome" di questo telefono (Z8): stesso codice, nome nuovo nella copia. */
+    fun cambiaNome(io: IdentitaDispositivo, nome: String): IdentitaDispositivo =
+        IdentitaDispositivo(io.id, nome).also(::scriviCopia)
+
+    private fun scriviCopia(io: IdentitaDispositivo) {
         cartella.mkdirs()
         val temp = File(cartella, "$FILE.nuovo")
-        temp.writeText(Json.encodeToString(Copia.serializer(), Copia(nuova.id, nuova.nome)))
+        temp.writeText(Json.encodeToString(Copia.serializer(), Copia(io.id, io.nome)))
         if (!temp.renameTo(file)) {
             file.delete()
             temp.renameTo(file)
         }
-        Registro.i(ETICHETTA_TELEFONO, if (copia == null) "identità nuova del telefono" else "identità nuova: il database non è di questo telefono")
-        return nuova
     }
 
     private fun leggiCopia(): IdentitaDispositivo? = try {

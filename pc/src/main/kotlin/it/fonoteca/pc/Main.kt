@@ -154,6 +154,7 @@ fun main(argomenti: Array<String>) {
     val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
     val vassoio = isTraySupported
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
+    val regia = servizi.regiaAllineamento
     try {
         istanza.ascolta(Comandi(azioni, cartella, allineamento = servizi.allineamento::stato))
         Registro.i("Brotify", "istanza principale: socket in ${IstanzaSingola.fileSocket(cartella).absolutePath}")
@@ -197,7 +198,7 @@ fun main(argomenti: Array<String>) {
             }
             // I tasti multimediali presi alle altre app seguono la scelta delle Impostazioni (e PRENDI_TASTI).
             LaunchedEffect(Unit) { snapshotFlow { finestraPc.prendiTasti }.collect { tasti.prendiTasti(it) } }
-            if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio, servizi.importazione)
+            if (vassoio) VassoioBrotify(suono.finestra.lettore, azioniVassoio, servizi.importazione, regia)
             // Le scorciatoie (Spazio, Ctrl+frecce, Ctrl+K, F11...) arrivano prima di chiunque, anche senza un elemento con
             // il fuoco; mentre si scrive in un campo Spazio, frecce e Invio restano al campo. La X chiude, o nasconde
             // nell'area di notifica se lo si è scelto (e l'area c'è: senza, la X deve poter chiudere).
@@ -216,7 +217,7 @@ fun main(argomenti: Array<String>) {
                 val ferma = finestraFerma(stato, window)
                 SideEffect { azioni.ferma = ferma }
                 Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
-                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti, aggiornatore) {
+                    RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti, aggiornatore, regia) {
                         GuscioPc(guscio, avvisi, allarga = azioni::allarga, finestra = finestraPc)
                     }
                 }

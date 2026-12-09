@@ -3,6 +3,7 @@ package it.fonoteca.pc
 import it.fonoteca.ServiziApp
 import it.fonoteca.account.CollegamentoSoundCloud
 import it.fonoteca.allineamento.MotoreAllineamento
+import it.fonoteca.allineamento.RegiaAllineamento
 import it.fonoteca.archivio.Scaricamenti
 import it.fonoteca.dati.FonotecaDb
 import it.fonoteca.dati.Libreria
@@ -16,7 +17,9 @@ import it.fonoteca.importa.MotoreImportaSpotify
 import it.fonoteca.importa.RicercheImportazione
 import it.fonoteca.importa.RicercheInRete
 import it.fonoteca.pc.allineamento.AllineamentoPc
+import it.fonoteca.pc.allineamento.ModificheDelPc
 import it.fonoteca.pc.allineamento.MotoreAllineamentoPc
+import it.fonoteca.pc.allineamento.PiattaformaPc
 import it.fonoteca.pc.importa.ImportazionePc
 import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
@@ -81,11 +84,18 @@ class ServiziPc(
     /** Il lavoro dell'importazione da Spotify, uno per processo: la pagina Importa, la ricerca (link) e l'area di notifica. */
     val importazione: ImportazionePc by lavoroImporta
     override val importatoreSpotify: ImportatoreSpotify get() = importazione
+    /** Il motore dell'allineamento, uno per processo: lo usano i collegamenti e la sezione "Telefono e PC". */
+    private val motoreAllineamento by lazy { MotoreAllineamento(db, cartella, versione, preferenze) }
     private val allineamentoPigro = lazy {
-        AllineamentoPc(cartella, MotoreAllineamentoPc(MotoreAllineamento(db, cartella, versione, preferenze)))
+        AllineamentoPc(cartella, MotoreAllineamentoPc(motoreAllineamento), ModificheDelPc.di(db))
     }
     /** L'allineamento con i telefoni abbinati (fase 5): parte con [avvia]; senza abbinamenti non fa niente in rete. */
     val allineamento: AllineamentoPc by allineamentoPigro
+
+    /** La sezione "Telefono e PC" delle Impostazioni (Z8): senza abbinamenti non legge né il motore né il database. */
+    val regiaAllineamento: RegiaAllineamento by lazy {
+        RegiaAllineamento(PiattaformaPc(allineamento, cartella, ambito), db, { motoreAllineamento }, cartella, versione, ambito)
+    }
 
     /**
      * Come FonotecaApp.onCreate: il tema dell'apertura (senza, la finestra resta sul fondo scuro), l'importazione

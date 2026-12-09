@@ -50,13 +50,16 @@ class PortaAllineamentoTest {
     private val giri = AtomicInteger()
     private val esiti = CopyOnWriteArrayList<Abbinamento?>()
 
+    /** Z8: il motivo di ogni tentativo andato male, per la pagina "Abbina un PC". */
+    private val motivi = CopyOnWriteArrayList<MotivoAllineamento?>()
+
     private fun apri(
         archivio: ArchivioAbbinamenti,
         sportello: () -> SportelloTelefono? = { null },
         limite: LimiteTentativi = LimiteTentativi(),
         durataCodiceMs: Long = ProtocolloAllineamento.DURATA_CODICE_MS,
     ): Pair<PortaAllineamento, Int> {
-        val p = PortaAllineamento(telefono, archivio, MotoreTelefonoFinto(), sportello, { esiti += it }, { giri.incrementAndGet() }, limite, durataCodiceMs = durataCodiceMs)
+        val p = PortaAllineamento(telefono, archivio, MotoreTelefonoFinto(), sportello, { a, m -> motivi += m; esiti += a }, { giri.incrementAndGet() }, limite, durataCodiceMs = durataCodiceMs)
         porte += p
         return p to (p.apri(listOf(0), loopback) ?: error("porta non aperta"))
     }
@@ -81,7 +84,7 @@ class PortaAllineamentoTest {
 
     @Test fun sessioneCompletaConIlMotoreFinto() {
         val archivio = archivioTelefono().apply { salva(Abbinamento(pc.id, pc.nome, chiave)) }
-        val (_, porta) = apri(archivio)
+        val (p, porta) = apri(archivio)
         collega(porta).use { s ->
             val canale = SessioneAllineamento.chiama(TuboSocket(s), pc, pcAbbinato(), idAtteso = telefono.id)
             repeat(3) {
@@ -89,8 +92,12 @@ class PortaAllineamentoTest {
                 assertEquals(MotoreTelefonoFinto.SALUTO, canale.ricevi().tipo)
             }
             assertEquals(telefono.id, canale.idAltro)
+            // Z8: la sessione aperta si vede per id del PC ("adesso" nella sezione, "Allinea adesso", "Togli").
+            assertEquals(setOf(pc.id), p.idCollegati)
+            assertEquals(pc.id, p.sessione(pc.id)?.idPc)
         }
         assertTrue(aspetta(2_000) { giri.get() == 3 })
+        assertTrue(aspetta(2_000) { p.idCollegati.isEmpty() })
     }
 
     @Test fun unPcNonAbbinatoNonPassa() {
@@ -184,6 +191,7 @@ class PortaAllineamentoTest {
         assertEquals(MotivoAllineamento.TROPPI_TENTATIVI, motivi.last())
         assertFalse(sportello.sportello.aperto())
         assertTrue(aspetta(2_000) { esiti.size == 3 && esiti.all { it == null } })
+        assertEquals(listOf(MotivoAllineamento.CODICE_SBAGLIATO, MotivoAllineamento.CODICE_SBAGLIATO, MotivoAllineamento.TROPPI_TENTATIVI), motivi.toList())
     }
 
     @Test fun chiudereAnnullaLaDomandaDelCodice() {

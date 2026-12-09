@@ -74,4 +74,27 @@ class ArchivioAbbinamentiTelefonoTest {
         assertFalse(File(cartella, ArchivioAbbinamentiTelefono.FILE).exists())
         assertFalse(ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia).haAbbinamenti())
     }
+
+    @Test fun elencoSenzaFileNonApreIlKeystore() {
+        val c = Contata()
+        assertEquals(emptyList<Abbinamento>(), ArchivioAbbinamentiTelefono(cartelle.newFolder(), c).elenco())
+        assertEquals(0, c.aperture)
+    }
+
+    /** Z8: "Cambia nome" tiene la chiave; "Togli abbinamento" con l'ultimo PC toglie anche il file. */
+    @Test fun rinominaETogli() {
+        val cartella = cartelle.newFolder()
+        val archivio = ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia)
+        archivio.salva(Abbinamento("pc1", "PC di casa", chiave))
+        archivio.salva(Abbinamento("pc2", "Portatile", chiave))
+        archivio.rinomina("pc1", "Studio")
+        val riletto = ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia)
+        assertEquals(listOf("Studio", "Portatile"), riletto.elenco().map { it.nomeAltro })
+        assertArrayEquals(chiave, riletto.trova("pc1")!!.chiave())
+        riletto.togli("pc1")
+        assertEquals(listOf("pc2"), ArchivioAbbinamentiTelefono(cartella, CassaforteRovescia).elenco().map { it.idAltro })
+        riletto.togli("pc2")
+        assertFalse(riletto.haAbbinamenti())
+        assertFalse(File(cartella, ArchivioAbbinamentiTelefono.FILE).exists())
+    }
 }

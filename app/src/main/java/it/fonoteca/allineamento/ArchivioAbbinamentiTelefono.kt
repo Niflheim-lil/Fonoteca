@@ -89,6 +89,33 @@ class ArchivioAbbinamentiTelefono(cartella: File, private val cassaforte: Cassaf
         scrivi()
     }
 
+    /** I PC abbinati (Z8, per la sezione "Telefono e PC"). Se il file non c'è, nemmeno apre il Keystore. */
+    @Synchronized
+    fun elenco(): List<Abbinamento> {
+        if (!letto && !file.isFile) return emptyList()
+        carica()
+        return voci.values.toList()
+    }
+
+    /** Il nome con cui il telefono mostra il PC [idAltro] (Z8): la chiave resta la stessa. */
+    @Synchronized
+    fun rinomina(idAltro: String, nome: String) {
+        carica()
+        val a = voci[idAltro] ?: return
+        val chiave = a.chiave()
+        voci[idAltro] = Abbinamento(idAltro, nome, chiave)
+        chiave.fill(0)
+        scrivi()
+    }
+
+    /** Toglie l'abbinamento con [idAltro] (Z8); con l'ultimo il file sparisce, come senza abbinamenti. */
+    @Synchronized
+    fun togli(idAltro: String) {
+        carica()
+        if (voci.remove(idAltro) == null) return
+        if (voci.isEmpty()) file.delete() else scrivi()
+    }
+
     /** Toglie tutti gli abbinamenti (identità nuova del telefono): il file sparisce. */
     @Synchronized
     fun dimenticaTutti() {

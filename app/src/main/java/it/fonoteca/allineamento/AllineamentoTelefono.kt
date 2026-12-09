@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -31,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *   nessuna delle tre vale più o quando il Wi-Fi si perde, chiudendo anche i collegamenti aperti.
  *
  * Tutto lo stato cambia su un solo filo ([seriale]); i collegamenti hanno i loro thread nella [PortaAllineamento].
- * Uno per processo, in FonotecaApp.
+ * Uno per processo, in FonotecaApp. Dalla Z8 serve anche la sezione "Telefono e PC" ([PiattaformaTelefono]): PC
+ * abbinati e collegati, "Abbina un PC" con la [domanda] del codice, nomi, "Togli abbinamento" e "Allinea adesso".
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AllineamentoTelefono(
@@ -73,6 +75,26 @@ class AllineamentoTelefono(
     /** Lo sportello dell'abbinamento è aperto (per la pagina "Abbina un PC" della Z8). */
     val sportello: StateFlow<Boolean> = _sportello.asStateFlow()
 
+    /** "Abbina un PC" (Z8): la domanda del codice che la sezione mostra. */
+    val domanda = DomandaCodice()
+
+    private val _abbinati = MutableStateFlow<List<Abbinamento>>(emptyList())
+    private val _collegati = MutableStateFlow<Set<String>>(emptySet())
+    private val _nome = MutableStateFlow("")
+    private val _messaggio = MutableStateFlow<String?>(null)
+
+    /** I PC abbinati, per la sezione "Telefono e PC" (Z8): letti all'avvio solo se il file degli abbinamenti c'è. */
+    val abbinati: StateFlow<List<Abbinamento>> = _abbinati.asStateFlow()
+
+    /** Gli id dei PC con una sessione aperta adesso. */
+    val collegati: StateFlow<Set<String>> = _collegati.asStateFlow()
+
+    /** Il nome di questo telefono, come lo vede il PC. */
+    val nome: StateFlow<String> = _nome.asStateFlow()
+
+    /** "«Casa» non riconosce più questo telefono: abbinamento tolto." */
+    val messaggio: StateFlow<String?> = _messaggio.asStateFlow()
+
     /**
      * All'avvio dell'app: prepara l'identità (vedi [IdentitaTelefono]) e, solo se c'è già un PC abbinato, pianifica il
      * lavoro periodico e comincia a seguire il Wi-Fi.
@@ -86,6 +108,8 @@ class AllineamentoTelefono(
                     Registro.w(ETICHETTA_TELEFONO, "identità non pronta (${e::class.simpleName})")
                     null
                 }
+                _nome.value = identita?.nome ?: AccensioneAllineamento.nomeTelefono(Build.MODEL)
+                _abbinati.value = archivio.elenco()
                 if (archivio.haAbbinamenti()) {
                     condizioni = condizioni.copy(abbinamenti = true)
                     LavoroAllineamento.pianifica(context)
@@ -110,13 +134,15 @@ class AllineamentoTelefono(
      * codice del PC la domanda si annulla.
      */
     fun apriSportello(chiediCodice: suspend (nomePc: String) -> String?) {
-        ambito.launch {
-            sportelloAperto?.sportello?.chiudi()
-            sportelloAperto = SportelloTelefono(SportelloAbbinamento(), chiediCodice)
-            _sportello.value = true
-            condizioni = condizioni.copy(sportello = true)
-            valuta()
-        }
+        ambito.launch { apriAdesso(chiediCodice) }
+    }
+
+    private fun apriAdesso(chiediCodice: suspend (nomePc: String) -> String?) {
+        sportelloAperto?.sportello?.chiudi()
+        sportelloAperto = SportelloTelefono(SportelloAbbinamento(), chiediCodice)
+        _sportello.value = true
+        condizioni = condizioni.copy(sportello = true)
+        valuta()
     }
 
     fun chiudiSportello() {
@@ -124,6 +150,111 @@ class AllineamentoTelefono(
             dimenticaSportello()
             valuta()
         }
+    }
+
+    // ------------------------------------------------------------------ Sezione "Telefono e PC" (Z8)
+
+    /**
+     * "Abbina un PC": la pagina mostra la [domanda] e lo sportello si apre. Solo da qui, mai da solo. Sul filo
+     * [seriale], come la chiusura: Annulla e subito "Abbina un PC" non si scavalcano.
+     */
+    fun abbinaUnPc() {
+        ambito.launch {
+            domanda.apri()
+            apriAdesso(domanda::chiedi)
+        }
+    }
+
+    /** Uscendo dalla pagina o con Annulla: la domanda in corso riceve null e lo sportello si chiude. */
+    fun chiudiAbbinamento() {
+        ambito.launch {
+            domanda.chiudi()
+            dimenticaSportello()
+            valuta()
+        }
+    }
+
+    /**
+     * "Togli abbinamento": se il PC è collegato glielo dice subito nella sessione cifrata e chiude; poi toglie la chiave.
+     * Con l'ultimo PC il telefono torna com'era senza abbinamenti (niente porta, niente lavoro periodico).
+     */
+    fun togli(idPc: String) {
+        ambito.launch {
+            porta?.sessione(idPc)?.let { s ->
+                withContext(Dispatchers.IO) {
+                    try {
+                        s.invia(AvvisiSessione.tolto())
+                    } catch (_: IOException) {
+                        // Il PC non c'è più: lo saprà quando tornerà, perché il telefono non lo riconosce.
+                    }
+                    s.chiudi()
+                }
+            }
+            toglieQui(idPc)
+            Registro.i(ETICHETTA_TELEFONO, "PC ${idPc.take(8)}: abbinamento tolto")
+        }
+    }
+
+    /** Dal ciclo: il PC ha detto nella sessione cifrata che non riconosce più questo telefono. */
+    fun toltoDalPc(idPc: String) {
+        ambito.launch {
+            val nomePc = archivio.trova(idPc)?.nomeAltro ?: return@launch
+            toglieQui(idPc)
+            _messaggio.value = TestiAllineamento.nonRiconosce(nomePc, sulPc = false)
+        }
+    }
+
+    private fun toglieQui(idPc: String) {
+        archivio.togli(idPc)
+        _abbinati.value = archivio.elenco()
+        if (_abbinati.value.isEmpty() && condizioni.abbinamenti) {
+            condizioni = condizioni.copy(abbinamenti = false)
+            LavoroAllineamento.togli(context)
+        }
+        valuta()
+    }
+
+    /** Il nome con cui il telefono mostra il PC [idPc]. */
+    fun rinomina(idPc: String, nome: String) {
+        ambito.launch {
+            archivio.rinomina(idPc, AccensioneAllineamento.nomeTelefono(nome))
+            _abbinati.value = archivio.elenco()
+        }
+    }
+
+    /** "Cambia nome" di questo telefono: la porta riparte, così la pubblicazione e i PC vedono il nome nuovo subito. */
+    fun cambiaNome(nome: String) {
+        ambito.launch {
+            val io = identita ?: return@launch
+            val nuova = try {
+                IdentitaTelefono(cartella, db()).cambiaNome(io, AccensioneAllineamento.nomeTelefono(nome))
+            } catch (e: IOException) {
+                Registro.w(ETICHETTA_TELEFONO, "nome non salvato (${e::class.simpleName})")
+                return@launch
+            }
+            identita = nuova
+            _nome.value = nuova.nome
+            if (porta != null) chiudiPorta()
+            valuta()
+        }
+    }
+
+    /** "Allinea adesso": l'avviso "ho novità" al PC collegato, che fa un giro subito. */
+    fun allineaAdesso(idPc: String) {
+        ambito.launch {
+            val s = porta?.sessione(idPc) ?: return@launch
+            withContext(Dispatchers.IO) {
+                try {
+                    s.invia(AvvisiSessione.novita())
+                } catch (_: IOException) {
+                    // Il collegamento è caduto: lo vede anche il ciclo, che chiude.
+                }
+            }
+        }
+    }
+
+    fun dimenticaMessaggio() {
+        _messaggio.value = null
     }
 
     /**
@@ -270,7 +401,10 @@ class AllineamentoTelefono(
         val prova = interruttoreProva()
         if (porta != null && portaDiProva != prova) chiudiPorta()
         if (porta == null) {
-            val p = PortaAllineamento(io, archivio, motore, { sportelloAperto }, ::dopoAbbinamento, { giri.incrementAndGet() })
+            val p = PortaAllineamento(
+                io, archivio, motore, { sportelloAperto }, ::dopoAbbinamento, { giri.incrementAndGet() },
+                alCambioSessioni = ::aggiornaCollegati,
+            )
             val numero = p.apri(AccensioneAllineamento.porte(prova, leggiUltimaPorta())) ?: return
             porta = p
             portaAperta = numero
@@ -305,23 +439,38 @@ class AllineamentoTelefono(
         porta?.chiudi()
         porta = null
         portaAperta = 0
+        _collegati.value = emptySet()
+    }
+
+    /** Dai thread dei collegamenti: le sessioni della porta di adesso (una porta già chiusa non conta più). */
+    private fun aggiornaCollegati() {
+        ambito.launch { _collegati.value = porta?.idCollegati.orEmpty() }
     }
 
     private fun dimenticaSportello() {
+        // Lo sportello chiuso da solo (Brotify fuori dallo schermo): la pagina non resta ad aspettare un PC che non
+        // può più entrare. Riuscito e Fermo restano da leggere.
+        val p = domanda.passo.value
+        if (p is PassoAbbinamento.AttesaPc || p is PassoAbbinamento.ScriviCodice) domanda.chiudi()
         sportelloAperto?.sportello?.chiudi()
         sportelloAperto = null
         _sportello.value = false
         condizioni = condizioni.copy(sportello = false)
     }
 
-    /** Da un thread di un collegamento, dopo un tentativo di abbinamento. */
-    private fun dopoAbbinamento(abbinamento: Abbinamento?) {
+    /** Da un thread di un collegamento, dopo un tentativo di abbinamento: [motivo] se non è riuscito e lo si sa. */
+    private fun dopoAbbinamento(abbinamento: Abbinamento?, motivo: MotivoAllineamento?) {
         ambito.launch {
-            // Riuscito (lo sportello si è chiuso) o terzo codice sbagliato: lo sportello non si riapre da solo.
-            if (sportelloAperto?.sportello?.aperto() == false) dimenticaSportello()
-            if (abbinamento != null && !condizioni.abbinamenti) {
-                condizioni = condizioni.copy(abbinamenti = true)
-                LavoroAllineamento.pianifica(context)
+            domanda.esito(abbinamento, motivo)
+            // Riuscito (lo sportello si è chiuso), terzo codice sbagliato o un esito che ferma la pagina: lo sportello
+            // non si riapre da solo.
+            if (sportelloAperto?.sportello?.aperto() == false || domanda.passo.value is PassoAbbinamento.Fermo) dimenticaSportello()
+            if (abbinamento != null) {
+                _abbinati.value = archivio.elenco()
+                if (!condizioni.abbinamenti) {
+                    condizioni = condizioni.copy(abbinamenti = true)
+                    LavoroAllineamento.pianifica(context)
+                }
             }
             valuta()
         }

@@ -28,6 +28,11 @@ class PartiPiattaforma(
     val sezioneFinestra: (@Composable () -> Unit)? = null,
     /** Righe in fondo alle Informazioni: sul PC le licenze dei caratteri, che il pacchetto per Windows porta con sé. */
     val informazioniPiattaforma: (@Composable () -> Unit)? = null,
+    /**
+     * La sezione "Telefono e PC" (fase 5, Z8), subito prima delle Informazioni, sul telefono e sul PC
+     * (SezioneTelefonoPc con la regia della piattaforma). null: la sezione non c'è (le prove e le foto che non la usano).
+     */
+    val sezioneAllineamento: (@Composable () -> Unit)? = null,
 )
 
 /** Lo fornisce la radice dell'interfaccia, una volta sola: se manca ci si ferma subito invece di tacere. */

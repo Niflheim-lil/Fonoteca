@@ -86,6 +86,42 @@ class ArchivioAbbinamentiPc(cartella: File, private val cassaforte: Cassaforte =
         elenco.value = voci.values.map { it.abbinamento }
     }
 
+    /** Il nome di questo PC senza creare niente: senza abbinamenti né nome scelto, quello del computer. */
+    @Synchronized
+    fun nomeQui(): String {
+        carica()
+        return identita?.nome ?: nomePredefinito()
+    }
+
+    /** "Cambia nome" di questo PC (Z8): lo vedono i telefoni dal prossimo collegamento. Crea l'identità se manca. */
+    @Synchronized
+    fun cambiaNome(nome: String) {
+        val io = identita()
+        identita = IdentitaDispositivo(io.id, nomePredefinito(nome))
+        scrivi()
+    }
+
+    /** Il nome con cui il PC mostra il telefono [idAltro] (Z8): la chiave resta la stessa. */
+    @Synchronized
+    fun rinomina(idAltro: String, nome: String) {
+        carica()
+        val voce = voci[idAltro] ?: return
+        val chiave = voce.abbinamento.chiave()
+        voci[idAltro] = Voce(Abbinamento(idAltro, nomePredefinito(nome), chiave), voce.ultima)
+        chiave.fill(0)
+        scrivi()
+        elenco.value = voci.values.map { it.abbinamento }
+    }
+
+    /** Toglie l'abbinamento con [idAltro] (Z8): la chiave sparisce dal file; l'identità del PC resta. */
+    @Synchronized
+    fun togli(idAltro: String) {
+        carica()
+        if (voci.remove(idAltro) == null) return
+        scrivi()
+        elenco.value = voci.values.map { it.abbinamento }
+    }
+
     /** L'ultimo indirizzo che ha funzionato per il telefono [idAltro]. */
     @Synchronized
     fun ultima(idAltro: String): InetSocketAddress? {

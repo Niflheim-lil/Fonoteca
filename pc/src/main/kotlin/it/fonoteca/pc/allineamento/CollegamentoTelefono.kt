@@ -1,7 +1,9 @@
 package it.fonoteca.pc.allineamento
 
 import it.fonoteca.Registro
+import it.fonoteca.allineamento.AbbinamentoToltoDallAltro
 import it.fonoteca.allineamento.ArchivioAbbinamenti
+import it.fonoteca.allineamento.AvvisiSessione
 import it.fonoteca.allineamento.CanaleSicuro
 import it.fonoteca.allineamento.ErroreAllineamento
 import it.fonoteca.allineamento.IdentitaDispositivo
@@ -15,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -46,6 +49,11 @@ data class StatoTelefono(
  * telefono e almeno ogni [TempiCollegamento.controlloMs]; quando cade riprova dopo 2, 4, 8... secondi fino a 60.
  * [sveglia] (il telefono appena comparso nella ricerca) accorcia l'attesa. Il PC chiama soltanto: nessuna porta in
  * ascolto. [chiudi] chiude il socket aperto, così niente resta bloccato in una lettura o in una connessione.
+ *
+ * Dalla Z8: un giro subito anche quando cambia il database del PC ([novitaLocali]) o con "Allinea adesso"
+ * ([giroAdesso]); "Togli abbinamento" lo dice al telefono ([diciTolto]); il telefono che lo dice a noi
+ * ([AvvisiSessione.tolto], solo nella sessione cifrata) chiude il collegamento con [alTolto]. I rifiuti in chiaro
+ * restano in [StatoTelefono.ultimoErrore] e non tolgono niente.
  */
 internal class CollegamentoTelefono(
     private val idTelefono: String,
@@ -58,19 +66,56 @@ internal class CollegamentoTelefono(
     private val alCollegato: (Strada) -> Unit,
     private val dispatcherIo: CoroutineDispatcher,
     private val connetti: (Socket, InetSocketAddress, Int) -> Unit = { s, a, ms -> s.connect(a, ms) },
+    /** Ogni cambio dello [stato] (Z8: righe di stato, barra laterale, area di notifica). */
+    private val alCambioStato: (StatoTelefono) -> Unit = {},
+    /** Il telefono ha mandato [AvvisiSessione.tolto] nella sessione cifrata (rifiuto firmato): l'abbinamento si toglie. */
+    private val alTolto: (String) -> Unit = {},
+    /** Avvolge ogni giro del motore: quello che il giro scrive non è una modifica del PC ([ModificheDelPc]). */
+    private val mentreApplica: suspend (suspend () -> Unit) -> Unit = { it() },
 ) {
     @Volatile
     var stato = StatoTelefono(idTelefono, nomeTelefono, "cerca")
-        private set
+        private set(valore) {
+            field = valore
+            alCambioStato(valore)
+        }
 
     private val svegliato = Channel<Unit>(Channel.CONFLATED)
+    private val locali = Channel<Unit>(Channel.CONFLATED)
     private val bloccoSocket = Any()
     private var socket: Socket? = null
     private var chiuso = false
 
+    @Volatile
+    private var canaleAperto: CanaleSicuro? = null
+
     /** Il telefono è appena comparso (o ha cambiato indirizzo): se il collegamento aspetta, riprova subito. */
     fun sveglia() {
         svegliato.trySend(Unit)
+    }
+
+    /** Il database del PC è cambiato ([ModificheDelPc]): con la sessione aperta, un giro subito. */
+    fun novitaLocali() {
+        locali.trySend(Unit)
+    }
+
+    /** "Allinea adesso": un giro subito se collegato, altrimenti un tentativo subito. */
+    fun giroAdesso() {
+        if (canaleAperto != null) locali.trySend(Unit) else sveglia()
+    }
+
+    /**
+     * "Togli abbinamento" con il telefono collegato: glielo dice subito, nella sessione cifrata. Bloccante (rete): da un
+     * thread di lavoro. false se non c'è una sessione aperta o non è partito.
+     */
+    fun diciTolto(): Boolean {
+        val c = canaleAperto ?: return false
+        return try {
+            c.invia(AvvisiSessione.tolto())
+            true
+        } catch (_: IOException) {
+            false
+        }
     }
 
     fun chiudi() = synchronized(bloccoSocket) {
@@ -145,18 +190,32 @@ internal class CollegamentoTelefono(
             }
         }
         val conversazione = ConversazioneTelefono(canale, arrivi, tempi, dispatcherIo)
+        canaleAperto = canale
         try {
             var arrivato: MessaggioAllineamento? = null
             while (true) {
-                motore.giro(conversazione, arrivato)
+                mentreApplica { motore.giro(conversazione, arrivato) }
                 stato = stato.copy(giri = stato.giri + 1)
-                arrivato = withTimeoutOrNull(tempi.controlloMs) { arrivi.receive() }
+                // Il prossimo giro: un messaggio del telefono, una modifica del PC o il controllo dei 30 secondi.
+                arrivato = withTimeoutOrNull(tempi.controlloMs) {
+                    select<MessaggioAllineamento?> {
+                        arrivi.onReceive { it }
+                        locali.onReceive { null }
+                    }
+                }
+                if (arrivato != null && AvvisiSessione.eTolto(arrivato)) throw AbbinamentoToltoDallAltro()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            stato = stato.copy(ultimoErrore = motivo(e))
-            Registro.i(ETICHETTA, "telefono ${breve(idTelefono)} scollegato (${motivo(e)})")
+            if (e is AbbinamentoToltoDallAltro) {
+                Registro.i(ETICHETTA, "telefono ${breve(idTelefono)}: ha tolto l'abbinamento")
+                alTolto(idTelefono)
+            } else {
+                stato = stato.copy(ultimoErrore = motivo(e))
+                Registro.i(ETICHETTA, "telefono ${breve(idTelefono)} scollegato (${motivo(e)})")
+            }
         } finally {
+            canaleAperto = null
             canale.close()
             lettore.cancel()
         }

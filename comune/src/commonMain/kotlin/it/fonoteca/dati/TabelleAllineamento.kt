@@ -15,6 +15,7 @@ import it.fonoteca.allineamento.SEPARATORE_ALLINEAMENTO
 import it.fonoteca.allineamento.TipoElemento
 import it.fonoteca.allineamento.Valore
 import it.fonoteca.allineamento.testoOrdine
+import kotlinx.coroutines.flow.Flow
 
 // Le tabelle dell'allineamento fra telefono e PC (schema 5, piano della fase 5, 2.1-2.4). Le righe dei segni le
 // scrive il database da solo con gli inneschi (InneschiAllineamento): il codice dell'app non le tocca.
@@ -213,6 +214,15 @@ interface AllineamentoDao {
     suspend fun segnaRicevuto(id: String, segni: Long, ascolti: Long, quando: Long)
     @Query("UPDATE allinea_dispositivi SET primaUnioneIl = :quando WHERE id = :id") suspend fun segnaPrimaUnione(id: String, quando: Long)
     @Query("UPDATE allinea_dispositivi SET ultimoAllineamento = :quando WHERE id = :id") suspend fun segnaAllineato(id: String, quando: Long)
+
+    // ---- Interfaccia (fetta Z8): solo letture.
+
+    /** I dispositivi visti dal motore, per le righe di stato della sezione "Telefono e PC". */
+    @Query("SELECT * FROM allinea_dispositivi") fun dispositiviOsservati(): Flow<List<DispositivoAllineato>>
+
+    /** Quante novità restano da mandare dopo [segniDa] e [ascoltiDa]: il totale di "Allineo… 1.200 di 3.400". */
+    @Query("SELECT (SELECT count(*) FROM allinea_righe WHERE numero > :segniDa) + (SELECT count(*) FROM ascolti WHERE id > :ascoltiDa)")
+    suspend fun quanteNovita(segniDa: Long, ascoltiDa: Long): Int
 
     @Query("SELECT max(id) FROM ascolti") suspend fun ultimoAscolto(): Long?
 

@@ -11,6 +11,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import kotlin.concurrent.thread
@@ -35,15 +36,29 @@ class PortaAllineamento(
     private val motore: MotoreTelefono,
     /** Lo sportello aperto adesso, null se il telefono non aspetta un abbinamento. */
     private val sportello: () -> SportelloTelefono?,
-    /** Dopo ogni tentativo di abbinamento, riuscito ([Abbinamento]) o no (null). */
-    private val dopoAbbinamento: (Abbinamento?) -> Unit,
+    /**
+     * Dopo ogni tentativo di abbinamento: riuscito ([Abbinamento]) o no (null, con il motivo se il protocollo l'ha dato:
+     * codice sbagliato, troppi tentativi...).
+     */
+    private val dopoAbbinamento: (Abbinamento?, MotivoAllineamento?) -> Unit,
     private val alGiro: () -> Unit,
     private val limite: LimiteTentativi = LimiteTentativi(),
     private val adesso: () -> Long = System::currentTimeMillis,
     /** Il tempo massimo della domanda del codice; le prove lo accorciano. */
     private val durataCodiceMs: Long = ProtocolloAllineamento.DURATA_CODICE_MS,
+    /** Una sessione con un PC si è aperta o chiusa (Z8: le righe "adesso" della sezione). */
+    private val alCambioSessioni: () -> Unit = {},
 ) {
     private val aperti = HashSet<Socket>()
+
+    /** Le sessioni aperte per id del PC (verificato dalla prova): "Allinea adesso" e "Togli abbinamento" passano da qui. */
+    private val sessioni = ConcurrentHashMap<String, ConversazionePc>()
+
+    /** Gli id dei PC con una sessione aperta adesso. */
+    val idCollegati: Set<String> get() = sessioni.keys.toSet()
+
+    /** La sessione aperta con il PC [idPc], se c'è. */
+    fun sessione(idPc: String): ConversazionePc? = sessioni[idPc]
     private val attese = HashSet<() -> Unit>()
     private var server: ServerSocket? = null
     private var guardia: ScheduledExecutorService? = null
@@ -108,6 +123,7 @@ class PortaAllineamento(
         // Un tentativo di abbinamento c'è stato se il protocollo ha chiesto il codice: finito male, lo sportello può
         // essersi chiuso (terzo codice sbagliato) e chi lo tiene deve saperlo.
         var tentato = false
+        var motivo: MotivoAllineamento? = null
         try {
             // Prima del tubo: senza scadenza (dopo la prova) la lettura aspetta al massimo questo silenzio.
             c.soTimeout = SILENZIO_MASSIMO_MS
@@ -121,27 +137,40 @@ class PortaAllineamento(
             when (val r = RisponditoreAllineamento.rispondi(tubo, io, archivio, sp?.sportello, chiedi, SecureRandom())) {
                 is CollegamentoRicevuto.Abbinato -> {
                     tentato = false
-                    dopoAbbinamento(r.abbinamento)
+                    dopoAbbinamento(r.abbinamento, null)
                 }
                 is CollegamentoRicevuto.Sessione -> {
                     Registro.i(ETICHETTA_TELEFONO, "PC ${r.canale.idAltro.take(8)} collegato")
                     val g = guardia ?: throw IOException("porta chiusa")
-                    r.canale.use { canale -> motore.conversa(ConversazionePc(canale, g, alGiro)) }
+                    r.canale.use { canale -> conversa(ConversazionePc(canale, g, alGiro)) }
                 }
             }
         } catch (e: Exception) {
+            if (e is ErroreAllineamento) motivo = e.motivo
             // Nel registro solo il motivo: la pila delle cause può contenere pezzi del JSON ricevuto. Il PC che chiude fra
             // un messaggio e l'altro è la fine normale, non un errore di protocollo.
-            val motivo = when {
+            val perche = when {
                 fineNormale(e) -> "fine"
                 e is ErroreAllineamento -> e.motivo.name.lowercase()
                 else -> e::class.simpleName
             }
-            Registro.d(ETICHETTA_TELEFONO, "collegamento chiuso ($motivo)")
+            Registro.d(ETICHETTA_TELEFONO, "collegamento chiuso ($perche)")
         } finally {
             if (tubo != null) tubo.close() else try { c.close() } catch (_: IOException) {}
             synchronized(aperti) { aperti -= c }
-            if (tentato) dopoAbbinamento(null)
+            if (tentato) dopoAbbinamento(null, motivo)
+        }
+    }
+
+    /** La sessione con un PC, segnata fra quelle aperte finché dura. */
+    private fun conversa(pc: ConversazionePc) {
+        sessioni[pc.idPc] = pc
+        alCambioSessioni()
+        try {
+            motore.conversa(pc)
+        } finally {
+            sessioni.remove(pc.idPc, pc)
+            alCambioSessioni()
         }
     }
 

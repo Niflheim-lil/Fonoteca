@@ -48,10 +48,17 @@ class FonotecaApp : Application(), ServiziApp {
     val riproduzione by lazy { Riproduzione(this, ambito, db, preferenze).also { r -> r.alCambioBrano += { b -> temi.cambioBrano(b?.let { "${it.fonte.name}:${it.id}" }) } } }
     /** Il motore dell'allineamento con i PC: uno solo per il database, creato al primo PC collegato. */
     internal val motoreAllineamento by lazy { it.fonoteca.allineamento.MotoreAllineamento(db, filesDir, versione, preferenze) }
-    private val cicloAllineamento by lazy { it.fonoteca.allineamento.CicloTelefono(motoreAllineamento, db) }
+    // Il PC che toglie l'abbinamento lo dice nella sessione cifrata: si toglie anche qui (Z8).
+    private val cicloAllineamento: it.fonoteca.allineamento.CicloTelefono by lazy { it.fonoteca.allineamento.CicloTelefono(motoreAllineamento, db, alTolto = allineamento::toltoDalPc) }
     /** Telefono e PC (fase 5): con zero abbinamenti non pubblica niente e non apre porte. */
-    val allineamento by lazy {
+    val allineamento: it.fonoteca.allineamento.AllineamentoTelefono by lazy {
         it.fonoteca.allineamento.AllineamentoTelefono(this, { db }, it.fonoteca.allineamento.MotoreTelefonoVero { cicloAllineamento })
+    }
+    /** La sezione "Telefono e PC" delle Impostazioni (Z8): senza abbinamenti non crea il motore e non legge il database. */
+    val regiaAllineamento by lazy {
+        it.fonoteca.allineamento.RegiaAllineamento(
+            it.fonoteca.allineamento.PiattaformaTelefono(allineamento, ambito), db, { motoreAllineamento }, filesDir, versione, ambito,
+        )
     }
 
     override fun onCreate() {

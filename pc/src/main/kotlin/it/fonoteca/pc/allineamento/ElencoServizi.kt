@@ -33,6 +33,10 @@ internal data class ServizioVisto(
     val host: String?,
     val porta: Int?,
     val indirizzi: List<Inet4Address>,
+    /** Lo sportello dell'abbinamento è aperto sul telefono. */
+    val abbina: Boolean = false,
+    /** Il modello che il telefono mostra mentre lo sportello è aperto (solo da mostrare). */
+    val modello: String? = null,
 )
 
 /** Cosa è cambiato con un gruppo di record. */
@@ -52,7 +56,7 @@ internal class CambiServizi(
  * tenendo questo lucchetto. Voci e indirizzi hanno un tetto: una rete ostile non fa crescere la memoria.
  */
 internal class ElencoServizi(private val voceMassime: Int = 32, private val indirizziMassimi: Int = 8) {
-    private class Voce(var host: String? = null, var porta: Int? = null, var id: String? = null)
+    private class Voce(var host: String? = null, var porta: Int? = null, var id: String? = null, var abbina: Boolean = false, var modello: String? = null)
 
     private val voci = LinkedHashMap<String, Voce>()
     private val indirizzi = LinkedHashMap<String, LinkedHashSet<Inet4Address>>()
@@ -84,6 +88,9 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
                     if (!istanza.endsWith(".$TIPO_SERVIZIO") || r.ttl == 0) continue
                     val v = voce(istanza) ?: continue
                     r.testi.firstNotNullOfOrNull { t -> t.substringAfter("id=", "").takeIf { t.startsWith("id=") && idValido(it) } }?.let { v.id = it }
+                    // Lo sportello aperto ("Abbina un PC", Z7): il TXT intero si ripubblica, quindi vale l'ultimo.
+                    v.abbina = "abbina=1" in r.testi
+                    v.modello = r.testi.firstOrNull { it.startsWith("modello=") }?.removePrefix("modello=")?.let(::nomeMostrabile)
                     toccate += istanza
                 }
                 is RecordA -> {
@@ -117,7 +124,17 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
     @Synchronized
     fun tutti(): List<ServizioVisto> = voci.map { (istanza, v) -> vista(istanza, v) }
 
-    private fun vista(istanza: String, v: Voce) = ServizioVisto(istanza, v.id, v.host, v.porta, indirizzi[v.host]?.toList().orEmpty())
+    /**
+     * I telefoni con lo sportello aperto (`abbina=1` nel TXT) e tutto quello che serve per chiamarli, uno per id
+     * (l'ultimo comparso): i "Telefoni pronti" della pagina dell'abbinamento (Z8).
+     */
+    @Synchronized
+    fun pronti(): List<ServizioVisto> = voci.entries.reversed()
+        .filter { (_, v) -> v.abbina && v.id != null && v.porta != null && !indirizzi[v.host].isNullOrEmpty() }
+        .map { (istanza, v) -> vista(istanza, v) }.distinctBy { it.id }
+
+    private fun vista(istanza: String, v: Voce) =
+        ServizioVisto(istanza, v.id, v.host, v.porta, indirizzi[v.host]?.toList().orEmpty(), v.abbina, v.modello)
 
     /** Id, porta e indirizzi dell'istanza: se cambiano, il telefono è "nuovo" per il suo collegamento. */
     private fun firma(istanza: String): Pair<String?, Pair<Int?, List<Inet4Address>>?> {
@@ -138,4 +155,7 @@ internal class ElencoServizi(private val voceMassime: Int = 32, private val indi
     private fun normale(nome: String) = nome.trimEnd('.').lowercase()
 
     private fun idValido(id: String) = id.length in 1..64 && id.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }
+
+    /** Il modello scritto nel TXT da chiunque sulla rete: solo da mostrare, corto e senza caratteri di controllo. */
+    private fun nomeMostrabile(testo: String): String? = testo.filterNot { it.isISOControl() }.trim().take(64).takeIf { it.isNotEmpty() }
 }

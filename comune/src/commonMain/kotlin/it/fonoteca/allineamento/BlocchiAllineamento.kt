@@ -34,7 +34,30 @@ internal object TipiMotore {
 
     /** Risposta a un tipo che chi risponde non conosce (versione più nuova dall'altra parte). */
     const val IGNOTO = "ignoto"
+
+    /** Da tutti e due, da solo: "ho tolto l'abbinamento con te" (fetta Z8). */
+    const val TOLTO = "tolto"
 }
+
+/**
+ * I messaggi che chi tiene la sessione manda da solo, fuori dai giri del motore: sul telefono la porta, sul PC il
+ * collegamento (fetta Z8).
+ */
+object AvvisiSessione {
+    /** "Ho novità": l'altro (il PC) fa un giro subito. */
+    fun novita() = MessaggioAllineamento(TipiMotore.NOVITA, VUOTO)
+
+    /**
+     * "Ho tolto l'abbinamento con te". Viaggia solo nella sessione cifrata, quindi è firmato: è l'unico rifiuto che toglie
+     * l'abbinamento anche dall'altra parte. I rifiuti in chiaro (sconosciuto, versione, occupato) non tolgono mai niente.
+     */
+    fun tolto() = MessaggioAllineamento(TipiMotore.TOLTO, VUOTO)
+
+    fun eTolto(m: MessaggioAllineamento) = m.tipo == TipiMotore.TOLTO
+}
+
+/** L'altro ha mandato [AvvisiSessione.tolto] nella sessione cifrata: il collegamento finisce e l'abbinamento si toglie anche qui. */
+class AbbinamentoToltoDallAltro : java.io.IOException("allineamento: abbinamento tolto dall'altro")
 
 /** La richiesta del PC: le novità dopo il numero [segniDa] e gli ascolti dopo l'id [ascoltiDa]. */
 @Serializable
@@ -70,7 +93,9 @@ internal data class ImmagineInViaggio(val uid: String, val jpeg: String)
  * - [ora]: l'ora di chi manda, per il controllo degli orologi;
  * - [primo]: il primo blocco di un flusso mandato dal PC (chi riceve dimentica quelli di un flusso caduto);
  * - [ricevutoFino], [ascoltiRicevutiFino], [freno]: solo nelle risposte del telefono, fin dove il telefono ha già
- *   ricevuto dal PC e se aspetta una risposta al freno (allora il PC non gli manda niente).
+ *   ricevuto dal PC e se aspetta una risposta al freno (allora il PC non gli manda niente);
+ * - [restano]: le novità di chi manda dal punto della richiesta, questo blocco compreso (Z8: "Allineo… 1.200 di
+ *   3.400"); null da chi non lo conosce, e allora l'avanzamento non si mostra.
  */
 @Serializable
 internal data class BloccoAllineamento(
@@ -88,6 +113,7 @@ internal data class BloccoAllineamento(
     val ricevutoFino: Long? = null,
     val ascoltiRicevutiFino: Long? = null,
     val freno: Boolean = false,
+    val restano: Int? = null,
 ) {
     val ultimo: Boolean get() = !altriSegni && !altriAscolti
 }

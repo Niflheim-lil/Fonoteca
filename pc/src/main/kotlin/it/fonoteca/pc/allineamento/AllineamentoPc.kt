@@ -2,27 +2,43 @@ package it.fonoteca.pc.allineamento
 
 import it.fonoteca.Registro
 import it.fonoteca.allineamento.Abbinamento
+import it.fonoteca.allineamento.AbbinamentoAllineamento
+import it.fonoteca.allineamento.CodiceAbbinamento
+import it.fonoteca.allineamento.TelefonoPronto
+import it.fonoteca.allineamento.TestiAllineamento
+import it.fonoteca.allineamento.TuboSocket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 /** Lo stato dell'allineamento del PC, per la risposta STATO del socket di prova. */
 data class StatoAllineamentoPc(
@@ -65,10 +81,13 @@ class AllineamentoPc internal constructor(
     private val tempi: TempiCollegamento,
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
     private val connetti: (Socket, InetSocketAddress, Int) -> Unit = { s, a, ms -> s.connect(a, ms) },
+    /** Le modifiche del database del PC (Z8): con un telefono abbinato, un giro subito invece di aspettare 30 s. */
+    private val modifiche: ModificheDelPc? = null,
 ) : AutoCloseable {
     /** Brotify sul PC: archivio nella [cartella] dei dati, ricerca di Windows, il [motore] del database del PC. */
-    constructor(cartella: File, motore: MotoreSessione) : this(
+    constructor(cartella: File, motore: MotoreSessione, modifiche: ModificheDelPc? = null) : this(
         ArchivioAbbinamentiPc(cartella), motore, RicercaDnsSd::crea, ::gatewayDelPc, indirizzoFisso(cartella), TempiCollegamento(),
+        modifiche = modifiche,
     )
 
     private val ambito = CoroutineScope(SupervisorJob() + dispatcherIo)
@@ -76,6 +95,33 @@ class AllineamentoPc internal constructor(
     private val collegamenti = ConcurrentHashMap<String, Pair<CollegamentoTelefono, Job>>()
     private val inRisoluzione: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val ultimaRisoluzione = ConcurrentHashMap<String, Long>()
+    private val _telefoni = MutableStateFlow<Map<String, StatoTelefono>>(emptyMap())
+    private val _pronti = MutableStateFlow<List<TelefonoPronto>>(emptyList())
+    private val _messaggio = MutableStateFlow<String?>(null)
+    private val bloccoRicerca = Any()
+    private var lavoroRicerca: Job? = null
+    private var lavoroModifiche: Job? = null
+
+    /** "Abbina un telefono" è aperto: la ricerca resta accesa anche senza abbinamenti. */
+    @Volatile
+    private var abbinando = false
+
+    /** Lo stato di ogni telefono abbinato, per le righe della sezione, la barra laterale e l'area di notifica (Z8). */
+    val telefoni: StateFlow<Map<String, StatoTelefono>> = _telefoni.asStateFlow()
+
+    /** Un messaggio per la sezione: "«Redmi 12» non riconosce più questo PC: abbinamento tolto." */
+    val messaggio: StateFlow<String?> = _messaggio.asStateFlow()
+
+    /** "Abbina un telefono" (Z8): i telefoni pronti dalla ricerca, un codice nuovo per ogni tentativo. */
+    val abbinamento = AbbinamentoDalPc(ambito, _pronti.asStateFlow(), ::cercaPerAbbinare, ::provaAbbinamento, { archivio.trova(it)?.nomeAltro })
+
+    /** I telefoni abbinati: id e nome scelto qui. */
+    val abbinati: StateFlow<List<Abbinamento>> get() = archivio.abbinati
+
+    private val _nomeQui = MutableStateFlow("")
+
+    /** Il nome di questo PC come lo vedono i telefoni: letto all'avvio, fuori dal thread della finestra. */
+    val nomeQui: StateFlow<String> = _nomeQui.asStateFlow()
 
     /** Creata solo se serve (fuori dalle prove con l'indirizzo fisso e con almeno un abbinamento). */
     private val ricercaPigra = lazy { creaRicerca(::alRecord) }
@@ -89,25 +135,142 @@ class AllineamentoPc internal constructor(
 
     /** Segue gli abbinamenti: al primo telefono parte, quando non ce ne sono più si ferma. */
     fun avvia() {
+        ambito.launch { _nomeQui.value = archivio.nomeQui() }
         ambito.launch {
-            var lavoroRicerca: Job? = null
             archivio.abbinati.collect { lista ->
                 aggiornaCollegamenti(lista)
-                lavoroRicerca?.cancel()
-                lavoroRicerca = null
-                when {
-                    lista.isEmpty() -> {
-                        chiudiRicerca("spenta")
-                        Registro.i(ETICHETTA, "nessun telefono abbinato: niente ricerca in rete")
-                    }
-                    fissa != null -> {
-                        statoRicerca = "indirizzo fisso"
-                        Registro.i(ETICHETTA, "indirizzo fisso di prova ${fissa.hostString}:${fissa.port}, nessuna ricerca in rete")
-                    }
-                    else -> lavoroRicerca = launch { tieniApertaLaRicerca() }
+                seguiModifiche(lista.isNotEmpty())
+                riconsideraRicerca(lista.isNotEmpty(), registra = true)
+            }
+        }
+    }
+
+    /**
+     * La ricerca serve con almeno un telefono abbinato o mentre "Abbina un telefono" è aperto; con l'indirizzo fisso
+     * delle prove mai. [registra]: la riga del registro solo quando cambiano gli abbinamenti, come prima della Z8.
+     */
+    private fun riconsideraRicerca(conAbbinamenti: Boolean, registra: Boolean) = synchronized(bloccoRicerca) {
+        lavoroRicerca?.cancel()
+        lavoroRicerca = null
+        when {
+            !conAbbinamenti && !abbinando -> {
+                chiudiRicerca("spenta")
+                if (registra) Registro.i(ETICHETTA, "nessun telefono abbinato: niente ricerca in rete")
+            }
+            fissa != null -> {
+                statoRicerca = "indirizzo fisso"
+                if (registra) Registro.i(ETICHETTA, "indirizzo fisso di prova ${fissa.hostString}:${fissa.port}, nessuna ricerca in rete")
+            }
+            !chiuso -> lavoroRicerca = ambito.launch { tieniApertaLaRicerca() }
+        }
+    }
+
+    /** Il database del PC si osserva solo con almeno un telefono abbinato. */
+    private fun seguiModifiche(conAbbinamenti: Boolean) {
+        val m = modifiche ?: return
+        if (!conAbbinamenti) {
+            lavoroModifiche?.cancel()
+            lavoroModifiche = null
+        } else if (lavoroModifiche == null) {
+            lavoroModifiche = ambito.launch {
+                try {
+                    m.segui { collegamenti.values.forEach { it.first.novitaLocali() } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Registro.w(ETICHETTA, "modifiche del PC non osservate (${e::class.simpleName}): resta il controllo ogni 30 s")
                 }
             }
         }
+    }
+
+    /** Dalla pagina dell'abbinamento: la ricerca dei telefoni pronti si accende e si spegne con lei. */
+    private fun cercaPerAbbinare(acceso: Boolean) {
+        if (abbinando == acceso) return
+        abbinando = acceso
+        if (!acceso) _pronti.value = emptyList()
+        riconsideraRicerca(archivio.abbinati.value.isNotEmpty(), registra = false)
+    }
+
+    /**
+     * Un tentativo di abbinamento con il telefono pronto [telefono] e il [codice] di questo tentativo: si prova a
+     * connettersi agli indirizzi della ricerca, poi il protocollo della Z5 una volta sola (il codice serve una volta).
+     * Annullare chiude il socket.
+     */
+    private suspend fun provaAbbinamento(telefono: TelefonoPronto, codice: CodiceAbbinamento): Abbinamento = coroutineScope {
+        val indirizzi = elenco.perId(telefono.id).filter { it.abbina }
+            .flatMap { s -> s.porta?.let { p -> s.indirizzi.map { InetSocketAddress(it, p) } }.orEmpty() }.distinct()
+        if (indirizzi.isEmpty()) throw IOException("telefono non più in rete")
+        val socket = AtomicReference<Socket?>()
+        val guardia = launch {
+            try {
+                awaitCancellation()
+            } finally {
+                socket.get()?.let { s -> try { s.close() } catch (_: IOException) {} }
+            }
+        }
+        try {
+            withContext(dispatcherIo) {
+                var ultimo: IOException? = null
+                val s = indirizzi.firstNotNullOfOrNull { a ->
+                    val s = Socket(Proxy.NO_PROXY).also(socket::set)
+                    try {
+                        connetti(s, a, tempi.connessioneMs.toInt())
+                        s
+                    } catch (e: IOException) {
+                        ultimo = e
+                        try { s.close() } catch (_: IOException) {}
+                        null
+                    }
+                } ?: throw ultimo ?: IOException("telefono non raggiungibile")
+                s.tcpNoDelay = true
+                s.use { AbbinamentoAllineamento.chiama(TuboSocket(it), archivio.identita(), codice, archivio) }
+            }
+        } finally {
+            guardia.cancel()
+        }
+    }
+
+    /**
+     * "Togli abbinamento" (Z8): se il telefono è collegato glielo dice subito nella sessione cifrata, poi toglie la
+     * chiave. Se non è collegato lo saprà solo quando tornerà abbinato a qualcosa: il PC non lo chiama più.
+     */
+    fun togli(id: String) {
+        ambito.launch {
+            collegamenti[id]?.first?.diciTolto()
+            archivio.togli(id)
+            Registro.i(ETICHETTA, "telefono ${breve(id)}: abbinamento tolto")
+        }
+    }
+
+    /** Il telefono ha detto, nella sessione cifrata, che non riconosce più questo PC. */
+    private fun toltoDalTelefono(id: String) {
+        val nome = archivio.trova(id)?.nomeAltro ?: return
+        archivio.togli(id)
+        _messaggio.value = TestiAllineamento.nonRiconosce(nome, sulPc = true)
+    }
+
+    /** Il nome con cui il PC mostra il telefono [id]: le righe lo prendono da [abbinati]. */
+    fun rinomina(id: String, nome: String) {
+        ambito.launch { archivio.rinomina(id, nome) }
+    }
+
+    /** "Cambia nome" di questo PC: i collegamenti ripartono, così i telefoni vedono il nome nuovo subito. */
+    fun cambiaNomeQui(nome: String) {
+        ambito.launch {
+            archivio.cambiaNome(nome)
+            _nomeQui.value = archivio.nomeQui()
+            collegamenti.keys.toList().forEach { id -> collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() } }
+            aggiornaCollegamenti(archivio.abbinati.value)
+        }
+    }
+
+    fun allineaAdesso(id: String) {
+        collegamenti[id]?.first?.giroAdesso()
+    }
+
+    fun dimenticaMessaggio() {
+        _messaggio.value = null
     }
 
     fun stato() = StatoAllineamentoPc(statoRicerca, collegamenti.values.map { it.first.stato }, motore.impronta())
@@ -129,7 +292,7 @@ class AllineamentoPc internal constructor(
             if (statoRicerca != "aperta") Registro.i(ETICHETTA, "ricerca DNS-SD aperta")
             statoRicerca = "aperta"
             delay(tempi.rinnovoRicercaMs)
-            if (collegamenti.values.any { it.first.stato.stato != "collegato" }) r.chiudi()
+            if (abbinando || collegamenti.values.any { it.first.stato.stato != "collegato" }) r.chiudi()
         }
     }
 
@@ -144,6 +307,7 @@ class AllineamentoPc internal constructor(
         collegamenti.keys.filter { it !in ids }.forEach { id ->
             collegamenti.remove(id)?.let { (c, lavoro) -> c.chiudi(); lavoro.cancel() }
         }
+        _telefoni.update { stati -> stati.filterKeys { it in ids } }
         if (lista.isEmpty() || chiuso) return
         val io = archivio.identita()
         for (a in lista) {
@@ -154,8 +318,13 @@ class AllineamentoPc internal constructor(
                 alCollegato = { strada -> ricorda(a.idAltro, strada) },
                 dispatcherIo = dispatcherIo,
                 connetti = connetti,
+                // Solo il collegamento ancora nell'elenco: uno tolto che finisce dopo non rimette la sua riga.
+                alCambioStato = { s -> if (collegamenti[s.id]?.first?.stato === s) _telefoni.update { it + (s.id to s) } },
+                alTolto = ::toltoDalTelefono,
+                mentreApplica = modifiche?.let { m -> { giro: suspend () -> Unit -> m.mentreApplica(giro) } } ?: { giro -> giro() },
             )
             collegamenti[a.idAltro] = c to ambito.launch { c.esegui() }
+            _telefoni.update { it + (a.idAltro to c.stato) }
         }
     }
 
@@ -176,7 +345,16 @@ class AllineamentoPc internal constructor(
         for (id in cambi.andati) {
             if (collegamenti.containsKey(id)) Registro.i(ETICHETTA, "telefono ${breve(id)}: addio dalla rete")
         }
+        if (abbinando) aggiornaPronti()
         cambi.daRisolvere.forEach(::risolviPiuTardi)
+    }
+
+    /** I telefoni con lo sportello aperto, tranne quelli già abbinati (si abbinerebbero di nuovo con lo stesso id). */
+    private fun aggiornaPronti() {
+        _pronti.value = elenco.pronti().mapNotNull { s ->
+            val id = s.id?.takeIf { archivio.trova(it) == null } ?: return@mapNotNull null
+            TelefonoPronto(id, s.modello ?: "Telefono")
+        }
     }
 
     /**
@@ -185,7 +363,7 @@ class AllineamentoPc internal constructor(
      */
     private fun risolviPiuTardi(istanza: String) {
         val id = elenco.idDi(istanza)
-        if (id != null && !collegamenti.containsKey(id)) return
+        if (id != null && !collegamenti.containsKey(id) && !abbinando) return
         val adesso = System.nanoTime()
         val prima = ultimaRisoluzione[istanza]
         if (prima != null && adesso - prima < tempi.controlloMs * 1_000_000) return

@@ -76,6 +76,9 @@ data class AnteprimaPrimaUnione(
 /** La domanda del freno (piano 2.6): cosa toglierebbe da questo dispositivo l'allineamento con [nomeAltro]. */
 data class DomandaFreno(val idAltro: String, val nomeAltro: String, val cancellazioni: Cancellazioni)
 
+/** A che punto è un allineamento lungo: [fatti] elementi su [totale] (Z8, "Allineo… 1.200 di 3.400"). */
+data class Avanzamento(val fatti: Int, val totale: Int)
+
 /**
  * Il motore dell'allineamento fra telefono e PC (fase 5, fetta Z4, piano 2 e 3.6), senza rete: parla con l'altro
  * attraverso una [ConversazioneAllineamento] (sul PC l'adattatore della sessione della Z6, nelle prove una in memoria).
@@ -118,6 +121,9 @@ data class DomandaFreno(val idAltro: String, val nomeAltro: String, val cancella
  * l'ultimo blocco dal PC, prima di applicarlo) e prima di applicare quando scatta il freno si fa una copia automatica
  * ([CopieAutomatiche]); se non riesce, non si applica niente. Il freno non scatta nella prima unione, che ha la sua anteprima.
  *
+ * **Per l'interfaccia (Z8):** [esiti], [giri] e [avanzamento]; un [AvvisiSessione.tolto] arrivato durante un giro
+ * ferma il giro con [AbbinamentoToltoDallAltro].
+ *
  * [preferenze]: le impostazioni ricevute si scrivono lì (senza, restano solo nel database); i gruppi che nessuno ha
  * cambiato da quando ci sono i segni (ora zero) prendono il valore di adesso, così la prima unione sceglie quelle del
  * telefono come dice il piano.
@@ -140,9 +146,20 @@ class MotoreAllineamento(
     private val domande = ConcurrentHashMap<String, DomandaFreno>()
     private val risposte = ConcurrentHashMap<String, Pair<Boolean, Cancellazioni>>()
     private val _esiti = MutableStateFlow<Map<String, EsitoAllineamento>>(emptyMap())
+    private val _giri = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val _avanzamento = MutableStateFlow<Map<String, Avanzamento>>(emptyMap())
 
     /** L'esito dell'ultimo allineamento con ogni dispositivo, per id. */
     val esiti: StateFlow<Map<String, EsitoAllineamento>> = _esiti.asStateFlow()
+
+    /**
+     * Quanti giri sono finiti con ogni dispositivo (Z8): cresce anche quando l'esito resta uguale, così "Non ora" della
+     * prima unione dura fino al giro dopo.
+     */
+    val giri: StateFlow<Map<String, Int>> = _giri.asStateFlow()
+
+    /** Gli allineamenti lunghi in corso (più di un blocco), per id; finito il giro, l'id sparisce. */
+    val avanzamento: StateFlow<Map<String, Avanzamento>> = _avanzamento.asStateFlow()
 
     /** L'impronta dei dati allineati di questo database ([impronta] delle regole). */
     suspend fun impronta(): String = impronta(db.statoAllineato())
@@ -167,6 +184,7 @@ class MotoreAllineamento(
     /** Il collegamento con [idAltro] è caduto: i blocchi ricevuti a metà di un flusso non valgono. */
     fun chiuso(idAltro: String) {
         ricezioni.remove(idAltro)
+        finito(idAltro)
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -178,11 +196,15 @@ class MotoreAllineamento(
             val c = AscoltoDegliAvvisi(conversazione)
             var esito: EsitoAllineamento
             var giri = 0
-            do {
-                c.avvisi = 0
-                esito = giro(c, idAltro, nomeAltro)
-                giri++
-            } while (c.avvisi > 0 && esito is EsitoAllineamento.Allineati && giri < GIRI_PER_CHIAMATA)
+            try {
+                do {
+                    c.avvisi = 0
+                    esito = giro(c, idAltro, nomeAltro)
+                    giri++
+                } while (c.avvisi > 0 && esito is EsitoAllineamento.Allineati && giri < GIRI_PER_CHIAMATA)
+            } finally {
+                finito(idAltro)
+            }
             esito.also { registra(idAltro, it) }
         }
 
@@ -203,7 +225,7 @@ class MotoreAllineamento(
         val ricevuto = if (d.primaUnioneIl == null) unisciLaPrimaVolta(idAltro, nomeAltro, letti) else ricevi(idAltro, nomeAltro, letti, primaVolta = false)
         if (ricevuto !is EsitoAllineamento.Allineati) return ricevuto
         if (ultimo.freno) return EsitoAllineamento.FermoDallAltro(Esito.FRENO)
-        val (risposta, mandati) = spingi(c, ultimo.ricevutoFino ?: -1, ultimo.ascoltiRicevutiFino ?: 0)
+        val (risposta, mandati) = spingi(c, idAltro, ultimo.ricevutoFino ?: -1, ultimo.ascoltiRicevutiFino ?: 0)
         if (risposta != null && risposta != Esito.OK) return EsitoAllineamento.FermoDallAltro(risposta)
         db.allineamento().segnaAllineato(idAltro, adesso())
         return ricevuto.copy(mandati = mandati)
@@ -218,6 +240,7 @@ class MotoreAllineamento(
             c.invia(messaggio(TipiMotore.DAI, Richiesta.serializer(), Richiesta(segniDa, ascoltiDa)))
             val blocco = c.ricevi(MessaggioAllineamento.BLOCCO).leggi(BloccoAllineamento.serializer())
             aggiungi(letti, BloccoLetto(blocco))
+            avanza(d.id, letti)
             if (blocco.ultimo) return letti
             // Orologi oltre il limite: chi chiama si ferma sul primo blocco, senza chiedere (e buttare) tutti gli altri.
             if (abs(letti.first().blocco.ora - adesso()) > LIMITE_OROLOGI_MS) return letti
@@ -284,17 +307,20 @@ class MotoreAllineamento(
     )
 
     /** Le novità del PC al telefono; la risposta all'ultimo blocco (null se non c'era niente da mandare) e quanti elementi. */
-    private suspend fun spingi(c: AscoltoDegliAvvisi, segniDa: Long, ascoltiDa: Long): Pair<String?, Int> {
+    private suspend fun spingi(c: AscoltoDegliAvvisi, idAltro: String, segniDa: Long, ascoltiDa: Long): Pair<String?, Int> {
         val contatore = statoDb().contatore
         if (segniDa == contatore && (db.allineamento().ultimoAscolto() ?: 0) <= ascoltiDa) return null to 0
         var s = segniDa
         var a = ascoltiDa
         var primo = true
         var mandati = 0
+        var totale: Int? = null
         while (true) {
             val blocco = componi(s, a, primo, risposta = null)
             c.invia(bloccoComeMessaggio(blocco))
             mandati += blocco.segni.size + blocco.ascolti.size
+            if (totale == null) totale = blocco.restano
+            mostraAvanzamento(idAltro, mandati, totale, ultimo = blocco.ultimo)
             if (blocco.ultimo) return c.ricevi(TipiMotore.FATTO, lunga = true).leggi(Esito.serializer()).esito to mandati
             c.ricevi(TipiMotore.RICEVUTO)
             s = blocco.segniFino
@@ -331,7 +357,11 @@ class MotoreAllineamento(
         if (blocco.primo) ricezioni[idAltro] = mutableListOf()
         val letti = ricezioni[idAltro] ?: throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO)
         aggiungi(letti, BloccoLetto(blocco))
-        if (!blocco.ultimo) return MessaggioAllineamento(TipiMotore.RICEVUTO, VUOTO)
+        if (!blocco.ultimo) {
+            avanza(idAltro, letti)
+            return MessaggioAllineamento(TipiMotore.RICEVUTO, VUOTO)
+        }
+        finito(idAltro)
         ricezioni.remove(idAltro)
         val d = dispositivo(idAltro, nomeAltro, TIPO_PC)
         val esito = ricevi(idAltro, nomeAltro, letti, primaVolta = d.primaUnioneIl == null)
@@ -456,7 +486,9 @@ class MotoreAllineamento(
                 r.numero to r.comeSegno(dalleTabelle)
             }
             val ascolti = if (righe.size < quantiPerBlocco) a.ascoltiDopo(ascoltiDa, quantiPerBlocco * 2) else emptyList()
-            Novita(da, contatore, segni, ascolti)
+            // Il totale serve solo quando c'è più di un blocco: un giro senza novità non conta niente.
+            val restano = if (righe.size < quantiPerBlocco && ascolti.size < quantiPerBlocco * 2) null else a.quanteNovita(da, ascoltiDa)
+            Novita(da, contatore, segni, ascolti, restano)
         }
         val chiaviBrani = (letto.segni.mapNotNull { it.second }.flatMap(::braniDel) + letto.ascolti.map { it.chiaveBrano }).distinct()
         val brani = chiaviBrani.chunked(900).flatMap { db.allineamento().brani(it) }.associateBy { it.chiave }
@@ -486,6 +518,7 @@ class MotoreAllineamento(
                 ricevutoFino = risposta?.ricevutoFino,
                 ascoltiRicevutiFino = risposta?.ascoltiFino,
                 freno = risposta != null && domande[risposta.id] != null && risposte[risposta.id] == null,
+                restano = letto.restano,
             )
         }
 
@@ -503,7 +536,7 @@ class MotoreAllineamento(
         return b
     }
 
-    private class Novita(val da: Long, val contatore: Long, val segni: List<Pair<Long, Segno?>>, val ascolti: List<Ascolto>)
+    private class Novita(val da: Long, val contatore: Long, val segni: List<Pair<Long, Segno?>>, val ascolti: List<Ascolto>, val restano: Int?)
 
     private fun entra(b: BloccoAllineamento, tetto: Int): Boolean {
         val json = scriviJson(bloccoComeMessaggio(b))
@@ -548,6 +581,7 @@ class MotoreAllineamento(
             while (true) {
                 val m = c.ricevi(lunga)
                 if (m.tipo == TipiMotore.NOVITA) { avvisi++; continue }
+                if (m.tipo == TipiMotore.TOLTO) throw AbbinamentoToltoDallAltro()
                 if (m.tipo != tipo) throw ErroreAllineamento(MotivoAllineamento.PROTOCOLLO)
                 return m
             }
@@ -556,9 +590,26 @@ class MotoreAllineamento(
 
     private fun bloccoDi(idAltro: String): Mutex = blocchi.getOrPut(idAltro) { Mutex() }
 
+    /** L'avanzamento di chi riceve: il totale lo dice il primo blocco ([BloccoAllineamento.restano]). */
+    private fun avanza(idAltro: String, letti: List<BloccoLetto>) {
+        val fatti = letti.sumOf { it.blocco.segni.size + it.blocco.ascolti.size }
+        mostraAvanzamento(idAltro, fatti, letti.first().blocco.restano, ultimo = letti.last().blocco.ultimo)
+    }
+
+    /** Solo per gli allineamenti di più blocchi; l'ultimo blocco toglie la riga, che torna allo stato normale. */
+    private fun mostraAvanzamento(idAltro: String, fatti: Int, totale: Int?, ultimo: Boolean) {
+        if (ultimo || totale == null || totale <= quantiPerBlocco) return finito(idAltro)
+        _avanzamento.update { it + (idAltro to Avanzamento(fatti.coerceAtMost(totale), totale)) }
+    }
+
+    private fun finito(idAltro: String) {
+        if (idAltro in _avanzamento.value) _avanzamento.update { it - idAltro }
+    }
+
     private fun registra(idAltro: String, esito: EsitoAllineamento) {
         val prima = _esiti.value[idAltro]
         _esiti.update { it + (idAltro to esito) }
+        _giri.update { it + (idAltro to ((it[idAltro] ?: 0) + 1)) }
         // Una riga sola finché la differenza c'è: il giro si ripete ogni 30 secondi.
         val avvisatoGia = prima is EsitoAllineamento.Allineati && prima.differenzaOrologiMs != null
         if (esito is EsitoAllineamento.Allineati && esito.differenzaOrologiMs != null && !avvisatoGia) {

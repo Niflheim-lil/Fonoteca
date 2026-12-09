@@ -525,7 +525,10 @@ class InneschiTest {
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +
                 "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione " +
                 // ultimoSegnoMio (Z4t): la prova è in CicloTelefonoTest (avviso senza eco).
-                "ultimoSegnoMio",
+                "ultimoSegnoMio " +
+                // dispositiviOsservati e quanteNovita (Z8): le prove sono in RegiaAllineamentoTest (righe di stato) e
+                // MotoreAvanzamentoTest ("Allineo… n di m").
+                "dispositiviOsservati quanteNovita",
         )
         assertEquals("tutti i DAO di FonotecaDb", FonotecaDb::class.java.declaredMethods
             .filter { java.lang.reflect.Modifier.isAbstract(it.modifiers) }.map { it.returnType.kotlin }.toSet(), scrivono.keys)

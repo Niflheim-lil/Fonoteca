@@ -86,6 +86,7 @@ fun SchermataImpostazioni(suSoundCloud: Boolean = false, scorsa: () -> Unit = {}
             parti.sezioneAggiornamenti?.invoke()
             parti.sezioneSchermoSpento?.invoke()
             parti.sezioneFinestra?.invoke()
+            parti.sezioneAllineamento?.invoke()
             SezioneInformazioni()
             Spacer(Modifier.height(32.dp))
         }

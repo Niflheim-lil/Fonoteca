@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.ServiziApp
+import it.fonoteca.allineamento.RegiaAllineamento
 import it.fonoteca.pc.CopiaPc
 import it.fonoteca.pc.aggiornamenti.AggiornatorePc
 import it.fonoteca.pc.multimedia.TastiMultimediali
@@ -31,6 +32,7 @@ import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.PartiPiattaforma
 import it.fonoteca.ui.LocalTestiPiattaforma
+import it.fonoteca.ui.impostazioni.SezioneTelefonoPc
 import it.fonoteca.ui.tema.LocalScalaSfondi
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.RadiceTema
@@ -42,14 +44,23 @@ import kotlinx.coroutines.delay
  * delle Impostazioni, la sezione Aggiornamenti ([aggiornatore], fase 4), le sezioni Finestra e Tasti multimediali
  * ([tasti]) prima delle Informazioni e le licenze dei caratteri nelle Informazioni
  * (niente scaricamenti, schermo spento, galleria). [vassoio]:
- * Windows ha l'area di notifica. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
+ * Windows ha l'area di notifica. Con la [regia] dell'allineamento (Z8) c'è anche la sezione "Telefono e PC", subito
+ * prima delle Informazioni. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
  * ricomporre tutto l'albero.
  */
-fun partiPc(copia: CopiaFinestra, finestra: FinestraPc, vassoio: Boolean, tasti: TastiMultimediali, aggiornatore: AggiornatorePc) = PartiPiattaforma(
+fun partiPc(
+    copia: CopiaFinestra,
+    finestra: FinestraPc,
+    vassoio: Boolean,
+    tasti: TastiMultimediali,
+    aggiornatore: AggiornatorePc,
+    regia: RegiaAllineamento? = null,
+) = PartiPiattaforma(
     importaSpotify = { SchermataImportaPc() }, accessoYtm = { SchermataAccessoPc() }, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
     sezioneAggiornamenti = { SezioneAggiornamentiPc(aggiornatore) }, sezioneSchermoSpento = null, sceltaImmagine = null,
     sezioneFinestra = { SezioneFinestraPc(finestra, vassoio); SezioneTastiPc(finestra, tasti) },
     informazioniPiattaforma = { InformazioniPc() },
+    sezioneAllineamento = regia?.let { r -> { SezioneTelefonoPc(r) } },
 )
 
 /** Senza lettore la musica non muove gli sfondi; una funzione sola per lo stesso motivo di [partiPc]. */
@@ -73,7 +84,8 @@ class SuonoFinestra(val lettore: Lettore, val volume: VolumePc, val livello: () 
  * mostrano anche "Chiudi nell'area di notifica". [tasti] (dalla W12a) alla sezione dei tasti multimediali: nelle foto e
  * nelle prove senza controlli di Windows né tasti presi, salvo quelli dati a mano. [aggiornatore] (fase 4) per la
  * sezione Aggiornamenti e l'avviso all'apertura sopra il [contenuto]: nelle foto e nelle prove uno spento, salvo
- * quello dato a mano.
+ * quello dato a mano. [regia] (Z8) per la sezione "Telefono e PC" e la riga in fondo alla barra laterale: nelle foto e
+ * nelle prove nessuna, salvo quella data a mano.
  */
 @Composable
 fun RadicePc(
@@ -86,9 +98,10 @@ fun RadicePc(
     vassoio: Boolean = true,
     tasti: TastiMultimediali = remember { TastiMultimediali() },
     aggiornatore: AggiornatorePc = remember(servizi) { AggiornatorePc.spento(servizi.versione) },
+    regia: RegiaAllineamento? = null,
     contenuto: @Composable () -> Unit,
 ) {
-    val parti = remember(copia, finestra, vassoio, tasti, aggiornatore) { partiPc(copia, finestra, vassoio, tasti, aggiornatore) }
+    val parti = remember(copia, finestra, vassoio, tasti, aggiornatore, regia) { partiPc(copia, finestra, vassoio, tasti, aggiornatore, regia) }
     val densita = LocalDensity.current.density
     val scala = remember(densita) { scalaSfondiPc(densita) }
     RadiceTema(servizi.temi, animazioniDiSistemaSpente = ferma, livello = suono?.livello ?: SENZA_LIVELLO) {
@@ -100,6 +113,7 @@ fun RadicePc(
             LocalPartiPiattaforma provides parti,
             LocalTestiPiattaforma provides TESTI_PC,
             LocalScalaSfondi provides scala,
+            LocalRegiaAllineamento provides regia,
         ) {
             contenuto()
             AvvisoAggiornamentoPc(aggiornatore)

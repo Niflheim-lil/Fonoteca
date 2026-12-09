@@ -115,4 +115,44 @@ class MotoreAllineamentoPcTest {
         assertTrue(aspetta(10_000) { runBlocking { dbPc.copia().preferitiBrani().size == 2 } })
         assertTrue(aspetta(10_000) { runBlocking { motorePc.impronta() == motoreTelefono.impronta() } })
     }
+
+    /**
+     * Z8: con il controllo ogni 60 secondi, un cuore messo sul PC arriva al telefono in pochi secondi (giro subito per la
+     * modifica del PC); quello che il giro scrive sul PC (il cuore arrivato dal telefono) non fa partire un altro giro.
+     */
+    @Test fun unaModificaDelPcFaUnGiroSubitoSenzaEco() = runBlocking {
+        val (dbPc, datiPc) = database("pc")
+        val (dbTelefono, datiTelefono) = database("telefono")
+        dbTelefono.brani().salvaTutti((1..5).map(::brano))
+        dbPc.brani().salvaTutti((1..5).map(::brano))
+        val motorePc = MotoreAllineamento(dbPc, datiPc, "0.10.0")
+        val motoreTelefono = MotoreAllineamento(dbTelefono, datiTelefono, "0.10.0")
+        val archivio = archivioPcAbbinato(cartelle.newFolder("archivio"))
+        val telefono = TelefonoConMotore(archivioTelefonoPer(archivio), motoreTelefono).also { chiusure += it }
+        val a = AllineamentoPc(archivio, MotoreAllineamentoPc(motorePc), { null }, { null },
+            InetSocketAddress(InetAddress.getLoopbackAddress(), telefono.porta), TempiCollegamento(controlloMs = 60_000), Dispatchers.IO,
+            modifiche = ModificheDelPc.di(dbPc))
+        chiusure += a
+        a.avvia()
+        assertTrue(aspetta(10_000) { motorePc.esiti.value[ID_TELEFONO] is EsitoAllineamento.PrimaUnioneDaConfermare })
+        motorePc.confermaPrimaUnione(ID_TELEFONO)
+        a.allineaAdesso(ID_TELEFONO)
+        assertTrue(aspetta(10_000) { motorePc.esiti.value[ID_TELEFONO] is EsitoAllineamento.Allineati })
+        // Il giro della prima unione ha scritto sul PC: passata la pausa, nessun giro in più.
+        Thread.sleep(3_000)
+        val giriDopoLUnione = a.telefoni.value.getValue(ID_TELEFONO).giri
+
+        dbPc.preferiti().aggiungiBrano(PreferitoBrano("yt:id3", 3))
+        assertTrue(aspetta(5_000) { runBlocking { dbTelefono.copia().preferitiBrani().any { it.chiaveBrano == "yt:id3" } } })
+        assertTrue(aspetta(2_000) { a.telefoni.value.getValue(ID_TELEFONO).giri == giriDopoLUnione + 1 })
+
+        // Dal telefono: un cuore e il suo avviso, un giro che lo scrive sul PC. Niente eco: nessun giro dopo.
+        dbTelefono.preferiti().aggiungiBrano(PreferitoBrano("yt:id4", 4))
+        telefono.canale!!.invia(motoreTelefono.avviso())
+        assertTrue(aspetta(5_000) { runBlocking { dbPc.copia().preferitiBrani().any { it.chiaveBrano == "yt:id4" } } })
+        assertTrue(aspetta(2_000) { a.telefoni.value.getValue(ID_TELEFONO).giri == giriDopoLUnione + 2 })
+        Thread.sleep(3_000)
+        assertEquals(giriDopoLUnione + 2, a.telefoni.value.getValue(ID_TELEFONO).giri)
+        assertEquals(motorePc.impronta(), motoreTelefono.impronta())
+    }
 }

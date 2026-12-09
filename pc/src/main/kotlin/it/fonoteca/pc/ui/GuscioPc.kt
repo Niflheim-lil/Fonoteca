@@ -683,6 +683,7 @@ private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sche
                     }
                 }
             }
+            RigaAllineamentoPc()
             Divisore(verticale = false)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { TastiPannello(inVista, apri) }
         }

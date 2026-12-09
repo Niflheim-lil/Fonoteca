@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
 import it.fonoteca.Marchio
+import it.fonoteca.allineamento.RegiaAllineamento
+import it.fonoteca.allineamento.TestiAllineamento
 import it.fonoteca.pc.importa.ImportazionePc
 import it.fonoteca.pc.importa.TestiImportaPc
 import it.fonoteca.pc.multimedia.TastoMedia
@@ -26,6 +28,9 @@ import it.fonoteca.player.StatoPlayer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+
+/** I caratteri al massimo della riga dell'allineamento nel suggerimento. */
+private const val RIGA_ALLINEAMENTO_MAX = 60
 
 /** Le voci del menu dell'icona vicino all'orologio. */
 enum class VoceVassoio { APRI, PLAY_PAUSA, SUCCESSIVO, ESCI }
@@ -46,11 +51,13 @@ fun vociVassoio(s: StatoPlayer): List<StatoVoce> = listOf(
 
 /**
  * Il suggerimento sull'icona: il nome dell'app e il brano in ascolto e, sotto, l'avanzamento dell'importazione da
- * Spotify ([importazione], dalla fase 3), che con la finestra nascosta si vede solo qui. Windows ne mostra al massimo
- * 127 caratteri: il titolo si accorcia, la riga dell'importazione resta intera.
+ * Spotify ([importazione], dalla fase 3), che con la finestra nascosta si vede solo qui, e la riga dell'allineamento
+ * ([allineamento], Z8: solo con un telefono abbinato). Windows ne mostra al massimo 127 caratteri: il titolo si accorcia,
+ * le altre righe restano intere.
  */
-fun suggerimentoVassoio(s: StatoPlayer, importazione: String? = null): String {
-    val riga = importazione?.let { "\n$it" }.orEmpty()
+fun suggerimentoVassoio(s: StatoPlayer, importazione: String? = null, allineamento: String? = null): String {
+    // La riga dell'allineamento porta un nome scelto a mano: accorciata, così il titolo trova sempre posto.
+    val riga = listOfNotNull(importazione, allineamento?.take(RIGA_ALLINEAMENTO_MAX)).joinToString("") { "\n$it" }
     return s.brano?.let { "${Marchio.NOME}: ${it.titolo}".take(120 - riga.length) + riga } ?: (Marchio.NOME + riga)
 }
 
@@ -73,10 +80,16 @@ class AzioniVassoio(private val lettore: () -> Lettore?, private val apri: () ->
 /**
  * L'icona di Brotify nell'area di notifica (Tray di Compose: un TrayIcon con il menu nativo di Windows, i clic arrivano
  * sul thread dell'interfaccia). Il doppio clic sull'icona apre la finestra. Il menu non si aggiorna mentre è aperto
- * (CMP-1679): Play e Pausa cambiano alla riapertura. Con [importazione] il suggerimento dice anche a che punto è.
+ * (CMP-1679): Play e Pausa cambiano alla riapertura. Con [importazione] il suggerimento dice anche a che punto è; con
+ * la [regia] dell'allineamento (Z8) anche la riga dei telefoni abbinati, se ce ne sono.
  */
 @Composable
-fun ApplicationScope.VassoioBrotify(lettore: Lettore, azioni: AzioniVassoio, importazione: ImportazionePc? = null) {
+fun ApplicationScope.VassoioBrotify(
+    lettore: Lettore,
+    azioni: AzioniVassoio,
+    importazione: ImportazionePc? = null,
+    regia: RegiaAllineamento? = null,
+) {
     // Solo brano, riproduzione e successivo: la posizione cambia a ogni tick e non serve né al menu né al suggerimento.
     val s by remember(lettore) {
         lettore.stato.map { StatoPlayer(brano = it.brano, inRiproduzione = it.inRiproduzione, haSuccessivo = it.haSuccessivo) }.distinctUntilChanged()
@@ -84,7 +97,10 @@ fun ApplicationScope.VassoioBrotify(lettore: Lettore, azioni: AzioniVassoio, imp
     val spotify by remember(importazione) {
         importazione?.stato?.map(TestiImportaPc::suggerimento)?.distinctUntilChanged() ?: flowOf(null)
     }.collectAsState(null)
-    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s, spotify), onAction = { azioni.esegui(VoceVassoio.APRI) }) {
+    val telefoni by remember(regia) {
+        regia?.dispositivi?.map(TestiAllineamento::rigaBreve)?.distinctUntilChanged() ?: flowOf(null)
+    }.collectAsState(null)
+    Tray(IconaBrotify, tooltip = suggerimentoVassoio(s, spotify, telefoni),onAction = { azioni.esegui(VoceVassoio.APRI) }) {
         vociVassoio(s).forEach { v ->
             if (v.voce == VoceVassoio.ESCI) Separator()
             Item(v.testo, enabled = v.attiva, onClick = { azioni.esegui(v.voce) })
