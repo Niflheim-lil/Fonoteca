@@ -470,7 +470,8 @@ fun GuscioPc(
                                 ColonnaTesto(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight().then(if (isole) Modifier.isola() else Modifier), misurePannello)
                             }
                         }
-                        BarraLettore(d, inVista, apriLinguetta, apriInAscolto)
+                        // Titolo e artisti della barra aprono album e artista nel contenuto, che torna in vista sopra il pannello.
+                        BarraLettore(d, inVista, apriLinguetta, apriInAscolto) { stato.navigazione.apri(it); pannello.usato(Parte.CONTENUTO) }
                     }
                     if (stato.inAscolto && !d.striscia) VistaInAscolto(stato, Modifier.matchParentSize())
                     AvvisoInBasso(avvisi, Modifier.align(Alignment.BottomCenter))

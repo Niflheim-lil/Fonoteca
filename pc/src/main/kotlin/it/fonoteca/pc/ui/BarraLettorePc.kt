@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.Image
+import it.fonoteca.ui.pagine.Destinazione
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,7 +92,7 @@ private fun statoLettore(r: Lettore?): StatoPlayer {
  * titoli, precedente, play, successivo e l'avanzamento sul bordo alto.
  */
 @Composable
-fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
+fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit, apriPagina: (Destinazione) -> Unit = {}) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val s = statoLettore(r)
@@ -109,18 +110,19 @@ fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> 
                     Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                 }
                 d.fascia == LayoutFinestra.COLONNA -> BarraCorta(r, s, b, apriInAscolto)
-                else -> BarraLarga(r, s, b, d, inVista, apri, apriInAscolto)
+                else -> BarraLarga(r, s, b, d, inVista, apri, apriInAscolto, apriPagina)
             }
         }
     }
 }
 
 @Composable
-private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit) {
+private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> Unit, apriInAscolto: () -> Unit,
+                       apriPagina: (Destinazione) -> Unit) {
     val copertina = if (d.altezzaBarraLettore >= 88.dp) 56.dp else 48.dp
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(0.3f), verticalAlignment = Alignment.CenterVertically) {
-            CopertinaETitoli(b, copertina, b.artisti.joinToString(", "), apriInAscolto, Modifier.weight(1f))
+            CopertinaETitoli(b, copertina, b.artisti.joinToString(", "), apriInAscolto, Modifier.weight(1f), apriPagina = apriPagina)
             CuorePlayer()
         }
         Column(Modifier.weight(0.4f).widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -218,16 +220,25 @@ private fun rigaCantata(b: Brano, s: StatoPlayer): String? {
 
 /** Copertina (un clic apre In ascolto), titolo e una riga sotto: l'artista o, nella striscia, la riga cantata. */
 @Composable
-private fun CopertinaETitoli(b: Brano, copertina: Dp, sotto: String, apriInAscolto: () -> Unit, modifier: Modifier, accentoSotto: Boolean = false) {
+private fun CopertinaETitoli(b: Brano, copertina: Dp, sotto: String, apriInAscolto: () -> Unit, modifier: Modifier, accentoSotto: Boolean = false,
+                             apriPagina: ((Destinazione) -> Unit)? = null) {
     val tema = LocalTema.current
     Row(modifier.clip(tema.forme.piccola).clickable(onClickLabel = "Apri In ascolto", onClick = apriInAscolto).pointerHoverIcon(PointerIcon.Hand).padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Copertina(b.copertina, copertina)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(b.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sotto, style = tema.stileTesto(13.sp, FontWeight.Normal, if (accentoSotto) tema.colori.accento else tema.colori.testoTenue),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val stileTitolo = tema.stileTesto(15.sp, FontWeight.SemiBold)
+            val stileSotto = tema.stileTesto(13.sp, FontWeight.Normal, if (accentoSotto) tema.colori.accento else tema.colori.testoTenue)
+            // Con [apriPagina] (la barra larga) titolo e artisti portano all'album e agli artisti; copertina e resto della
+            // riga aprono In ascolto come prima.
+            if (apriPagina != null) {
+                TestoCollegato(listOf(collegamentoTitolo(b)), stileTitolo, apriPagina)
+                TestoCollegato(collegamentiArtisti(b), stileSotto, apriPagina)
+            } else {
+                Text(b.titolo, style = stileTitolo, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sotto, style = stileSotto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

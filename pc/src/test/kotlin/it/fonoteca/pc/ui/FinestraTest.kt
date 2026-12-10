@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -123,7 +124,8 @@ class FinestraTest {
 
     @Test fun escChiudeIlMenuPoiLaFinestraPoiLaPagina() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
+        // Alta 850: con l'intestazione grande dell'album (copertina da 208 dp) a 750 "Ultima trasmissione" scendeva sotto.
+        ScenaSenzaSchermo(1000, 850, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
             s.assesta()
             assertTrue("Ultima trasmissione" in s.testi())
 
@@ -604,8 +606,9 @@ class FinestraTest {
             scenaConSuono(guscio, suono, 1000, 750).use { s ->
                 s.assesta()
                 assertFalse("IN RIPRODUZIONE" in s.testi())
-                // Con la Cerca vuota il titolo c'è solo nella barra del lettore.
-                s.clicSu("Frequenza notturna")
+                // Con la Cerca vuota il titolo c'è solo nella barra del lettore. Il titolo ora porta all'album: la vista si
+                // apre dalla copertina accanto (48 dp dal margine di 12 della barra, all'altezza del titolo).
+                s.clicIn(Offset(36f, s.centroDi("Frequenza notturna").y))
                 s.assesta()
                 assertTrue(guscio.inAscolto)
                 assertTrue(s.testi().toString(), "IN RIPRODUZIONE" in s.testi())
