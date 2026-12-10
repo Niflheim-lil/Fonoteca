@@ -88,6 +88,8 @@ fun main(args: Array<String>) {
     SingletonImageLoader.setUnsafe(copertineFinte())
     val cartella = Files.createTempDirectory("brotify-scatti").toFile()
     val servizi = serviziDiProva(cartella)
+    // R2: la Home del primo avvio ha i suoi servizi, con la libreria vuota; si aprono solo se servono.
+    val vuoti = if (schermate.any { it.libreriaVuota }) serviziVuoti(File(cartella, "vuota")) else null
     val avvisi = AvvisiFinestra()
     // La copia di sicurezza senza la finestra di scelta: le foto salvano in un file nella cartella temporanea.
     val copia = CopiaFinestra(CopiaPc(servizi), avvisi)
@@ -95,12 +97,13 @@ fun main(args: Array<String>) {
     var fatte = 0
     try {
         for (tema in temi) {
-            runBlocking { servizi.preparaTema(tema) }
+            runBlocking { servizi.preparaTema(tema); vuoti?.preparaTema(tema) }
             for (m in misure) for (d in densita) for (s in schermate) {
                 val file = File(uscita, "${tema.nome}/${m.nome}@${testoDensita(d)} ${s.nome}.png")
                 val contenuto = s.contenuto(avvisi, misuraFinestra = m.finestra)
-                servizi.soundCloudDiProva(s.soundCloudCollegato)
-                servizi.accountDiProva(s.account)
+                val sv = if (s.libreriaVuota) checkNotNull(vuoti) else servizi
+                sv.soundCloudDiProva(s.soundCloudCollegato)
+                sv.accountDiProva(s.account)
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()
@@ -108,7 +111,7 @@ fun main(args: Array<String>) {
                     // Solo le scene della fase 5 hanno la regia dell'allineamento: le altre restano come prima.
                     val regia = AllineamentoDiScena.prepara(s, servizi.versione)
                     ScenaSenzaSchermo(m.l, m.a, d) {
-                        RadicePc(servizi, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, aggiornatore = aggiornatore, regia = regia, contenuto = contenuto)
+                        RadicePc(sv, avvisi, copia, suono.finestra, finestra = finestra, tasti = tasti, aggiornatore = aggiornatore, regia = regia, contenuto = contenuto)
                     }.use { scena ->
                         s.prepara(scena, copia, cartella)
                         scena.fotogrammaAssestato().use { it.salvaPng(file) }
@@ -127,6 +130,7 @@ fun main(args: Array<String>) {
         AccessoDiScena.chiudi()
         AllineamentoDiScena.chiudi()
         servizi.close()
+        vuoti?.close()
         cartella.deleteRecursively()
     }
     // Il blocco della rete annota ogni tentativo: le foto non devono averne fatti.

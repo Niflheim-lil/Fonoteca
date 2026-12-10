@@ -195,7 +195,16 @@ enum class SchermataScatto(val nome: String) {
     /** Le copie automatiche con un telefono abbinato: si torna solo senza abbinamenti. */
     TELEFONO_PC_COPIE_ABBINATO("telefono e pc copie con abbinamenti"),
     /** La Home con la riga in fondo alla barra laterale: "Allineato con Redmi 12". */
-    BARRA_ALLINEAMENTO("barra allineamento");
+    BARRA_ALLINEAMENTO("barra allineamento"),
+    /** R2: la Home del primo avvio, senza ascolti e senza playlist (serviziVuoti): il benvenuto e la Home di YouTube Music senza account. */
+    HOME_VUOTA("home vuota"),
+    /** R2: la Home con la libreria di prova scorsa fino alle sezioni del solo PC (le playlist a griglia, i preferiti recenti). */
+    HOME_PIENA("home piena"),
+    /** R2: la Home con il pannello aperto sulla Coda senza brano: le proposte da ascoltare con un clic. */
+    CODA_VUOTA("coda vuota");
+
+    /** La scena del primo avvio, con i servizi della libreria vuota; le altre con il database di prova. */
+    val libreriaVuota: Boolean get() = this == HOME_VUOTA
 
     /** Le scene con la sezione "Telefono e PC" e la riga della barra laterale (AllineamentoDiScena); le altre senza. */
     val allineamento: Boolean get() = name.startsWith("TELEFONO_PC") || this == BARRA_ALLINEAMENTO
@@ -228,7 +237,8 @@ enum class SchermataScatto(val nome: String) {
 
     /** Lo stato del guscio per questa schermata: scheda, pagina aperta, pannello. */
     fun guscio(): StatoGuscioPc = when (this) {
-        HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO, BARRA_ALLINEAMENTO -> StatoGuscioPc(Scheda.HOME)
+        HOME, LETTORE, FRECCE_FILA, AGGIORNAMENTO, BARRA_ALLINEAMENTO, HOME_VUOTA, HOME_PIENA -> StatoGuscioPc(Scheda.HOME)
+        CODA_VUOTA -> StatoGuscioPc(Scheda.HOME).apply { pannello.scegli(Linguetta.CODA) }
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
         LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
@@ -388,6 +398,11 @@ enum class SchermataScatto(val nome: String) {
                 while (RIGA_BARRA !in scena.testi() && System.currentTimeMillis() < fine) Thread.sleep(50)
                 scena.assesta()
             }
+            // La prima sezione del solo PC in alto (in Segnale il titolo è in maiuscolo); nella striscia la Home non c'è.
+            HOME_PIENA -> {
+                scena.assesta()
+                scena.testi().firstOrNull { it.equals(TITOLO_PLAYLIST_PC, ignoreCase = true) }?.let(scena::scorriFinoA)
+            }
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
             // quella della striscia.
             RIGA_SELEZIONATA, MENU_DESTRO, FRECCE_FILA, TRASCINAMENTO -> {
@@ -467,6 +482,9 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
     override fun ultimo() = """{"tag_name":"v$versione","assets":[{"name":"Brotify-Setup-$versione.exe","browser_download_url":"finto://x","size":1}]}"""
     override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
 }
+
+/** Il titolo della griglia delle playlist nella Home del PC (HomePc.kt del comune). */
+private const val TITOLO_PLAYLIST_PC = "Le tue playlist"
 
 /** La riga in fondo alla barra laterale della foto BARRA_ALLINEAMENTO. */
 private const val RIGA_BARRA = "Allineato con Redmi 12"

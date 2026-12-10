@@ -404,8 +404,8 @@ class FinestraTest {
                 assertEquals("$misura", pannello, "Coda vuota" in testi)
                 assertEquals("$misura", layout == LayoutFinestra.STRISCIA, "Niente in ascolto" in testi)
                 assertEquals("$misura", layout != LayoutFinestra.STRISCIA, "Ascoltati di recente" in testi)
-                // Le playlist del database solo nella barra laterale.
-                assertEquals("$misura", layout >= LayoutFinestra.BARRA, "Prova riordinata" in testi)
+                // La sezione Playlist solo nella barra laterale (le playlist stesse, dalla R2, anche nella Home).
+                assertEquals("$misura", layout >= LayoutFinestra.BARRA, "Playlist" in testi)
             }
         }
     }

@@ -6,11 +6,18 @@ import coil3.asImage
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
+import it.fonoteca.home.ContenutoHome
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.pc.ArchivioSoundCloudPc
 import it.fonoteca.pc.ServiziPc
+import it.fonoteca.sorgenti.Album
+import it.fonoteca.sorgenti.Artista
+import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.Fonte
+import it.fonoteca.sorgenti.PlaylistTrovata
 import it.fonoteca.sorgenti.Rete
+import it.fonoteca.sorgenti.Scaffale
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
 import it.fonoteca.ui.tema.ModoAspetto
@@ -43,6 +50,42 @@ fun serviziDiProva(cartella: File): ServiziPc {
 }
 
 private val SENZA_RETE = OsservatoreRete { AutoCloseable {} }
+
+/**
+ * I servizi della Home vuota (R2): il primo avvio, con un database nuovo senza ascolti né playlist, e la Home che
+ * YouTube Music dà senza account ([HOME_SENZA_ACCOUNT]) salvata con la data di adesso.
+ */
+fun serviziVuoti(cartella: File): ServiziPc {
+    cartella.mkdirs()
+    val home = HOME_SENZA_ACCOUNT.copy(generataIl = System.currentTimeMillis(), settimana = MotoreHome.settimana())
+    File(cartella, "home.json").writeText(Json.encodeToString(ContenutoHome.serializer(), home))
+    return ServiziPc(cartella, rete = SENZA_RETE)
+}
+
+private fun branoScaffale(n: Int, titolo: String, artista: String) =
+    Brano(Fonte.YOUTUBE_MUSIC, "scaffale$n", titolo, listOf(artista), null, 170 + n * 9, "finto://copertina/scaffale$n")
+
+private fun playlistScaffale(n: Int, titolo: String) = PlaylistTrovata("VLfinto$n", titolo, "YouTube Music", "finto://copertina/pl$n", null)
+
+private fun albumScaffale(n: Int, titolo: String, artista: String) =
+    Album("MPREbscaffale$n", titolo, artista, "2026", "finto://copertina/al$n", if (n % 2 == 0) "Singolo" else "Album")
+
+/** Una Home di YouTube Music come arriva senza account: brani, classifiche, playlist, album e artisti, e le novità. */
+private val HOME_SENZA_ACCOUNT = ContenutoHome(
+    novita = listOf("Mare d'inverno" to "Le Antenne", "Cielo basso" to "Ruggine", "Notti chiare" to "I Segnali Lontani", "Vento" to "Corte Alta",
+        "Strade" to "Fili Sottili", "Ritorno a casa" to "Lume").mapIndexed { i, (t, a) -> albumScaffale(i + 1, t, a) },
+    scaffali = listOf(
+        Scaffale("Scelte rapide", brani = listOf("Luce di marzo" to "Le Antenne", "Sabbia" to "Ruggine", "Onde" to "Corte Alta", "Città" to "Lume",
+            "Pioggia" to "Fili Sottili", "Fuochi" to "I Segnali Lontani", "Ultimo treno" to "Le Antenne", "Altrove" to "Ruggine")
+            .mapIndexed { i, (t, a) -> branoScaffale(i + 1, t, a) }),
+        Scaffale("Classifiche", playlist = listOf("Top 100 Italia", "Top 100 mondo", "Tendenze Italia", "Video in tendenza")
+            .mapIndexed { i, t -> playlistScaffale(i + 1, t) }),
+        Scaffale("Playlist del momento", playlist = listOf("Pop italiano", "Indie da scoprire", "Rap di oggi", "Per concentrarsi", "Serata tranquilla", "Allenamento")
+            .mapIndexed { i, t -> playlistScaffale(i + 10, t) }),
+        Scaffale("Artisti del momento", album = listOf(albumScaffale(20, "Mezzanotte", "Lume")),
+            artisti = listOf("Le Antenne", "Ruggine", "Corte Alta", "Lume", "Fili Sottili").mapIndexed { i, n -> Artista("UCscaffale$i", n, "finto://copertina/ar$i") }),
+    ),
+)
 
 /**
  * Il profilo SoundCloud delle foto: con [collegato] scritto in soundcloud.json (nome e conteggi del profilo pubblico

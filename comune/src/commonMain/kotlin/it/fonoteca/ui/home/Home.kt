@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,6 +25,7 @@ import it.fonoteca.home.Raccolta
 import it.fonoteca.home.brano
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.Scaffale
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalTestiPiattaforma
 import it.fonoteca.ui.Scheda
@@ -41,11 +43,34 @@ import it.fonoteca.dati.brano as branoArchiviato
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
 
+/**
+ * Le parti in più della Home sul PC (R2, Claudio il 10/12: "riempi un po' la home"), scritte nel jvmMain
+ * (AggiunteHomePc) e fornite da SchermataHomePc. Sul telefono non ci sono ([LocalAggiunteHome] vale null) e la Home
+ * resta quella di sempre.
+ */
+internal interface AggiunteHome {
+    /** Sotto il saluto. [vuota]: nessun ascolto ancora (il primo avvio). */
+    fun LazyListScope.inCima(vuota: Boolean)
+
+    /** Le raccolte della settimana, al posto della fila del telefono. */
+    @Composable
+    fun Raccolte(l: List<Raccolta>, apri: (Raccolta) -> Unit)
+
+    /** Dopo i consigliati: le sezioni della libreria. */
+    fun LazyListScope.libreria()
+
+    /** Dopo brani e album di uno scaffale di YouTube Music: le sue playlist e i suoi artisti, che il telefono non mostra. */
+    fun LazyListScope.scaffale(s: Scaffale)
+}
+
+internal val LocalAggiunteHome = staticCompositionLocalOf<AggiunteHome?> { null }
+
 /** La Home (compiti 28-30): la prima scheda. Stile Spotify, calcolata sul telefono, funziona senza account. */
 @Composable
 fun SchermataHome(apriAspetto: () -> Unit) {
     val tema = LocalTema.current
     val app = LocalServizi.current
+    val aggiunte = LocalAggiunteHome.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val colonne = LocalMisureElenco.current.colonne
@@ -74,6 +99,7 @@ fun SchermataHome(apriAspetto: () -> Unit) {
             AvvisoSenzaRete(p, salvata = c?.let { it.consigliati.isNotEmpty() || it.novita.isNotEmpty() || it.scaffali.isNotEmpty() || it.raccolte.isNotEmpty() } == true,
                 inCorso = aggiornando) { ambito.launch { app.home.aggiorna() } }
         } }
+        aggiunte?.run { inCima(recenti.isEmpty()) }
         if (recenti.isNotEmpty()) {
             item { Titolo("Ascoltati di recente") }
             item {
@@ -86,7 +112,8 @@ fun SchermataHome(apriAspetto: () -> Unit) {
         c?.raccolte?.takeIf { it.isNotEmpty() }?.let { l ->
             item { Titolo("Le tue raccolte della settimana") }
             item {
-                FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (aggiunte != null) aggiunte.Raccolte(l) { nav.apri(Destinazione.DiRaccolta(it.titolo, it.sottotitolo, it.brani)) }
+                else FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(l, key = { it.id }) { CartaRaccolta(it) { nav.apri(Destinazione.DiRaccolta(it.titolo, it.sottotitolo, it.brani)) } }
                 } }
             }
@@ -99,6 +126,7 @@ fun SchermataHome(apriAspetto: () -> Unit) {
                 Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b) { r?.suona(l, i) } }
             }
         }
+        aggiunte?.run { libreria() }
         c?.novita?.takeIf { it.isNotEmpty() }?.let { l ->
             item { Titolo("Novità", "Prima gli artisti che ascolti") }
             item { FilaAlbum(l, conArtista = true) { nav.apri(Destinazione.DiAlbum(it.id, it)) } }
@@ -124,6 +152,7 @@ fun SchermataHome(apriAspetto: () -> Unit) {
                 item { Titolo(s.titolo, "Da YouTube Music") }
                 item { FilaAlbum(s.album, conArtista = true) { nav.apri(Destinazione.DiAlbum(it.id, it)) } }
             }
+            aggiunte?.run { scaffale(s) }
         }
         if (c != null && recenti.isEmpty()) item {
             Text("Più ascolti, più la Home diventa tua: consigli, scoperte e, ogni lunedì, le raccolte della settimana.",
@@ -171,12 +200,12 @@ private fun AvvisoSenzaRete(p: ProblemaHome, salvata: Boolean, inCorso: Boolean,
 }
 
 @Composable
-private fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit)? = null) =
+internal fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Unit)? = null) =
     IntestazioneSezione(testo, modifier = Modifier.padding(start = 16.dp, end = 8.dp), sotto = sotto,
         azione = suonaTutto?.let { { Pulsante("Riproduci", icona = Icone.play, alTocco = it) } })
 
 @Composable
-private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
+internal fun CartaBrano(b: Brano, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaBrano
     Column(Modifier.width(lato).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco).manoDelPc()) {
@@ -188,7 +217,7 @@ private fun CartaBrano(b: Brano, alTocco: () -> Unit) {
 
 /** Carta di una raccolta: mosaico di quattro copertine nella cornice del tema, con il titolo sopra. */
 @Composable
-private fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
+internal fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaRaccolta
     Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
