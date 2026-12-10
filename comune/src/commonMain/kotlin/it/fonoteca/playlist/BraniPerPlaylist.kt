@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 
 /**
  * Da dove arrivano i brani da aggiungere a una playlist propria (S3, richieste di Claudio: cercare e farsi consigliare
@@ -62,11 +63,25 @@ object FonteBraniInRete : FonteBraniPlaylist {
     private const val QUANTI_SOUNDCLOUD = 30
 }
 
-/** I brani di [brani] (preferiti, libreria) che contengono [testo] nel titolo, negli artisti o nell'album. Niente rete. */
-fun braniCheCorrispondono(brani: List<Brano>, testo: String): List<Brano> {
+/** Un brano con titolo, album e artisti già normalizzati ([Rilevanza.normalizza]), per filtrarlo mentre si scrive. */
+class BranoCercabile(val brano: Brano) {
+    internal val testi: List<String> = (listOf(brano.titolo, brano.album.orEmpty()) + brano.artisti).map(Rilevanza::normalizza)
+}
+
+/**
+ * [brani] pronti per [braniCheCorrispondono]: la normalizzazione (la parte pesante) si fa una volta per elenco, non a
+ * ogni carattere scritto.
+ */
+fun preparaPerCercare(brani: List<Brano>): List<BranoCercabile> = brani.map(::BranoCercabile)
+
+/**
+ * I primi [quanti] brani di [brani] (preferiti, libreria) che contengono [testo] nel titolo, negli artisti o
+ * nell'album, senza badare ad accenti e maiuscole. Niente rete; si normalizza solo [testo].
+ */
+fun braniCheCorrispondono(brani: List<BranoCercabile>, testo: String, quanti: Int = Int.MAX_VALUE): List<Brano> {
     if (testo.isBlank()) return emptyList()
     val q = Rilevanza.normalizza(testo.trim())
-    return brani.filter { b -> (listOf(b.titolo, b.album.orEmpty()) + b.artisti).any { Rilevanza.normalizza(it).contains(q) } }
+    return brani.asSequence().filter { b -> b.testi.any { it.contains(q) } }.take(quanti).map { it.brano }.toList()
 }
 
 /**
@@ -85,23 +100,18 @@ data class StatoRicercaPlaylist(
 /**
  * La ricerca dentro la pagina di una playlist, leggera come quella di Cerca: mentre si scrive, dopo [attesaMs] di pausa,
  * una richiesta a YouTube Music (la sezione Brani) e una a SoundCloud; scrivendo altro quelle in corso si annullano, e
- * le ricerche degli ultimi 10 minuti si riusano senza richiedere nulla.
+ * le ricerche degli ultimi 10 minuti si riusano senza richiedere nulla. La [memoria] non è della ricerca ma della
+ * sorgente: chiusa e riaperta la ricerca, la stessa parola non torna in rete.
  */
 class RicercaPerPlaylist(
     private val fonte: FonteBraniPlaylist,
     private val ambito: CoroutineScope,
     private val attesaMs: Long = ATTESA_MS,
-    private val orologio: () -> Long = System::currentTimeMillis,
+    private val memoria: MemoriaRicerchePlaylist = MemoriaRicerchePlaylist.di(fonte),
 ) {
     private val _stato = MutableStateFlow(StatoRicercaPlaylist())
     val stato: StateFlow<StatoRicercaPlaylist> = _stato.asStateFlow()
     private var lavoro: Job? = null
-
-    private class Ricordo(val stato: StatoRicercaPlaylist, val quando: Long)
-    private val memoria = object : LinkedHashMap<String, Ricordo>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ricordo>?) = size > RICORDI
-    }
-    private fun chiave(t: String) = t.trim().lowercase()
 
     fun scrivi(t: String) {
         _stato.update { it.copy(testo = t) }
@@ -118,8 +128,8 @@ class RicercaPerPlaylist(
     }
 
     private suspend fun avvia(t: String, ricordata: Boolean) {
-        if (ricordata) memoria[chiave(t)]?.takeIf { orologio() - it.quando < DURATA_RICORDO_MS }?.let { m ->
-            _stato.update { if (it.testo == t) m.stato.copy(testo = t) else it }
+        if (ricordata) memoria.leggi(t)?.let { m ->
+            _stato.update { if (it.testo == t) m.copy(testo = t, cercato = t) else it }
             return
         }
         _stato.update { it.copy(inCorso = true, errore = null) }
@@ -140,17 +150,47 @@ class RicercaPerPlaylist(
             val soloSc = RilevanzaSoundCloud.soloSuSoundCloud(soundcloud.await(), youtube).take(QUANTI_SOUNDCLOUD)
             val nuovo = StatoRicercaPlaylist(t, false, errore, t, youtube, soloSc)
             _stato.update { if (it.testo == t) nuovo else it }
-            if (errore == null) memoria[chiave(t)] = Ricordo(nuovo, orologio())
+            if (errore == null) memoria.ricorda(t, nuovo)
         }
     }
 
     companion object {
         /** La stessa pausa della schermata Cerca. */
         const val ATTESA_MS = 450L
-        private const val RICORDI = 20
-        private const val DURATA_RICORDO_MS = 10 * 60_000L
         const val QUANTI_YOUTUBE = 20
         const val QUANTI_SOUNDCLOUD = 10
+    }
+}
+
+/**
+ * Le ricerche riuscite della pagina di una playlist: le ultime [VOCI], ognuna per [DURATA_MS]. Vive fuori dal pannello
+ * della ricerca, una per sorgente ([di]), come [ConsigliPlaylist.comuni]: chiudere e riaprire la ricerca, o sul PC il
+ * pannello che passa da accanto ai brani a tutta la pagina, non rifà le richieste. Il testo conta senza spazi ai lati
+ * né maiuscole.
+ */
+class MemoriaRicerchePlaylist(private val orologio: () -> Long = System::currentTimeMillis) {
+    private class Ricordo(val stato: StatoRicercaPlaylist, val quando: Long)
+    private val voci = object : LinkedHashMap<String, Ricordo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ricordo>?) = size > VOCI
+    }
+    private fun chiave(t: String) = t.trim().lowercase()
+
+    /** La ricerca di [testo] se è ricordata e vale ancora. */
+    fun leggi(testo: String): StatoRicercaPlaylist? = synchronized(this) {
+        voci[chiave(testo)]?.takeIf { orologio() - it.quando < DURATA_MS }?.stato
+    }
+
+    fun ricorda(testo: String, stato: StatoRicercaPlaylist) = synchronized(this) { voci[chiave(testo)] = Ricordo(stato, orologio()) }
+
+    companion object {
+        const val VOCI = 20
+        const val DURATA_MS = 10 * 60_000L
+
+        // Una per sorgente: nel programma ce n'è una sola (quella in rete), nelle prove ognuna ha la sua finta.
+        private val perFonte = WeakHashMap<FonteBraniPlaylist, MemoriaRicerchePlaylist>()
+
+        /** La memoria di tutto il programma per le ricerche fatte con [fonte]. */
+        fun di(fonte: FonteBraniPlaylist): MemoriaRicerchePlaylist = synchronized(perFonte) { perFonte.getOrPut(fonte) { MemoriaRicerchePlaylist() } }
     }
 }
 

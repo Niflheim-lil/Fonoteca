@@ -13,10 +13,14 @@ import java.util.Locale
  */
 object Rilevanza {
 
+    // Compilate una volta: normalizza si chiama a ogni carattere scritto, su ogni brano confrontato.
+    private val SEGNI_DIACRITICI = Regex("\\p{M}+")
+    private val NON_LETTERE_NE_CIFRE = Regex("[^\\p{L}\\p{N}]+")
+
     /** Minuscole, senza accenti né punteggiatura: "Città!" e "citta" sono la stessa parola. */
     fun normalizza(s: String): String = Normalizer.normalize(s.lowercase(Locale.ITALIAN), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(SEGNI_DIACRITICI, "")
+        .replace(NON_LETTERE_NE_CIFRE, " ")
         .trim()
 
     /** 3 = nome uguale alla ricerca, 2 = la ricerca è una o più parole intere del nome, 1 = contenuta in parte, 0 = no. */

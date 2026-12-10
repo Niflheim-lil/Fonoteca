@@ -27,10 +27,12 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.dati.brano
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
+import it.fonoteca.playlist.BranoCercabile
 import it.fonoteca.playlist.ConsigliPlaylist
 import it.fonoteca.playlist.RicercaPerPlaylist
 import it.fonoteca.playlist.StatoRicercaPlaylist
 import it.fonoteca.playlist.braniCheCorrispondono
+import it.fonoteca.playlist.preparaPerCercare
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
 import it.fonoteca.ui.LocalAvvisi
@@ -39,7 +41,9 @@ import it.fonoteca.ui.manoDelPc
 import it.fonoteca.ui.player.AzioneTesto
 import it.fonoteca.ui.schermate.RigaBrano
 import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // S3 (richieste di Claudio): nella pagina di una playlist propria si cercano i brani da aggiungere senza uscire, e in
 // fondo ci sono i brani consigliati per lei. Sul telefono la ricerca prende il posto della pagina; sul PC largo sta
@@ -63,9 +67,13 @@ private const val QUANTI_PREFERITI = 10
  */
 @Composable
 internal fun PlaylistConRicerca(cercando: Boolean, ricerca: @Composable (Modifier, Boolean) -> Unit, elenco: @Composable (Modifier) -> Unit) {
+    // Sul PC la finestra che si stringe o si allarga oltre la soglia sposta la ricerca da un ramo all'altro: mobile, si
+    // porta dietro testo, risultati e ricerca in corso invece di ripartire vuota.
+    val ricercaViva by rememberUpdatedState(ricerca)
+    val ricercaMobile = remember { movableContentOf { m: Modifier, accanto: Boolean -> ricercaViva(m, accanto) } }
     if (!cercando) { elenco(Modifier.fillMaxSize()); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth < LARGHEZZA_RICERCA_ACCANTO) ricerca(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp), false)
+        if (maxWidth < LARGHEZZA_RICERCA_ACCANTO) ricercaMobile(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp), false)
         else {
             val misure = LocalMisureElenco.current
             val restante = maxWidth - LARGHEZZA_PANNELLO_RICERCA - 16.dp
@@ -73,7 +81,7 @@ internal fun PlaylistConRicerca(cercando: Boolean, ricerca: @Composable (Modifie
                 CompositionLocalProvider(LocalMisureElenco provides misure.copy(colonnaAlbum = misure.colonnaAlbum && restante >= LARGHEZZA_ALBUM_ACCANTO)) {
                     elenco(Modifier.weight(1f).fillMaxHeight())
                 }
-                ricerca(Modifier.width(LARGHEZZA_PANNELLO_RICERCA).fillMaxHeight().padding(top = 8.dp, end = 16.dp, bottom = 8.dp), true)
+                ricercaMobile(Modifier.width(LARGHEZZA_PANNELLO_RICERCA).fillMaxHeight().padding(top = 8.dp, end = 16.dp, bottom = 8.dp), true)
             }
         }
     }
@@ -123,7 +131,11 @@ internal fun PannelloAggiungiBrani(id: Long, nome: String, presenti: Set<String>
     val ricerca = remember(app) { RicercaPerPlaylist(app.braniPerPlaylist, ambito) }
     val s by ricerca.stato.collectAsState()
     val preferiti by remember(app) { app.db.preferiti().brani() }.collectAsState(initial = emptyList())
-    val locali = remember(preferiti, s.testo) { braniCheCorrispondono(preferiti.map { it.brano() }, s.testo).take(QUANTI_PREFERITI) }
+    // Normalizzati una volta, fuori dal thread dell'interfaccia: a ogni carattere si normalizza solo il testo cercato.
+    val cercabili by produceState(emptyList<BranoCercabile>(), preferiti) {
+        value = withContext(Dispatchers.Default) { preparaPerCercare(preferiti.map { it.brano() }) }
+    }
+    val locali = remember(cercabili, s.testo) { braniCheCorrispondono(cercabili, s.testo, QUANTI_PREFERITI) }
     val giaVisti = remember(locali) { locali.mapTo(HashSet()) { it.chiave() } }
     val aggiungi = rememberAggiungi(id, nome)
     val campo = remember { FocusRequester() }

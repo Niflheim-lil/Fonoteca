@@ -6,6 +6,7 @@ import it.fonoteca.dati.apriDatabasePc
 import it.fonoteca.dati.chiave
 import it.fonoteca.sorgenti.Brano
 import it.fonoteca.sorgenti.Fonte
+import it.fonoteca.sorgenti.Rilevanza
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
@@ -14,7 +15,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -114,11 +117,88 @@ class BraniPerPlaylistTest {
         assertEquals(listOf("yt:id1"), ricerca.stato.value.youtube.map { it.chiave() })
     }
 
+    @Test fun laMemoriaSopravviveAllaRicercaRifatta() = runTest {
+        var adesso = 0L
+        val fonte = FonteFinta(youtube = listOf(yt(1, "Strada", "Le Antenne")), soundcloud = listOf(sc(9, "Strada nuova", "Ruggine")))
+        val memoria = MemoriaRicerchePlaylist { adesso }
+        RicercaPerPlaylist(fonte, this, memoria = memoria).scrivi("strada")
+        advanceUntilIdle()
+        assertEquals(listOf("strada"), fonte.ricerche)
+        // Ricerca chiusa ("Fine") e riaperta, o pannello ricreato: un'altra RicercaPerPlaylist, nessuna richiesta nuova.
+        adesso += MemoriaRicerchePlaylist.DURATA_MS - 1
+        val riaperta = RicercaPerPlaylist(fonte, this, memoria = memoria)
+        riaperta.scrivi("Strada ")
+        advanceUntilIdle()
+        assertEquals(listOf("strada"), fonte.ricerche)
+        assertEquals(1, fonte.richiesteSoundCloud)
+        val s = riaperta.stato.value
+        assertEquals("Strada ", s.cercato)
+        assertEquals(listOf("yt:id1"), s.youtube.map { it.chiave() })
+        assertEquals(listOf("Strada nuova"), s.soundcloud.map { it.titolo })
+        // Dopo 10 minuti si chiede di nuovo.
+        adesso += 1
+        RicercaPerPlaylist(fonte, this, memoria = memoria).scrivi("strada")
+        advanceUntilIdle()
+        assertEquals(listOf("strada", "strada"), fonte.ricerche)
+        assertEquals(2, fonte.richiesteSoundCloud)
+    }
+
+    @Test fun laMemoriaPredefinitaEDellaSorgenteETienePocheVoci() = runTest {
+        val fonte = FonteFinta(youtube = listOf(yt(1)))
+        assertSame(MemoriaRicerchePlaylist.di(fonte), MemoriaRicerchePlaylist.di(fonte))
+        assertNotSame(MemoriaRicerchePlaylist.di(fonte), MemoriaRicerchePlaylist.di(FonteFinta()))
+        RicercaPerPlaylist(fonte, this).scrivi("luce")
+        advanceUntilIdle()
+        RicercaPerPlaylist(fonte, this).scrivi("luce")
+        advanceUntilIdle()
+        assertEquals(listOf("luce"), fonte.ricerche)
+        // Oltre le voci tenute, la più vecchia si dimentica.
+        val memoria = MemoriaRicerchePlaylist { 0L }
+        (0..MemoriaRicerchePlaylist.VOCI).forEach { memoria.ricorda("r$it", StatoRicercaPlaylist(cercato = "r$it")) }
+        assertNull(memoria.leggi("r0"))
+        assertEquals("r1", memoria.leggi("R1")?.cercato)
+    }
+
+    /** Il filtro di prima della preparazione dei testi: ogni campo normalizzato a ogni chiamata. */
+    private fun comePrima(brani: List<Brano>, testo: String): List<Brano> {
+        if (testo.isBlank()) return emptyList()
+        val q = Rilevanza.normalizza(testo.trim())
+        return brani.filter { b -> (listOf(b.titolo, b.album.orEmpty()) + b.artisti).any { Rilevanza.normalizza(it).contains(q) } }
+    }
+
     @Test fun iPreferitiSiTrovanoSenzaAccentiNeMaiuscole() {
         val preferiti = listOf(yt(1, "Café", "Franco Battiato"), yt(2, "Fuoco", "Ennio Morricone"), yt(3, "Altro", "Battiato"))
-        assertEquals(listOf("yt:id1"), braniCheCorrispondono(preferiti, "CAFE").map { it.chiave() })
-        assertEquals(listOf("yt:id1", "yt:id3"), braniCheCorrispondono(preferiti, "battiato").map { it.chiave() })
-        assertEquals(emptyList<Brano>(), braniCheCorrispondono(preferiti, "  "))
+        val cercabili = preparaPerCercare(preferiti)
+        assertEquals(listOf("yt:id1"), braniCheCorrispondono(cercabili, "CAFE").map { it.chiave() })
+        assertEquals(listOf("yt:id1", "yt:id3"), braniCheCorrispondono(cercabili, "battiato").map { it.chiave() })
+        assertEquals(listOf("yt:id1"), braniCheCorrispondono(cercabili, "battiato", quanti = 1).map { it.chiave() })
+        assertEquals(emptyList<Brano>(), braniCheCorrispondono(cercabili, "  "))
+    }
+
+    @Test fun iTestiPreparatiDannoGliStessiRisultatiDiPrima() {
+        val preferiti = listOf(
+            yt(1, "Café", "Franco Battiato"), yt(2, "Perché no?!", "Lucio Battisti"), yt(3, "CITTÀ VUOTA", "Mina"),
+            yt(4, "Über alles", "Kraftwerk"), yt(5, "L'anno che verrà", "Lucio Dalla"), sc(6, "Strada (Live)", "Ruggine"),
+            Brano(Fonte.YOUTUBE_MUSIC, "id7", "Senza album", listOf("Più Artisti", "Ospite"), null, 200, null),
+            Brano(Fonte.YOUTUBE_MUSIC, "id8", "Due", listOf("Gruppo"), "Ça ira, 1789", 200, null),
+        )
+        val cercabili = preparaPerCercare(preferiti)
+        val ricerche = listOf("cafe", "CAFÉ", "perche", "PERCHÉ NO", "citta", "Città vuota", "uber", "l anno", "l'anno",
+            "verra", "live", "più", "piu artisti", "ca ira", "1789", "album", "lucio", " mina ", "!!", "x", "", "a")
+        ricerche.forEach { q ->
+            assertEquals("per \"$q\"", comePrima(preferiti, q).map { it.chiave() }, braniCheCorrispondono(cercabili, q).map { it.chiave() })
+        }
+    }
+
+    @Test fun normalizzaResta() {
+        assertEquals("citta", Rilevanza.normalizza("Città!"))
+        assertEquals("perche no", Rilevanza.normalizza("  Perché   no?! "))
+        assertEquals("l anno che verra", Rilevanza.normalizza("L'anno che verrà"))
+        assertEquals("uber alles", Rilevanza.normalizza("ÜBER ALLES"))
+        assertEquals("ca ira 1789", Rilevanza.normalizza("Ça ira, 1789"))
+        assertEquals("ac dc", Rilevanza.normalizza("AC/DC"))
+        assertEquals("", Rilevanza.normalizza("?!—"))
+        assertEquals("", Rilevanza.normalizza(""))
     }
 
     // ------------------------------------------------------------------ Consigli
