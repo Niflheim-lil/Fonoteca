@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Una rotazione ricrea l'Activity e la pila delle pagine riparte vuota: con l'abbinamento in corso ("Abbina un PC"
+     * Una ricreazione dell'Activity (lingua, caratteri di sistema; la rotazione no, vedi configChanges nel manifest) fa
+     * ripartire vuota la pila delle pagine: con l'abbinamento in corso ("Abbina un PC"
      * con lo sportello aperto) si riapre la sezione, che entro la grazia di [RegiaAllineamento.RITARDO_CHIUSURA_MS] dice
      * di nuovo "pagina aperta" e lo sportello resta com'è.
      */

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import it.fonoteca.ui.schermate.SchermataCerca
 import it.fonoteca.ui.player.SchermataCoda
 import it.fonoteca.ui.player.SchermataPlayer
+import it.fonoteca.ui.player.orizzontaleBasso
 import it.fonoteca.ui.home.SchermataHome
 import it.fonoteca.ui.libreria.SchermataLibreria
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
@@ -54,7 +55,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
     val tema = LocalTema.current
     // Scheda, player e pagine aperte sopra la scheda (album, artisti, playlist) con le regole del comune, le stesse del
-    // PC (W14). Scheda e player sopravvivono alla rotazione; la pila riparte vuota, come prima.
+    // PC (W14). La rotazione non ricrea l'attività (configChanges nel manifest, S4): resta tutto, pila compresa. A una
+    // ricreazione vera (lingua, dimensione dei caratteri di sistema) scheda e player sopravvivono, la pila riparte vuota.
     val nav = rememberSaveable(saver = StatoNavigazione.SALVATAGGIO) { StatoNavigazione() }
     // L'ingranaggio in alto apre le Impostazioni (una pagina sola, decisione di Claudio del 26/11).
     val apriAspetto = nav.apriImpostazioni
@@ -110,22 +112,29 @@ fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
                 Pagina.TESTO -> it.fonoteca.ui.player.SchermataTesto(chiudi = { nav.pagina = Pagina.PLAYER })
                 Pagina.AUDIO -> it.fonoteca.ui.player.SchermataAudio(chiudi = { nav.pagina = Pagina.PLAYER })
                 Pagina.TIMER -> it.fonoteca.ui.player.SchermataTimer(chiudi = { nav.pagina = Pagina.PLAYER })
-                Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    AnimatedContent(
-                        targetState = VistaScheda(nav.scheda, nav.destinazione, nav.pila.lastIndex), modifier = Modifier.weight(1f),
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
-                    ) { v ->
-                        custode.SaveableStateProvider(v.chiave) {
-                            if (v.destinazione != null) PaginaDestinazione(v.destinazione) else when (v.scheda) {
-                                Scheda.HOME -> SchermataHome(apriAspetto)
-                                Scheda.CERCA -> SchermataCerca(apriAspetto)
-                                Scheda.LIBRERIA -> SchermataLibreria(apriAspetto)
+                // In orizzontale (S4) le schede passano in una colonna a sinistra: l'altezza resta alle pagine.
+                Pagina.NESSUNA -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val conColonnaSchede = orizzontaleBasso(maxWidth, maxHeight)
+                    Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        if (conColonnaSchede && !tastieraAperta) ColonnaSchede(nav.scheda) { nav.scegliScheda(it) }
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            AnimatedContent(
+                                targetState = VistaScheda(nav.scheda, nav.destinazione, nav.pila.lastIndex), modifier = Modifier.weight(1f),
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
+                            ) { v ->
+                                custode.SaveableStateProvider(v.chiave) {
+                                    if (v.destinazione != null) PaginaDestinazione(v.destinazione) else when (v.scheda) {
+                                        Scheda.HOME -> SchermataHome(apriAspetto)
+                                        Scheda.CERCA -> SchermataCerca(apriAspetto)
+                                        Scheda.LIBRERIA -> SchermataLibreria(apriAspetto)
+                                    }
+                                }
+                            }
+                            if (!tastieraAperta) {
+                                MiniPlayerVuoto(apriCoda = { nav.pagina = Pagina.CODA }, apriPlayer = { nav.pagina = Pagina.PLAYER })
+                                if (!conColonnaSchede) BarraSchede(nav.scheda) { nav.scegliScheda(it) }
                             }
                         }
-                    }
-                    if (!tastieraAperta) {
-                        MiniPlayerVuoto(apriCoda = { nav.pagina = Pagina.CODA }, apriPlayer = { nav.pagina = Pagina.PLAYER })
-                        BarraSchede(nav.scheda) { nav.scegliScheda(it) }
                     }
                 }
             }
@@ -170,29 +179,67 @@ private fun BarraSchede(attiva: Scheda, scegli: (Scheda) -> Unit) {
             )
         }
         Row(Modifier.fillMaxSize()) {
-            Scheda.entries.forEach { s ->
-                val scelta = s == attiva
-                val colore = when {
-                    !scelta -> tema.colori.testoTenue.copy(alpha = 0.85f)
-                    tema.id == IdTema.SEGNALE -> tema.colori.accento
-                    else -> tema.colori.testo
+            Scheda.entries.forEach { s -> VoceScheda(s, s == attiva, Modifier.weight(1f).fillMaxHeight(), scegli) }
+        }
+    }
+}
+
+/**
+ * Le schede con il telefono in orizzontale (S4): una colonna stretta a sinistra, con le voci e i segni dei temi della
+ * barra in basso girati di lato, così le pagine tengono tutta l'altezza.
+ */
+@Composable
+private fun ColonnaSchede(attiva: Scheda, scegli: (Scheda) -> Unit) {
+    val tema = LocalTema.current
+    val larga = 84.dp
+    val alta = 64.dp
+    Box(Modifier.fillMaxHeight().width(larga)) {
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(1.dp).background(tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.6f)))
+        Box(Modifier.align(Alignment.Center).size(larga, alta * Scheda.entries.size)) {
+            val y by animateDpAsState(alta * attiva.ordinal, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow), label = "indicatore")
+            when (tema.id) {
+                IdTema.CROMO -> Box(
+                    Modifier.offset(x = larga * 0.2f, y = y + 9.dp).size(larga * 0.6f, 28.dp)
+                        .clip(tema.forme.schedaAttiva).background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.45f) }), tema.forme.schedaAttiva),
+                )
+                IdTema.SEGNALE -> Box(Modifier.offset(y = y + alta * 0.12f).size(larga, alta * 0.76f)
+                    .background(Brush.horizontalGradient(listOf(tema.colori.accento.copy(alpha = 0.14f), Color.Transparent)))) {
+                    Box(Modifier.fillMaxHeight().width(1.5.dp).background(tema.colori.accento.copy(alpha = 0.7f)))
                 }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(s.icona, null, Modifier.size(21.dp), tint = colore)
-                    // Stessa distanza nei tre temi (P5b): le etichette non saltano cambiando tema.
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (tema.id == IdTema.CROMO) s.nome else s.nome.uppercase(), maxLines = 1, overflow = TextOverflow.Clip,
-                        style = tema.stileEtichetta(10.sp, colore),
-                    )
-                }
+                IdTema.FREQUENZA -> Box(
+                    Modifier.offset(y = y + alta * 0.34f).size(2.dp, alta * 0.32f).background(tema.pennelloMateriale()),
+                )
+            }
+            Column(Modifier.fillMaxSize()) {
+                Scheda.entries.forEach { s -> VoceScheda(s, s == attiva, Modifier.fillMaxWidth().height(alta), scegli) }
             }
         }
+    }
+}
+
+/** Una scheda della barra o della colonna: icona ed etichetta, il colore del tema solo sulla scelta. */
+@Composable
+private fun VoceScheda(s: Scheda, scelta: Boolean, modifier: Modifier, scegli: (Scheda) -> Unit) {
+    val tema = LocalTema.current
+    val colore = when {
+        !scelta -> tema.colori.testoTenue.copy(alpha = 0.85f)
+        tema.id == IdTema.SEGNALE -> tema.colori.accento
+        else -> tema.colori.testo
+    }
+    Column(
+        modifier
+            .semantics { selected = scelta }
+            .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(s.icona, null, Modifier.size(21.dp), tint = colore)
+        // Stessa distanza nei tre temi (P5b): le etichette non saltano cambiando tema.
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (tema.id == IdTema.CROMO) s.nome else s.nome.uppercase(), maxLines = 1, overflow = TextOverflow.Clip,
+            style = tema.stileEtichetta(10.sp, colore),
+        )
     }
 }
 
