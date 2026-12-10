@@ -16,6 +16,32 @@ import java.net.InetSocketAddress
 class StradeERicercaTest {
     @get:Rule val cartelle = TemporaryFolder()
 
+    /** 0.10.1: l'indirizzo scritto a mano, solo IPv4 locale con la porta, mai un nome (niente DNS). */
+    @Test fun indirizzoScrittoAMano() {
+        assertEquals(InetSocketAddress(ip("192.168.1.23"), 41234), indirizzoScritto("192.168.1.23:41234"))
+        assertEquals(InetSocketAddress(ip("192.168.1.23"), 41234), indirizzoScritto(" 192.168.1.23 : 41234 "))
+        assertEquals(InetSocketAddress(ip("10.0.0.5"), 47123), indirizzoScritto("10.0.0.5:47123"))
+        assertEquals(InetSocketAddress(ip("172.20.1.2"), 5000), indirizzoScritto("172.20.1.2:5000"))
+        assertEquals(InetSocketAddress(ip("192.168.42.129"), 41234), indirizzoScritto("192.168.42.129:41234"))
+        assertEquals(InetSocketAddress(ip("127.0.0.1"), 47123), indirizzoScritto("127.0.0.1:47123"))
+        listOf(
+            "", "192.168.1.23", "192.168.1.23:", "192.168.1.23:80", "192.168.1.23:70000", "192.168.1.256:41234",
+            "8.8.8.8:41234", "172.32.0.1:41234", "telefono.local:41234", "localhost:41234", "[fe80::1]:41234",
+            "192.168.1:41234", "192.168.1.23.4:41234", "192.168.1.23:4a",
+        ).forEach { assertNull(it, indirizzoScritto(it)) }
+    }
+
+    /** 0.10.1: l'indirizzo scritto per un telefono abbinato si prova per primo, come ULTIMA (se va, diventa l'ultimo buono). */
+    @Test fun indirizzoScrittoPerPrimo() {
+        val scritta = InetSocketAddress(ip("192.168.1.50"), 41234)
+        val ultima = InetSocketAddress(ip("192.168.1.23"), 41234)
+        val strade = stradeDaProvare(null, ultima, emptyList(), ip("192.168.1.1"), scritta)
+        assertEquals(listOf(scritta, ultima, InetSocketAddress(ip("192.168.1.1"), 41234)), strade.map { it.indirizzo })
+        assertEquals(listOf(OrigineStrada.ULTIMA, OrigineStrada.ULTIMA, OrigineStrada.GATEWAY), strade.map { it.origine })
+        // Uguale all'ultima: una volta sola.
+        assertEquals(1, stradeDaProvare(null, ultima, emptyList(), null, ultima).size)
+    }
+
     private fun ip(testo: String) = InetAddress.getByName(testo) as Inet4Address
     private val istanza = "redmi-12-a1b2._brotify._tcp.local"
 

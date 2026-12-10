@@ -250,8 +250,13 @@ class AllineamentoPc internal constructor(
      * Annullare chiude il socket.
      */
     private suspend fun provaAbbinamento(telefono: TelefonoPronto, codice: CodiceAbbinamento): Abbinamento = coroutineScope {
-        val indirizzi = if (fissa != null && telefono.id == ID_FISSO) listOf(fissa) else elenco.perId(telefono.id).filter { it.abbina }
-            .flatMap { s -> s.porta?.let { p -> s.indirizzi.map { InetSocketAddress(it, p) } }.orEmpty() }.distinct()
+        val aMano = indirizzoIpv4(telefono.id.removePrefix(PREFISSO_A_MANO).takeIf { telefono.id.startsWith(PREFISSO_A_MANO) })
+        val indirizzi = when {
+            aMano != null -> listOf(aMano)
+            fissa != null && telefono.id == ID_FISSO -> listOf(fissa)
+            else -> elenco.perId(telefono.id).filter { it.abbina }
+                .flatMap { s -> s.porta?.let { p -> s.indirizzi.map { InetSocketAddress(it, p) } }.orEmpty() }.distinct()
+        }
         if (indirizzi.isEmpty()) throw IOException("telefono non più in rete")
         val socket = AtomicReference<Socket?>()
         val guardia = launch {
@@ -277,6 +282,13 @@ class AllineamentoPc internal constructor(
                 } ?: throw ultimo ?: IOException("telefono non raggiungibile")
                 s.tcpNoDelay = true
                 s.use { AbbinamentoAllineamento.chiama(TuboSocket(it), archivio.identita(), codice, archivio) }
+            }.also { abbinato ->
+                // Scritto a mano (la ricerca non lo vede): l'indirizzo che ha funzionato diventa l'ultimo buono, così i
+                // collegamenti dopo lo trovano anche senza DNS-SD.
+                if (aMano != null) {
+                    ricorda(abbinato.idAltro, Strada(aMano, OrigineStrada.ULTIMA))
+                    collegamenti[abbinato.idAltro]?.first?.sveglia()
+                }
             }
         } finally {
             guardia.cancel()
@@ -332,6 +344,30 @@ class AllineamentoPc internal constructor(
         collegamenti[id]?.first?.giroAdesso()
     }
 
+    /** Gli indirizzi scritti a mano per i telefoni abbinati, da provare per primi finché uno non si collega. */
+    private val scritti = ConcurrentHashMap<String, InetSocketAddress>()
+
+    /**
+     * "Collega" in "Abbina un telefono" (0.10.1): l'abbinamento con il telefono all'indirizzo scritto a mano. Il testo
+     * dell'errore se l'indirizzo non è valido, null se il tentativo parte.
+     */
+    fun abbinaAllIndirizzo(testo: String): String? {
+        val indirizzo = indirizzoScritto(testo) ?: return TestiAllineamento.INDIRIZZO_NON_VALIDO
+        abbinamento.collegaA(indirizzo)
+        return null
+    }
+
+    /**
+     * "Scrivi l'indirizzo" di un telefono abbinato che il PC non trova più (l'indirizzo cambia): si prova subito e per
+     * primo; se si collega diventa l'ultimo indirizzo buono. Il testo dell'errore, o null.
+     */
+    fun scriviIndirizzo(id: String, testo: String): String? {
+        val indirizzo = indirizzoScritto(testo) ?: return TestiAllineamento.INDIRIZZO_NON_VALIDO
+        scritti[id] = indirizzo
+        collegamenti[id]?.first?.giroAdesso()
+        return null
+    }
+
     fun dimenticaMessaggio() {
         _messaggio.value = null
     }
@@ -382,8 +418,11 @@ class AllineamentoPc internal constructor(
             }
             val c = CollegamentoTelefono(
                 a.idAltro, a.nomeAltro, io, archivio, motore, tempi,
-                strade = { stradeDaProvare(fissa, archivio.ultima(a.idAltro), elenco.perId(a.idAltro), if (fissa == null) gateway() else null) },
-                alCollegato = { strada -> ricorda(a.idAltro, strada) },
+                strade = { stradeDaProvare(fissa, archivio.ultima(a.idAltro), elenco.perId(a.idAltro), if (fissa == null) gateway() else null, scritti[a.idAltro]) },
+                alCollegato = { strada ->
+                    scritti.remove(a.idAltro)
+                    ricorda(a.idAltro, strada)
+                },
                 dispatcherIo = dispatcherIo,
                 connetti = connetti,
                 // Solo il collegamento ancora nell'elenco: uno tolto che finisce dopo non rimette la sua riga.

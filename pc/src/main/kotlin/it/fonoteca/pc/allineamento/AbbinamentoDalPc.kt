@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.security.SecureRandom
 
 /**
@@ -73,6 +74,18 @@ class AbbinamentoDalPc internal constructor(
         lavoro = ambito.launch { abbina(telefono) { imposta(mio, it) } }
     }
 
+    /**
+     * "Non lo trovi? Scrivi l'indirizzo" (0.10.1): lo stesso abbinamento di [scegli], con il telefono all'[indirizzo]
+     * scritto a mano invece che trovato dalla ricerca. La ricerca resta aperta come con [scegli].
+     */
+    @Synchronized
+    fun collegaA(indirizzo: InetSocketAddress) {
+        lavoro?.cancel()
+        val mio = ++giro
+        val telefono = TelefonoPronto(PREFISSO_A_MANO + indirizzo.inTesto(), indirizzo.inTesto())
+        lavoro = ambito.launch { abbina(telefono) { imposta(mio, it) } }
+    }
+
     @Synchronized
     fun chiudi() {
         lavoro?.cancel()
@@ -110,7 +123,7 @@ class AbbinamentoDalPc internal constructor(
             } catch (_: IOException) {
                 // Annulla chiude il socket: l'IOException che ne nasce non deve rimettere un passo dopo chiudi().
                 currentCoroutineContext().ensureActive()
-                PassoAbbinamento.Fermo(TestiAllineamento.RETE)
+                PassoAbbinamento.Fermo(if (telefono.id.startsWith(PREFISSO_A_MANO)) TestiAllineamento.NON_RISPONDE_ALL_INDIRIZZO else TestiAllineamento.RETE)
             }
             currentCoroutineContext().ensureActive()
             mostra(fine)

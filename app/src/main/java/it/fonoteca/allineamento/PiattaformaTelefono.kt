@@ -25,6 +25,7 @@ class PiattaformaTelefono(private val allineamento: AllineamentoTelefono, ambito
     override val passo: StateFlow<PassoAbbinamento?> = allineamento.domanda.passo
     override val messaggio: StateFlow<String?> = allineamento.messaggio
     override val apriCartellaCopie: (() -> Unit)? = null
+    override val indirizzoQui: StateFlow<String?> = allineamento.indirizzo
 
     override fun apriAbbinamento() = allineamento.abbinaUnPc()
     override fun chiudiAbbinamento() = allineamento.chiudiAbbinamento()

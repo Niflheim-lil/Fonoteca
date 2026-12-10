@@ -152,9 +152,23 @@ interface PiattaformaAllineamento {
 
     /** "Non ora" ([rimandata] vero) o "Unisci" (falso): il PC lo ricorda nel suo archivio degli abbinamenti. */
     fun rimandaUnione(id: String, rimandata: Boolean) = Unit
+
+    /**
+     * Solo sul telefono (0.10.1): "192.168.1.23:41234", il suo indirizzo sulla rete locale con la porta accesa, da
+     * scrivere sul PC quando la rete blocca la ricerca; null senza porta o senza un IPv4 locale.
+     */
+    val indirizzoQui: StateFlow<String?> get() = NESSUN_INDIRIZZO
+
+    /** Solo sul PC: "Collega" con l'indirizzo scritto a mano in "Abbina un telefono"; il testo dell'errore, o null. */
+    fun abbinaAllIndirizzo(testo: String): String? = null
+
+    /** Solo sul PC: "Scrivi l'indirizzo" di un telefono abbinato, provato subito; il testo dell'errore, o null. */
+    fun scriviIndirizzo(id: String, testo: String): String? = null
 }
 
 private val NESSUNA_RIMANDATA: StateFlow<Set<String>> = MutableStateFlow<Set<String>>(emptySet()).asStateFlow()
+
+private val NESSUN_INDIRIZZO: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
 
 /**
  * Quello che la regia legge dal motore e gli chiede: il [MotoreAllineamento] vero; nelle foto del PC uno finto con

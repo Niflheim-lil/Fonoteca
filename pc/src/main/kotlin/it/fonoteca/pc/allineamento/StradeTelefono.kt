@@ -27,11 +27,19 @@ data class Strada(val indirizzo: InetSocketAddress, val origine: OrigineStrada)
 /**
  * Gli indirizzi da provare per un telefono, nell'ordine del piano (3.2): l'ultimo che ha funzionato, quelli della
  * ricerca, poi il gateway con l'ultima porta (quella dell'ultimo indirizzo buono, altrimenti quella trovata). Ogni
- * indirizzo una volta sola. Con l'indirizzo [fissa] delle prove si prova solo quello.
+ * indirizzo una volta sola. Con l'indirizzo [fissa] delle prove si prova solo quello. [scritta] (0.10.1, "Scrivi
+ * l'indirizzo" nelle Impostazioni del PC) va prima di tutti come ULTIMA: se funziona diventa l'ultimo indirizzo buono.
  */
-internal fun stradeDaProvare(fissa: InetSocketAddress?, ultima: InetSocketAddress?, trovati: List<ServizioVisto>, gateway: InetAddress?): List<Strada> {
+internal fun stradeDaProvare(
+    fissa: InetSocketAddress?,
+    ultima: InetSocketAddress?,
+    trovati: List<ServizioVisto>,
+    gateway: InetAddress?,
+    scritta: InetSocketAddress? = null,
+): List<Strada> {
     if (fissa != null) return listOf(Strada(fissa, OrigineStrada.FISSA))
     val strade = ArrayList<Strada>()
+    scritta?.let { strade += Strada(it, OrigineStrada.ULTIMA) }
     ultima?.let { strade += Strada(it, OrigineStrada.ULTIMA) }
     for (s in trovati) {
         val porta = s.porta ?: continue
@@ -50,6 +58,23 @@ internal fun indirizzoIpv4(testo: String?): InetSocketAddress? {
     if (byte.size != 4 || parti[0].count { it == '.' } != 3) return null
     return InetSocketAddress(InetAddress.getByAddress(ByteArray(4) { byte[it].toByte() }) as Inet4Address, porta)
 }
+
+/**
+ * L'indirizzo scritto a mano sul PC (0.10.1, per le reti che bloccano la ricerca DNS-SD): "a.b.c.d:porta" come lo
+ * mostra il telefono, spazi ignorati. Solo un IPv4 della rete locale (10, 172.16-31, 192.168, 169.254) o del PC stesso
+ * (127, le prove con `adb forward`), porta 1024-65535; null altrimenti. Mai una ricerca DNS: un nome non è valido.
+ */
+internal fun indirizzoScritto(testo: String): InetSocketAddress? {
+    val a = indirizzoIpv4(testo.filterNot { it.isWhitespace() }) ?: return null
+    val ip = a.address
+    return a.takeIf { a.port >= 1024 && (ip.isSiteLocalAddress || ip.isLinkLocalAddress || ip.isLoopbackAddress) }
+}
+
+/**
+ * Il prefisso dell'id del telefono scritto a mano in "Abbina un telefono", seguito dall'indirizzo: non è un id vero
+ * (quelli sono cifre esadecimali), il suo id arriva con l'abbinamento.
+ */
+internal const val PREFISSO_A_MANO = "indirizzo:"
 
 /** Come si scrive un indirizzo nell'archivio e nello stato. */
 internal fun InetSocketAddress.inTesto(): String = "${address.hostAddress}:$port"

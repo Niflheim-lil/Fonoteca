@@ -107,6 +107,61 @@ class AbbinamentoDalPcTest {
         return Triple(a, archivio, telefono)
     }
 
+    /**
+     * 0.10.1, la rete che blocca la ricerca: nessun record DNS-SD, il telefono (il risponditore di sempre, come la 0.10.0)
+     * all'indirizzo scritto a mano. Stesso abbinamento con il codice; poi quell'indirizzo è l'ultimo buono e il
+     * collegamento lo usa (strada "ultima").
+     */
+    @Test fun abbinamentoAllIndirizzoScrittoAMano() {
+        val archivio = ArchivioAbbinamentiPc(cartelle.newFolder("pc"), CassaforteFinta)
+        val a = AllineamentoPc(archivio, MotoreFinto(), { cb -> RicercaFinta(cb) }, { null }, null, TempiCollegamento(), Dispatchers.IO)
+        chiusure += a
+        val telefono = TelefonoCheAbbina({ m -> m.cifre }, { a.abbinamento.passo.value })
+        chiusure += telefono
+        a.avvia()
+        a.abbinamento.apri()
+        assertTrue(aspetta(5_000) { a.abbinamento.passo.value == PassoAbbinamento.CercaTelefoni(emptyList()) })
+        // Un nome o un indirizzo pubblico non partono: il passo resta quello di prima.
+        assertEquals(TestiAllineamento.INDIRIZZO_NON_VALIDO, a.abbinaAllIndirizzo("telefono.local:${telefono.porta}"))
+        assertEquals(TestiAllineamento.INDIRIZZO_NON_VALIDO, a.abbinaAllIndirizzo("8.8.8.8:${telefono.porta}"))
+        assertEquals(PassoAbbinamento.CercaTelefoni(emptyList()), a.abbinamento.passo.value)
+        assertNull(a.abbinaAllIndirizzo("127.0.0.1:${telefono.porta}"))
+        assertTrue(aspetta(20_000) { a.abbinamento.passo.value is PassoAbbinamento.Riuscito })
+        assertEquals(PassoAbbinamento.Riuscito("Redmi 12"), a.abbinamento.passo.value)
+        assertNotNull(archivio.trova(ID_TELEFONO))
+        assertNotNull(telefono.archivio.trova(archivio.identita().id))
+        assertEquals("127.0.0.1:${telefono.porta}", archivio.ultima(ID_TELEFONO)?.inTesto())
+        assertTrue(aspetta(10_000) { a.telefoni.value[ID_TELEFONO]?.strada == OrigineStrada.ULTIMA })
+    }
+
+    /** 0.10.1: all'indirizzo scritto non risponde nessuno: il messaggio dice di controllare "Abbina un PC". */
+    @Test fun indirizzoScrittoSenzaTelefono() {
+        val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val abbinamento = AbbinamentoDalPc(ambito, MutableStateFlow(emptyList()), {}, { _, _ -> throw IOException("finto: rifiutato") }, { null })
+            abbinamento.apri()
+            abbinamento.collegaA(indirizzoScritto("192.168.1.23:41234")!!)
+            assertTrue(aspetta(5_000) { abbinamento.passo.value == PassoAbbinamento.Fermo(TestiAllineamento.NON_RISPONDE_ALL_INDIRIZZO) })
+        } finally {
+            ambito.cancel()
+        }
+    }
+
+    /** 0.10.1: lo sportello chiuso sul telefono all'indirizzo scritto dà il testo di sempre. */
+    @Test fun indirizzoScrittoConLoSportelloChiuso() {
+        val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val abbinamento = AbbinamentoDalPc(
+                ambito, MutableStateFlow(emptyList()), {}, { _, _ -> throw ErroreAllineamento(MotivoAllineamento.ABBINAMENTO_CHIUSO) }, { null },
+            )
+            abbinamento.apri()
+            abbinamento.collegaA(indirizzoScritto("192.168.1.23:41234")!!)
+            assertTrue(aspetta(5_000) { abbinamento.passo.value == PassoAbbinamento.Fermo(TestiAllineamento.SPORTELLO_CHIUSO) })
+        } finally {
+            ambito.cancel()
+        }
+    }
+
     @Test fun codiceGiusto() {
         val (a, archivio, telefono) = abbinaCon(sbagliati = 0)
         assertTrue(aspetta(20_000) { a.abbinamento.passo.value is PassoAbbinamento.Riuscito })

@@ -144,6 +144,7 @@ object AllineamentoDiScena {
         val abbinati = abbinati(scena)
         val passo = when (scena) {
             SchermataScatto.TELEFONO_PC_PRONTI -> PassoAbbinamento.CercaTelefoni(listOf(TelefonoPronto(REDMI, "Redmi 12"), TelefonoPronto(PIXEL, "Pixel 8")))
+            SchermataScatto.TELEFONO_PC_INDIRIZZO -> PassoAbbinamento.CercaTelefoni(emptyList())
             SchermataScatto.TELEFONO_PC_CODICE -> PassoAbbinamento.MostraCodice("Redmi 12", "482913")
             SchermataScatto.TELEFONO_PC_CODICE_SBAGLIATO -> PassoAbbinamento.MostraCodice("Redmi 12", "607154", TestiAllineamento.CODICE_NUOVO_SUL_PC)
             SchermataScatto.TELEFONO_PC_TROPPI -> PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_TENTATIVI)

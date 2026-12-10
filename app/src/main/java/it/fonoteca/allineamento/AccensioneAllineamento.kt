@@ -72,12 +72,32 @@ object AccensioneAllineamento {
     }
 
     /**
-     * Un'interfaccia del Wi-Fi: quella del Wi-Fi di casa (wlan0) o quella dell'hotspot (wlan1, ap0, swlan0, softap0 secondo
-     * la marca). Wi-Fi Direct (p2p) e dati mobili (rmnet, ccmni) no.
+     * Un'interfaccia della rete locale: quella del Wi-Fi di casa (wlan0), quella dell'hotspot (wlan1, ap0, swlan0, softap0
+     * secondo la marca) o, dalla 0.10.1, quella del tethering USB (rndis0, usb0, ncm0: il PC collegato col cavo). Wi-Fi
+     * Direct (p2p) e dati mobili (rmnet, ccmni) no.
      */
     fun interfacciaLocale(nome: String): Boolean = RETE_LOCALE.matches(nome)
 
-    private val RETE_LOCALE = Regex("(wlan|ap|swlan|softap)\\d+")
+    private val RETE_LOCALE = Regex("(wlan|ap|swlan|softap|rndis|usb|ncm)\\d+")
+
+    /**
+     * L'indirizzo IPv4 da mostrare in "Abbina un PC" (0.10.1), fra quelli della rete locale (10, 172.16-31, 192.168) delle
+     * [interfacce] (nome e indirizzi da 4 byte): prima la condivisione (hotspot o tethering USB, il PC si collega lì),
+     * poi il Wi-Fi (wlan0). Null se non ce n'è uno.
+     */
+    fun indirizzoDaMostrare(interfacce: List<Pair<String, List<ByteArray>>>): String? {
+        val buone = interfacce.filter { interfacciaLocale(it.first) }
+            .mapNotNull { (nome, indirizzi) -> indirizzi.firstOrNull(::retePrivata)?.let { nome to it } }
+        val scelta = buone.firstOrNull { it.first != "wlan0" } ?: buone.firstOrNull() ?: return null
+        return scelta.second.joinToString(".") { (it.toInt() and 0xff).toString() }
+    }
+
+    private fun retePrivata(b: ByteArray): Boolean {
+        if (b.size != 4) return false
+        val a = b[0].toInt() and 0xff
+        val c = b[1].toInt() and 0xff
+        return a == 10 || (a == 172 && c in 16..31) || (a == 192 && c == 168)
+    }
 
     /**
      * Il lavoro periodico finisce appena un giro con il PC è riuscito; senza PC dopo [ATTESA_PC_MS]; con un PC collegato

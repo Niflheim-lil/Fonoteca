@@ -94,7 +94,9 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
         val domanda = d.domanda
         if (domanda != null && !d.domandaNascosta) PannelloDomanda(d, domanda, sulPc, regia)
     }
-    NonSiVedono(s.dispositivi.isNotEmpty() && s.dispositivi.none { it.raggiungibile })
+    // Solo sul telefono: il suo indirizzo, da scrivere sul PC se la rete blocca la ricerca (0.10.1).
+    val indirizzo by regia.piattaforma.indirizzoQui.collectAsState()
+    NonSiVedono(s.dispositivi.isNotEmpty() && s.dispositivi.none { it.raggiungibile }, indirizzo = indirizzo)
     val passo = s.abbinamento
     if (passo == null) {
         // Sul PC il tasto parte dal margine del testo; sul telefono resta come gli altri tasti delle Impostazioni.
@@ -102,7 +104,7 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
             AzioneTesto(if (sulPc) T.ABBINA_UN_TELEFONO else T.ABBINA_UN_PC, primaria = true) { regia.piattaforma.apriAbbinamento() }
         }
     } else {
-        PannelloAbbinamento(passo, s.nomeQui, sulPc, regia)
+        PannelloAbbinamento(passo, s.nomeQui, sulPc, regia, indirizzo)
     }
     ElencoCopie(s.copie, s.dispositivi.isEmpty(), adesso, regia)
 }
@@ -130,9 +132,12 @@ private fun PortaInVista(regia: RegiaAllineamento) {
     Spacer(Modifier.onPlaced { cima = it.positionInParent().y.roundToInt() })
 }
 
-/** Il messaggio della rete, solo se dura: all'apertura il PC ha bisogno di qualche secondo per trovare il telefono. */
+/**
+ * Il messaggio della rete, solo se dura: all'apertura il PC ha bisogno di qualche secondo per trovare il telefono. Sul
+ * telefono, con la porta accesa, segue il suo [indirizzo] da scrivere sul PC.
+ */
 @Composable
-private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS) {
+private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS, indirizzo: String? = null) {
     var mostra by remember { mutableStateOf(false) }
     LaunchedEffect(attivo) {
         mostra = false
@@ -141,7 +146,10 @@ private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS) {
             mostra = true
         }
     }
-    if (attivo && mostra) Nota(T.RETE)
+    if (attivo && mostra) {
+        Nota(T.RETE)
+        indirizzo?.let { Testo(T.indirizzoQuestoTelefono(it)) }
+    }
 }
 
 @Composable
@@ -172,12 +180,19 @@ private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento)
                         regia.piattaforma.allineaAdesso(d.id)
                         nota = if (d.raggiungibile) null else T.nonRaggiungibileAdesso(d.nome)
                     }
+                    // Solo sul PC (0.10.1): il telefono che la ricerca non trova più, all'indirizzo scritto a mano.
+                    if (regia.sulPc) AzioneTesto(T.SCRIVI_L_INDIRIZZO) { modo = ModoAzioni.INDIRIZZO }
                     AzioneTesto(T.CAMBIA_NOME) { modo = ModoAzioni.NOME }
                     AzioneTesto(T.TOGLI_ABBINAMENTO) { modo = ModoAzioni.TOGLI }
                 }
                 nota?.let { Nota(it) }
             }
             ModoAzioni.NOME -> CampoNome(d.nome, fatto = { nuovo -> nuovo?.let { regia.piattaforma.rinomina(d.id, it) }; modo = ModoAzioni.TASTI })
+            ModoAzioni.INDIRIZZO -> CampoIndirizzo(
+                T.DOVE_INDIRIZZO_ABBINATO,
+                collega = { testo -> regia.piattaforma.scriviIndirizzo(d.id, testo).also { if (it == null) modo = ModoAzioni.TASTI } },
+                annulla = { modo = ModoAzioni.TASTI },
+            )
             ModoAzioni.TOGLI -> {
                 Testo(T.togliDomanda(d.nome))
                 Row(Modifier.offset(x = if (regia.sulPc) 0.dp else (-8).dp)) {
@@ -189,7 +204,7 @@ private fun AzioniDispositivo(d: DispositivoInSezione, regia: RegiaAllineamento)
     }
 }
 
-private enum class ModoAzioni { TASTI, NOME, TOGLI }
+private enum class ModoAzioni { TASTI, NOME, TOGLI, INDIRIZZO }
 
 @Composable
 private fun PannelloDomanda(d: DispositivoInSezione, domanda: DomandaInSezione, sulPc: Boolean, regia: RegiaAllineamento) {
@@ -218,7 +233,7 @@ private fun PannelloDomanda(d: DispositivoInSezione, domanda: DomandaInSezione, 
 
 /** L'abbinamento, sul PC (telefoni pronti, codice grande) o sul telefono (nome, campo del codice). */
 @Composable
-private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc: Boolean, regia: RegiaAllineamento) {
+private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc: Boolean, regia: RegiaAllineamento, indirizzo: String?) {
     val tema = LocalTema.current
     val p = regia.piattaforma
     var cambiaNome by remember { mutableStateOf(false) }
@@ -245,6 +260,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
                     }
                 }
                 NonSiVedono(passo.pronti.isEmpty(), ATTESA_PRONTI_MS)
+                if (sulPc) IndirizzoAMano(p::abbinaAllIndirizzo)
             }
             is PassoAbbinamento.MostraCodice -> {
                 passo.errore?.let { Nota(it, accento = true) }
@@ -253,6 +269,7 @@ private fun PannelloAbbinamento(passo: PassoAbbinamento, nomeQui: String, sulPc:
             }
             is PassoAbbinamento.AttesaPc -> {
                 passo.errore?.let { Nota(it, accento = true) }
+                indirizzo?.let { Testo(T.indirizzoQuestoTelefono(it)) }
                 Nota(T.IN_ATTESA_DEL_PC)
                 NonSiVedono(true, ATTESA_PC_MS)
             }
@@ -295,6 +312,36 @@ private fun CampoCodice(inProva: Boolean, abbina: (String) -> Unit) {
             }
         }
     }
+}
+
+/** PC (0.10.1): "Non lo trovi? Scrivi l'indirizzo", per le reti che bloccano la ricerca; toccandolo il campo. */
+@Composable
+private fun IndirizzoAMano(collega: (String) -> String?) {
+    var aperto by remember { mutableStateOf(false) }
+    if (aperto) CampoIndirizzo(T.DOVE_INDIRIZZO_ABBINA, collega, annulla = { aperto = false })
+    else AzioneTesto(T.NON_LO_TROVI) { aperto = true }
+}
+
+/** Il campo "a.b.c.d:porta" con [Collega]: [collega] restituisce il testo dell'errore, o null se parte. */
+@Composable
+private fun CampoIndirizzo(spiegazione: String, collega: (String) -> String?, annulla: () -> Unit) {
+    val tema = LocalTema.current
+    var testo by remember { mutableStateOf("") }
+    var errore by remember { mutableStateOf<String?>(null) }
+    Testo(spiegazione)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            value = testo, onValueChange = { testo = it.take(32); errore = null }, singleLine = true,
+            textStyle = tema.stileTesto(15.sp), cursorBrush = SolidColor(tema.colori.accento),
+            modifier = Modifier.widthIn(min = 200.dp, max = 260.dp).clip(tema.forme.tasto).background(tema.colori.fondo.copy(alpha = 0.6f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            decorationBox = { campo -> if (testo.isEmpty()) Text(T.ESEMPIO_INDIRIZZO, style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue)); campo() },
+        )
+        Spacer(Modifier.width(8.dp))
+        AzioneTesto(T.COLLEGA, primaria = true) { errore = collega(testo) }
+        AzioneTesto(T.ANNULLA, alTocco = annulla)
+    }
+    errore?.let { Nota(it, accento = true) }
 }
 
 /** Un nome nuovo (di questo dispositivo o di uno abbinato): [fatto] riceve null se si annulla. */

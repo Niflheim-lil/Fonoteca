@@ -95,6 +95,14 @@ class AllineamentoTelefono(
     /** "«Casa» non riconosce più questo telefono: abbinamento tolto." */
     val messaggio: StateFlow<String?> = _messaggio.asStateFlow()
 
+    private val _indirizzo = MutableStateFlow<String?>(null)
+
+    /**
+     * "192.168.1.23:41234": l'indirizzo locale con la porta accesa, da scrivere sul PC quando la rete blocca la ricerca
+     * (0.10.1); null a porta spenta o senza un IPv4 locale.
+     */
+    val indirizzo: StateFlow<String?> = _indirizzo.asStateFlow()
+
     /**
      * All'avvio dell'app: prepara l'identità (vedi [IdentitaTelefono]) e, solo se c'è già un PC abbinato, pianifica il
      * lavoro periodico e comincia a seguire il Wi-Fi.
@@ -386,6 +394,12 @@ class AllineamentoTelefono(
                 spegni()
             }
         }
+        aggiornaIndirizzo()
+    }
+
+    /** Dopo ogni valutazione e alla chiusura della porta: la rete o la porta possono essere cambiate. */
+    private fun aggiornaIndirizzo() {
+        _indirizzo.value = if (porta == null) null else rete?.indirizzoLocale()?.let { "$it:$portaAperta" }
     }
 
     /**
@@ -471,6 +485,7 @@ class AllineamentoTelefono(
         porta = null
         portaAperta = 0
         _collegati.value = emptySet()
+        aggiornaIndirizzo()
     }
 
     /** Dai thread dei collegamenti: le sessioni della porta di adesso (una porta già chiusa non conta più). */

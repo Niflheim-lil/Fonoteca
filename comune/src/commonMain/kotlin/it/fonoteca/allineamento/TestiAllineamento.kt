@@ -41,6 +41,17 @@ object TestiAllineamento {
     const val SCRIVILO = "Scrivilo sul telefono. Il codice vale 5 minuti."
     const val CODICE_NUOVO_SUL_PC = "Codice sbagliato. Ecco un codice nuovo: scrivilo sul telefono."
 
+    // ---- L'indirizzo scritto a mano (0.10.1): reti che bloccano la ricerca
+    fun indirizzoQuestoTelefono(indirizzo: String) = "Indirizzo di questo telefono: $indirizzo"
+    const val NON_LO_TROVI = "Non lo trovi? Scrivi l'indirizzo"
+    const val DOVE_INDIRIZZO_ABBINA = "Sul telefono, in «Abbina un PC», c'è l'indirizzo da scrivere qui."
+    const val DOVE_INDIRIZZO_ABBINATO = "L'indirizzo è sul telefono, in Impostazioni, Telefono e PC, quando il PC non si collega."
+    const val SCRIVI_L_INDIRIZZO = "Scrivi l'indirizzo"
+    const val COLLEGA = "Collega"
+    const val ESEMPIO_INDIRIZZO = "192.168.1.23:41234"
+    const val INDIRIZZO_NON_VALIDO = "Indirizzo non valido: scrivi i numeri che vedi sul telefono, per esempio 192.168.1.23:41234."
+    const val NON_RISPONDE_ALL_INDIRIZZO = "Il telefono non risponde a quell'indirizzo: controlla che «Abbina un PC» sia aperto sul telefono."
+
     /** Il codice grande, in due gruppi da tre: "482 913". */
     fun codiceGrande(cifre: String) = if (cifre.length == 6) "${cifre.take(3)} ${cifre.drop(3)}" else cifre
 

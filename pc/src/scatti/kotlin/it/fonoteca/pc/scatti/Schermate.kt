@@ -176,6 +176,8 @@ enum class SchermataScatto(val nome: String) {
     TELEFONO_PC("telefono e pc"),
     /** "Abbina un telefono" con due telefoni pronti. */
     TELEFONO_PC_PRONTI("telefono e pc telefoni pronti"),
+    /** 0.10.1: nessun telefono pronto e il campo di "Non lo trovi? Scrivi l'indirizzo" aperto. */
+    TELEFONO_PC_INDIRIZZO("telefono e pc indirizzo"),
     /** Il codice grande da scrivere sul telefono. */
     TELEFONO_PC_CODICE("telefono e pc codice"),
     /** Il codice nuovo dopo un codice sbagliato. */
@@ -250,7 +252,7 @@ enum class SchermataScatto(val nome: String) {
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
         IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI,
         IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE,
-        TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
+        TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_INDIRIZZO, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
         TELEFONO_PC_FRENO, TELEFONO_PC_STATO, TELEFONO_PC_TOGLI, TELEFONO_PC_COPIE, TELEFONO_PC_COPIE_ABBINATO ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
         ACCESSO, ACCESSO_ATTESA, ACCESSO_LEGGO, ACCESSO_PASSAGGIO_B, ACCESSO_RIFIUTATO, ACCESSO_COLLEGO, ACCESSO_ERRORE,
@@ -374,13 +376,17 @@ enum class SchermataScatto(val nome: String) {
                     scena.scorriFinoA(TestiFinestraPc.TERZE_PARTI)
                 }
             }
-            TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
+            TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_INDIRIZZO, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
             TELEFONO_PC_FRENO, TELEFONO_PC_STATO, TELEFONO_PC_TOGLI, TELEFONO_PC_COPIE, TELEFONO_PC_COPIE_ABBINATO -> {
                 scena.assesta()
                 // Senza la regia (le prove dei testi) la sezione non c'è: niente da aspettare, scorrere o toccare.
                 val inVista = TestiAllineamento.SPIEGAZIONE in scena.testi()
                 AllineamentoDiScena.attesa(this, inVista)
                 if (inVista) scena.scorriFinoA(if (conCopie) TestiAllineamento.COPIE_AUTOMATICHE else TestiAllineamento.SPIEGAZIONE)
+                if (this == TELEFONO_PC_INDIRIZZO && inVista) {
+                    scena.clicSu(TestiAllineamento.NON_LO_TROVI)
+                    scena.scorriFinoA(TestiAllineamento.SPIEGAZIONE)
+                }
                 if (this == TELEFONO_PC_TOGLI && inVista) {
                     scena.clicSu(TestiAllineamento.nome("Redmi 12"))
                     scena.assesta()

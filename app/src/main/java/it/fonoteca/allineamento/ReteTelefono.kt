@@ -54,6 +54,16 @@ internal class ReteTelefono(context: Context, private val alCambio: () -> Unit) 
         false
     }
 
+    /** L'IPv4 locale da mostrare in "Abbina un PC" ([AccensioneAllineamento.indirizzoDaMostrare]), null se non c'è. */
+    fun indirizzoLocale(): String? = try {
+        AccensioneAllineamento.indirizzoDaMostrare(
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp }
+                .map { i -> i.name to i.inetAddresses.toList().filterIsInstance<Inet4Address>().map { it.address } },
+        )
+    } catch (_: Exception) {
+        null
+    }
+
     override fun close() {
         runCatching { cm?.unregisterNetworkCallback(richiamo) }
         wifi.clear()

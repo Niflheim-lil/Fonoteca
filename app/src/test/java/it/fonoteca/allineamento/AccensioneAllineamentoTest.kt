@@ -89,6 +89,23 @@ class AccensioneAllineamentoTest {
         listOf("rmnet_data0", "ccmni0", "p2p0", "lo", "eth0", "tun0", "wlan").forEach { assertFalse(it, AccensioneAllineamento.interfacciaLocale(it)) }
     }
 
+    /** 0.10.1: il tethering USB (il PC fisso col cavo) è rete locale come l'hotspot. */
+    @Test fun tetheringUsbERetelocale() {
+        listOf("rndis0", "usb0", "ncm0").forEach { assertTrue(it, AccensioneAllineamento.interfacciaLocale(it)) }
+    }
+
+    /** 0.10.1: l'indirizzo di "Abbina un PC": prima la condivisione (hotspot, USB), poi il Wi-Fi; mai dati mobili o IPv4 pubblici. */
+    @Test fun indirizzoDaMostrare() {
+        fun ip(t: String) = InetAddress.getByName(t).address
+        val wifi = "wlan0" to listOf(ip("192.168.1.23"))
+        assertEquals("192.168.1.23", AccensioneAllineamento.indirizzoDaMostrare(listOf(wifi)))
+        assertEquals("192.168.42.129", AccensioneAllineamento.indirizzoDaMostrare(listOf(wifi, "rndis0" to listOf(ip("192.168.42.129")))))
+        assertEquals("10.214.5.1", AccensioneAllineamento.indirizzoDaMostrare(listOf(wifi, "ap0" to listOf(ip("10.214.5.1")))))
+        assertNull(AccensioneAllineamento.indirizzoDaMostrare(listOf("rmnet_data0" to listOf(ip("10.1.2.3")))))
+        assertNull(AccensioneAllineamento.indirizzoDaMostrare(listOf("wlan0" to listOf(ip("8.8.8.8")))))
+        assertNull(AccensioneAllineamento.indirizzoDaMostrare(emptyList()))
+    }
+
     @Test fun lavoroPeriodicoAlMassimoUnMinutoSenzaPc() {
         assertFalse(AccensioneAllineamento.lavoroFinito(59_999, giroRiuscito = false, collegati = 0, acceso = true))
         assertTrue(AccensioneAllineamento.lavoroFinito(60_000, giroRiuscito = false, collegati = 0, acceso = true))
