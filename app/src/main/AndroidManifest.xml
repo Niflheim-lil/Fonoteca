@@ -28,9 +28,12 @@
         android:theme="@style/Theme.Fonoteca"
         android:networkSecurityConfig="@xml/rete">
 
+        <!-- Rotazione e cambi di misura della finestra senza ricreare l'attività (S4): Compose ridisegna con le misure
+             nuove e restano pila delle pagine, scorrimento, ricerca e fogli aperti. Lingua e tema di sistema ricreano come prima. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

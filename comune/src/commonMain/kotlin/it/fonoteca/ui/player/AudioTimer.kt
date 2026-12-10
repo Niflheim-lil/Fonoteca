@@ -167,7 +167,8 @@ fun SchermataTimer(chiudi: () -> Unit, indietroAttivo: Boolean = true) {
     val t = TimerSpegnimento
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Timer", "P520", apriAspetto = null, sinistra = { TastoIcona(Icone.giu, "Torna al player", alTocco = chiudi) })
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        // Scorre: con il telefono in orizzontale le sei scelte non stanno tutte nell'altezza (S4).
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             val stato = when {
                 t.scadenzaMs > adesso -> { val s = (t.scadenzaMs - adesso) / 1000; "La musica si ferma tra %d:%02d".format(s / 60, s % 60) }
                 t.aFineBrano -> "La musica si ferma alla fine di questo brano"

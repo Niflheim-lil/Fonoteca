@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,49 +59,139 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
     val r = LocalRiproduzione.current
     val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
     GestoIndietro(indietroAttivo, chiudi)
-    val b = s.brano
 
     // Velo in basso: titolo, tempi e comandi restano leggibili sopra le onde (piene nel resto del player).
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.BottomCenter)
         .background(Brush.verticalGradient(listOf(Color.Transparent, tema.colori.fondo.copy(alpha = 0.82f), tema.colori.fondo.copy(alpha = 0.9f)))))
+    // Il PC passa sempre il lato della copertina e resta in colonna; il telefono in orizzontale passa a due colonne.
+    if (copertinaMassima.isSpecified) PlayerInColonna(s, copertinaMassima, chiudi, apriCoda, apriTesto, apriAudio, apriTimer, cuore, azioniExtra)
+    else BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (orizzontaleBasso(maxWidth, maxHeight)) PlayerAffiancato(s, chiudi, apriCoda, apriTesto, apriAudio, apriTimer, cuore, azioniExtra)
+        else PlayerInColonna(s, copertinaMassima, chiudi, apriCoda, apriTesto, apriAudio, apriTimer, cuore, azioniExtra)
+    }
+    }
+}
+
+/** Sotto questa altezza, con lo spazio più largo che alto, la copertina in colonna e le schede in basso non ci stanno più. */
+val ALTEZZA_ORIZZONTALE_BASSO = 560.dp
+
+/**
+ * Vero per il telefono in orizzontale (S4), cioè uno spazio più largo che alto e basso: il player va a due colonne
+ * (copertina a sinistra, titolo e comandi a destra) e il guscio del telefono mette le schede in una colonna a sinistra.
+ * Il telefono in verticale, il tablet in orizzontale e il PC restano come sono.
+ */
+fun orizzontaleBasso(larghezza: Dp, altezza: Dp): Boolean = larghezza > altezza && altezza < ALTEZZA_ORIZZONTALE_BASSO
+
+/** Il player di sempre: intestazione, copertina, titolo, avanzamento, comandi e, in fondo, Testo, Audio, Coda, Timer. */
+@Composable
+private fun PlayerInColonna(s: StatoPlayer, copertinaMassima: Dp, chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit,
+                            apriAudio: () -> Unit, apriTimer: () -> Unit, cuore: @Composable () -> Unit, azioniExtra: @Composable RowScope.() -> Unit) {
+    val b = s.brano
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi)
-            Text("IN RIPRODUZIONE", style = tema.stileEtichetta(11.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Row { azioniExtra() }
-        }
+        IntestazionePlayer(chiudi, azioniExtra)
         Spacer(Modifier.weight(0.4f))
         if (!copertinaMassima.isSpecified) CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.fillMaxWidth().aspectRatio(1f), chiave = b?.id)
         else if (copertinaMassima > 0.dp) CopertinaPlayer(copertinaAlta(b?.copertina),
             Modifier.align(Alignment.CenterHorizontally).widthIn(max = copertinaMassima).fillMaxWidth().aspectRatio(1f), chiave = b?.id)
         Spacer(Modifier.weight(0.5f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
-                    style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            cuore()
-        }
+        TitoloPlayer(s, cuore)
         Spacer(Modifier.height(18.dp))
-        BarraAvanzamento(s.posizioneMs, s.durataMs) { r?.vaiA(it) }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text(tempo(s.posizioneMs), style = tema.stileNumeri(12.sp))
-            Spacer(Modifier.weight(1f))
-            Text(tempo(s.durataMs), style = tema.stileNumeri(12.sp))
-        }
+        AvanzamentoPlayer(s)
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TastoIcona(Icone.casuale, if (s.casuale) "Casuale attivo" else "Casuale", colore = if (s.casuale) tema.colori.accento else tema.colori.testoTenue) { r?.casuale() }
-            TastoIcona(Icone.indietroBrano, "Brano precedente", dimensione = 28.dp) { r?.precedente() }
-            TastoPlay(s.inRiproduzione, 76.dp) { r?.playPausa() }
-            TastoIcona(Icone.avanti, "Brano successivo", dimensione = 28.dp) { r?.successivo() }
-            TastoIcona(if (s.ripeti == Ripeti.UNO) Icone.ripetiUno else Icone.ripeti,
-                when (s.ripeti) { Ripeti.NO -> "Ripeti"; Ripeti.TUTTO -> "Ripeti tutto attivo"; Ripeti.UNO -> "Ripeti il brano attivo" },
-                colore = if (s.ripeti != Ripeti.NO) tema.colori.accento else tema.colori.testoTenue) { r?.cambiaRipeti() }
-        }
+        ComandiPlayer(s, 76.dp)
         Spacer(Modifier.weight(0.5f))
+        ComandiBassi(apriTesto, apriAudio, apriCoda, apriTimer)
+    }
+}
+
+/**
+ * Il telefono in orizzontale (S4): la copertina alta quanto lo schermo a sinistra, a destra il resto del player con il
+ * titolo su tutta la larghezza che avanza. Se lo spazio non basta (caratteri grandi) la colonna di destra scorre.
+ */
+@Composable
+private fun PlayerAffiancato(s: StatoPlayer, chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit,
+                             apriAudio: () -> Unit, apriTimer: () -> Unit, cuore: @Composable () -> Unit, azioniExtra: @Composable RowScope.() -> Unit) {
+    val b = s.brano
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+        val lato = minOf(maxHeight - 24.dp, maxWidth * 0.45f).coerceAtLeast(0.dp)
+        val alto = maxHeight
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            CopertinaPlayer(copertinaAlta(b?.copertina), Modifier.size(lato), chiave = b?.id)
+            Spacer(Modifier.width(28.dp))
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = alto),
+                verticalArrangement = Arrangement.SpaceBetween) {
+                IntestazionePlayer(chiudi, azioniExtra)
+                Column {
+                    TitoloPlayer(s, cuore)
+                    Spacer(Modifier.height(10.dp))
+                    AvanzamentoPlayer(s)
+                    Spacer(Modifier.height(6.dp))
+                    ComandiPlayer(s, 64.dp)
+                }
+                ComandiBassi(apriTesto, apriAudio, apriCoda, apriTimer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntestazionePlayer(chiudi: () -> Unit, azioniExtra: @Composable RowScope.() -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi)
+        Text("IN RIPRODUZIONE", style = tema.stileEtichetta(11.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Row { azioniExtra() }
+    }
+}
+
+@Composable
+private fun TitoloPlayer(s: StatoPlayer, cuore: @Composable () -> Unit) {
+    val tema = LocalTema.current
+    val b = s.brano
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
+                style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        cuore()
+    }
+}
+
+@Composable
+private fun AvanzamentoPlayer(s: StatoPlayer) {
+    val tema = LocalTema.current
+    val r = LocalRiproduzione.current
+    BarraAvanzamento(s.posizioneMs, s.durataMs) { r?.vaiA(it) }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(tempo(s.posizioneMs), style = tema.stileNumeri(12.sp))
+        Spacer(Modifier.weight(1f))
+        Text(tempo(s.durataMs), style = tema.stileNumeri(12.sp))
+    }
+}
+
+/** Casuale, precedente, play, successivo, ripeti; [play] è il lato del tasto play. */
+@Composable
+private fun ComandiPlayer(s: StatoPlayer, play: Dp) {
+    val tema = LocalTema.current
+    val r = LocalRiproduzione.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        TastoIcona(Icone.casuale, if (s.casuale) "Casuale attivo" else "Casuale", colore = if (s.casuale) tema.colori.accento else tema.colori.testoTenue) { r?.casuale() }
+        TastoIcona(Icone.indietroBrano, "Brano precedente", dimensione = 28.dp) { r?.precedente() }
+        TastoPlay(s.inRiproduzione, play) { r?.playPausa() }
+        TastoIcona(Icone.avanti, "Brano successivo", dimensione = 28.dp) { r?.successivo() }
+        TastoIcona(if (s.ripeti == Ripeti.UNO) Icone.ripetiUno else Icone.ripeti,
+            when (s.ripeti) { Ripeti.NO -> "Ripeti"; Ripeti.TUTTO -> "Ripeti tutto attivo"; Ripeti.UNO -> "Ripeti il brano attivo" },
+            colore = if (s.ripeti != Ripeti.NO) tema.colori.accento else tema.colori.testoTenue) { r?.cambiaRipeti() }
+    }
+}
+
+/** La riga in fondo al player, sotto un filo: Testo, Audio, Coda, Timer. */
+@Composable
+private fun ComandiBassi(apriTesto: () -> Unit, apriAudio: () -> Unit, apriCoda: () -> Unit, apriTimer: () -> Unit) {
+    val tema = LocalTema.current
+    Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(tema.colori.bordo))
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             ComandoBasso(Icone.testo, "Testo", apriTesto)
@@ -107,7 +199,6 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
             ComandoBasso(Icone.coda, "Coda", apriCoda)
             ComandoBasso(Icone.timer, "Timer", apriTimer)
         }
-    }
     }
 }
 

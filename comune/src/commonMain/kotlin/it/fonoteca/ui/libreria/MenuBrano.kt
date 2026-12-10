@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -77,7 +79,8 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     ModalBottomSheet(onDismissRequest = chiudi, modifier = LocalGestiScrivania.current?.foglio ?: Modifier,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
-        Column(Modifier.padding(16.dp).navigationBarsPadding()) {
+        // Scorre: con il telefono in orizzontale le voci non stanno tutte nell'altezza (S4).
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Copertina(b.copertina, 52.dp)
                 Spacer(Modifier.width(12.dp))
