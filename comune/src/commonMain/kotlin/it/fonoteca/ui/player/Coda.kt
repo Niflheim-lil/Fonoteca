@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
@@ -83,6 +84,22 @@ private fun vociDi(brani: List<Brano>): List<VoceVista> {
 }
 
 /**
+ * Lo spostamento da dare al lettore per la voce [uid] lasciata nell'ordine [mostrato] (gli uid della lista trascinata):
+ * da dove sta nella coda [viva] a subito dopo la voce che nel [mostrato] le sta sopra (in cima se non ne ha). Gli indici
+ * si contano sulla coda viva e non sulla lista mostrata, perché le due possono non coincidere: mentre la radio si rifà
+ * la lista ne nasconde dei brani, e durante il gesto la coda può cambiare (brano successivo, radio che aggiunge). Null
+ * se la voce non c'è più o resta dov'era.
+ */
+internal fun spostamentoNellaCoda(viva: List<String>, mostrato: List<String>, uid: String): Pair<Int, Int>? {
+    val da = viva.indexOf(uid)
+    val qui = mostrato.indexOf(uid)
+    if (da < 0 || qui < 0) return null
+    val sopra = mostrato.subList(0, qui).lastOrNull { it in viva }
+    val a = sopra?.let { viva.indexOf(it).let { p -> if (p < da) p + 1 else p } } ?: 0
+    return (da to a).takeIf { da != a }
+}
+
+/**
  * La coda (compito 7): brano in ascolto evidenziato, tocco per saltare, maniglia per riordinare, togli, mescola, svuota.
  * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC i pannelli). Con `aCapo` (il pannello del PC,
  * largo 340 dp) il numero dei brani non va mai a capo, le azioni accanto e le linguette di "Poi continua con" sì,
@@ -109,11 +126,19 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boo
     val mostrate = remember(coda, voci, cercando) {
         if (!cercando) voci else voci.filterIndexed { i, _ -> i <= coda.indice || !coda.daRadio.getOrElse(i) { false } }
     }
-    var lista by remember(mostrate) { mutableStateOf(mostrate) }
-    var inizioTrascinamento by remember { mutableIntStateOf(-1) }
+    // L'ordine del trascinamento (null: quello della coda) e la voce trascinata stanno in stati che non si ricreano quando
+    // la coda cambia, e la maniglia legge la coda viva: la libreria del riordino tiene il gesto con le lambda della
+    // composizione in cui la maniglia è nata, che con `remember(mostrate)` e gli indici di `voci` guardavano una lista
+    // vecchia (brano non spostato, o un altro brano spostato al suo posto).
+    var ordine by remember { mutableStateOf<List<VoceVista>?>(null) }
+    var trascinata by remember { mutableStateOf<String?>(null) }
+    val mostrateVive by rememberUpdatedState(mostrate)
+    val lista = ordine ?: mostrate
+    // L'ordine del gesto resta finché la coda del lettore non arriva con lo spostamento (niente salto indietro).
+    LaunchedEffect(mostrate) { if (trascinata == null) ordine = null }
     val statoLista = rememberLazyListState()
     val riordino = rememberReorderableLazyListState(statoLista) { da, a ->
-        lista = lista.toMutableList().apply { add(a.index, removeAt(da.index)) }
+        ordine = (ordine ?: mostrateVive).toMutableList().apply { add(a.index, removeAt(da.index)) }
     }
     // Apertura: la coda si posiziona sul brano in ascolto.
     LaunchedEffect(Unit) { if (coda.indice > 2) statoLista.scrollToItem(coda.indice - 2) }
@@ -168,11 +193,15 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boo
                         if (da >= 0 && da + passo in 0 until quanti) r?.sposta(da, da + passo)
                     }, false)
                     Column {
-                    if (inizioTrascinamento < 0) when (v.uid) {
-                        voci.firstOrNull()?.uid?.takeIf { coda.indice > 0 } -> TitoloCoda("Già ascoltati")
-                        voci.getOrNull(coda.indice)?.uid -> TitoloCoda("In ascolto")
-                        primoDeiProssimi -> TitoloCoda("Prossimi")
-                        primaDellaRadio -> TitoloCoda("Dalla radio") { AzioneTesto("Togli i suggerimenti") { r?.togliSuggerimenti() } }
+                    // Durante il trascinamento le intestazioni non si vedono ma tengono il loro posto: se sparivano le righe
+                    // salivano sotto il brano tenuto fermo dal gesto, che finiva una o due righe più in là del punto lasciato.
+                    Box(Modifier.alpha(if (trascinata == null) 1f else 0f)) {
+                        when (v.uid) {
+                            voci.firstOrNull()?.uid?.takeIf { coda.indice > 0 } -> TitoloCoda("Già ascoltati")
+                            voci.getOrNull(coda.indice)?.uid -> TitoloCoda("In ascolto")
+                            primoDeiProssimi -> TitoloCoda("Prossimi")
+                            primaDellaRadio -> TitoloCoda("Dalla radio") { AzioneTesto("Togli i suggerimenti") { r?.togliSuggerimenti() } }
+                        }
                     }
                     Row(
                         Modifier.fillMaxWidth().height(misure.altezzaRiga)
@@ -201,11 +230,12 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boo
                         }
                         Box(
                             Modifier.size(48.dp).draggableHandle(
-                                onDragStarted = { inizioTrascinamento = voci.indexOfFirst { it.uid == v.uid } },
+                                onDragStarted = { ordine = ordine ?: mostrateVive; trascinata = v.uid },
                                 onDragStopped = {
-                                    val fine = lista.indexOfFirst { it.uid == v.uid }
-                                    if (inizioTrascinamento >= 0 && fine >= 0 && fine != inizioTrascinamento) r?.sposta(inizioTrascinamento, fine)
-                                    inizioTrascinamento = -1
+                                    val viva = r?.coda?.value?.let { c -> vociDi(c.brani).map { it.uid } }.orEmpty()
+                                    val mossa = spostamentoNellaCoda(viva, (ordine ?: mostrateVive).map { it.uid }, v.uid)
+                                    trascinata = null
+                                    if (mossa != null) r?.sposta(mossa.first, mossa.second) else ordine = null
                                 },
                             ),
                             contentAlignment = Alignment.Center,

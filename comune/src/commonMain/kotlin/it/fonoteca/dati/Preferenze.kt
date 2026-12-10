@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import it.fonoteca.sorgenti.ModoRadio
+import it.fonoteca.ui.libreria.OrdineLibreria
 import it.fonoteca.ui.tema.Fascia
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
@@ -133,6 +134,14 @@ class Preferenze(
     private val kSoloWifi = booleanPreferencesKey("scaricamenti_solo_wifi")
     val soloWifi: Flow<Boolean> = ds.data.map { p -> p[kSoloWifi] ?: false }
     suspend fun salvaSoloWifi(v: Boolean) { ds.edit { p -> p[kSoloWifi] = v } }
+
+    /**
+     * L'ordine della Libreria (Recenti, Titolo, Artista: vale per preferiti, album e playlist), chiesto da Claudio il
+     * 10/12 perché ripartiva sempre da Recenti. Di ogni dispositivo: non è un gruppo allineato.
+     */
+    private val kOrdineLibreria = stringPreferencesKey("libreria_ordine")
+    val ordineLibreria: Flow<OrdineLibreria> = ds.data.map { p -> p[kOrdineLibreria].enumO(OrdineLibreria.RECENTI) }
+    suspend fun salvaOrdineLibreria(o: OrdineLibreria) { ds.edit { p -> p[kOrdineLibreria] = o.name } }
 
     private val kModoRadio = stringPreferencesKey("coda_modo_radio")
     val modoRadio: Flow<ModoRadio> = ds.data.map { p -> p[kModoRadio].enumO(ModoRadio.GENERE) }

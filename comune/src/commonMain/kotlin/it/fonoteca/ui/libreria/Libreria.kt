@@ -75,10 +75,19 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
     var filtro by rememberSaveable { mutableStateOf(FiltroPlaylist.TUTTE) }
     var nuova by remember { mutableStateOf(false) }
     var testo by rememberSaveable { mutableStateOf("") }
-    var ordine by rememberSaveable { mutableStateOf(OrdineLibreria.RECENTI) }
-    val preferiti by app.db.preferiti().brani().collectAsState(initial = emptyList())
-    val albumPreferiti by app.db.preferiti().albumPreferiti().collectAsState(initial = emptyList())
-    val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
+    // L'ordine resta nelle preferenze del dispositivo (R1). Preferiti, album preferiti, playlist e ordine partono da null
+    // e le liste si mostrano solo quando sono arrivati: tornando alla Libreria (dalla Coda, dal player, da una pagina) una
+    // lista vuota per un fotogramma faceva perdere il punto di scorrimento salvato, e un ordine che arriva dopo la
+    // spostava.
+    val ordineSalvato by remember(app) { app.preferenze.ordineLibreria }.collectAsState(initial = null)
+    val ordine = ordineSalvato ?: OrdineLibreria.RECENTI
+    val preferitiLetti by app.db.preferiti().brani().collectAsState(initial = null)
+    val albumPreferitiLetti by app.db.preferiti().albumPreferiti().collectAsState(initial = null)
+    val playlistLette by app.db.playlistViste().tutte().collectAsState(initial = null)
+    val preferiti = preferitiLetti.orEmpty()
+    val albumPreferiti = albumPreferitiLetti.orEmpty()
+    val playlist = playlistLette.orEmpty()
+    val pronte = ordineSalvato != null && preferitiLetti != null && albumPreferitiLetti != null && playlistLette != null
     val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val albumScaricati = remember(archiviati) { albumDaArchivio(archiviati.filter { it.file != null }) }
     val inAttesa by app.db.catalogo().quantiInAttesa().collectAsState(initial = 0)
@@ -91,7 +100,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
         // Dove gli scaricamenti non ci sono (il PC) la linguetta Album scaricati non compare; sul telefono c'è sempre.
         val sezioni = remember(app) { if (app.scaricamenti != null) SezioneLibreria.entries else SezioneLibreria.entries - SezioneLibreria.ALBUM_SCARICATI }
         SelettoreSezioni(sezioni, sezione, { it.nome }) { sezione = it }
-        CercaEOrdina(testo, { testo = it }, ordine) { ordine = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size] }
+        CercaEOrdina(testo, { testo = it }, ordine) {
+            val prossimo = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size]
+            ambito.launch { app.preferenze.salvaOrdineLibreria(prossimo) }
+        }
+        if (!pronte) return@Column
         // Ricerca e ordinamento valgono per la sezione aperta (preferiti, album, playlist).
         val preferitiVisti = remember(preferiti, testo, ordine) {
             preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }.let { l ->
@@ -352,21 +365,31 @@ fun PaginaPlaylistLocale(id: Long) {
     val tabella = LocalMisureElenco.current.tabella
     val conAlbum = LocalMisureElenco.current.colonnaAlbum
     val pl by app.db.playlistViste().playlist(id).collectAsState(initial = null)
-    val entita by app.db.playlistViste().brani(id).collectAsState(initial = emptyList())
-    var lista by remember(entita) { mutableStateOf(entita) }
+    // Null finché il database non risponde: la pagina si mostra solo con i brani, così tornandoci il punto di
+    // scorrimento salvato non si perde su una lista vuota.
+    val entitaLette by app.db.playlistViste().brani(id).collectAsState(initial = null)
+    val entita = entitaLette.orEmpty()
+    // L'ordine del trascinamento (null: quello del database) in uno stato che non si ricrea quando arrivano i brani
+    // riordinati: la maniglia tiene le lambda della composizione in cui il gesto è nato, e con `remember(entita)` dal
+    // secondo trascinamento salvava l'ordine vecchio (come nella Coda, R1).
+    var ordine by remember { mutableStateOf<List<BranoEntita>?>(null) }
+    val entitaVive by rememberUpdatedState(entita)
+    val lista = ordine ?: entita
+    LaunchedEffect(entita) { ordine = null }
     var rinomina by remember { mutableStateOf(false) }
     var conferma by remember { mutableStateOf(false) }
     val statoLista = rememberLazyListState()
     val riordino = rememberReorderableLazyListState(statoLista) { da, a ->
         // Le prime due righe sono intestazione e comandi: gli indici dei brani partono da 2.
+        val attuale = ordine ?: entitaVive
         val i = da.index - 2; val j = a.index - 2
-        if (i in lista.indices && j in lista.indices) lista = lista.toMutableList().apply { add(j, removeAt(i)) }
+        if (i in attuale.indices && j in attuale.indices) ordine = attuale.toMutableList().apply { add(j, removeAt(i)) }
     }
     // L'immagine si cambia solo nelle playlist proprie e dove c'è un selettore di foto (il telefono, non il PC).
     val sceltaImmagine = LocalPartiPiattaforma.current.sceltaImmagine
     val apriGalleria = sceltaImmagine?.invoke { jpeg -> app.libreria.cambiaImmagine(id, jpeg) }
     var finestraImmagine by remember { mutableStateOf(false) }
-    val p = pl ?: return
+    val p = pl?.takeIf { entitaLette != null } ?: return
     if (finestraImmagine && apriGalleria != null) FinestraImmaginePlaylist(ImmaginiPlaylist.sceltaAMano(p.copertina), scegli = apriGalleria,
         automatica = { app.libreria.immagineAutomatica(id) }, chiudi = { finestraImmagine = false })
     if (rinomina) FinestraNome("Rinomina playlist", p.nome, "Salva") { n -> rinomina = false; if (n != null) app.libreria.rinomina(id, n) }
@@ -420,7 +443,7 @@ fun PaginaPlaylistLocale(id: Long) {
                     TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
                         app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)
                     }
-                    Box(Modifier.size(44.dp).draggableHandle(onDragStopped = { app.libreria.riordina(id, lista.map { it.chiave }) }),
+                    Box(Modifier.size(44.dp).draggableHandle(onDragStopped = { ordine?.let { o -> app.libreria.riordina(id, o.map { it.chiave }) } }),
                         contentAlignment = Alignment.Center) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
                 }
             }

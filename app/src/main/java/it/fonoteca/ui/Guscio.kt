@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,18 @@ fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
         }
     }
 
+    // Le schede e le pagine tengono il loro stato salvabile (sezione, ordine, punto di scorrimento) anche quando escono
+    // dalla composizione: aprendo la Coda o il player, o un'altra pagina, e tornando si ritrova la lista dov'era (R1,
+    // richiesta di Claudio del 10/12). Lo stato delle pagine chiuse si butta: riaperte ripartono da capo.
+    val custode = rememberSaveableStateHolder()
+    val pagineVive = nav.pila.mapIndexed { i, d -> VistaScheda(nav.scheda, d, i).chiave }
+    val pagineNote = remember { mutableSetOf<String>() }
+    LaunchedEffect(pagineVive) {
+        (pagineNote - pagineVive.toSet()).forEach(custode::removeState)
+        pagineNote.clear()
+        pagineNote += pagineVive
+    }
+
     CompositionLocalProvider(LocalNavigazione provides nav.navigazione) { OspiteAzioniBrano {
     Box(Modifier.fillMaxSize().background(tema.colori.fondo)) {
         SfondoTema(tema, Modifier.matchParentSize())
@@ -99,13 +112,15 @@ fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
                 Pagina.TIMER -> it.fonoteca.ui.player.SchermataTimer(chiudi = { nav.pagina = Pagina.PLAYER })
                 Pagina.NESSUNA -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     AnimatedContent(
-                        targetState = nav.scheda to nav.destinazione, modifier = Modifier.weight(1f),
+                        targetState = VistaScheda(nav.scheda, nav.destinazione, nav.pila.lastIndex), modifier = Modifier.weight(1f),
                         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "scheda",
-                    ) { (s, d) ->
-                        if (d != null) PaginaDestinazione(d) else when (s) {
-                            Scheda.HOME -> SchermataHome(apriAspetto)
-                            Scheda.CERCA -> SchermataCerca(apriAspetto)
-                            Scheda.LIBRERIA -> SchermataLibreria(apriAspetto)
+                    ) { v ->
+                        custode.SaveableStateProvider(v.chiave) {
+                            if (v.destinazione != null) PaginaDestinazione(v.destinazione) else when (v.scheda) {
+                                Scheda.HOME -> SchermataHome(apriAspetto)
+                                Scheda.CERCA -> SchermataCerca(apriAspetto)
+                                Scheda.LIBRERIA -> SchermataLibreria(apriAspetto)
+                            }
                         }
                     }
                     if (!tastieraAperta) {
@@ -117,6 +132,14 @@ fun Guscio(apriTelefonoPc: MutableStateFlow<Boolean>? = null) {
         }
     }
     } }
+}
+
+/**
+ * Ciò che si vede sopra le schede: la scheda, o la pagina in cima alla pila con la sua posizione. La [chiave] dello stato
+ * salvato è un testo perché finisce nel Bundle dell'attività (Destinazione non ci entra).
+ */
+private data class VistaScheda(val scheda: Scheda, val destinazione: Destinazione?, val indice: Int) {
+    val chiave: String get() = if (destinazione == null) "scheda ${scheda.name}" else "pagina ${scheda.name} $indice ${destinazione.hashCode()}"
 }
 
 /**

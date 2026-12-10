@@ -103,6 +103,7 @@ class ServizioFonoteca : MediaLibraryService() {
         return ignora
     }
 
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     override fun onCreate() {
         super.onCreate()
         Rete.inizializza()
@@ -151,6 +152,10 @@ class ServizioFonoteca : MediaLibraryService() {
             }
         }
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notifica) })
+        // In pausa il servizio resta in primo piano solo per poco, non i 10 minuti predefiniti di Media3: finché è in
+        // primo piano la notifica non si può togliere (R1). Il margine copre le fermate di un attimo (scambio dei
+        // lettori, nuovo tentativo dopo un errore), che altrimenti rimetterebbero in primo piano il servizio dallo sfondo.
+        setForegroundServiceTimeoutMs(PRIMO_PIANO_IN_PAUSA_MS)
     }
 
     /** L'ultimo "suona" detto all'allineamento: si dice solo quando cambia. */
@@ -645,10 +650,19 @@ class ServizioFonoteca : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = sessione
 
-    /** Se l'utente chiude l'app dalle recenti mentre è in pausa, il servizio si ferma; se suona, continua. */
+    /**
+     * L'app chiusa dalle recenti: se suona, la musica continua con la sua notifica; in pausa o ferma il servizio si chiude
+     * e la notifica sparisce (R1, prove di Claudio del 10/12). Un servizio di Media3 non si ferma finché un controller è
+     * collegato (documentazione di MediaSessionService.onTaskRemoved), e quello dell'app resta collegato anche senza
+     * attività: prima lo si stacca (salva la posizione; alla riapertura si ricollega e ritrova la coda), poi
+     * pauseAllPlayersAndStopSelf toglie il primo piano e chiude il servizio.
+     */
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = sessione?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        if (p != null && p.playWhenReady && p.mediaItemCount > 0) return
+        (application as it.fonoteca.FonotecaApp).riproduzione.stacca()
+        pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
@@ -666,5 +680,7 @@ class ServizioFonoteca : MediaLibraryService() {
         const val ANTICIPO_MS = 10_000L
         /** Margine caricato del brano in ascolto prima di precaricare il successivo. */
         const val MARGINE_PRIMA_DI_PRECARICARE_MS = 20_000L
+        /** Quanto resta in primo piano (notifica fissa) il servizio dopo una pausa, una fine o un errore. */
+        const val PRIMO_PIANO_IN_PAUSA_MS = 3_000L
     }
 }

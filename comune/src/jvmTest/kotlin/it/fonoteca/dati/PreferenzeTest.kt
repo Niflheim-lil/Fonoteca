@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import it.fonoteca.sorgenti.ModoRadio
+import it.fonoteca.ui.libreria.OrdineLibreria
 import it.fonoteca.ui.tema.Fascia
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.ImpostazioniAspetto
@@ -132,6 +133,22 @@ class PreferenzeTest {
         assertEquals(0 to 0L, preferenze.posizioneCoda())
         assertEquals(0L, preferenze.ascoltiSpotifyFinoA())
         assertEquals(0L, preferenze.contaApertura())
+    }
+
+    /** L'ordine della Libreria (R1): si rilegge alla riapertura, Recenti se manca o se il nome è sconosciuto. */
+    @Test fun lOrdineDellaLibreriaResta() = runTest {
+        assertEquals(OrdineLibreria.RECENTI, Preferenze(archivioPreferenzePc(file("nuovo.preferences_pb"))).ordineLibreria.first())
+
+        val sconosciuto = file("sconosciuto.preferences_pb")
+        scrivi(sconosciuto) { p -> p[stringPreferencesKey("libreria_ordine")] = "DURATA" }
+        assertEquals(OrdineLibreria.RECENTI, Preferenze(archivioPreferenzePc(sconosciuto)).ordineLibreria.first())
+
+        val salvato = file()
+        scrivi(salvato) { p -> p[stringPreferencesKey("libreria_ordine")] = "ARTISTA" }
+        val preferenze = Preferenze(archivioPreferenzePc(salvato))
+        assertEquals(OrdineLibreria.ARTISTA, preferenze.ordineLibreria.first())
+        preferenze.salvaOrdineLibreria(OrdineLibreria.TITOLO)
+        assertEquals(OrdineLibreria.TITOLO, preferenze.ordineLibreria.first())
     }
 
     @Test fun contaAperturaRestituisceLeAperturePrecedenti() = runTest {

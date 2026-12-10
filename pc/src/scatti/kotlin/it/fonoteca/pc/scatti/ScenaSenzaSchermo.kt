@@ -180,12 +180,12 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
 
     /**
      * Trascina col tasto sinistro dal centro di [da] fino a [a], in [passi] movimenti; con [lascia] falso il mouse resta
-     * premuto (le foto del trascinamento in corso).
+     * premuto (le foto del trascinamento in corso). Con [premi] falso continua un trascinamento lasciato premuto.
      */
     @OptIn(ExperimentalComposeUiApi::class)
-    fun trascina(da: Offset, a: Offset, passi: Int = 8, lascia: Boolean = true) {
+    fun trascina(da: Offset, a: Offset, passi: Int = 8, lascia: Boolean = true, premi: Boolean = true) {
         val premuto = PointerButtons(isPrimaryPressed = true)
-        suSwing {
+        if (premi) suSwing {
             scena.sendPointerEvent(PointerEventType.Move, da)
             scena.sendPointerEvent(PointerEventType.Press, da, buttons = premuto, button = PointerButton.Primary)
         }

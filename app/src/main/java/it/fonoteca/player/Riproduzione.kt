@@ -74,7 +74,7 @@ class Riproduzione(
             if (c.mediaItemCount == 0) ripristinaCoda(c)
             inAttesa.forEach { it(c) }; inAttesa.clear()
             // La posizione cambia di continuo: la si legge 4 volte al secondo solo mentre suona; ogni 10 s la si salva.
-            ambito.launch(Dispatchers.Main) {
+            giroPosizione = ambito.launch(Dispatchers.Main) {
                 var n = 0
                 while (isActive) {
                     if (c.isPlaying) {
@@ -85,6 +85,21 @@ class Riproduzione(
                 }
             }
         }, ContextCompat.getMainExecutor(context))   // context.mainExecutor esiste solo da Android 9: su Android 8 l'app non si apriva
+    }
+
+    private var giroPosizione: Job? = null
+
+    /**
+     * Stacca il controller dal servizio, che lo chiede quando l'app viene chiusa dalle recenti senza musica (R1): finché
+     * resta collegato il servizio non si chiude e la notifica non sparisce. Prima salva la posizione; la riapertura
+     * (o il primo comando) si ricollega e, se il servizio è ripartito da zero, ritrova la coda salvata.
+     */
+    fun stacca() {
+        val c = controller ?: return
+        salvaPosizione(c)
+        giroPosizione?.cancel(); giroPosizione = null
+        controller = null
+        c.release()
     }
 
     private fun conController(azione: (MediaController) -> Unit) {
