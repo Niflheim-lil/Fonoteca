@@ -51,6 +51,8 @@ class BrowserDiAccessoTest {
     /** Arrivati alla pagina di Google, ma senza accesso: i cookie di Google della pagina, niente chiave. */
     private val soloGoogle = listOf(CookieFinto("NID", "$SEGRETO-nid", dominio = ".google.com"), CookieFinto("__Host-GAPS", "$SEGRETO-g", dominio = "accounts.google.com"))
     private val soloYouTube = listOf(CookieFinto("YSC", "$SEGRETO-ysc"), CookieFinto("VISITOR_INFO1_LIVE", "$SEGRETO-v"))
+    /** Entrati nell'account Google (SID), ma senza la chiave di YouTube Music. */
+    private val accessoGoogle = soloGoogle + CookieFinto("SID", "$SEGRETO-sid", dominio = ".google.com")
 
     private fun browser(
         cartella: File,
@@ -58,8 +60,10 @@ class BrowserDiAccessoTest {
         tettoMs: Long = 20_000,
         aperti: MutableList<String> = mutableListOf(),
         chiusi: MutableList<String> = mutableListOf(),
+        graziaMs: Long = 2_000,
+        chiudiChiUsa: (File) -> Unit = {},
     ) = BrowserDiAccesso(cartella, trova = { edge }, avvia = avvia, diario = { diario += it }, intervalloMs = 20, tettoMs = tettoMs,
-        attesaPortaMs = 2_000, aperto = { aperti += it.nome }, chiuso = { chiusi += it.nome })
+        attesaPortaMs = 2_000, aperto = { aperti += it.nome }, chiuso = { chiusi += it.nome }, graziaMs = graziaMs, chiudiChiUsa = chiudiChiUsa)
 
     private fun nessunSegreto(testi: List<String>) = testi.forEach { assertFalse("valore di un cookie in: $it", SEGRETO in it) }
 
@@ -138,9 +142,10 @@ class BrowserDiAccessoTest {
     }
 
     @Test
-    fun `chiusa prima di accedere - nessun cookie di Google`() = runBlocking {
+    fun `chiusa prima di accedere - nessun cookie di accesso a Google`() = runBlocking {
         val cartella = cartelle.newFolder("accesso")
-        for (cookie in listOf(emptyList(), soloYouTube)) {
+        // soloGoogle: la pagina di accesso mette NID e altri già al primo caricamento, prima di qualunque accesso.
+        for (cookie in listOf(emptyList(), soloYouTube, soloGoogle + soloYouTube)) {
             FintoDevTools(listOf(Passo("about:blank", cookie))).use { finto ->
                 assertEquals(EsitoAccesso.FinestraChiusa, browser(cartella, finto.avvio(ProcessoFinto(chiusoDopo = 1))).accedi())
                 assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
@@ -151,7 +156,7 @@ class BrowserDiAccessoTest {
     @Test
     fun `cookie di Google ma senza chiave - si passa alla finestra di Brotify`() = runBlocking {
         val cartella = cartelle.newFolder("accesso")
-        FintoDevTools(listOf(Passo("about:blank", soloGoogle + soloYouTube))).use { finto ->
+        FintoDevTools(listOf(Passo("about:blank", accessoGoogle + soloYouTube))).use { finto ->
             assertEquals(EsitoAccesso.Rifiutato(pagina = false), browser(cartella, finto.avvio(ProcessoFinto(chiusoDopo = 1))).accedi())
             assertEquals("nessuna chiave di YouTube Music in Edge", diario.last())
             nessunSegreto(diario)
@@ -211,15 +216,51 @@ class BrowserDiAccessoTest {
     }
 
     @Test
-    fun `tetto di tempo nel primo tempo - il browser si chiude da solo`() = runBlocking {
+    fun `tetto di tempo nel primo tempo - il browser si chiude e si prova lo stesso a leggere`() = runBlocking {
         assertEquals(10 * 60_000L, TETTO_ACCESSO_MS)
         val cartella = cartelle.newFolder("accesso")
+        // Senza chiave sul disco: resta il tempo scaduto.
         val accesso = ProcessoFinto()
-        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
-            assertEquals(EsitoAccesso.TempoScaduto, browser(cartella, finto.avvio(accesso), tettoMs = 300).accedi())
+        val forzati = mutableListOf<File>()
+        FintoDevTools(listOf(Passo("about:blank", soloGoogle))).use { finto ->
+            assertEquals(EsitoAccesso.TempoScaduto, browser(cartella, finto.avvio(accesso), tettoMs = 300, chiudiChiUsa = { forzati += it }).accedi())
             assertTrue(accesso.chiuso)
-            assertTrue("nessuna lettura", finto.metodi.isEmpty())
-            assertEquals("tempo scaduto senza chiave: chiudo", diario.last())
+            assertEquals("chiude anche chi tiene il profilo", 1, forzati.size)
+            assertTrue(diario.contains("tempo scaduto: chiudo Edge e provo a leggere la chiave"))
+            assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
+        }
+        // Con la chiave già sul disco (Edge scrive i cookie ogni 30 s circa): la chiave vale.
+        diario.clear()
+        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
+            assertTrue(browser(cartella, finto.avvio(ProcessoFinto()), tettoMs = 300).accedi() is EsitoAccesso.ChiaveArrivata)
+            assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
+            nessunSegreto(diario)
+        }
+    }
+
+    @Test
+    fun `Edge rimasto acceso in sottofondo - dopo la grazia si chiude a forza e si legge la chiave`() = runBlocking {
+        val cartella = cartelle.newFolder("accesso")
+        val forzati = mutableListOf<File>()
+        var blocco: RandomAccessFile? = null
+        // Il browser avviato esce subito, ma "un altro processo" tiene il lockfile del profilo finché non lo si chiude.
+        val avvioFinto: (FintoDevTools) -> (List<String>) -> ProcessoBrowser = { finto ->
+            val base = finto.avvio(ProcessoFinto(chiusoDopo = 1))
+            val avvia: (List<String>) -> ProcessoBrowser = { comando ->
+                val p = base(comando)
+                if (comando.none { it.startsWith("--remote-debugging-port") }) {
+                    val profilo = File(comando.first { it.startsWith("--user-data-dir=") }.substringAfter('='))
+                    blocco = RandomAccessFile(File(profilo, "lockfile"), "rw")
+                }
+                p
+            }
+            avvia
+        }
+        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
+            val esito = browser(cartella, avvioFinto(finto), graziaMs = 300, chiudiChiUsa = { forzati += it; blocco?.close(); blocco = null }).accedi()
+            assertTrue(esito is EsitoAccesso.ChiaveArrivata)
+            assertEquals(1, forzati.size)
+            assertTrue(diario.contains("Edge è rimasto acceso in sottofondo: lo chiudo"))
             assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
         }
     }
@@ -293,7 +334,8 @@ class BrowserDiAccessoTest {
         assertEquals(EsitoAccesso.Rifiutato(true), esitoDopoLaChiusura(listOf(nid), vuota, rifiuto = true))
         assertEquals(EsitoAccesso.Rifiutato(true), esitoDopoLaChiusura(emptyList(), listOf(PaginaAperta("T", RIFIUTO)), rifiuto = false))
         assertEquals(EsitoAccesso.FinestraChiusa, esitoDopoLaChiusura(listOf(c("YSC", ".youtube.com")), vuota, rifiuto = false))
-        assertEquals(EsitoAccesso.Rifiutato(false), esitoDopoLaChiusura(listOf(c("__Host-GAPS", "accounts.google.com")), vuota, rifiuto = false))
+        assertEquals(EsitoAccesso.FinestraChiusa, esitoDopoLaChiusura(listOf(c("__Host-GAPS", "accounts.google.com"), nid), vuota, rifiuto = false))
+        assertEquals(EsitoAccesso.Rifiutato(false), esitoDopoLaChiusura(listOf(c("SID", ".google.com")), vuota, rifiuto = false))
         assertEquals(EsitoAccesso.FinestraChiusa, esitoDopoLaChiusura(listOf(c("X", ".notgoogle.com")), vuota, rifiuto = false))
         // La prova vera del meccanismo: un altro host e un'altra regola della chiave.
         assertTrue(esitoDopoLaChiusura(listOf(c("PROVA", "127.0.0.1")), vuota, false, "127.0.0.1") { it == "PROVA=v" } is EsitoAccesso.ChiaveArrivata)

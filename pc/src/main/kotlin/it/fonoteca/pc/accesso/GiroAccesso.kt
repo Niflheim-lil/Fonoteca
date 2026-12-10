@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -162,6 +164,8 @@ class GiroAccesso(
             }
         }
         var esito = (if (strada == Strada.A) stradaA else stradaB).accedi(::tappa, momento)
+        // Annulla o Indietro durante le chiusure finali (che non si interrompono): l'esito arrivato dopo non conta.
+        currentCoroutineContext().ensureActive()
         if (strada == Strada.A && esito.allaFinestraB) {
             tappa("provo la finestra di accesso di ${Marchio.NOME}")
             usata = Strada.B
@@ -170,6 +174,7 @@ class GiroAccesso(
             val nota = (esito as? EsitoAccesso.Rifiutato)?.let { if (it.pagina) TestiAccessoPc.rifiutatoA(dove) else TestiAccessoPc.senzaChiaveA(dove) }
             _fase.value = FaseAccesso.InAttesa(null, nota = nota)
             esito = stradaB.accedi(::tappa, momento)
+            currentCoroutineContext().ensureActive()
         }
         when (esito) {
             is EsitoAccesso.ChiaveArrivata -> verifica(esito.cookie, usata)

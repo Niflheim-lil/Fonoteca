@@ -145,8 +145,27 @@ fun rifiutoNelProfilo(profilo: File): String? {
     }
 }
 
-/** Un cookie di Google (google.com o un suo sottodominio): l'utente è almeno arrivato alla pagina di accesso. */
-private fun cookieDiGoogle(c: CookieDevTools): Boolean = c.dominio.lowercase().trimStart('.').let { it == "google.com" || it.endsWith(".google.com") }
+/** I cookie che Google mette solo ad accesso fatto (la pagina di accesso da sola mette NID e altri, non questi). */
+private val COOKIE_ACCESSO_GOOGLE = setOf("SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID", "__Secure-1PAPISID", "__Secure-3PAPISID")
+
+/** Un cookie di accesso fatto a Google (google.com o un suo sottodominio): l'utente è entrato nel suo account. */
+private fun cookieDiGoogle(c: CookieDevTools): Boolean = c.nome in COOKIE_ACCESSO_GOOGLE &&
+    c.dominio.lowercase().trimStart('.').let { it == "google.com" || it.endsWith(".google.com") }
+
+/**
+ * Chiude a forza ogni msedge.exe o chrome.exe che usa [profilo] (nella riga di comando): il browser rimasto acceso in
+ * sottofondo dopo la chiusura della finestra, che non discende dal processo avviato da Brotify. Solo quel profilo.
+ */
+fun chiudiProcessiDelProfilo(profilo: File) {
+    val percorso = profilo.path.replace("'", "''")
+    val comando = "Get-CimInstance Win32_Process | Where-Object { \$_.Name -in 'msedge.exe','chrome.exe' -and " +
+        "\$_.CommandLine -and \$_.CommandLine.Contains('$percorso') } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    runCatching {
+        val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", comando)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        if (!p.waitFor(20, TimeUnit.SECONDS)) p.destroyForcibly()
+    }
+}
 
 /**
  * Com'è finito l'accesso a browser chiuso, dai [cookie] e dalle [pagine] riletti nel profilo: la chiave con la regola
@@ -197,6 +216,8 @@ class BrowserDiAccesso(
     private val comandoAccesso: (File, File) -> List<String> = { eseguibile, profilo -> Companion.comandoAccesso(eseguibile, profilo) },
     private val host: String = HOST_MUSIC,
     private val valida: (String?) -> Boolean = AccountYtm::valido,
+    private val graziaMs: Long = GRAZIA_PROFILO_MS,
+    private val chiudiChiUsa: (File) -> Unit = ::chiudiProcessiDelProfilo,
 ) {
     /** Il browser usato dall'ultimo [accedi] (per il resoconto). */
     @Volatile var browser: BrowserTrovato? = null
@@ -208,9 +229,13 @@ class BrowserDiAccesso(
         browser = trovato
         val profilo = nuovoProfilo(cartella)
         try {
-            primoTempo(trovato, profilo)?.let { return it }
+            val primo = primoTempo(trovato, profilo)
+            if (primo != null && primo != EsitoAccesso.TempoScaduto) return primo
             chiuso(trovato)
-            return secondoTempo(trovato, profilo)
+            val esito = secondoTempo(trovato, profilo)
+            // Tempo scaduto: la chiave poteva essere già sul disco (Edge scrive i cookie ogni 30 s circa); se non c'è,
+            // resta il tempo scaduto di sempre.
+            return if (primo == EsitoAccesso.TempoScaduto && esito !is EsitoAccesso.ChiaveArrivata) primo else esito
         } finally {
             withContext(NonCancellable) {
                 if (!cancellaConTentativi(profilo)) diario("profilo temporaneo non cancellato: si riprova al prossimo avvio")
@@ -218,7 +243,10 @@ class BrowserDiAccesso(
         }
     }
 
-    /** Il browser normale per l'accesso, fino a quando l'utente lo chiude: null se chiuso, l'esito se finisce qui. */
+    /**
+     * Il browser normale per l'accesso, fino a quando l'utente lo chiude: null se chiuso, [EsitoAccesso.TempoScaduto]
+     * al tetto (il browser si chiude e si prova lo stesso a leggere la chiave), un altro esito se finisce qui.
+     */
     private suspend fun primoTempo(trovato: BrowserTrovato, profilo: File): EsitoAccesso? {
         diario("apro l'accesso di Google con ${trovato.nome}")
         val processo = try {
@@ -226,18 +254,37 @@ class BrowserDiAccesso(
         } catch (e: IOException) {
             return EsitoAccesso.NonParte("${trovato.nome} non parte").also { diario(it.motivo) }
         }
+        var chiusoAMano = false
         try {
             currentCoroutineContext().ensureActive()
             aperto(trovato)
             val uscito = withTimeoutOrNull(tettoMs) {
-                while (withContext(Dispatchers.IO) { processo.conFigli || profiloInUso(profilo) }) delay(intervalloMs)
+                while (withContext(Dispatchers.IO) { processo.conFigli }) delay(intervalloMs)
+                // Il browser avviato è uscito. Se un altro processo tiene ancora il profilo (Edge rimasto acceso in
+                // sottofondo) ha [graziaMs] per uscire, poi si chiude a forza: mai dieci minuti di attesa per niente.
+                val libero = withTimeoutOrNull(graziaMs) {
+                    while (withContext(Dispatchers.IO) { profiloInUso(profilo) }) delay(intervalloMs)
+                }
+                if (libero == null) {
+                    diario("${trovato.nome} è rimasto acceso in sottofondo: lo chiudo")
+                    withContext(NonCancellable + Dispatchers.IO) { chiudiChiUsa(profilo) }
+                }
             }
-            if (uscito == null) return EsitoAccesso.TempoScaduto.also { diario("tempo scaduto senza chiave: chiudo") }
+            if (uscito == null) return EsitoAccesso.TempoScaduto.also { diario("tempo scaduto: chiudo ${trovato.nome} e provo a leggere la chiave") }
+            chiusoAMano = true
             diario("finestra di ${trovato.nome} chiusa")
             return null
         } finally {
-            // Annulla, Indietro o il tetto: la finestra si chiude a forza (dopo la chiusura a mano non c'è più niente).
-            withContext(NonCancellable + Dispatchers.IO) { processo.chiudi(0) }
+            // Annulla, Indietro o il tetto: la finestra si chiude a forza, con chi tiene ancora il profilo (dopo la
+            // chiusura a mano non c'è più niente).
+            withContext(NonCancellable + Dispatchers.IO) {
+                processo.chiudi(0)
+                if (!chiusoAMano) {
+                    chiudiChiUsa(profilo)
+                    // Il lockfile si libera qualche istante dopo la chiusura a forza: il secondo tempo deve trovarlo libero.
+                    repeat(25) { if (profiloInUso(profilo)) Thread.sleep(200) }
+                }
+            }
         }
     }
 

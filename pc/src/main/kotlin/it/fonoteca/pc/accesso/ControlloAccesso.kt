@@ -70,6 +70,9 @@ val HOST_MUSIC: String = URI(AccountYtm.ORIGINE).host
 const val INTERVALLO_CONTROLLO_MS = 1_500L
 const val TETTO_ACCESSO_MS = 10 * 60_000L
 
+/** Dopo l'uscita del browser avviato, quanto può ancora restare occupato il profilo prima di chiudere chi lo tiene. */
+const val GRAZIA_PROFILO_MS = 30_000L
+
 /**
  * Il controllo dell'accesso su una finestra già aperta e comandata con la porta DevTools (la finestra WebView2 della
  * strada B; la strada A dall'ACC non comanda più il browser mentre si accede): ogni [intervalloMs] l'indirizzo della
