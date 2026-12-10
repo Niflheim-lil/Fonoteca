@@ -33,6 +33,7 @@ import it.fonoteca.ui.Testata
 import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.elementiInColonne
 import it.fonoteca.ui.manoDelPc
+import it.fonoteca.ui.cartaDelPc
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.FilaAlbum
 import it.fonoteca.ui.pagine.LocalNavigazione
@@ -49,6 +50,10 @@ import kotlinx.coroutines.launch
  * resta quella di sempre.
  */
 internal interface AggiunteHome {
+    /** Il saluto grande in cima, al posto della testata "Home" e del saluto piccolo del telefono. */
+    @Composable
+    fun Saluto(saluto: String, apriAspetto: () -> Unit)
+
     /** Sotto il saluto. [vuota]: nessun ascolto ancora (il primo avvio). */
     fun LazyListScope.inCima(vuota: Boolean)
 
@@ -90,9 +95,9 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     val saluto = remember { when (java.time.LocalTime.now().hour) { in 5..12 -> "Buongiorno"; in 13..17 -> "Buon pomeriggio"; in 18..22 -> "Buonasera"; else -> "Buonanotte" } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { Testata(Scheda.HOME, apriAspetto) }
+        item { if (aggiunte != null) aggiunte.Saluto(saluto, apriAspetto) else Testata(Scheda.HOME, apriAspetto) }
         item {
-            Text(saluto, style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
+            if (aggiunte == null) Text(saluto, style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
             if (c == null && aggiornando) Text("Preparo la tua Home…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
         }
         problema?.let { p -> item(key = "problema") {
@@ -208,7 +213,7 @@ internal fun Titolo(testo: String, sotto: String? = null, suonaTutto: (() -> Uni
 internal fun CartaBrano(b: Brano, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaBrano
-    Column(Modifier.width(lato).clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco).manoDelPc()) {
+    Column(Modifier.width(lato).cartaDelPc().clickable(onClickLabel = "Riproduci ${b.titolo}", onClick = alTocco).manoDelPc()) {
         Copertina(b.copertina, lato)
         Text(b.titolo, style = tema.stileTesto(13.5.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(b.artisti.joinToString(", "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -220,7 +225,7 @@ internal fun CartaBrano(b: Brano, alTocco: () -> Unit) {
 internal fun CartaRaccolta(rc: Raccolta, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val lato = LocalMisureElenco.current.cartaRaccolta
-    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
+    Column(Modifier.width(lato).cartaDelPc().clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
         Box(Modifier.size(lato).clip(tema.forme.pannello).border(1.dp, Brush.linearGradient(tema.materiale), tema.forme.pannello)) {
             Column {
                 rc.brani.take(4).chunked(2).forEach { riga -> Row { riga.forEach { Copertina(it.copertina, lato / 2, androidx.compose.ui.graphics.RectangleShape) } } }

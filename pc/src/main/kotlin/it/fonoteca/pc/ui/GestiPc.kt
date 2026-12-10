@@ -27,8 +27,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -59,6 +69,38 @@ import it.fonoteca.ui.tema.LocalAnimazioniRidotte
 import it.fonoteca.ui.tema.LocalTema
 import kotlinx.coroutines.launch
 
+/** Di quanto la carta sale e di quanto il suo fondo chiaro sborda intorno, col mouse sopra. */
+private val SOLLEVAMENTO_CARTA: Dp = 3.dp
+private val BORDO_CARTA: Dp = 6.dp
+
+/**
+ * L'evidenza di una carta (copertina con il titolo sotto) col mouse sopra (Claudio: sul PC già "troppi tasti uguali",
+ * quindi niente play in più): la carta sale di poco su un fondo appena più chiaro che sborda intorno, e un velo chiaro
+ * annulla l'ombra che il clic di Compose stende al passaggio, così la copertina si schiarisce invece di scurirsi.
+ * Va messo prima del clic, per disegnare sopra di lui. Con "Riduci animazioni" il cambio è immediato.
+ */
+private fun Modifier.evidenzaCarta(): Modifier = composed {
+    val tema = LocalTema.current
+    val passaggio = remember { MutableInteractionSource() }
+    val sopra by passaggio.collectIsHoveredAsState()
+    val ridotte = LocalAnimazioniRidotte.current
+    val v by animateFloatAsState(if (sopra) 1f else 0f, if (ridotte) snap() else tween(140))
+    val fondo = tema.colori.testo
+    val forma = tema.forme.piccola
+    hoverable(passaggio)
+        .graphicsLayer { translationY = -SOLLEVAMENTO_CARTA.toPx() * v }
+        .drawBehind {
+            if (v == 0f) return@drawBehind
+            val bordo = BORDO_CARTA.toPx()
+            val contorno = forma.createOutline(Size(size.width + 2 * bordo, size.height + 2 * bordo), layoutDirection, this)
+            translate(-bordo, -bordo) { drawOutline(contorno, fondo.copy(alpha = 0.07f * v)) }
+        }
+        .drawWithContent {
+            drawContent()
+            if (v > 0f) drawRect(Color.White.copy(alpha = 0.10f * v))
+        }
+}
+
 /** Quanto resta in vista della pagina di prima quando le frecce di una fila scorrono di una pagina. */
 private val MARGINE_FILA: Dp = 64.dp
 
@@ -80,6 +122,9 @@ class GestiPc(private val guscio: StatoGuscioPc, private val stretta: Boolean) :
 
     /** Il menu di un brano non tocca il bordo basso della finestra: un margine come intorno alle carte. */
     override val foglio: Modifier = Modifier.padding(bottom = 16.dp)
+
+    /** Le carte al passaggio del mouse: solo evidenza ([evidenzaCarta]), nessun tasto in più. */
+    override val carta: Modifier = Modifier.evidenzaCarta()
 
     @Composable
     override fun riga(brano: Brano, suona: (() -> Unit)?, menu: () -> Unit, sposta: ((Int) -> Unit)?, accodabile: Boolean): GestiRiga {

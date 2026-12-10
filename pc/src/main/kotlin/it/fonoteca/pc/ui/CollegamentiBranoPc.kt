@@ -39,11 +39,37 @@ fun collegamentiArtisti(b: Brano): List<PezzoCollegato> {
 }
 
 /**
+ * La riga sotto il titolo nel player In ascolto: gli artisti (collegati come nella barra, separati da ", ") e, dopo " · ",
+ * l'album collegato alla sua pagina. Lo stesso testo del player del telefono, carattere per carattere.
+ */
+fun pezziSottoInAscolto(b: Brano): List<PezzoCollegato> = buildList {
+    collegamentiArtisti(b).forEachIndexed { i, p ->
+        if (i > 0) add(PezzoCollegato(", ", null))
+        add(p)
+    }
+    b.album?.let { album ->
+        if (isNotEmpty()) add(PezzoCollegato(" · ", null))
+        add(PezzoCollegato(album, b.albumId?.let { Destinazione.DiAlbum(it) }))
+    }
+}
+
+/**
+ * Titolo e riga sotto del player In ascolto sul PC (vista e linguetta), con gli stili del player: il titolo porta
+ * all'album, gli artisti alle loro pagine, l'album alla sua. Senza id restano testo semplice: niente ricerche.
+ */
+@Composable
+fun TitoliInAscolto(b: Brano, stileTitolo: TextStyle, stileSotto: TextStyle, apri: (Destinazione) -> Unit) {
+    TestoCollegato(listOf(collegamentoTitolo(b)), stileTitolo, apri, maxLines = 2)
+    TestoCollegato(pezziSottoInAscolto(b), stileSotto, apri, separatore = "")
+}
+
+/**
  * Una riga di testo con i [pezzi] collegati: col mouse sopra il collegamento si sottolinea e il puntatore è la mano; un
  * clic chiama [apri]. Il resto della riga lascia passare il clic a chi sta sotto (la barra apre In ascolto).
  */
 @Composable
-fun TestoCollegato(pezzi: List<PezzoCollegato>, stile: TextStyle, apri: (Destinazione) -> Unit, modifier: Modifier = Modifier, separatore: String = ", ") {
+fun TestoCollegato(pezzi: List<PezzoCollegato>, stile: TextStyle, apri: (Destinazione) -> Unit, modifier: Modifier = Modifier, separatore: String = ", ",
+                   maxLines: Int = 1) {
     val testo: AnnotatedString = buildAnnotatedString {
         pezzi.forEachIndexed { i, p ->
             if (i > 0) append(separatore)
@@ -52,7 +78,7 @@ fun TestoCollegato(pezzi: List<PezzoCollegato>, stile: TextStyle, apri: (Destina
             else withLink(LinkAnnotation.Clickable(p.testo, STILE_COLLEGAMENTO) { apri(d) }) { append(p.testo) }
         }
     }
-    BasicText(testo, modifier, style = stile, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BasicText(testo, modifier, style = stile, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /** Il collegamento non cambia colore: solo la sottolineatura al passaggio del mouse, sobria come il resto della barra. */

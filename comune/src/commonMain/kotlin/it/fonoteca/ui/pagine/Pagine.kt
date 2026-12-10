@@ -27,12 +27,42 @@ import it.fonoteca.ui.LocalAvvisi
 import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.manoDelPc
+import it.fonoteca.ui.cartaDelPc
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
 import it.fonoteca.ui.schermate.RigaBrano
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
+
+/**
+ * La copertina della pagina aperta, per chi colora lo sfondo dietro le pagine (il PC: la luce in testa al contenuto prende
+ * il colore della copertina). Vince l'ultima pagina che la dichiara; se ne va con lei.
+ */
+@Stable
+class CopertinaInVista {
+    var indirizzo by mutableStateOf<String?>(null)
+        private set
+    private var di: Any? = null
+
+    fun mostra(chi: Any, url: String?) { di = chi; indirizzo = url }
+
+    fun togli(chi: Any) { if (di === chi) { di = null; indirizzo = null } }
+}
+
+/** Fornita dal PC intorno al contenuto; sul telefono è null e le pagine non dichiarano niente. */
+val LocalCopertinaInVista = staticCompositionLocalOf<CopertinaInVista?> { null }
+
+/** Album, artista e playlist dichiarano la loro copertina finché sono aperte (anche con l'intestazione fuori vista). */
+@Composable
+internal fun CopertinaDellaPagina(url: String?) {
+    val inVista = LocalCopertinaInVista.current ?: return
+    val chi = remember { Any() }
+    DisposableEffect(inVista, url) {
+        inVista.mostra(chi, url)
+        onDispose { inVista.togli(chi) }
+    }
+}
 
 @Composable
 private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
@@ -71,6 +101,7 @@ private fun IntestazioneGrande(copertina: String?, rotonda: Boolean, tipo: Strin
 
 @Composable
 internal fun PaginaAlbumVista(p: PaginaAlbum) {
+    CopertinaDellaPagina(p.album.copertina)
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
     val tabella = LocalMisureElenco.current.tabella
@@ -97,6 +128,7 @@ internal fun PaginaAlbumVista(p: PaginaAlbum) {
 
 @Composable
 internal fun PaginaArtistaVista(p: PaginaArtista) {
+    CopertinaDellaPagina(p.artista.copertina)
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
@@ -125,7 +157,7 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
             item {
                 FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(p.simili, key = { it.id }) { a ->
-                        Column(Modifier.width(104.dp).clickable { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }.manoDelPc(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(104.dp).cartaDelPc().clickable { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }.manoDelPc(), horizontalAlignment = Alignment.CenterHorizontally) {
                             CopertinaArtista(a.copertina, 96.dp)
                             Text(a.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         }
@@ -179,7 +211,7 @@ private fun BraniEAlbumAffiancati(p: PaginaArtista, gruppi: List<Pair<String, Li
 @Composable
 private fun CartaAlbum(a: Album, conArtista: Boolean, lato: androidx.compose.ui.unit.Dp, apri: (Album) -> Unit) {
     val tema = LocalTema.current
-    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }.manoDelPc()) {
+    Column(Modifier.width(lato).cartaDelPc().clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }.manoDelPc()) {
         Copertina(a.copertina, lato)
         Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
@@ -222,6 +254,7 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina:
     val tabella = LocalMisureElenco.current.tabella
     val conAlbum = LocalMisureElenco.current.colonnaAlbum
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
+    CopertinaDellaPagina(copertina ?: brani.first().copertina)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
         item {
