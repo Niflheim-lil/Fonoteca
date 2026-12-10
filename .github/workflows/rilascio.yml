@@ -101,7 +101,14 @@ jobs:
           FONOTECA_VERSION_NAME: ${{ steps.v.outputs.nome }}
           FONOTECA_VERSION_CODE: ${{ steps.v.outputs.codice }}
           FONOTECA_AGGIORNAMENTI_URL: https://api.github.com/repos/${{ github.repository }}/releases/latest
-        run: ./gradlew --no-daemon --stacktrace :sorgenti:test :suono:test :pc:test :comune:jvmTest :app:testDebugUnitTest :app:assembleRelease
+        # Le prove del modulo pc girano su Windows (windows-costruzione.yml, prima dell'installatore): qui su Linux no.
+        # Se cade, le righe che dicono perché escono come errore (leggibili senza scaricare il registro).
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace --console=plain :sorgenti:test :suono:test :comune:jvmTest :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle-rilascio.log" && exit 0
+          { { sed -n '/What went wrong/,/^\* Try/p' "$RUNNER_TEMP/gradle-rilascio.log"; grep -E 'FAILED|^e: |AssertionError|Exception|Error' "$RUNNER_TEMP/gradle-rilascio.log" | grep -v '^> Task' | head -25; } | head -45 | awk 'BEGIN{ORS="%0A"}{gsub(/%/,"%25");print}' | sed 's/^/::error title=Prove e APK firmato::/'; echo; } || true
+          exit 1
 
       - name: Controllo della firma
         run: |
