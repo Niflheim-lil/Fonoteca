@@ -375,7 +375,9 @@ fun PaginaPlaylistLocale(id: Long) {
     var ordine by remember { mutableStateOf<List<BranoEntita>?>(null) }
     val entitaVive by rememberUpdatedState(entita)
     val lista = ordine ?: entita
-    LaunchedEffect(entita) { ordine = null }
+    // Durante il gesto un'emissione del database (per esempio la misura del volume di un brano) non deve rimettere la riga a posto.
+    var trascinando by remember { mutableStateOf(false) }
+    LaunchedEffect(entita) { if (!trascinando) ordine = null }
     var rinomina by remember { mutableStateOf(false) }
     var conferma by remember { mutableStateOf(false) }
     val statoLista = rememberLazyListState()
@@ -443,7 +445,8 @@ fun PaginaPlaylistLocale(id: Long) {
                     TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
                         app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)
                     }
-                    Box(Modifier.size(44.dp).draggableHandle(onDragStopped = { ordine?.let { o -> app.libreria.riordina(id, o.map { it.chiave }) } }),
+                    Box(Modifier.size(44.dp).draggableHandle(onDragStarted = { trascinando = true },
+                        onDragStopped = { trascinando = false; ordine?.let { o -> app.libreria.riordina(id, o.map { it.chiave }) } }),
                         contentAlignment = Alignment.Center) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
                 }
             }

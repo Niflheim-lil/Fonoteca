@@ -673,6 +673,9 @@ class ServizioFonoteca : MediaLibraryService() {
         if (::altro.isInitialized) altro.exo.release()
         ambito.cancel()
         super.onDestroy()
+        // Chiuso dalle recenti in pausa, dopo che il primo piano è già stato lasciato, il record della notifica può
+        // restare nella tendina: la si toglie a mano (id predefinito di Media3), R1.
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID)
     }
 
     private companion object {
