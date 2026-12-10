@@ -41,6 +41,7 @@ class FonotecaApp : Application(), ServiziApp {
     override val rete by lazy { OsservatoreReteAndroid(this) }
     // Lo stesso lavoro WorkManager 'importa-spotify' di prima (WorkManager prende comunque il contesto dell'applicazione).
     override val importatoreSpotify = ImportatoreSpotify { tipo, id -> ImportaSpotify.daLink(this, tipo, id) }
+    override val braniPerPlaylist = it.fonoteca.playlist.FonteBraniInRete
     // Letta ogni volta, come prima faceva CacheTesti con ctx.filesDir.
     override val cartellaDati: java.io.File get() = filesDir
     // Con -prova e -misura nelle varianti, come prima nelle Informazioni.

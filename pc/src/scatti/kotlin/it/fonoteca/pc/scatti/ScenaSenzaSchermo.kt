@@ -13,9 +13,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -230,6 +232,15 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
             }
             assesta()
         }
+    }
+
+    /**
+     * Scrive [testo] nel primo campo di testo della scena, come se lo si battesse (l'azione di accessibilità del campo,
+     * che chiama lo stesso onValueChange della tastiera). False se non c'è nessun campo.
+     */
+    fun scriviNelCampo(testo: String): Boolean = suSwing {
+        val azione = nodi().firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.SetText)?.action } ?: return@suSwing false
+        azione(AnnotatedString(testo))
     }
 
     /** Le descrizioni delle icone in vista (i tasti a icona), per le prove. */

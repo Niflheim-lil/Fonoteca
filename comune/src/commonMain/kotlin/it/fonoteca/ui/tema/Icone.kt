@@ -46,5 +46,6 @@ object Icone {
     val togli = icona("togli", "M6 12h12")
     val archivia = icona("archivia", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
     val aggiungi = icona("aggiungi", "M12 5v14", "M5 12h14")
+    val fatto = icona("fatto", "M5 12l5 5 9-10")
     val modifica = icona("modifica", "M4 20v-4L15 5l4 4L8 20z", "M12 8l4 4")
 }

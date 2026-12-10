@@ -21,6 +21,8 @@ import it.fonoteca.pc.allineamento.ModificheDelPc
 import it.fonoteca.pc.allineamento.MotoreAllineamentoPc
 import it.fonoteca.pc.allineamento.PiattaformaPc
 import it.fonoteca.pc.importa.ImportazionePc
+import it.fonoteca.playlist.FonteBraniInRete
+import it.fonoteca.playlist.FonteBraniPlaylist
 import it.fonoteca.ui.tema.MotoreTemi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,8 @@ val VERSIONE_PC: String =
  * processo nella [cartella] dei dati (due DataStore sullo stesso file si rompono a vicenda), creati la prima volta che
  * servono. Niente scaricamenti. L'account di YouTube Music è [AccountPc] (fase 3); l'importazione da Spotify (fase 3)
  * usa il motore comune con le [ricercheImportazione] (finte solo nelle prove). [attesaChiusuraMs] è quanto [close] aspetta
- * che i lavori dei servizi si fermino prima di chiudere il database, come in [ImportazionePc].
+ * che i lavori dei servizi si fermino prima di chiudere il database, come in [ImportazionePc]. [braniPerPlaylist] cerca e
+ * consiglia nella pagina di una playlist propria (finto nelle prove e nelle foto).
  */
 class ServiziPc(
     cartella: File,
@@ -51,6 +54,7 @@ class ServiziPc(
     override val rete: OsservatoreRete = OsservatoreRetePc(),
     private val ricercheImportazione: RicercheImportazione = RicercheInRete,
     private val attesaChiusuraMs: Long = 3_000,
+    override val braniPerPlaylist: FonteBraniPlaylist = FonteBraniInRete,
 ) : ServiziApp, AutoCloseable {
     val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val cartellaDati: File = cartella

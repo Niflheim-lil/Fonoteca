@@ -26,6 +26,7 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
+import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.IntestazioneTabella
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalPartiPiattaforma
@@ -362,8 +363,6 @@ fun PaginaPlaylistLocale(id: Long) {
     val app = LocalServizi.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
-    val tabella = LocalMisureElenco.current.tabella
-    val conAlbum = LocalMisureElenco.current.colonnaAlbum
     val pl by app.db.playlistViste().playlist(id).collectAsState(initial = null)
     // Null finché il database non risponde: la pagina si mostra solo con i brani, così tornandoci il punto di
     // scorrimento salvato non si perde su una lista vuota.
@@ -391,6 +390,9 @@ fun PaginaPlaylistLocale(id: Long) {
     val sceltaImmagine = LocalPartiPiattaforma.current.sceltaImmagine
     val apriGalleria = sceltaImmagine?.invoke { jpeg -> app.libreria.cambiaImmagine(id, jpeg) }
     var finestraImmagine by remember { mutableStateOf(false) }
+    // La ricerca dei brani da aggiungere (S3): indietro (Esc sul PC) la chiude prima di uscire dalla playlist.
+    var cercando by rememberSaveable(id) { mutableStateOf(false) }
+    GestoIndietro(cercando) { cercando = false }
     val p = pl?.takeIf { entitaLette != null } ?: return
     if (finestraImmagine && apriGalleria != null) FinestraImmaginePlaylist(ImmaginiPlaylist.sceltaAMano(p.copertina), scegli = apriGalleria,
         automatica = { app.libreria.immagineAutomatica(id) }, chiudi = { finestraImmagine = false })
@@ -399,57 +401,73 @@ fun PaginaPlaylistLocale(id: Long) {
         conferma = false; if (si) { app.libreria.elimina(id); nav.indietro() }
     }
     val brani = lista.map { it.brano() }
-    LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-        item(key = "intestazione") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                val copertina = p.copertina ?: brani.firstOrNull()?.copertina
-                if (apriGalleria != null && !p.seguita) Box(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia immagine") { finestraImmagine = true }) {
-                    Copertina(copertina, 104.dp)
-                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(tema.colori.fondo2.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
-                        Icon(Icone.modifica, "Cambia immagine", Modifier.size(14.dp), tint = tema.colori.testo)
+    // Cercare e farsi consigliare brani (S3) solo nelle playlist proprie: quelle seguite vengono da fuori.
+    val propria = !p.seguita
+    val chiavi = remember(entita) { entita.mapTo(HashSet()) { it.chiave } }
+    PlaylistConRicerca(propria && cercando,
+        ricerca = { m, accanto -> PannelloAggiungiBrani(id, p.nome, chiavi, accanto, { cercando = false }, m) }) { modifier ->
+        // Lette qui: con la ricerca accanto la tabella può perdere la colonna Album.
+        val tabella = LocalMisureElenco.current.tabella
+        val conAlbum = LocalMisureElenco.current.colonnaAlbum
+        LazyColumn(modifier, state = statoLista, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            item(key = "intestazione") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                    val copertina = p.copertina ?: brani.firstOrNull()?.copertina
+                    if (apriGalleria != null && !p.seguita) Box(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia immagine") { finestraImmagine = true }) {
+                        Copertina(copertina, 104.dp)
+                        Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(tema.colori.fondo2.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                            Icon(Icone.modifica, "Cambia immagine", Modifier.size(14.dp), tint = tema.colori.testo)
+                        }
+                    } else Copertina(copertina, 104.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (p.seguita) "PLAYLIST SEGUITA" else "LA TUA PLAYLIST", style = tema.stileEtichetta(10.sp, tema.colori.accento))
+                        Text(p.nome, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(conNumero(brani.size, "brano", "brani"), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                     }
-                } else Copertina(copertina, 104.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (p.seguita) "PLAYLIST SEGUITA" else "LA TUA PLAYLIST", style = tema.stileEtichetta(10.sp, tema.colori.accento))
-                    Text(p.nome, style = tema.stileTitolo(22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(conNumero(brani.size, "brano", "brani"), style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
-                }
-                if (brani.isNotEmpty()) TastoPlay(false, 52.dp) { r?.suona(brani, 0) }
-            }
-        }
-        item(key = "comandi") {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
-                    it.fonoteca.ui.pagine.PulsanteScarica(brani)
-                    AzioneTesto("Rinomina") { rinomina = true }
-                    AzioneTesto("Elimina") { conferma = true }
-                }
-                // Nello stesso elemento dei comandi: gli indici dei brani, che il riordino conta, non cambiano. Dopo il menu ⋯
-                // della riga hanno posto i tasti Togli (48 dp) e Trascina (44 dp).
-                if (tabella && brani.isNotEmpty()) IntestazioneTabella(conAlbum = conAlbum, conCopertina = true, codaExtra = 92.dp)
-            }
-        }
-        if (brani.isEmpty()) item { Text("Playlist vuota: aggiungi brani dal menu ⋯ di qualunque brano.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue)) }
-        itemsIndexed(lista, key = { _, e -> e.chiave }) { i, e ->
-            ReorderableItem(riordino, key = e.chiave) { trascinato ->
-                val b = brani[i]
-                Row(Modifier.fillMaxWidth().background(if (trascinato) tema.colori.pannello else androidx.compose.ui.graphics.Color.Transparent),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                            numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
-                    }
-                    TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
-                        app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)
-                    }
-                    Box(Modifier.size(44.dp).draggableHandle(onDragStarted = { trascinando = true },
-                        onDragStopped = { trascinando = false; ordine?.let { o -> app.libreria.riordina(id, o.map { it.chiave }) } }),
-                        contentAlignment = Alignment.Center) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
+                    if (brani.isNotEmpty()) TastoPlay(false, 52.dp) { r?.suona(brani, 0) }
                 }
             }
+            item(key = "comandi") {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
+                        it.fonoteca.ui.pagine.PulsanteScarica(brani)
+                        AzioneTesto("Rinomina") { rinomina = true }
+                        AzioneTesto("Elimina") { conferma = true }
+                    }
+                    // Nello stesso elemento dei comandi: gli indici dei brani, che il riordino conta, non cambiano. Con la
+                    // ricerca già aperta accanto il campo non serve.
+                    if (propria && !cercando) CampoAggiungiBrani { cercando = true }
+                    // Dopo il menu ⋯ della riga hanno posto i tasti Togli (48 dp) e Trascina (44 dp).
+                    if (tabella && brani.isNotEmpty()) IntestazioneTabella(conAlbum = conAlbum, conCopertina = true, codaExtra = 92.dp)
+                }
+            }
+            if (brani.isEmpty()) item {
+                Text(if (propria) "Playlist vuota: cerca qui sopra i brani da aggiungere, o usa il menu ⋯ di qualunque brano."
+                    else "Playlist vuota: aggiungi brani dal menu ⋯ di qualunque brano.", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue))
+            }
+            itemsIndexed(lista, key = { _, e -> e.chiave }) { i, e ->
+                ReorderableItem(riordino, key = e.chiave) { trascinato ->
+                    val b = brani[i]
+                    Row(Modifier.fillMaxWidth().background(if (trascinato) tema.colori.pannello else androidx.compose.ui.graphics.Color.Transparent),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                                numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+                        }
+                        TastoIcona(Icone.togli, "Togli ${b.titolo}", colore = tema.colori.testoTenue, dimensione = 18.dp) {
+                            app.libreria.togliDaPlaylist(id, lista.map { it.chiave }, e.chiave)
+                        }
+                        Box(Modifier.size(44.dp).draggableHandle(onDragStarted = { trascinando = true },
+                            onDragStopped = { trascinando = false; ordine?.let { o -> app.libreria.riordina(id, o.map { it.chiave }) } }),
+                            contentAlignment = Alignment.Center) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
+                    }
+                }
+            }
+            // In fondo, dopo i brani: gli indici del riordino non cambiano.
+            if (propria && brani.isNotEmpty()) item(key = "consigli") { ConsigliPerPlaylist(id, p.nome, brani) }
         }
     }
 }

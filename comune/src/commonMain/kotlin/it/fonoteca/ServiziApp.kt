@@ -10,6 +10,7 @@ import it.fonoteca.dati.Preferenze
 import it.fonoteca.home.MotoreHome
 import it.fonoteca.home.OsservatoreRete
 import it.fonoteca.importa.ImportatoreSpotify
+import it.fonoteca.playlist.FonteBraniPlaylist
 import it.fonoteca.ui.tema.MotoreTemi
 import java.io.File
 
@@ -32,6 +33,9 @@ interface ServiziApp {
 
     /** null dove l'importazione da un link di Spotify non c'è: nella ricerca il tasto Importa tutta come playlist non compare. */
     val importatoreSpotify: ImportatoreSpotify?
+
+    /** Le sorgenti della ricerca e dei consigli nella pagina di una playlist propria: le vere, finte nelle prove e nelle foto. */
+    val braniPerPlaylist: FonteBraniPlaylist
 
     /** La cartella dei file dell'app (sul telefono filesDir): dentro, per esempio, i testi salvati in `testi`. */
     val cartellaDati: File

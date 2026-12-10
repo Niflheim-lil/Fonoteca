@@ -39,6 +39,7 @@ import it.fonoteca.pc.multimedia.EsitoTasti
 import it.fonoteca.pc.multimedia.TastiMultimediali
 import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.player.audio.TimerSpegnimento
+import it.fonoteca.playlist.RicercaPerPlaylist
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Artista
 import it.fonoteca.sorgenti.Brano
@@ -78,6 +79,10 @@ enum class SchermataScatto(val nome: String) {
     ALBUM_CODA("album coda"),
     /** La playlist propria con la Coda aperta (W16): la tabella senza la colonna Album, con Togli e Trascina. */
     PLAYLIST_CODA("playlist coda"),
+    /** S3: la playlist propria con la ricerca dei brani da aggiungere aperta su "strada" (accanto nel largo, sopra nello stretto). */
+    PLAYLIST_CERCA("playlist cerca"),
+    /** S3: la playlist propria scorsa fino ai brani consigliati per lei. */
+    PLAYLIST_CONSIGLI("playlist consigli"),
     /** Le Impostazioni scorse fino alla copia di sicurezza, dopo un "Salva una copia" (il messaggio sotto i tasti). */
     IMPOSTAZIONI_COPIA("impostazioni copia"),
     /** La Home con un brano in ascolto: la barra del lettore piena e, nella striscia, la riga cantata. */
@@ -248,7 +253,7 @@ enum class SchermataScatto(val nome: String) {
         ALBUM_CODA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO); pannello.scegli(Linguetta.CODA) }
         PLAYLIST_CODA -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA); pannello.scegli(Linguetta.CODA) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
-        PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
+        PLAYLIST, PLAYLIST_CERCA, PLAYLIST_CONSIGLI -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
         IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI,
         IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE,
@@ -405,6 +410,22 @@ enum class SchermataScatto(val nome: String) {
                 scena.assesta()
             }
             // La prima sezione del solo PC in alto (in Segnale il titolo è in maiuscolo); nella striscia la Home non c'è.
+            // Nella striscia la pagina non si vede: niente da aprire né da scorrere.
+            PLAYLIST_CERCA -> {
+                scena.assesta()
+                if (CAMPO_AGGIUNGI in scena.testi()) {
+                    scena.clicSu(CAMPO_AGGIUNGI)
+                    scena.assesta()
+                    scena.scriviNelCampo("strada")
+                    // La ricerca parte dopo la pausa di chi scrive, come nel programma.
+                    Thread.sleep(RicercaPerPlaylist.ATTESA_MS + 300)
+                    scena.assesta()
+                }
+            }
+            PLAYLIST_CONSIGLI -> {
+                scena.assesta()
+                scena.testi().firstOrNull { it.equals(TITOLO_CONSIGLI, ignoreCase = true) }?.let(scena::scorriFinoA)
+            }
             HOME_PIENA -> {
                 scena.assesta()
                 scena.testi().firstOrNull { it.equals(TITOLO_PLAYLIST_PC, ignoreCase = true) }?.let(scena::scorriFinoA)
@@ -491,6 +512,12 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
 
 /** Il titolo della griglia delle playlist nella Home del PC (HomePc.kt del comune). */
 private const val TITOLO_PLAYLIST_PC = "Le tue playlist"
+
+/** Il campo che apre la ricerca nella pagina di una playlist propria (CercaPerPlaylist.kt del comune). */
+private const val CAMPO_AGGIUNGI = "Cerca brani da aggiungere"
+
+/** Il titolo della sezione dei consigli in fondo alla playlist propria (in Segnale in maiuscolo). */
+private const val TITOLO_CONSIGLI = "Consigliati per questa playlist"
 
 /** La riga in fondo alla barra laterale della foto BARRA_ALLINEAMENTO. */
 private const val RIGA_BARRA = "Allineato con Redmi 12"

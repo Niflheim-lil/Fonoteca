@@ -39,14 +39,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * I servizi delle foto e delle prove: lo stesso ServiziPc della finestra, ma in una cartella preparata con il
- * database e la Home di prova del comune e senza osservatore della rete. La Home salvata ha la data di adesso, così
+ * database e la Home di prova del comune, senza osservatore della rete e con la ricerca e i consigli delle playlist
+ * finti ([BraniPerPlaylistFinti]). La Home salvata ha la data di adesso, così
  * MotoreHome non la rifà da YouTube.
  */
 fun serviziDiProva(cartella: File): ServiziPc {
     cartella.mkdirs()
     for (nome in listOf("fonoteca.db", "fonoteca.db-wal", "fonoteca.db-shm")) copiaRisorsa(nome, File(cartella, nome))
     File(cartella, "home.json").writeText(homeDiAdesso(leggiRisorsa("home.json")))
-    return ServiziPc(cartella, rete = SENZA_RETE)
+    return ServiziPc(cartella, rete = SENZA_RETE, braniPerPlaylist = BraniPerPlaylistFinti)
 }
 
 private val SENZA_RETE = OsservatoreRete { AutoCloseable {} }
@@ -59,7 +60,7 @@ fun serviziVuoti(cartella: File): ServiziPc {
     cartella.mkdirs()
     val home = HOME_SENZA_ACCOUNT.copy(generataIl = System.currentTimeMillis(), settimana = MotoreHome.settimana())
     File(cartella, "home.json").writeText(Json.encodeToString(ContenutoHome.serializer(), home))
-    return ServiziPc(cartella, rete = SENZA_RETE)
+    return ServiziPc(cartella, rete = SENZA_RETE, braniPerPlaylist = BraniPerPlaylistFinti)
 }
 
 private fun branoScaffale(n: Int, titolo: String, artista: String) =

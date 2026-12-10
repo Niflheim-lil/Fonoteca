@@ -1,0 +1,239 @@
+package it.fonoteca.playlist
+
+import it.fonoteca.Registro
+import it.fonoteca.dati.chiave
+import it.fonoteca.sorgenti.Brano
+import it.fonoteca.sorgenti.Fonte
+import it.fonoteca.sorgenti.ModoRadio
+import it.fonoteca.sorgenti.Radio
+import it.fonoteca.sorgenti.Rilevanza
+import it.fonoteca.sorgenti.RilevanzaSoundCloud
+import it.fonoteca.sorgenti.RisultatiRicerca
+import it.fonoteca.sorgenti.SoundCloud
+import it.fonoteca.sorgenti.Vigile
+import it.fonoteca.sorgenti.YouTubeMusic
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Da dove arrivano i brani da aggiungere a una playlist propria (S3, richieste di Claudio: cercare e farsi consigliare
+ * brani dalla pagina della playlist). Le stesse sorgenti della schermata Cerca e della radio; nelle prove e nelle foto
+ * una finta, così nessuna prova va in rete. Ogni funzione è una richiesta sola.
+ */
+interface FonteBraniPlaylist {
+    /** La sezione Brani di YouTube Music per [testo] (la stessa della linguetta Brani di Cerca). */
+    suspend fun braniYouTube(testo: String): List<Brano>
+
+    /** I brani di SoundCloud per [testo], come nella ricerca. */
+    suspend fun braniSoundCloud(testo: String): List<Brano>
+
+    /** La radio di YouTube Music a partire da [seme]: brani simili, la stessa della coda automatica. */
+    suspend fun radio(seme: Brano): List<Brano>
+}
+
+/** Le sorgenti vere: YouTube Music e SoundCloud. I consigli passano dal Vigile con la priorità bassa, come la radio. */
+object FonteBraniInRete : FonteBraniPlaylist {
+    private val ytm by lazy { YouTubeMusic() }
+    private val sc by lazy { SoundCloud() }
+    private val nessuno = RisultatiRicerca(emptyList(), emptyList(), emptyList())
+
+    override suspend fun braniYouTube(testo: String): List<Brano> =
+        withContext(Dispatchers.IO) { ytm.sezione(testo, YouTubeMusic.Filtro.BRANI, nessuno).brani }
+
+    override suspend fun braniSoundCloud(testo: String): List<Brano> =
+        withContext(Dispatchers.IO) { sc.cercaBrani(testo, QUANTI_SOUNDCLOUD) }
+
+    override suspend fun radio(seme: Brano): List<Brano> =
+        withContext(Dispatchers.IO + Vigile.sottofondo()) { ytm.radio(seme.id) }
+
+    private const val QUANTI_SOUNDCLOUD = 30
+}
+
+/** I brani di [brani] (preferiti, libreria) che contengono [testo] nel titolo, negli artisti o nell'album. Niente rete. */
+fun braniCheCorrispondono(brani: List<Brano>, testo: String): List<Brano> {
+    if (testo.isBlank()) return emptyList()
+    val q = Rilevanza.normalizza(testo.trim())
+    return brani.filter { b -> (listOf(b.titolo, b.album.orEmpty()) + b.artisti).any { Rilevanza.normalizza(it).contains(q) } }
+}
+
+/**
+ * Lo stato della ricerca nella pagina di una playlist: [youtube] e [soundcloud] (solo quelli che YouTube Music non ha)
+ * per il testo [cercato]; [errore] se YouTube Music non ha risposto.
+ */
+data class StatoRicercaPlaylist(
+    val testo: String = "",
+    val inCorso: Boolean = false,
+    val errore: String? = null,
+    val cercato: String? = null,
+    val youtube: List<Brano> = emptyList(),
+    val soundcloud: List<Brano> = emptyList(),
+)
+
+/**
+ * La ricerca dentro la pagina di una playlist, leggera come quella di Cerca: mentre si scrive, dopo [attesaMs] di pausa,
+ * una richiesta a YouTube Music (la sezione Brani) e una a SoundCloud; scrivendo altro quelle in corso si annullano, e
+ * le ricerche degli ultimi 10 minuti si riusano senza richiedere nulla.
+ */
+class RicercaPerPlaylist(
+    private val fonte: FonteBraniPlaylist,
+    private val ambito: CoroutineScope,
+    private val attesaMs: Long = ATTESA_MS,
+    private val orologio: () -> Long = System::currentTimeMillis,
+) {
+    private val _stato = MutableStateFlow(StatoRicercaPlaylist())
+    val stato: StateFlow<StatoRicercaPlaylist> = _stato.asStateFlow()
+    private var lavoro: Job? = null
+
+    private class Ricordo(val stato: StatoRicercaPlaylist, val quando: Long)
+    private val memoria = object : LinkedHashMap<String, Ricordo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ricordo>?) = size > RICORDI
+    }
+    private fun chiave(t: String) = t.trim().lowercase()
+
+    fun scrivi(t: String) {
+        _stato.update { it.copy(testo = t) }
+        lavoro?.cancel()
+        if (t.isBlank()) { _stato.value = StatoRicercaPlaylist(); return }
+        lavoro = ambito.launch { delay(attesaMs); avvia(t, true) }
+    }
+
+    /** Tasto "cerca" o "Riprova": subito, e chiedendo di nuovo anche se la ricerca è ricordata. */
+    fun cercaSubito() {
+        lavoro?.cancel()
+        val t = _stato.value.testo
+        if (t.isNotBlank()) lavoro = ambito.launch { avvia(t, false) }
+    }
+
+    private suspend fun avvia(t: String, ricordata: Boolean) {
+        if (ricordata) memoria[chiave(t)]?.takeIf { orologio() - it.quando < DURATA_RICORDO_MS }?.let { m ->
+            _stato.update { if (it.testo == t) m.stato.copy(testo = t) else it }
+            return
+        }
+        _stato.update { it.copy(inCorso = true, errore = null) }
+        coroutineScope {
+            val soundcloud = async {
+                try { fonte.braniSoundCloud(t) } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { Registro.w("Playlist", "SoundCloud non ha risposto per \"$t\"", e); emptyList() }
+            }
+            var errore: String? = null
+            val youtube = try { Rilevanza.brani(fonte.braniYouTube(t), t, null).take(QUANTI_YOUTUBE) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    Registro.w("Playlist", "Ricerca \"$t\" non riuscita", e)
+                    errore = if (Vigile.eRifiuto(e)) "YouTube Music ha ricevuto troppe richieste da questa rete e per qualche minuto non risponde. Riprova più tardi."
+                        else "Ricerca non riuscita. Controlla la connessione e riprova."
+                    emptyList()
+                }
+            val soloSc = RilevanzaSoundCloud.soloSuSoundCloud(soundcloud.await(), youtube).take(QUANTI_SOUNDCLOUD)
+            val nuovo = StatoRicercaPlaylist(t, false, errore, t, youtube, soloSc)
+            _stato.update { if (it.testo == t) nuovo else it }
+            if (errore == null) memoria[chiave(t)] = Ricordo(nuovo, orologio())
+        }
+    }
+
+    companion object {
+        /** La stessa pausa della schermata Cerca. */
+        const val ATTESA_MS = 450L
+        private const val RICORDI = 20
+        private const val DURATA_RICORDO_MS = 10 * 60_000L
+        const val QUANTI_YOUTUBE = 20
+        const val QUANTI_SOUNDCLOUD = 10
+    }
+}
+
+/**
+ * I brani consigliati per una playlist propria: la radio di YouTube Music di due suoi brani (due richieste), mescolata,
+ * senza i brani già nella playlist né le loro altre versioni, con gli artisti alternati. Si chiede una volta per
+ * playlist e si tiene per [DURATA_MS]: riaprire la pagina, scorrerla o aggiungere un brano non fa altre richieste
+ * (i consigli si rifiltrano con [escludiPresenti]). Senza rete i consigli sono vuoti, mai un errore; un tentativo
+ * non riuscito si ripete solo dopo [DURATA_FALLITA_MS]. Una richiesta in corso continua anche se la pagina si chiude,
+ * così riaprendola non riparte da capo.
+ */
+class ConsigliPlaylist(
+    private val ambito: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val orologio: () -> Long = System::currentTimeMillis,
+) {
+    private class Voce(val brani: List<Brano>, val quando: Long, val riuscita: Boolean)
+    private val memoria = HashMap<Long, Voce>()
+    private val inCorso = HashMap<Long, Deferred<List<Brano>>>()
+
+    /** I consigli già in memoria per la playlist [id], se valgono ancora: per mostrarli subito, senza attese. */
+    fun ricordati(id: Long): List<Brano>? = synchronized(this) { memoria[id]?.takeIf { valida(it) }?.brani }
+
+    /**
+     * I consigli per la playlist [id] con i brani [brani]: quelli in memoria se valgono ancora, altrimenti la radio dei
+     * semi del giro [giro] ([semi]). Con [giro] maggiore di zero ("Altri consigli") si chiedono sempre semi nuovi.
+     */
+    suspend fun raccolta(id: Long, brani: List<Brano>, fonte: FonteBraniPlaylist, giro: Int = 0): List<Brano> {
+        val semi = semi(brani, giro)
+        if (semi.isEmpty()) return emptyList()
+        val lavoro = synchronized(this) {
+            if (giro == 0) memoria[id]?.takeIf { valida(it) }?.let { return it.brani }
+            inCorso[id]?.takeIf { it.isActive } ?: ambito.async { chiedi(id, semi, brani, fonte) }.also { inCorso[id] = it }
+        }
+        return lavoro.await()
+    }
+
+    private fun valida(v: Voce): Boolean = orologio() - v.quando < if (v.riuscita) DURATA_MS else DURATA_FALLITA_MS
+
+    private suspend fun chiedi(id: Long, semi: List<Brano>, brani: List<Brano>, fonte: FonteBraniPlaylist): List<Brano> {
+        val radio = semi.map { s ->
+            try { fonte.radio(s) } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Registro.w("Playlist", "Consigli non letti da ${s.id}: ${e.message}"); null }
+        }
+        val riuscite = radio.filterNotNull()
+        val alternati = (0 until (riuscite.maxOfOrNull { it.size } ?: 0)).flatMap { i -> riuscite.mapNotNull { it.getOrNull(i) } }
+        val esito = Radio.diversifica(escludiPresenti(alternati, brani), emptyList(), ModoRadio.GENERE, null).take(QUANTI)
+        synchronized(this) {
+            memoria[id] = Voce(esito, orologio(), riuscite.isNotEmpty())
+            inCorso.remove(id)
+        }
+        return esito
+    }
+
+    companion object {
+        /** Quelli di tutto il programma: la memoria vale per ogni pagina di playlist che si apre. */
+        val comuni = ConsigliPlaylist()
+
+        const val SEMI = 2
+        const val QUANTI = 30
+        /** Quanti se ne vedono insieme in fondo alla pagina. */
+        const val VISIBILI = 8
+        const val DURATA_MS = 30 * 60_000L
+        const val DURATA_FALLITA_MS = 2 * 60_000L
+
+        /**
+         * I brani da cui partire: quelli di YouTube Music (SoundCloud non ha la radio), dagli ultimi aggiunti. Il giro 0
+         * prende gli ultimi due; ogni giro dopo i due prima, e ricomincia dalla fine quando li ha passati tutti.
+         */
+        fun semi(brani: List<Brano>, giro: Int = 0): List<Brano> {
+            val yt = brani.filter { it.fonte == Fonte.YOUTUBE_MUSIC }.asReversed().distinctBy { it.id }
+            if (yt.isEmpty()) return emptyList()
+            val inizio = (giro * SEMI) % yt.size
+            return (0 until minOf(SEMI, yt.size)).map { yt[(inizio + it) % yt.size] }.distinctBy { it.id }
+        }
+
+        /** [proposti] senza i brani di [presenti]: né lo stesso brano né un'altra sua versione dello stesso artista. */
+        fun escludiPresenti(proposti: List<Brano>, presenti: List<Brano>): List<Brano> {
+            if (presenti.isEmpty()) return proposti
+            val chiavi = presenti.mapTo(HashSet()) { it.chiave() }
+            val impronte = presenti.mapTo(HashSet(), ::impronta)
+            return proposti.filter { it.chiave() !in chiavi && impronta(it) !in impronte }
+        }
+
+        private fun impronta(b: Brano) = Rilevanza.titoloBase(b.titolo) + "|" + Radio.artistaPrincipale(b)
+    }
+}
