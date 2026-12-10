@@ -39,6 +39,7 @@ import it.fonoteca.ui.Testata
 import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.elementiInColonne
 import it.fonoteca.ui.manoDelPc
+import it.fonoteca.ui.cartaDelPc
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -538,7 +539,7 @@ private fun CartaAlbum(a: Album) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
     val lato = LocalMisureElenco.current.cartaAlbum
-    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }.manoDelPc()) {
+    Column(Modifier.width(lato).cartaDelPc().clickable(onClickLabel = "Apri ${a.titolo}") { nav.apri(it.fonoteca.ui.pagine.Destinazione.DiAlbum(a.id, a)) }.manoDelPc()) {
         Copertina(a.copertina, lato)
         Spacer(Modifier.height(6.dp))
         Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)

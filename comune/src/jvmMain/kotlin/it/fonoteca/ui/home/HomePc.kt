@@ -33,11 +33,17 @@ import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalPartiPiattaforma
 import it.fonoteca.ui.manoDelPc
+import it.fonoteca.ui.cartaDelPc
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.tema.Icone
+import it.fonoteca.ui.tema.IdTema
+import it.fonoteca.ui.tema.TastoIcona
 import it.fonoteca.ui.tema.IntestazioneSezione
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.Pannello
@@ -78,6 +84,9 @@ private class AggiunteHomePc(
     private val playlist: State<List<PlaylistRiassunto>>,
     private val preferiti: State<List<BranoEntita>>,
 ) : AggiunteHome {
+    @Composable
+    override fun Saluto(saluto: String, apriAspetto: () -> Unit) = SalutoGrande(saluto, apriAspetto)
+
     override fun LazyListScope.inCima(vuota: Boolean) {
         if (vuota) item(key = "pc benvenuto") { Benvenuto(apriCerca) }
     }
@@ -94,6 +103,29 @@ private class AggiunteHomePc(
         // Senza chiave, come gli scaffali della Home comune: due scaffali possono avere lo stesso titolo.
         if (s.playlist.isNotEmpty()) item { PlaylistDelloScaffale(s) }
         if (s.artisti.isNotEmpty()) item { ArtistiDelloScaffale(s) }
+    }
+}
+
+/**
+ * Il saluto della Home del PC (Claudio: più grande e d'impatto): "Buonasera" nel carattere dei titoli con il materiale
+ * del tema nelle lettere (in Segnale l'accento acceso, con la pagina del televideo), come il marchio della barra
+ * laterale. Prende il posto della testata "Home", che ripeteva la voce accesa della barra; le Impostazioni restano a destra.
+ */
+@Composable
+private fun SalutoGrande(saluto: String, apriAspetto: () -> Unit) {
+    val tema = LocalTema.current
+    val base = tema.stileTitolo(46.sp)
+    val stile = if (tema.id == IdTema.SEGNALE) base.copy(color = tema.colori.accento, shadow = Shadow(tema.colori.accento.copy(alpha = 0.6f), Offset.Zero, 14f))
+        else base.copy(brush = tema.pennelloMateriale())
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (tema.paginaTelevideo) {
+            Text(Scheda.HOME.pagina, style = tema.stileNumeri(18.sp, tema.colori.suChiaro),
+                modifier = Modifier.clip(tema.forme.piccola).background(tema.colori.accento).padding(horizontal = 6.dp, vertical = 1.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(if (tema.caratteri.maiuscoloTitoli) saluto.uppercase() else saluto, style = stile, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f))
+        TastoIcona(Icone.impostazioni, "Impostazioni", colore = tema.colori.testoTenue, alTocco = apriAspetto)
     }
 }
 
@@ -169,7 +201,7 @@ private fun CartaRaccoltaLarga(rc: Raccolta, larga: Dp, lato: Dp, alTocco: () ->
     val tessera = larga / colonne
     // Le copertine diverse della raccolta, ripetute se non bastano a riempire il mosaico lungo.
     val copertine = remember(rc) { rc.brani.map { it.copertina }.distinct() }
-    Column(Modifier.width(larga).clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
+    Column(Modifier.width(larga).cartaDelPc().clickable(onClickLabel = "Apri ${rc.titolo}", onClick = alTocco).manoDelPc()) {
         Box(Modifier.size(larga, tessera * 2).clip(tema.forme.pannello).border(1.dp, Brush.linearGradient(tema.materiale), tema.forme.pannello)) {
             Column {
                 if (copertine.isNotEmpty()) List(colonne * 2) { copertine[it % copertine.size] }.chunked(colonne).forEach { riga ->
@@ -205,7 +237,7 @@ private fun PlaylistAGriglia(playlist: List<PlaylistRiassunto>, apriLibreria: ()
                 inVista.chunked(colonne).forEach { riga ->
                     Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(spazio)) {
                         riga.forEach { p ->
-                            Column(Modifier.width(carta).clickable(onClickLabel = "Apri ${p.nome}") { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }.manoDelPc()) {
+                            Column(Modifier.width(carta).cartaDelPc().clickable(onClickLabel = "Apri ${p.nome}") { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }.manoDelPc()) {
                                 Copertina(p.copertina, carta)
                                 Text(p.nome, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                                 Text(if (p.brani == 1) "1 brano" else "${p.brani} brani", style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
@@ -241,7 +273,7 @@ private fun PlaylistDelloScaffale(s: Scaffale) {
         Titolo(s.titolo, "Da YouTube Music")
         FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(s.playlist, key = { "pl" + it.id }) { p ->
-                Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${p.titolo}") { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }.manoDelPc()) {
+                Column(Modifier.width(lato).cartaDelPc().clickable(onClickLabel = "Apri ${p.titolo}") { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }.manoDelPc()) {
                     Copertina(p.copertina, lato)
                     Text(p.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     Text(p.autore.orEmpty(), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -260,7 +292,7 @@ private fun ArtistiDelloScaffale(s: Scaffale) {
         Titolo(s.titolo, "Da YouTube Music")
         FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(s.artisti, key = { "ar" + it.id }) { a ->
-                Column(Modifier.width(120.dp).clickable(onClickLabel = "Apri ${a.nome}") { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }.manoDelPc(),
+                Column(Modifier.width(120.dp).cartaDelPc().clickable(onClickLabel = "Apri ${a.nome}") { nav.apri(Destinazione.DiArtista(a.id, a.nome)) }.manoDelPc(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     CopertinaArtista(a.copertina, 112.dp)
                     Text(a.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))

@@ -105,16 +105,20 @@ internal fun PlayerDelPc(
     azioniExtra: @Composable RowScope.() -> Unit = {},
 ) {
     if (stato.timer) { SchermataTimer(chiudi = stato::chiudiTimer, indietroAttivo = indietroAttivo); return }
+    // Audio, album e artisti si aprono nel contenuto, che torna in vista sopra il pannello (aprire una pagina chiude la vista).
+    val apriPagina: (Destinazione) -> Unit = { stato.navigazione.apri(it); stato.pannello.usato(Parte.CONTENUTO) }
     SchermataPlayer(
         chiudi = chiudi,
         apriCoda = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.CODA) },
         apriTesto = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.TESTO) },
-        apriAudio = { stato.navigazione.apri(Destinazione.Audio); stato.pannello.usato(Parte.CONTENUTO) },
+        apriAudio = { apriPagina(Destinazione.Audio) },
         apriTimer = stato::apriTimer,
         indietroAttivo = indietroAttivo,
         copertinaMassima = copertina,
         cuore = { CuorePlayer() },
         azioniExtra = azioniExtra,
+        // Titolo e artisti collegati ad album e artisti, come nella barra del lettore.
+        titoli = { b, stileTitolo, stileSotto -> TitoliInAscolto(b, stileTitolo, stileSotto, apriPagina) },
     )
 }
 

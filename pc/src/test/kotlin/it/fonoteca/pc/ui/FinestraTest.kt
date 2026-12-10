@@ -650,6 +650,32 @@ class FinestraTest {
     }
 
     /**
+     * S1: nel player In ascolto (vista e linguetta) la riga sotto il titolo è quella del telefono, carattere per carattere;
+     * il titolo porta all'album (e chiude la vista), il nome dell'artista alla sua pagina. Le pagine non si disegnano: niente rete.
+     */
+    @Test fun nelPlayerInAscoltoTitoloEArtistiApronoLeLoroPagine() {
+        val guscio = StatoGuscioPc(Scheda.CERCA).apply { apriInAscolto() }
+        SuonoDiScena(servizi.cartellaDati, conBrano = true).use { suono ->
+            ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, suono = suono.finestra) { GuscioPc(guscio, avvisi, pagina = {}) } }.use { s ->
+                s.assesta()
+                assertTrue(s.testi().toString(), "I Segnali Lontani · Onde corte" in s.testi())
+                // Il titolo della vista è l'ultimo "Frequenza notturna": la vista sta sopra la barra del lettore.
+                s.clicIn(s.riquadriDi("Frequenza notturna").last().center)
+                s.assesta()
+                assertFalse("aprire l'album chiude la vista", guscio.inAscolto)
+                assertEquals(Destinazione.DiAlbum("MPREbfinto1"), guscio.nav.destinazione)
+
+                suSwing { guscio.pannello.scegli(Linguetta.IN_ASCOLTO) }
+                s.assesta()
+                val riga = s.riquadriDi("I Segnali Lontani · Onde corte").last()
+                s.clicIn(Offset(riga.left + 8f, riga.center.y))
+                s.assesta()
+                assertEquals(Destinazione.DiArtista("UCfinto1", "I Segnali Lontani"), guscio.nav.destinazione)
+            }
+        }
+    }
+
+    /**
      * W7c: il tasto Timer del player apre la pagina Timer del comune al posto del player, come sul telefono, nella vista
      * In ascolto e nella linguetta; Esc (nella vista) o la sua freccia tornano al player. La scelta arriva al timer.
      */

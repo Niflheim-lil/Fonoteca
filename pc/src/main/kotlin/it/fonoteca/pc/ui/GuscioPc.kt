@@ -95,8 +95,15 @@ import it.fonoteca.ui.pagine.PaginaDestinazione
 import it.fonoteca.ui.pagine.StatoNavigazione
 import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.SchermataCerca
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import it.fonoteca.ui.pagine.CopertinaInVista
+import it.fonoteca.ui.pagine.LocalCopertinaInVista
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.Icone
+import it.fonoteca.ui.tema.LocalAnimazioniRidotte
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.SfondoTema
 import it.fonoteca.ui.tema.TastoIcona
@@ -411,6 +418,8 @@ fun GuscioPc(
         val apriLinguetta: (Linguetta) -> Unit = { pannello.apriOChiudi(it, d) }
         val misurePannello = remember(d.fascia) { misureElencoPc(d.fascia, MisureFinestra.PANNELLO) }
         val apriInAscolto = stato::apriInAscolto
+        // La copertina della pagina aperta nel contenuto: dà il colore alla luce in testa all'isola.
+        val copertinaInVista = remember { CopertinaInVista() }
         CompositionLocalProvider(LocalNavigazione provides stato.navigazione, LocalGestiScrivania provides gesti, LocalTrascinamentoPc provides stato.trascinamento) {
             OspiteAzioniBrano(alCambioLivello = { stato.livelloAperto = it }) {
                 Box(Modifier.fillMaxSize()) {
@@ -446,13 +455,13 @@ fun GuscioPc(
                                 LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> Unit
                             }
                             Box(Modifier.weight(1f).fillMaxHeight().then(if (isole) Modifier.isola() else Modifier)) {
-                                if (isole) LuceAmbiente()
+                                if (isole) LuceAmbiente(coloreDellaCopertina(copertinaInVista.indirizzo))
                                 Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
                                     val misure = remember(d, larghezza, visibile, testoAccanto) {
                                         misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto), d.tabella)
                                     }
                                     Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) {
-                                        CompositionLocalProvider(LocalMisureElenco provides misure) { corpo() }
+                                        CompositionLocalProvider(LocalMisureElenco provides misure, LocalCopertinaInVista provides copertinaInVista) { corpo() }
                                     }
                                 }
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
@@ -696,11 +705,19 @@ private fun Modifier.indicatoreVoce(colore: Color): Modifier = drawBehind {
     drawRect(colore, Offset(0f, (size.height - alta) / 2), Size(3.dp.toPx(), alta))
 }
 
-/** La luce in testa al contenuto: una sfumatura dell'accento che resta ferma dietro le pagine e sfuma nel fondo dell'isola. */
+/**
+ * La luce in testa al contenuto: una sfumatura che resta ferma dietro le pagine e sfuma nel fondo dell'isola. Nelle pagine
+ * di album, artista e playlist prende il [colore] della copertina ([coloreDellaCopertina], già scuro quanto basta per i
+ * testi), più presente dell'accento; senza (altre pagine, copertina non ancora arrivata) è l'accento del tema. Il passaggio
+ * dall'uno all'altro è morbido, immediato con "Riduci animazioni".
+ */
 @Composable
-private fun LuceAmbiente() {
+private fun LuceAmbiente(colore: Color?) {
     val tema = LocalTema.current
-    Box(Modifier.fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(tema.colori.accento.copy(alpha = 0.13f), tema.colori.accento2.copy(alpha = 0.04f), Color.Transparent))))
+    val passaggio: AnimationSpec<Color> = if (LocalAnimazioniRidotte.current) snap() else tween(600)
+    val alta by animateColorAsState(colore?.copy(alpha = ColoreCopertina.OPACITA_LUCE) ?: tema.colori.accento.copy(alpha = 0.13f), passaggio)
+    val media by animateColorAsState(colore?.copy(alpha = 0.10f) ?: tema.colori.accento2.copy(alpha = 0.04f), passaggio)
+    Box(Modifier.fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(alta, media, Color.Transparent))))
 }
 
 /**

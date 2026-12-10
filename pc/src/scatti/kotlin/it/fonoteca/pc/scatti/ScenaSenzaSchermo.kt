@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -144,6 +145,9 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
     fun centroDi(testo: String): Offset = suSwing {
         nodi().first { testo in testiDi(it) || testo in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.boundsInRoot.center
     }
+
+    /** I riquadri di tutti i testi uguali a [testo], nell'ordine della composizione (quello sopra gli altri è l'ultimo). */
+    fun riquadriDi(testo: String): List<Rect> = suSwing { nodi().filter { testo in testiDi(it) }.map { it.boundsInRoot } }
 
     /** Il mouse si sposta sopra [testo] senza premere (il passaggio del mouse). */
     @OptIn(ExperimentalComposeUiApi::class)

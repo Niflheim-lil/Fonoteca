@@ -42,6 +42,9 @@ interface GestiScrivania {
     /** Il modificatore del menu di un brano (il foglio che sale dal basso): il PC lo stacca dal bordo della finestra. */
     val foglio: Modifier get() = Modifier
 
+    /** Il modificatore delle carte (copertine con il titolo sotto): il PC le mette in evidenza al passaggio del mouse. */
+    val carta: Modifier get() = Modifier
+
     /** Una fila orizzontale (Home, risultati): [contenuto] è la LazyRow con [stato]; il PC ci mette sopra le frecce. */
     @Composable
     fun Fila(stato: LazyListState, contenuto: @Composable () -> Unit)
@@ -53,6 +56,10 @@ val LocalGestiScrivania = staticCompositionLocalOf<GestiScrivania?> { null }
 /** Il puntatore a mano sugli elementi cliccabili del PC; sul telefono il modificatore resta quello di prima. */
 @Composable
 fun Modifier.manoDelPc(): Modifier = LocalGestiScrivania.current?.cliccabile?.let { then(it) } ?: this
+
+/** L'evidenza delle carte al passaggio del mouse sul PC (nessun tasto in più); sul telefono il modificatore resta quello di prima. */
+@Composable
+fun Modifier.cartaDelPc(): Modifier = LocalGestiScrivania.current?.carta?.let { then(it) } ?: this
 
 /** Una fila che scorre in orizzontale: sul telefono la sola LazyRow con [contenuto], sul PC con le frecce ‹ ›. */
 @Composable

@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +33,7 @@ import coil3.compose.AsyncImage
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.player.Ripeti
 import it.fonoteca.player.StatoPlayer
+import it.fonoteca.sorgenti.Brano
 import it.fonoteca.ui.GestoIndietro
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,11 +50,14 @@ fun tempo(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%
  * `indietroAttivo` false lascia il gesto indietro a chi sta sopra (sul PC Esc chiude prima menu e viste sovrapposte).
  * `copertinaMassima` limita il lato della copertina, centrata (sul PC dipende dall'altezza della finestra; 0 = senza
  * copertina); il predefinito la lascia larga quanto il player, come sul telefono.
+ * `titoli` disegna titolo e riga sotto del brano al posto dei testi semplici (il PC: collegati ad album e artisti), con
+ * gli stili delle due righe; il telefono non lo passa.
  */
 @Composable
 fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> Unit, apriAudio: () -> Unit, apriTimer: () -> Unit,
                     indietroAttivo: Boolean = true, copertinaMassima: Dp = Dp.Unspecified,
-                    cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {}) {
+                    cuore: @Composable () -> Unit = {}, azioniExtra: @Composable RowScope.() -> Unit = {},
+                    titoli: (@Composable (Brano, TextStyle, TextStyle) -> Unit)? = null) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val s by (r?.stato ?: remember { MutableStateFlow(StatoPlayer()) }).collectAsState()
@@ -76,9 +81,12 @@ fun SchermataPlayer(chiudi: () -> Unit, apriCoda: () -> Unit, apriTesto: () -> U
         Spacer(Modifier.weight(0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
-                    style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (titoli != null && b != null) titoli(b, tema.stileTitolo(24.sp), tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue))
+                else {
+                    Text(b?.titolo ?: "Niente in ascolto", style = tema.stileTitolo(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(b?.artisti?.joinToString(", ")?.ifEmpty { null }, b?.album).joinToString(" · "),
+                        style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             cuore()
         }

@@ -27,6 +27,7 @@ import it.fonoteca.dati.*
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.ui.GestoIndietro
+import it.fonoteca.ui.cartaDelPc
 import it.fonoteca.ui.IntestazioneTabella
 import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.LocalPartiPiattaforma
@@ -314,7 +315,7 @@ private fun PlaylistAccount(soloQuesta: Boolean) {
             l == null -> Text("Leggo le playlist dell\u2019account\u2026", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
             else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 items(l, key = { it.id }) { p ->
-                    Column(Modifier.width(120.dp).clickable { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }) {
+                    Column(Modifier.width(120.dp).cartaDelPc().clickable { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }) {
                         Copertina(p.copertina, 120.dp)
                         Text(p.titolo, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -401,6 +402,7 @@ fun PaginaPlaylistLocale(id: Long) {
         conferma = false; if (si) { app.libreria.elimina(id); nav.indietro() }
     }
     val brani = lista.map { it.brano() }
+    it.fonoteca.ui.pagine.CopertinaDellaPagina(p.copertina ?: brani.firstOrNull()?.copertina)
     // Cercare e farsi consigliare brani (S3) solo nelle playlist proprie: quelle seguite vengono da fuori.
     val propria = !p.seguita
     val chiavi = remember(entita) { entita.mapTo(HashSet()) { it.chiave } }
