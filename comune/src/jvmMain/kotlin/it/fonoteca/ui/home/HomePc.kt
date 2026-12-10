@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
 import it.fonoteca.Marchio
+import it.fonoteca.dati.BranoEntita
+import it.fonoteca.dati.PlaylistRiassunto
 import it.fonoteca.dati.brano
 import it.fonoteca.home.Raccolta
 import it.fonoteca.player.LocalRiproduzione
@@ -50,7 +52,12 @@ import kotlin.math.roundToInt
 fun SchermataHomePc(apriAspetto: () -> Unit, apriCerca: () -> Unit, apriLibreria: () -> Unit) {
     val cerca by rememberUpdatedState(apriCerca)
     val libreria by rememberUpdatedState(apriLibreria)
-    val aggiunte = remember { AggiunteHomePc({ cerca() }, { libreria() }) }
+    // I due flussi della libreria si leggono qui, fuori dagli item: un item che esce dallo schermo si smonta e, rientrando,
+    // ripartirebbe vuoto (alto 0) allargandosi un fotogramma dopo.
+    val db = LocalServizi.current.db
+    val playlist = db.playlistViste().tutte().collectAsState(initial = emptyList())
+    val preferiti = db.preferiti().brani().collectAsState(initial = emptyList())
+    val aggiunte = remember { AggiunteHomePc({ cerca() }, { libreria() }, playlist, preferiti) }
     CompositionLocalProvider(LocalAggiunteHome provides aggiunte) { SchermataHome(apriAspetto) }
 }
 
@@ -65,7 +72,12 @@ private const val PREFERITI_IN_FILA = 20
  * i preferiti recenti, le playlist e gli artisti degli scaffali di YouTube Music (già nella Home salvata: nessuna
  * richiesta in più).
  */
-private class AggiunteHomePc(private val apriCerca: () -> Unit, private val apriLibreria: () -> Unit) : AggiunteHome {
+private class AggiunteHomePc(
+    private val apriCerca: () -> Unit,
+    private val apriLibreria: () -> Unit,
+    private val playlist: State<List<PlaylistRiassunto>>,
+    private val preferiti: State<List<BranoEntita>>,
+) : AggiunteHome {
     override fun LazyListScope.inCima(vuota: Boolean) {
         if (vuota) item(key = "pc benvenuto") { Benvenuto(apriCerca) }
     }
@@ -74,8 +86,8 @@ private class AggiunteHomePc(private val apriCerca: () -> Unit, private val apri
     override fun Raccolte(l: List<Raccolta>, apri: (Raccolta) -> Unit) = RaccolteLarghe(l, apri)
 
     override fun LazyListScope.libreria() {
-        item(key = "pc playlist") { PlaylistAGriglia(apriLibreria) }
-        item(key = "pc preferiti") { PreferitiRecenti() }
+        if (playlist.value.isNotEmpty()) item(key = "pc playlist") { PlaylistAGriglia(playlist.value, apriLibreria) }
+        if (preferiti.value.isNotEmpty()) item(key = "pc preferiti") { PreferitiRecenti(preferiti.value) }
     }
 
     override fun LazyListScope.scaffale(s: Scaffale) {
@@ -93,6 +105,10 @@ private class AggiunteHomePc(private val apriCerca: () -> Unit, private val apri
 private fun Benvenuto(apriCerca: () -> Unit) {
     val tema = LocalTema.current
     val app = LocalServizi.current
+    // La Home comune parte con gli ascolti vuoti finché il database non risponde: il benvenuto si mostra solo quando si sa
+    // che non ce ne sono, così non lampeggia a chi ha già ascoltato.
+    val ascolti by app.db.ascolti().recenti(1).collectAsState(initial = null)
+    if (ascolti?.isEmpty() != true) return
     val nav = LocalNavigazione.current
     val parti = LocalPartiPiattaforma.current
     val account by app.account.stato.collectAsState()
@@ -173,11 +189,9 @@ private fun CartaRaccoltaLarga(rc: Raccolta, larga: Dp, lato: Dp, alTocco: () ->
  * massimo; "Tutte" porta alla Libreria. Un clic apre la playlist. Senza playlist la sezione non c'è.
  */
 @Composable
-private fun PlaylistAGriglia(apriLibreria: () -> Unit) {
+private fun PlaylistAGriglia(playlist: List<PlaylistRiassunto>, apriLibreria: () -> Unit) {
     val tema = LocalTema.current
     val nav = LocalNavigazione.current
-    val playlist by LocalServizi.current.db.playlistViste().tutte().collectAsState(initial = emptyList())
-    if (playlist.isEmpty()) return
     val lato = LocalMisureElenco.current.cartaAlbum
     Column {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -206,11 +220,9 @@ private fun PlaylistAGriglia(apriLibreria: () -> Unit) {
 
 /** I brani messi fra i preferiti di recente, in fila come gli ascoltati; senza preferiti la sezione non c'è. */
 @Composable
-private fun PreferitiRecenti() {
+private fun PreferitiRecenti(preferiti: List<BranoEntita>) {
     val r = LocalRiproduzione.current
-    val preferiti by LocalServizi.current.db.preferiti().brani().collectAsState(initial = emptyList())
     val brani = remember(preferiti) { preferiti.take(PREFERITI_IN_FILA).map { it.brano() } }
-    if (brani.isEmpty()) return
     Column {
         Titolo("Preferiti recenti", "Gli ultimi brani che ti sono piaciuti") { r?.suona(brani, 0) }
         FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
