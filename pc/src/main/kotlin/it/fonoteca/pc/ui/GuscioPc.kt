@@ -71,7 +71,7 @@ import it.fonoteca.ui.LocalMisureElenco
 import it.fonoteca.ui.MisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
-import it.fonoteca.ui.home.SchermataHome
+import it.fonoteca.ui.home.SchermataHomePc
 import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.SchermataLibreria
@@ -517,7 +517,8 @@ private fun CorpoGuscio(stato: StatoGuscioPc, custode: SaveableStateHolder, pagi
         if (inCima == Destinazione.Impostazioni) SchermataImpostazioni(stato.impostazioniSuSoundCloud, stato::soundCloudMostrato)
         else if (inCima != null) pagina(inCima)
         else when (nav.scheda) {
-            Scheda.HOME -> SchermataHome(nav.apriImpostazioni)
+            // La Home del PC (R2): quella comune con le parti per le finestre larghe.
+            Scheda.HOME -> SchermataHomePc(nav.apriImpostazioni, apriCerca = { stato.vaiAllaRicerca() }, apriLibreria = { stato.scegliScheda(Scheda.LIBRERIA) })
             Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni, fuoco = stato.fuocoRicerca)
             Scheda.LIBRERIA -> SchermataLibreria(nav.apriImpostazioni, collegaSoundCloud = stato::collegaSoundCloud)
         }
@@ -693,7 +694,8 @@ private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sche
 
 /**
  * Il pannello con le linguette Coda, Testo e In ascolto e il tasto che lo chiude. Ogni linguetta ha il suo stato
- * salvato. Senza brano (o senza lettore) il contenuto è uno stato vuoto; con un brano le schermate comuni del player:
+ * salvato. Senza brano (o senza lettore) il contenuto è uno stato vuoto, nella Coda con le proposte da ascoltare
+ * ([CodaVuotaPc]); con un brano le schermate comuni del player:
  * la Coda (righe da 64 dp come sul telefono, "Salva" in una playlist), il Testo e il player stesso in piccolo, i cui
  * tasti Coda e Testo qui cambiano linguetta, Audio apre la pagina nel contenuto e Timer la sua al posto del player.
  * Nello schermo largo il Testo ha il tasto che lo stacca; staccato, la sua linguetta lascia il posto alla colonna
@@ -736,7 +738,8 @@ private fun PannelloLinguette(
         Divisore(verticale = false)
         custode.SaveableStateProvider("pannello ${l.name}") {
             CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
-                if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota)
+                if (!conBrano && l == Linguetta.CODA) CodaVuotaPc()
+                else if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota)
                 else when (l) {
                     Linguetta.CODA -> {
                         val azioni = LocalAzioniBrano.current
