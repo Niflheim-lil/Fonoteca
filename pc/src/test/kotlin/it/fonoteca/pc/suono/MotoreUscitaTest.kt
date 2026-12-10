@@ -119,7 +119,12 @@ class MotoreUscitaTest {
         assertTrue("non è un errore: ${chi.errori}", chi.errori.isEmpty())
         val giunto = m.misure.eventi.last { it.first.startsWith("salto a") }.second.toInt()
         val x = chiudiERegistrazione(m, chi)
-        assertEquals("prima della pausa l'indirizzo vecchio", 440.0, banco.frequenza(x, giunto - f, giunto - f / 4), 5.0)
+        // Prima del salto il motore scrive silenzio finché FFmpeg non apre l'indirizzo nuovo, più a lungo col PC carico:
+        // il tono vecchio si misura prima di quel silenzio, non a distanza fissa dal salto (falliva sotto carico).
+        val passo = f / 50
+        var fineVecchio = giunto
+        while (fineVecchio - passo > f && banco.db(x, fineVecchio - passo, fineVecchio) < -70) fineVecchio -= passo
+        assertEquals("prima della pausa l'indirizzo vecchio", 440.0, banco.frequenza(x, fineVecchio - f / 2, fineVecchio - f / 8), 5.0)
         assertEquals("dopo la pausa quello nuovo", 660.0, banco.frequenza(x, giunto + f / 4, giunto + f), 5.0)
     }
 
