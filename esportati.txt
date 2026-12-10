@@ -1,0 +1,80 @@
+
+Dump of file D:\a\_temp\esiti\SMTCAdapter.dll
+
+File Type: DLL
+
+  Section contains the following exports for SMTCAdapter.dll
+
+    00000000 characteristics
+     2D45535 time date stamp
+        0.00 version
+           1 ordinal base
+          55 number of functions
+          55 number of names
+
+    ordinal hint RVA      name
+
+          1    0 00007A40 addMusicGenre
+          2    1 00007A70 clearMusicGenres
+          3    2 00007A80 getEnabled
+          4    3 00007A90 getLoop
+          5    4 00007AA0 getMediaType
+          6    5 00007AB0 getMusicAlbumArtist
+          7    6 00007AD0 getMusicAlbumTitle
+          8    7 00007AF0 getMusicAlbumTrackCount
+          9    8 00007B00 getMusicArtist
+         10    9 00007B20 getMusicGenreAt
+         11    A 00007B50 getMusicGenresSize
+         12    B 00007B60 getMusicTitle
+         13    C 00007B80 getMusicTrack
+         14    D 00007B90 getNextEnabled
+         15    E 00007BA0 getPauseEnabled
+         16    F 00007BB0 getPlayEnabled
+         17   10 00007BC0 getPlaybackState
+         18   11 00007BD0 getPreviousEnabled
+         19   12 00007BE0 getRate
+         20   13 00007C00 getShuffle
+         21   14 00007C10 getStopEnabled
+         22   15 00007C20 init
+         23   16 00008550 reset
+         24   17 00008560 revokeCallbacks
+         25   18 00008570 setEnabled
+         26   19 000085A0 setLoop
+         27   1A 000085D0 setMediaType
+         28   1B 00008600 setMusicAlbumArtist
+         29   1C 00008630 setMusicAlbumTitle
+         30   1D 00008660 setMusicAlbumTrackCount
+         31   1E 00008690 setMusicArtist
+         32   1F 000086C0 setMusicTitle
+         33   20 000086F0 setMusicTrack
+         34   21 00008720 setNextEnabled
+         35   22 00008750 setOnLoopChanged
+         36   23 00008780 setOnNext
+         37   24 000087B0 setOnPause
+         38   25 000087E0 setOnPlay
+         39   26 00008810 setOnPrevious
+         40   27 00008840 setOnRateChanged
+         41   28 00008870 setOnSeek
+         42   29 000088A0 setOnShuffleChanged
+         43   2A 000088D0 setOnStop
+         44   2B 00008900 setPauseEnabled
+         45   2C 00008930 setPlayEnabled
+         46   2D 00008960 setPlaybackState
+         47   2E 00008990 setPosition
+         48   2F 000089C0 setPreviousEnabled
+         49   30 000089F0 setRate
+         50   31 00008A20 setShuffle
+         51   32 00008A50 setStopEnabled
+         52   33 00008A80 setThumbnail
+         53   34 00008AB0 setTimelineProperties
+         54   35 00008B00 thumbnailLoaded
+         55   36 00008B10 update
+
+  Summary
+
+        4000 .data
+        1000 .fptable
+        2000 .pdata
+       13000 .rdata
+        1000 .reloc
+       1A000 .text
