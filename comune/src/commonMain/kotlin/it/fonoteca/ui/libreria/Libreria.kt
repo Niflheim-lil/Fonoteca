@@ -313,7 +313,7 @@ private fun PlaylistAccount(soloQuesta: Boolean) {
             l == null -> Text("Leggo le playlist dell\u2019account\u2026", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
             else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 items(l, key = { it.id }) { p ->
-                    Column(Modifier.width(120.dp).clickable { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }) {
+                    Column(Modifier.width(120.dp).clickable { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina, dellAccount = true)) }) {
                         Copertina(p.copertina, 120.dp)
                         Text(p.titolo, style = tema.stileTesto(13.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }

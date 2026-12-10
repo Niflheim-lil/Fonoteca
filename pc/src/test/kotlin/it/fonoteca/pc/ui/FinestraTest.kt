@@ -187,6 +187,59 @@ class FinestraTest {
         }
     }
 
+    /** Ricompone finché [vero] non vale per i testi in vista (il salvataggio scrive il database in sottofondo). */
+    private fun ScenaSenzaSchermo.aspetta(cosa: String, vero: (List<String>) -> Boolean) {
+        val tetto = System.currentTimeMillis() + 5_000
+        while (true) {
+            assesta()
+            val t = testi()
+            if (vero(t)) return
+            assertTrue("$cosa: ${t}", System.currentTimeMillis() < tetto)
+            Thread.sleep(50)
+        }
+    }
+
+    @Test fun laPlaylistDiAltriSiSalvaNellaLibreriaESiToglie() {
+        val contenuto = SchermataScatto.PLAYLIST_ESTERNA.contenuto(avvisi)
+        val nome = "Segnali per la notte"
+        ScenaSenzaSchermo(1280, 800, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
+            s.assesta()
+            assertTrue(s.testi().toString(), "Salva" in s.testi() && "Salvata" !in s.testi())
+            assertEquals("solo il titolo della pagina", 1, s.testi().count { it == nome })
+            s.clicSu("Salva")
+            // Salvata: il tasto cambia, l'avviso lo dice e la playlist compare nella barra laterale (e fra le proposte
+            // della Coda vuota, che pescano dalle playlist).
+            s.aspetta("salvata") { "Salvata" in it && it.count { t -> t == nome } > 1 }
+            assertTrue("Salvata nella Libreria" in s.testi())
+            val salvata = runBlocking { servizi.db.copia().playlist() }.single { it.idEsterno == "VLfinto1" }
+            assertTrue(salvata.seguita)
+            assertEquals("Brotify", salvata.autore)
+            assertEquals(8, runBlocking { servizi.db.playlist().voci(salvata.id) }.size)
+
+            // Togli chiede conferma; Annulla la lascia dov'è.
+            s.clicSu("Salvata")
+            s.assesta()
+            assertTrue("Togliere «$nome» dalla Libreria?" in s.testi())
+            s.clicSu("Annulla")
+            s.assesta()
+            assertTrue("Salvata" in s.testi())
+            s.clicSu("Salvata")
+            s.assesta()
+            s.clicSu("Togli")
+            s.aspetta("tolta") { "Salva" in it && it.count { t -> t == nome } == 1 }
+            assertTrue(runBlocking { servizi.db.copia().playlist() }.none { it.idEsterno == "VLfinto1" })
+        }
+    }
+
+    @Test fun laPlaylistGiaSeguitaRisultaSalvata() {
+        val contenuto = SchermataScatto.PLAYLIST_ESTERNA_SALVATA.contenuto(avvisi)
+        ScenaSenzaSchermo(1280, 800, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
+            s.aspetta("già salvata") { "Salvata" in it }
+            assertTrue("Salva" !in s.testi())
+            assertEquals(1, runBlocking { servizi.db.copia().playlist() }.count { it.idEsterno == "VLprova-seguita" })
+        }
+    }
+
     @Test fun ilMenuAvvisaDentroLaFinestra() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
         ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->

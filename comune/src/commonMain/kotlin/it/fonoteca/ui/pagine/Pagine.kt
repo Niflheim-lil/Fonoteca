@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
+import it.fonoteca.dati.Libreria
 import it.fonoteca.dati.chiave
 import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.*
@@ -31,6 +32,7 @@ import it.fonoteca.ui.schermate.Copertina
 import it.fonoteca.ui.schermate.CopertinaArtista
 import it.fonoteca.ui.schermate.RigaBrano
 import it.fonoteca.ui.tema.*
+import kotlinx.coroutines.launch
 
 @Composable
 private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
@@ -192,20 +194,46 @@ fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit
     } }
 }
 
-/** Una playlist di YouTube Music: in testa la sua miniatura, se arriva da un elenco che la conosce (compito 62). */
+/** La pagina di una playlist di YouTube Music aperta da Cerca, Home o Libreria, con i brani appena caricati. */
 @Composable
-internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina: String?) {
+internal fun PaginaPlaylistEsterna(d: Destinazione.DiPlaylist, brani: List<Brano>) {
+    val account by LocalServizi.current.account.stato.collectAsState()
+    PaginaPlaylistVista(d.titolo, brani, d.copertina, idDaSalvare(d, account), d.autore)
+}
+
+/**
+ * L'idEsterno con cui la playlist si salva nella Libreria, o null se non è di un altro utente: aperta dalle playlist
+ * dell'account, "Brani che ti piacciono", o con autore uguale al nome dell'account collegato (le proprie in Cerca).
+ */
+internal fun idDaSalvare(d: Destinazione.DiPlaylist, account: it.fonoteca.account.StatoAccount): String? {
+    val propria = d.dellAccount || (account.collegato && !d.autore.isNullOrBlank() &&
+        d.autore.trim().equals(account.nome?.trim(), ignoreCase = true))
+    return if (propria) null else Libreria.idEsternoYouTube(d.id)
+}
+
+/**
+ * Una playlist di YouTube Music: in testa la sua miniatura, se arriva da un elenco che la conosce (compito 62). Con
+ * [idEsterno] (le playlist di altri, non "Brani che ti piacciono") c'è anche Salva, che la mette nella Libreria (S2).
+ */
+@Composable
+internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina: String?, idEsterno: String? = null, autore: String? = null) {
     val r = LocalRiproduzione.current
+    val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tabella = LocalMisureElenco.current.tabella
     val conAlbum = LocalMisureElenco.current.colonnaAlbum
     if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }
         item {
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Come la riga dell'album: scorre se sul telefono stretto non ci sta tutta.
+            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (idEsterno != null) PulsanteSalvaPlaylist(idEsterno, titolo ?: "Playlist", autore, copertina, brani)
                 Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
                 PulsanteScarica(brani, "Scarica")
                 Pulsante("In coda", icona = Icone.coda) { r?.aggiungiInCoda(brani) }
+                // "Copia nelle mie playlist": la scelta dell'album, con Nuova playlist in testa.
+                Pulsante("In una playlist", icona = Icone.aggiungi) { azioni.aggiungiAPlaylist(brani) }
             }
         }
         item { AvanzamentoScaricamento(brani) }
@@ -214,6 +242,45 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina:
             Box(Modifier.padding(horizontal = 16.dp)) {
                 RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
                     numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null, inTabella = tabella) { r?.suona(brani, i) }
+            }
+        }
+    }
+}
+
+/**
+ * Salva la playlist di un altro utente nella Libreria come playlist seguita, con i brani già caricati dalla pagina.
+ * Salvata mostra "Salvata" con il cuore pieno; un tocco la toglie, dopo la conferma come per eliminare una playlist.
+ */
+@Composable
+private fun PulsanteSalvaPlaylist(idEsterno: String, nome: String, autore: String?, copertina: String?, brani: List<Brano>) {
+    val libreria = LocalServizi.current.libreria
+    val avvisi = LocalAvvisi.current
+    val ambito = rememberCoroutineScope()
+    val salvata by remember(idEsterno) { libreria.playlistSalvata(idEsterno) }.collectAsState(initial = null)
+    var inCorso by remember { mutableStateOf(false) }
+    var conferma by remember { mutableStateOf(false) }
+    val id = salvata
+    if (conferma && id != null) it.fonoteca.ui.libreria.FinestraConferma("Togliere «$nome» dalla Libreria?",
+        "Su YouTube Music non cambia nulla: puoi salvarla di nuovo quando vuoi.", "Togli") { si ->
+        conferma = false
+        if (si) { libreria.elimina(id); avvisi.avvisa("Tolta dalla Libreria") }
+    }
+    if (id != null) Pulsante("Salvata", icona = Icone.cuorePieno) { conferma = true }
+    else Pulsante("Salva", icona = Icone.cuore) {
+        if (!inCorso) {
+            inCorso = true
+            ambito.launch {
+                try {
+                    libreria.salvaPlaylistSeguita(idEsterno, nome, autore, copertina, brani).await()
+                    avvisi.avvisa("Salvata nella Libreria")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    it.fonoteca.Registro.w("Pagine", "Playlist non salvata: ${e.message}")
+                    avvisi.avvisa("Non riesco a salvare la playlist")
+                } finally {
+                    inCorso = false
+                }
             }
         }
     }

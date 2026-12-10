@@ -496,7 +496,10 @@ class InneschiTest {
             BraniDao::class to "salva salvaTutti inserisciSeMancano impostaLoudness",
             CatalogoDao::class to "inserisci registraFile segnaRimosso archivia riattiva inserisciTutte riattivaTutti archiviaTutti",
             PlaylistDao::class to "crea rinomina elimina cambiaCopertina immagineOriginale svuota inserisciVoci impostaBrani tocca " +
-                "togliVoce spostaVoce riordina eliminaDaSoundCloud",
+                "togliVoce spostaVoce riordina eliminaDaSoundCloud " +
+                // salvaSeguita (S2) è crea più inserisciVoci in una transazione: i segni sono i loro, provati qui sopra;
+                // il viaggio fra telefono e PC è in SalvaPlaylistAllineamentoTest.
+                "salvaSeguita",
             CodaDao::class to "svuota inserisci sostituisci",
             AscoltiDao::class to "registra registraTutti",
             PreferitiDao::class to "salvaAlbum aggiungiBrano aggiungiBrani aggiungiAlbumTutti togliBrano aggiungiAlbum togliAlbum",
@@ -515,7 +518,7 @@ class InneschiTest {
             BraniDao::class to "trova",
             CatalogoDao::class to "ultimoFnt voceDi voceFlusso daScaricare quantiInAttesa quantiScaricati vociDi vociAttive archiviati " +
                 "byteOccupati perTitolo perArtista perDataAggiunta cercaInLibreria artisti album",
-            PlaylistDao::class to "tutte copertina voci perIdEsterno daLinkSpotify",
+            PlaylistDao::class to "tutte copertina voci perIdEsterno osservaPerIdEsterno daLinkSpotify",
             CodaDao::class to "voci",
             AscoltiDao::class to "quanti piuAscoltati artistiPiuAscoltati recenti maiAscoltatiEsclusi riscoperte",
             PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti",

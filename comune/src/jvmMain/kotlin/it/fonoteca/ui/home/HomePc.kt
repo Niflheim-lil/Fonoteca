@@ -241,7 +241,7 @@ private fun PlaylistDelloScaffale(s: Scaffale) {
         Titolo(s.titolo, "Da YouTube Music")
         FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(s.playlist, key = { "pl" + it.id }) { p ->
-                Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${p.titolo}") { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina)) }.manoDelPc()) {
+                Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${p.titolo}") { nav.apri(Destinazione.DiPlaylist(p.id, p.titolo, p.copertina, p.autore)) }.manoDelPc()) {
                     Copertina(p.copertina, lato)
                     Text(p.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     Text(p.autore.orEmpty(), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)

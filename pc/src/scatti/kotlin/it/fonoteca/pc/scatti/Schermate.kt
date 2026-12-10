@@ -55,6 +55,7 @@ import it.fonoteca.ui.pagine.LocalNavigazione
 import it.fonoteca.ui.pagine.PaginaAlbumVista
 import it.fonoteca.ui.pagine.PaginaArtistaVista
 import it.fonoteca.ui.pagine.PaginaDestinazione
+import it.fonoteca.ui.pagine.PaginaPlaylistEsterna
 import it.fonoteca.ui.schermate.CercaViewModel
 import it.fonoteca.ui.schermate.StatoCerca
 import it.fonoteca.ui.tema.Icone
@@ -78,6 +79,10 @@ enum class SchermataScatto(val nome: String) {
     ALBUM_CODA("album coda"),
     /** La playlist propria con la Coda aperta (W16): la tabella senza la colonna Album, con Togli e Trascina. */
     PLAYLIST_CODA("playlist coda"),
+    /** S2: la playlist di altri da YouTube Music (dati finti), non ancora nella Libreria: Salva prima di Casuale. */
+    PLAYLIST_ESTERNA("playlist esterna"),
+    /** S2: la stessa pagina per "Seguita di prova", già nella Libreria del database di prova: Salvata. */
+    PLAYLIST_ESTERNA_SALVATA("playlist esterna salvata"),
     /** Le Impostazioni scorse fino alla copia di sicurezza, dopo un "Salva una copia" (il messaggio sotto i tasti). */
     IMPOSTAZIONI_COPIA("impostazioni copia"),
     /** La Home con un brano in ascolto: la barra del lettore piena e, nella striscia, la riga cantata. */
@@ -249,6 +254,8 @@ enum class SchermataScatto(val nome: String) {
         PLAYLIST_CODA -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA); pannello.scegli(Linguetta.CODA) }
         ARTISTA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ARTISTA_FINTO) }
         PLAYLIST -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA) }
+        PLAYLIST_ESTERNA -> StatoGuscioPc(Scheda.CERCA).apply { nav.navigazione.apri(PLAYLIST_ESTERNA_FINTA) }
+        PLAYLIST_ESTERNA_SALVATA -> StatoGuscioPc(Scheda.CERCA).apply { nav.navigazione.apri(PLAYLIST_SALVATA_FINTA) }
         IMPOSTAZIONI, IMPOSTAZIONI_COPIA, IMPOSTAZIONI_FINESTRA, INFORMAZIONI, IMPOSTAZIONI_TASTI, IMPOSTAZIONI_TASTI_PRESI,
         IMPOSTAZIONI_SOUNDCLOUD, IMPOSTAZIONI_SOUNDCLOUD_COLLEGATO, IMPOSTAZIONI_IMPORTA, IMPOSTAZIONI_AGGIORNAMENTI,
         IMPOSTAZIONI_ACCOUNT, IMPOSTAZIONI_ACCOUNT_COLLEGATO, IMPOSTAZIONI_ACCOUNT_RICOLLEGARE,
@@ -501,6 +508,12 @@ private const val DIARIO_ACCESSO = "Ultimo tentativo di accesso"
 /** "Prova riordinata", la playlist propria del database di prova del comune (quattro brani). */
 val PLAYLIST_DI_PROVA = Destinazione.DiPlaylistLocale(1)
 
+/** La playlist di YouTube Music della ricerca finta, di un altro utente: i brani dell'album finto. */
+val PLAYLIST_ESTERNA_FINTA = Destinazione.DiPlaylist("VLfinto1", "Segnali per la notte", "finto://copertina/playlist", "Brotify")
+
+/** "Seguita di prova" aperta da YouTube Music: il suo idEsterno (VLprova-seguita) è già nel database di prova. */
+val PLAYLIST_SALVATA_FINTA = Destinazione.DiPlaylist("VLprova-seguita", "Seguita di prova", null, "Autore di prova")
+
 /**
  * Le pagine come PaginaDestinazione le mostra dopo averle caricate: album e artista con dati finti al posto di
  * YouTube Music, le altre (playlist locali, Impostazioni) quelle vere, che non vanno in rete.
@@ -509,6 +522,8 @@ val PLAYLIST_DI_PROVA = Destinazione.DiPlaylistLocale(1)
 private fun PaginaSenzaRete(d: Destinazione) {
     when (d) {
         ALBUM_FINTO -> PaginaFinta { PaginaAlbumVista(PaginaAlbum(ALBUM, BRANI_ALBUM, "8 brani · 31 min")) }
+        // Le playlist di YouTube Music delle foto, con i brani dell'album finto al posto di quelli della rete.
+        is Destinazione.DiPlaylist -> PaginaFinta { PaginaPlaylistEsterna(d, BRANI_ALBUM) }
         ARTISTA_FINTO -> PaginaFinta {
             PaginaArtistaVista(PaginaArtista(
                 ARTISTA, "Quattro amici e una radio a onde corte trovata in soffitta: dal 2016 suonano quello che sentono di notte fra una stazione e l'altra.",

@@ -4,7 +4,9 @@ import it.fonoteca.Registro
 import it.fonoteca.sorgenti.Album
 import it.fonoteca.sorgenti.Brano
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +37,23 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
         db.preferiti().salvaAlbum(AlbumEntita(a.id, a.titolo, a.artista, a.idArtista, a.anno, a.tipo, a.copertina))
         if (preferito) db.preferiti().aggiungiAlbum(PreferitoAlbum(a.id, adesso())) else db.preferiti().togliAlbum(a.id)
     }
+
+    /** L'id della playlist con [idEsterno] se è nella Libreria, altrimenti null (si aggiorna da solo). */
+    fun playlistSalvata(idEsterno: String): Flow<Long?> = db.playlist().osservaPerIdEsterno(idEsterno)
+
+    /**
+     * Salva nella Libreria, come playlist seguita, la playlist di un altro utente con i brani che la sua pagina ha già
+     * caricato: nessuna richiesta in più. Se c'è già (stesso [idEsterno]) resta quella. Gira nell'ambito della
+     * Libreria e non della pagina: chi la lascia a metà non trova una playlist senza brani. Si toglie con [elimina].
+     */
+    fun salvaPlaylistSeguita(idEsterno: String, nome: String, autore: String?, copertina: String?, brani: List<Brano>): Deferred<Long> =
+        ambito.async(Dispatchers.IO) {
+            val adesso = adesso()
+            db.brani().inserisciSeMancano(brani.distinctBy { it.chiave() }.map { it.entita() })
+            db.playlist().salvaSeguita(PlaylistEntita(nome = nome.trim().ifEmpty { "Playlist" }, origine = "youtube",
+                creataIl = adesso, modificataIl = adesso, seguita = true, autore = autore?.takeIf { it.isNotBlank() },
+                idEsterno = idEsterno, copertina = copertina), brani.map { it.chiave() })
+        }
 
     suspend fun creaPlaylist(nome: String, brani: List<Brano> = emptyList(), origine: String = "fonoteca",
                              seguita: Boolean = false, autore: String? = null, idEsterno: String? = null): Long = withContext(Dispatchers.IO) {
@@ -75,4 +94,12 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
     }
     fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().riordina(id, chiavi, adesso()) }
     fun togliDaPlaylist(id: Long, chiavi: List<String>, daTogliere: String) = riordina(id, chiavi.filter { it != daTogliere })
+
+    companion object {
+        /**
+         * L'idEsterno di una playlist di YouTube Music: "VL" più il suo id, come la chiede YouTubeMusic.braniPlaylist,
+         * così "PL…" e "VLPL…" sono la stessa. Null per "Brani che ti piacciono" (VLLM), che è già nei preferiti.
+         */
+        fun idEsternoYouTube(id: String): String? = (if (id.startsWith("VL")) id else "VL$id").takeIf { it != "VLLM" }
+    }
 }
