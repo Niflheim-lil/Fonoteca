@@ -48,6 +48,11 @@ data class MisureElenco(
     val cartaBrano: Dp = 128.dp,
     val cartaAlbum: Dp = 132.dp,
     val cartaRaccolta: Dp = 164.dp,
+    /**
+     * Le pagine di album, artista e playlist con l'intestazione grande (copertina da 208 dp, titolo grande) e, nella
+     * pagina dell'artista, brani e album affiancati se c'è posto: solo il PC con il contenuto largo. Il telefono no.
+     */
+    val intestazioneGrande: Boolean = false,
 )
 
 val LocalMisureElenco = staticCompositionLocalOf { MisureElenco() }

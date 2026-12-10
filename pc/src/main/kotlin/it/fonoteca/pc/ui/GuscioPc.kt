@@ -41,6 +41,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import it.fonoteca.Marchio
+import it.fonoteca.ui.tema.FormaAGradini
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
@@ -407,6 +416,8 @@ fun GuscioPc(
                 Box(Modifier.fillMaxSize()) {
                     SfondoTema(tema, Modifier.matchParentSize())
                     Box(Modifier.matchParentSize().background(tema.colori.fondo.copy(alpha = 0.85f)))
+                    // Sotto le isole la finestra è più scura: le superfici si staccano dal fondo invece che da una linea.
+                    if (d.layout.conIsole) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
                     if (d.striscia) {
                         // Il contenuto resta composto anche qui (a misura zero): toglierlo annullerebbe l'aggiornamento della Home in corso.
                         Box(Modifier.size(0.dp).clipToBounds()) { corpo() }
@@ -420,7 +431,12 @@ fun GuscioPc(
                         val inVista = pannello.inVista(d)
                         val testoAccanto = pannello.testoAccanto(d)
                         if (d.layout == LayoutFinestra.COLONNA) SchedeInAlto(nav.scheda, inVista, stato::scegliScheda, apriLinguetta, finestra)
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                        val isole = d.layout.conIsole
+                        val spazio = MisureFinestra.SPAZIO_ISOLE
+                        Row(
+                            Modifier.weight(1f).fillMaxWidth().then(if (isole) Modifier.padding(spazio) else Modifier),
+                            horizontalArrangement = Arrangement.spacedBy(if (isole) spazio else 0.dp),
+                        ) {
                             when (d.layout) {
                                 LayoutFinestra.ICONE -> BarraIcone(nav.scheda, inVista, stato::scegliScheda, apriLinguetta)
                                 LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, inVista, stato::scegliScheda, apriLinguetta) {
@@ -429,7 +445,8 @@ fun GuscioPc(
                                 }
                                 LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> Unit
                             }
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                            Box(Modifier.weight(1f).fillMaxHeight().then(if (isole) Modifier.isola() else Modifier)) {
+                                if (isole) LuceAmbiente()
                                 Box(Modifier.fillMaxSize().usoDi(Parte.CONTENUTO, pannello), contentAlignment = Alignment.TopCenter) {
                                     val misure = remember(d, larghezza, visibile, testoAccanto) {
                                         misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto), d.tabella)
@@ -445,12 +462,12 @@ fun GuscioPc(
                                 }
                             }
                             if (visibile != null && d.pannelloAccanto) {
-                                Divisore(verticale = true)
-                                PannelloLinguette(stato, custode, d, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
+                                if (!isole) Divisore(verticale = true)
+                                PannelloLinguette(stato, custode, d, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight().then(if (isole) Modifier.isola() else Modifier), misurePannello)
                             }
                             if (testoAccanto) {
-                                Divisore(verticale = true)
-                                ColonnaTesto(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight(), misurePannello)
+                                if (!isole) Divisore(verticale = true)
+                                ColonnaTesto(stato, custode, brano != null, Modifier.width(MisureFinestra.PANNELLO).fillMaxHeight().then(if (isole) Modifier.isola() else Modifier), misurePannello)
                             }
                         }
                         BarraLettore(d, inVista, apriLinguetta, apriInAscolto)
@@ -617,8 +634,9 @@ private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sched
 @Composable
 private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit) {
     val tema = LocalTema.current
-    Row(Modifier.fillMaxHeight()) {
+    Row(Modifier.fillMaxHeight().isola()) {
         Column(Modifier.width(MisureFinestra.BARRA_ICONE).fillMaxHeight().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(IconaBrotify, null, Modifier.padding(top = 4.dp, bottom = 8.dp).size(32.dp))
             Scheda.entries.forEach { s ->
                 val scelta = s == attiva
                 val colore = coloreVoce(scelta)
@@ -636,8 +654,52 @@ private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda)
             Spacer(Modifier.weight(1f))
             TastiPannello(inVista, apri)
         }
-        Divisore(verticale = true)
     }
+}
+
+/**
+ * Il marchio in cima alla barra laterale: l'icona del programma e il nome nel carattere dei titoli, con il materiale
+ * del tema nelle lettere (in Segnale l'accento acceso, come i suoi titoli).
+ */
+@Composable
+private fun MarchioBarra() {
+    val tema = LocalTema.current
+    val base = tema.stileTitolo(22.sp)
+    val stile = if (tema.id == IdTema.SEGNALE) base.copy(color = tema.colori.accento, shadow = Shadow(tema.colori.accento.copy(alpha = 0.6f), Offset.Zero, 10f))
+        else base.copy(brush = tema.pennelloMateriale())
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(IconaBrotify, null, Modifier.size(30.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(if (tema.caratteri.maiuscoloTitoli) Marchio.NOME.uppercase() else Marchio.NOME, style = stile, maxLines = 1)
+    }
+}
+
+/**
+ * Le isole della finestra (da 640 dp): navigazione, contenuto e pannello sono superfici staccate, nella forma dei
+ * pannelli del tema; in Segnale, televideo, gli angoli a gradini.
+ */
+@Composable
+private fun Modifier.isola(): Modifier {
+    val tema = LocalTema.current
+    val forma = if (tema.id == IdTema.SEGNALE) FORMA_ISOLA_SEGNALE else tema.forme.pannello
+    return clip(forma).background(tema.colori.pannello.copy(alpha = 0.5f)).border(1.dp, tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.8f), forma)
+}
+
+private val FORMA_ISOLA_SEGNALE = FormaAGradini(4.dp)
+
+private val SOLIDO_TRASPARENTE = SolidColor(Color.Transparent)
+
+/** La voce attiva della barra laterale: una tacca nell'accento sul bordo sinistro, oltre al fondo acceso. */
+private fun Modifier.indicatoreVoce(colore: Color): Modifier = drawBehind {
+    val alta = size.height * 0.5f
+    drawRect(colore, Offset(0f, (size.height - alta) / 2), Size(3.dp.toPx(), alta))
+}
+
+/** La luce in testa al contenuto: una sfumatura dell'accento che resta ferma dietro le pagine e sfuma nel fondo dell'isola. */
+@Composable
+private fun LuceAmbiente() {
+    val tema = LocalTema.current
+    Box(Modifier.fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(tema.colori.accento.copy(alpha = 0.13f), tema.colori.accento2.copy(alpha = 0.04f), Color.Transparent))))
 }
 
 /**
@@ -648,14 +710,17 @@ private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda)
 private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, apriPagina: (Destinazione) -> Unit) {
     val tema = LocalTema.current
     val playlist by LocalServizi.current.db.playlistViste().tutte().collectAsState(initial = emptyList())
-    Row(Modifier.fillMaxHeight()) {
-        Column(Modifier.width(MisureFinestra.BARRA_LATERALE).fillMaxHeight().padding(top = 12.dp, bottom = 4.dp)) {
+    Row(Modifier.fillMaxHeight().isola()) {
+        Column(Modifier.width(MisureFinestra.BARRA_LATERALE).fillMaxHeight().padding(top = 4.dp, bottom = 4.dp)) {
+            MarchioBarra()
+            Spacer(Modifier.height(4.dp))
             Scheda.entries.forEach { s ->
                 val scelta = s == attiva
                 val colore = coloreVoce(scelta)
                 Row(
                     Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp).clip(tema.forme.piccola)
-                        .background(if (scelta) tema.colori.accento.copy(alpha = 0.12f) else Color.Transparent)
+                        .background(if (scelta) Brush.horizontalGradient(listOf(tema.colori.accento.copy(alpha = 0.22f), tema.colori.accento.copy(alpha = 0.05f))) else SOLIDO_TRASPARENTE)
+                        .then(if (scelta) Modifier.indicatoreVoce(tema.colori.accento) else Modifier)
                         .semantics { selected = scelta }.clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -688,7 +753,6 @@ private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sche
             Divisore(verticale = false)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { TastiPannello(inVista, apri) }
         }
-        Divisore(verticale = true)
     }
 }
 

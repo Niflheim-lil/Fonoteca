@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,11 +97,17 @@ fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> 
     val s = statoLettore(r)
     val b = s.brano
     Column(Modifier.fillMaxWidth().height(d.altezzaBarraLettore)) {
-        val bordo = tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.6f)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(bordo))
+        // Con le isole la barra sta già staccata dal contenuto: la linea serve solo alla colonna.
+        if (!d.layout.conIsole) Box(Modifier.fillMaxWidth().height(1.dp).background(tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.6f)))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
-                b == null -> Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+                b == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (d.layout.conIsole) {
+                        Image(IconaBrotify, null, Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+                }
                 d.fascia == LayoutFinestra.COLONNA -> BarraCorta(r, s, b, apriInAscolto)
                 else -> BarraLarga(r, s, b, d, inVista, apri, apriInAscolto)
             }

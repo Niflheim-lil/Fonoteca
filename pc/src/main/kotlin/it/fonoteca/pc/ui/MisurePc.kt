@@ -11,6 +11,9 @@ private val COLONNA_MINIMA: Dp = 440.dp
 /** Sotto questa larghezza del contenuto la tabella dei brani perde la colonna Album (decisione del 08/12: titolo e artista respirano). */
 internal val LARGHEZZA_MINIMA_ALBUM: Dp = 520.dp
 
+/** Da questa larghezza del contenuto album, artista e playlist hanno l'intestazione grande (copertina da 208 dp). */
+internal val LARGHEZZA_INTESTAZIONE_GRANDE: Dp = 560.dp
+
 /** Il massimo di colonne affiancate: oltre, le righe diventano troppo corte. */
 private const val COLONNE_MASSIME = 3
 
@@ -21,15 +24,19 @@ private const val COLONNE_MASSIME = 3
  * [testoAccanto] (il Testo staccato nello schermo largo) toglie un'altra colonna della stessa larghezza.
  */
 fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista: Boolean, testoAccanto: Boolean = false): Dp {
+    // Con le isole ogni parte ha 8 dp di spazio accanto, più gli 8 del bordo destro; senza, la linea da 1 dp.
+    val isole = disposizione.layout.conIsole
+    val spazio = if (isole) MisureFinestra.SPAZIO_ISOLE else 1.dp
     val navigazione = when (disposizione.layout) {
-        LayoutFinestra.ICONE -> MisureFinestra.BARRA_ICONE + 1.dp
-        LayoutFinestra.BARRA, LayoutFinestra.LARGO -> MisureFinestra.BARRA_LATERALE + 1.dp
+        LayoutFinestra.ICONE -> MisureFinestra.BARRA_ICONE + spazio * 2
+        LayoutFinestra.BARRA, LayoutFinestra.LARGO -> MisureFinestra.BARRA_LATERALE + spazio * 2
         LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> 0.dp
     }
+    val bordoDestro = if (isole) MisureFinestra.SPAZIO_ISOLE else 0.dp
     val accanto = pannelloInVista && disposizione.pannelloAccanto
-    val pannello = if (accanto) MisureFinestra.PANNELLO + 1.dp else 0.dp
-    val testo = if (accanto && testoAccanto) MisureFinestra.PANNELLO + 1.dp else 0.dp
-    return minOf((finestra - navigazione - pannello - testo).coerceAtLeast(0.dp), MisureFinestra.LISTE_MASSIME)
+    val pannello = if (accanto) MisureFinestra.PANNELLO + spazio else 0.dp
+    val testo = if (accanto && testoAccanto) MisureFinestra.PANNELLO + spazio else 0.dp
+    return minOf((finestra - navigazione - bordoDestro - pannello - testo).coerceAtLeast(0.dp), MisureFinestra.LISTE_MASSIME)
 }
 
 /**
@@ -52,5 +59,6 @@ fun misureElencoPc(fascia: LayoutFinestra, larghezza: Dp, tabella: Boolean = fal
         cartaBrano = if (largo) 152.dp else 128.dp,
         cartaAlbum = if (largo) 156.dp else 132.dp,
         cartaRaccolta = if (largo) 196.dp else 164.dp,
+        intestazioneGrande = larghezza >= LARGHEZZA_INTESTAZIONE_GRANDE,
     )
 }

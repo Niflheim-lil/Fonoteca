@@ -195,9 +195,10 @@ class FinestraPcTest {
     }
 
     @Test fun ilTestoAccantoTogliePostoAlContenuto() {
-        assertEquals(1600.dp - 241.dp - 341.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = true))
-        assertEquals(1600.dp - 241.dp - 341.dp - 341.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = true, testoAccanto = true))
-        assertEquals("senza pannello niente colonne", 1359.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = false, testoAccanto = true))
+        // Con le isole: 8 dp a sinistra, la barra da 240, 8 fra le isole, 8 a destra; pannello e Testo 340 più 8 ciascuno.
+        assertEquals(1600.dp - 264.dp - 348.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = true))
+        assertEquals(1600.dp - 264.dp - 348.dp - 348.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = true, testoAccanto = true))
+        assertEquals("senza pannello niente colonne", 1336.dp, larghezzaContenuto(1600.dp, largo, pannelloInVista = false, testoAccanto = true))
     }
 
     @Test fun f11ApreInAscoltoASchermoInteroELoChiude() {

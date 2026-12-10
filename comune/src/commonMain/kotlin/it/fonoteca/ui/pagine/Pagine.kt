@@ -35,6 +35,7 @@ import it.fonoteca.ui.tema.*
 @Composable
 private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
     val tema = LocalTema.current
+    if (LocalMisureElenco.current.intestazioneGrande) { IntestazioneGrande(copertina, rotonda, tipo, titolo, dettagli, alPlay); return }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (rotonda) CopertinaArtista(copertina, 120.dp) else Copertina(copertina, 120.dp)
         Spacer(Modifier.width(16.dp))
@@ -44,6 +45,25 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
             dettagli?.let { Text(it, style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 2) }
         }
         alPlay?.let { TastoPlay(false, 56.dp, alTocco = it) }
+    }
+}
+
+/**
+ * L'intestazione "eroe" del PC con il contenuto largo ([it.fonoteca.ui.MisureElenco.intestazioneGrande]): copertina da
+ * 208 dp (tonda per l'artista), etichetta nell'accento, titolo grande e dati sotto, il play più grande a destra.
+ */
+@Composable
+private fun IntestazioneGrande(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+        if (rotonda) CopertinaArtista(copertina, 208.dp) else Copertina(copertina, 208.dp)
+        Spacer(Modifier.width(28.dp))
+        Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
+            Text(tipo.uppercase(), style = tema.stileEtichetta(12.sp, tema.colori.accento))
+            Text(titolo, style = tema.stileTitolo(42.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            dettagli?.let { Text(it, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 2, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        alPlay?.let { Box(Modifier.padding(start = 16.dp, bottom = 4.dp)) { TastoPlay(false, 64.dp, alTocco = it) } }
     }
 }
 
@@ -78,15 +98,23 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
     val tema = LocalTema.current
     val r = LocalRiproduzione.current
     val nav = LocalNavigazione.current
+    val grande = LocalMisureElenco.current.intestazioneGrande
+    val conAlbum = listOf("Album" to p.album, "Singoli ed EP" to p.singoli).filter { it.second.isNotEmpty() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(p.artista.copertina, true, "Artista", p.artista.nome, null, alPlay = if (p.braniTop.isNotEmpty()) { { r?.suona(p.braniTop, 0) } } else null) }
-        if (p.braniTop.isNotEmpty()) {
+        // Sul PC largo brani e album stanno affiancati (lo spazio a destra dei brani restava vuoto); altrimenti uno sotto l'altro.
+        if (grande && p.braniTop.isNotEmpty() && conAlbum.isNotEmpty()) item {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= LARGHEZZA_ARTISTA_AFFIANCATO) BraniEAlbumAffiancati(p, conAlbum) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
+                else Column { BraniTop(p); conAlbum.forEach { (titolo, l) -> Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione(titolo) }; FilaAlbum(l) { nav.apri(Destinazione.DiAlbum(it.id, it)) } } }
+            }
+        } else if (p.braniTop.isNotEmpty()) {
             item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione("Brani più ascoltati") } }
             itemsIndexed(p.braniTop, key = { i, b -> "t$i${b.id}" }) { i, b ->
                 Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.album?.let { "album $it" } ?: "", b.durataSecondi, b.copertina, brano = b) { r?.suona(p.braniTop, i) } }
             }
         }
-        listOf("Album" to p.album, "Singoli ed EP" to p.singoli).filter { it.second.isNotEmpty() }.forEach { (titolo, l) ->
+        if (!(grande && p.braniTop.isNotEmpty())) conAlbum.forEach { (titolo, l) ->
             item { Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione(titolo) } }
             item { FilaAlbum(l) { nav.apri(Destinazione.DiAlbum(it.id, it)) } }
         }
@@ -112,18 +140,55 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
     }
 }
 
+/** Da questa larghezza del contenuto la pagina dell'artista sul PC mette gli album accanto ai brani più ascoltati. */
+private val LARGHEZZA_ARTISTA_AFFIANCATO = 760.dp
+
+/** I brani più ascoltati di un artista, in colonna (la versione non pigra, per la pagina del PC). */
 @Composable
-fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit) {
-    val tema = LocalTema.current
+private fun BraniTop(p: PaginaArtista) {
+    val r = LocalRiproduzione.current
+    Column {
+        Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneSezione("Brani più ascoltati") }
+        p.braniTop.forEachIndexed { i, b ->
+            Box(Modifier.padding(horizontal = 16.dp)) { RigaBrano(null, b.titolo, b.album?.let { "album $it" } ?: "", b.durataSecondi, b.copertina, brano = b) { r?.suona(p.braniTop, i) } }
+        }
+    }
+}
+
+/** Pagina dell'artista sul PC largo: a sinistra i brani più ascoltati, a destra album e singoli a griglia. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BraniEAlbumAffiancati(p: PaginaArtista, gruppi: List<Pair<String, List<Album>>>, apri: (Album) -> Unit) {
     val lato = LocalMisureElenco.current.cartaAlbum
-    FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(l, key = { it.id }) { a ->
-            Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }.manoDelPc()) {
-                Copertina(a.copertina, lato)
-                Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+    Row(Modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1.2f)) { BraniTop(p) }
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            gruppi.forEach { (titolo, l) ->
+                IntestazioneSezione(titolo)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    l.forEach { CartaAlbum(it, false, lato, apri) }
+                }
             }
         }
+    }
+}
+
+/** Una carta della fila degli album: copertina, titolo e tipo con l'anno (o l'artista). */
+@Composable
+private fun CartaAlbum(a: Album, conArtista: Boolean, lato: androidx.compose.ui.unit.Dp, apri: (Album) -> Unit) {
+    val tema = LocalTema.current
+    Column(Modifier.width(lato).clickable(onClickLabel = "Apri ${a.titolo}") { apri(a) }.manoDelPc()) {
+        Copertina(a.copertina, lato)
+        Text(a.titolo, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text((if (conArtista) listOfNotNull(a.artista, a.tipo) else listOfNotNull(a.tipo, a.anno)).filter { it.isNotBlank() }.joinToString(" · "), style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+    }
+}
+
+@Composable
+fun FilaAlbum(l: List<Album>, conArtista: Boolean = false, apri: (Album) -> Unit) {
+    val lato = LocalMisureElenco.current.cartaAlbum
+    FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(l, key = { it.id }) { a -> CartaAlbum(a, conArtista, lato, apri) }
     } }
 }
 

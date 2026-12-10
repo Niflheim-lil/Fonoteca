@@ -17,7 +17,13 @@ enum class LayoutFinestra(val nome: String) {
     /** Da 1160 a 1559: barra laterale da 240 dp con le scritte e le playlist, pannello aperto. */
     BARRA("barra"),
     /** Da 1560: come la barra, con le liste fino a 1400 dp. */
-    LARGO("largo"),
+    LARGO("largo");
+
+    /**
+     * Da 640 dp (icone, barra laterale, schermo largo) navigazione, contenuto e pannello sono isole staccate di
+     * [MisureFinestra.SPAZIO_ISOLE] (grafica del PC per la 0.10.0); colonna e striscia restano piatte, lo spazio serve.
+     */
+    val conIsole: Boolean get() = this == ICONE || this == BARRA || this == LARGO
 }
 
 /**
@@ -50,6 +56,8 @@ object MisureFinestra {
     val BARRA_LATERALE: Dp = 240.dp
     val PANNELLO: Dp = 340.dp
     val LISTE_MASSIME: Dp = 1400.dp
+    /** Lo spazio intorno e fra le isole (navigazione, contenuto, pannello), al posto delle linee di prima. */
+    val SPAZIO_ISOLE: Dp = 8.dp
 
     /** In ascolto: sotto questa altezza niente copertina grande (copertina e comandi affiancati, se c'è larghezza). */
     const val ALTEZZA_IN_ASCOLTO_BASSA = 520f

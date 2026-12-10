@@ -25,7 +25,7 @@ class MisurePcTest {
         assertFalse(misureElencoPc(ICONE, 519.dp, tabella = true).colonnaAlbum)
         assertTrue(misureElencoPc(ICONE, 520.dp, tabella = true).colonnaAlbum)
         assertEquals(520.dp, LARGHEZZA_MINIMA_ALBUM)
-        // Finestra da 880 con il pannello aperto: il contenuto è di circa 466 dp, niente Album; a pannello chiuso sì.
+        // Finestra da 880 con il pannello aperto: il contenuto è di circa 436 dp, niente Album; a pannello chiuso sì.
         val d = disposizione(880f, 800f)
         assertFalse(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true), d.tabella).colonnaAlbum)
         assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, false), d.tabella).colonnaAlbum)
@@ -54,29 +54,30 @@ class MisurePcTest {
     }
 
     @Test fun larghezzaDelContenutoTogliNavigazioneEPannello() {
-        // Colonna: tutta la finestra. Icone: meno la barra da 72 dp e il suo divisore. Barra laterale: meno 240 e 1.
+        // Colonna: tutta la finestra, senza isole. Dalle icone le isole: 8 dp a sinistra, la barra (72 o 240), 8 fra le
+        // isole e 8 a destra.
         assertEquals(500.dp, larghezzaContenuto(500.dp, disposizione(500f, 800f), pannelloInVista = false))
-        assertEquals(927.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = false))
-        // Con il pannello accanto: meno 340 e il suo divisore.
-        assertEquals(586.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = true))
-        assertEquals(698.dp, larghezzaContenuto(1280.dp, disposizione(1280f, 800f), pannelloInVista = true))
+        assertEquals(904.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = false))
+        // Con il pannello accanto: meno 340 e gli 8 dp fra le isole.
+        assertEquals(556.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = true))
+        assertEquals(668.dp, larghezzaContenuto(1280.dp, disposizione(1280f, 800f), pannelloInVista = true))
         // Se il pannello è a tutta pagina (sotto 880 dp) non toglie spazio al contenuto.
-        assertEquals(727.dp, larghezzaContenuto(800.dp, disposizione(800f, 800f), pannelloInVista = true))
+        assertEquals(704.dp, larghezzaContenuto(800.dp, disposizione(800f, 800f), pannelloInVista = true))
         // Mai oltre le liste da 1400 dp.
         assertEquals(1400.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = false))
-        assertEquals(1338.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = true))
+        assertEquals(1308.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = true))
     }
 
     @Test fun laTabellaArrivaConLaFinestraDa880AncheConIlPannelloAperto() {
         // Decisione di Claudio del 06/12: "poco meno della metà dello schermo", misurata sulla finestra (46 % di Full HD).
         assertFalse(disposizione(879f, 800f).tabella)
         assertTrue(disposizione(880f, 800f).tabella)
-        // A 880 con le icone e il pannello accanto il contenuto è largo 880 - 73 - 341 = 466 dp: tabella lo stesso.
+        // A 880 con le icone e il pannello accanto il contenuto è largo 880 - 96 - 348 = 436 dp: tabella lo stesso.
         val d = disposizione(880f, 800f)
         assertEquals(ICONE, d.layout)
-        assertEquals(466.dp, larghezzaContenuto(880.dp, d, pannelloInVista = true))
+        assertEquals(436.dp, larghezzaContenuto(880.dp, d, pannelloInVista = true))
         assertTrue(misureElencoPc(d.fascia, larghezzaContenuto(880.dp, d, true), d.tabella).tabella)
-        // A 1400 con il pannello (818 dp di contenuto) prima erano righe; ora è tabella, con o senza pannello.
+        // A 1400 con il pannello (788 dp di contenuto) prima erano righe; ora è tabella, con o senza pannello.
         val e = disposizione(1400f, 800f)
         assertTrue(misureElencoPc(e.fascia, larghezzaContenuto(1400.dp, e, true), e.tabella).tabella)
         // Sotto: righe, anche a pannello chiuso.
