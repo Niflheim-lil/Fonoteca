@@ -186,6 +186,20 @@ interface PlaylistDao {
         tocca(id, adesso)
     }
     @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") suspend fun perIdEsterno(idEsterno: String): Long?
+    /** Come [perIdEsterno], ma aggiornato: la pagina di una playlist di altri sa se è già nella Libreria. */
+    @Query("SELECT id FROM playlist WHERE idEsterno = :idEsterno LIMIT 1") fun osservaPerIdEsterno(idEsterno: String): Flow<Long?>
+
+    /**
+     * Una playlist seguita con i suoi brani in un colpo solo, se non ce n'è già una con lo stesso idEsterno (allora
+     * resta quella e se ne restituisce l'id): due salvataggi della stessa playlist non fanno un doppione.
+     */
+    @Transaction
+    suspend fun salvaSeguita(playlist: PlaylistEntita, chiavi: List<String>): Long {
+        playlist.idEsterno?.let { perIdEsterno(it) }?.let { return it }
+        val id = crea(playlist)
+        inserisciVoci(chiavi.mapIndexed { i, k -> VocePlaylist(id, i, k) })
+        return id
+    }
     /** Scollegando SoundCloud: via le playlist arrivate da lì (le voci si cancellano con loro). */
     @Query("DELETE FROM playlist WHERE idEsterno LIKE 'sc:%'") suspend fun eliminaDaSoundCloud()
     /** Le playlist importate da un link di Spotify ("spotify:playlist:<id>"...), non quelle dello zip ("spotify:zip:<nome>"). */
