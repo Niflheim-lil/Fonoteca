@@ -180,6 +180,7 @@ class GiroAccesso(
             is EsitoAccesso.ChiaveArrivata -> verifica(esito.cookie, usata)
             EsitoAccesso.FinestraChiusa -> { tappa("finestra chiusa prima della chiave"); errore(TestiAccessoPc.FINESTRA_CHIUSA, usata) }
             EsitoAccesso.TempoScaduto -> errore(TestiAccessoPc.TEMPO_SCADUTO, usata)
+            EsitoAccesso.LetturaFerma -> errore(TestiAccessoPc.LETTURA_FERMA, usata, incolla = true)
             EsitoAccesso.FermoSuYouTube -> errore(TestiAccessoPc.FERMO_SU_YOUTUBE, usata)
             // Arriva qui solo dalla finestra di Brotify: la chiave incollata a mano è l'ultima strada.
             is EsitoAccesso.Rifiutato -> errore(TestiAccessoPc.RIFIUTATO_B, usata, incolla = true)

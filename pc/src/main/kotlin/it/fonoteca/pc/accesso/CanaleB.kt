@@ -13,6 +13,7 @@ object CanaleB {
         is EsitoAccesso.ChiaveArrivata -> listOf("CHIAVE ${e.cookie}", "ESITO chiave")
         EsitoAccesso.FinestraChiusa -> listOf("ESITO chiusa")
         EsitoAccesso.TempoScaduto -> listOf("ESITO tempo")
+        EsitoAccesso.LetturaFerma -> listOf("ESITO lettura")
         EsitoAccesso.FermoSuYouTube -> listOf("ESITO fermo")
         is EsitoAccesso.Rifiutato -> listOf("ESITO rifiutato ${if (e.pagina) "pagina" else "chiave"}")
         EsitoAccesso.NessunBrowser -> listOf("ESITO nessuno")
@@ -37,6 +38,7 @@ object CanaleB {
                         "chiave" -> chiave?.let { EsitoAccesso.ChiaveArrivata(it) } ?: EsitoAccesso.NonParte("chiave annunciata ma non arrivata")
                         "chiusa" -> EsitoAccesso.FinestraChiusa
                         "tempo" -> EsitoAccesso.TempoScaduto
+                        "lettura" -> EsitoAccesso.LetturaFerma
                         "fermo" -> EsitoAccesso.FermoSuYouTube
                         "rifiutato" -> EsitoAccesso.Rifiutato(pagina = testo == "pagina")
                         "nessuno" -> EsitoAccesso.NessunBrowser

@@ -156,6 +156,16 @@ class GiroAccessoTest {
         g.aspetta("collegato") { it == FaseAccesso.Collegato }
     }
 
+    /** ACC: la lettura della chiave dopo Edge non finisce: errore con Incolla la chiave, senza passare dalla finestra di Brotify. */
+    @Test
+    fun `lettura della chiave ferma - errore con Incolla la chiave, niente finestra di Brotify`() {
+        val b = AtomicInteger()
+        val g = giro(strada(EsitoAccesso.LetturaFerma), strada(EsitoAccesso.FinestraChiusa, "Brotify", volte = b))
+        g.apri()
+        assertEquals(FaseAccesso.Errore(TestiAccessoPc.LETTURA_FERMA, finestraB = true, incolla = true), g.aspetta("errore") { it is FaseAccesso.Errore })
+        assertEquals(0, b.get())
+    }
+
     /** ACC: Google rifiuta anche la finestra di Brotify: riquadro con la chiave da incollare in evidenza, nessun altro giro. */
     @Test
     fun `Google rifiuta anche la finestra di Brotify - errore con Incolla la chiave, niente giro infinito`() {

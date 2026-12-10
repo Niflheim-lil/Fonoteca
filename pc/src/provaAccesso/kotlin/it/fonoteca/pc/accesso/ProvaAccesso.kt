@@ -91,6 +91,7 @@ fun resocontoProva(strada: String, browser: String, esito: EsitoAccesso, secondi
         is EsitoAccesso.ChiaveArrivata -> "chiave arrivata"
         EsitoAccesso.FinestraChiusa -> "finestra chiusa prima della chiave"
         EsitoAccesso.TempoScaduto -> "dieci minuti senza chiave"
+        EsitoAccesso.LetturaFerma -> "browser chiuso, ma la lettura della chiave non finisce"
         EsitoAccesso.FermoSuYouTube -> "YouTube aperto ma senza chiave, anche dopo il ripasso"
         is EsitoAccesso.Rifiutato -> if (esito.pagina) "Google ha rifiutato l'accesso" else "browser chiuso con i cookie di Google ma senza chiave"
         EsitoAccesso.NessunBrowser -> "né Edge né Chrome sul PC"

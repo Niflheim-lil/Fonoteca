@@ -31,6 +31,8 @@ sealed interface EsitoAccesso {
      * di Google ma non la chiave di YouTube. Dopo la strada A si passa da soli alla finestra di Brotify.
      */
     data class Rifiutato(val pagina: Boolean) : EsitoAccesso
+    /** Edge o Chrome chiusi, ma la lettura della chiave (il secondo tempo, senza finestra) non finisce: si incolla. */
+    data object LetturaFerma : EsitoAccesso
     /** Né Edge né Chrome sul PC. */
     data object NessunBrowser : EsitoAccesso
     /** Il browser non è partito o non ha aperto la porta DevTools. */
@@ -72,6 +74,9 @@ const val TETTO_ACCESSO_MS = 10 * 60_000L
 
 /** Dopo l'uscita del browser avviato, quanto può ancora restare occupato il profilo prima di chiudere chi lo tiene. */
 const val GRAZIA_PROFILO_MS = 30_000L
+
+/** Il tetto della lettura della chiave a browser chiuso (secondo tempo): mai fermi in silenzio su "leggo la chiave". */
+const val TETTO_LETTURA_MS = 60_000L
 
 /**
  * Il controllo dell'accesso su una finestra già aperta e comandata con la porta DevTools (la finestra WebView2 della

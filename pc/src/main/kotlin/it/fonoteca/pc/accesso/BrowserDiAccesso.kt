@@ -218,6 +218,7 @@ class BrowserDiAccesso(
     private val valida: (String?) -> Boolean = AccountYtm::valido,
     private val graziaMs: Long = GRAZIA_PROFILO_MS,
     private val chiudiChiUsa: (File) -> Unit = ::chiudiProcessiDelProfilo,
+    private val tettoLetturaMs: Long = TETTO_LETTURA_MS,
 ) {
     /** Il browser usato dall'ultimo [accedi] (per il resoconto). */
     @Volatile var browser: BrowserTrovato? = null
@@ -232,7 +233,12 @@ class BrowserDiAccesso(
             val primo = primoTempo(trovato, profilo)
             if (primo != null && primo != EsitoAccesso.TempoScaduto) return primo
             chiuso(trovato)
-            val esito = secondoTempo(trovato, profilo)
+            val esito = withTimeoutOrNull(tettoLetturaMs) { secondoTempo(trovato, profilo) }
+                ?: EsitoAccesso.LetturaFerma.also {
+                    diario("${trovato.nome} non dà la chiave entro ${tettoLetturaMs / 1000} secondi")
+                    // Il browser senza finestra della lettura non deve restare acceso con il profilo.
+                    withContext(NonCancellable + Dispatchers.IO) { chiudiChiUsa(profilo) }
+                }
             // Tempo scaduto: la chiave poteva essere già sul disco (Edge scrive i cookie ogni 30 s circa); se non c'è,
             // resta il tempo scaduto di sempre.
             return if (primo == EsitoAccesso.TempoScaduto && esito !is EsitoAccesso.ChiaveArrivata) primo else esito

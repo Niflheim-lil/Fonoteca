@@ -62,8 +62,10 @@ class BrowserDiAccessoTest {
         chiusi: MutableList<String> = mutableListOf(),
         graziaMs: Long = 2_000,
         chiudiChiUsa: (File) -> Unit = {},
+        tettoLetturaMs: Long = 20_000,
     ) = BrowserDiAccesso(cartella, trova = { edge }, avvia = avvia, diario = { diario += it }, intervalloMs = 20, tettoMs = tettoMs,
-        attesaPortaMs = 2_000, aperto = { aperti += it.nome }, chiuso = { chiusi += it.nome }, graziaMs = graziaMs, chiudiChiUsa = chiudiChiUsa)
+        attesaPortaMs = 2_000, aperto = { aperti += it.nome }, chiuso = { chiusi += it.nome }, graziaMs = graziaMs, chiudiChiUsa = chiudiChiUsa,
+        tettoLetturaMs = tettoLetturaMs)
 
     private fun nessunSegreto(testi: List<String>) = testi.forEach { assertFalse("valore di un cookie in: $it", SEGRETO in it) }
 
@@ -235,6 +237,29 @@ class BrowserDiAccessoTest {
             assertTrue(browser(cartella, finto.avvio(ProcessoFinto()), tettoMs = 300).accedi() is EsitoAccesso.ChiaveArrivata)
             assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
             nessunSegreto(diario)
+        }
+    }
+
+    @Test
+    fun `la lettura della chiave non finisce - LetturaFerma, il browser si chiude e il profilo sparisce`() = runBlocking {
+        assertEquals(60_000L, TETTO_LETTURA_MS)
+        val cartella = cartelle.newFolder("accesso")
+        val forzati = mutableListOf<File>()
+        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
+            // Il browser della lettura parte ma non apre mai la porta DevTools: la lettura resta ferma.
+            val base = finto.avvio(ProcessoFinto(chiusoDopo = 1))
+            val avvia: (List<String>) -> ProcessoBrowser = { comando ->
+                val p = base(comando)
+                if (comando.any { it.startsWith("--remote-debugging-port") }) {
+                    File(comando.first { it.startsWith("--user-data-dir=") }.substringAfter('='), "DevToolsActivePort").delete()
+                }
+                p
+            }
+            val esito = browser(cartella, avvia, tettoLetturaMs = 1_000, chiudiChiUsa = { forzati += it }).accedi()
+            assertEquals(EsitoAccesso.LetturaFerma, esito)
+            assertEquals("Edge non dà la chiave entro 1 secondi", diario.last())
+            assertEquals(1, forzati.size)
+            assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
         }
     }
 

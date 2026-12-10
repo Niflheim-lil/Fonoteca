@@ -54,7 +54,9 @@ object TestiAccessoPc {
     fun chiudiTu(dove: String) = "Accedi con il tuo account Google nella finestra di $dove. Quando vedi YouTube Music con il tuo " +
         "account, chiudi la finestra di $dove: ${Marchio.NOME} legge la chiave da solo. Se Google scrive che il browser " +
         "potrebbe non essere sicuro, chiudi $dove lo stesso: si apre la finestra di ${Marchio.NOME}."
-    fun leggo(dove: String) = "Finestra di $dove chiusa: leggo la chiave…"
+    fun leggo(dove: String) = "Finestra di $dove chiusa: leggo la chiave (al massimo un minuto)…"
+    val LETTURA_FERMA = "Edge si è chiuso, ma ${Marchio.NOME} non riesce a leggere la chiave. Puoi collegare l'account " +
+        "incollando la chiave a mano: premi «Incolla la chiave» e segui i passi."
     /** La riga sopra la finestra di Brotify aperta da sola dopo Edge o Chrome. */
     fun rifiutatoA(dove: String) = "Google non ha accettato l'accesso da $dove: riprova nella finestra di ${Marchio.NOME}."
     fun senzaChiaveA(dove: String) = "In $dove l'accesso non è arrivato fino a YouTube Music: riprova nella finestra di ${Marchio.NOME}."
