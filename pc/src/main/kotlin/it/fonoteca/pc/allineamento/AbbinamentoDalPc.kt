@@ -45,38 +45,52 @@ class AbbinamentoDalPc internal constructor(
     private val _passo = MutableStateFlow<PassoAbbinamento?>(null)
     val passo: StateFlow<PassoAbbinamento?> = _passo.asStateFlow()
     private var lavoro: Job? = null
+    /**
+     * Il giro in corso: apri, scegli e chiudi lo cambiano. Un lavoro vecchio (annullato, ma ancora a metà di
+     * un'assegnazione su un altro thread) non può più scrivere il passo: senza, sotto carico, un "Cerca telefoni"
+     * arrivava dopo chiudi() (prova AbbinamentoDalPcTest, fallita nei controlli di GitHub il 10/12).
+     */
+    private var giro = 0L
+
+    @Synchronized
+    private fun imposta(mio: Long, valore: PassoAbbinamento?) {
+        if (mio == giro) _passo.value = valore
+    }
 
     @Synchronized
     fun apri() {
         lavoro?.cancel()
+        val mio = ++giro
         cerca(true)
-        lavoro = ambito.launch { pronti.collect { _passo.value = PassoAbbinamento.CercaTelefoni(it) } }
+        lavoro = ambito.launch { pronti.collect { imposta(mio, PassoAbbinamento.CercaTelefoni(it)) } }
     }
 
     @Synchronized
     fun scegli(id: String) {
         val telefono = pronti.value.firstOrNull { it.id == id } ?: return
         lavoro?.cancel()
-        lavoro = ambito.launch { abbina(telefono) }
+        val mio = ++giro
+        lavoro = ambito.launch { abbina(telefono) { imposta(mio, it) } }
     }
 
     @Synchronized
     fun chiudi() {
         lavoro?.cancel()
         lavoro = null
+        giro++
         _passo.value = null
         cerca(false)
     }
 
-    /** I tentativi con [telefono], fino all'abbinamento o a un esito che ferma. */
-    internal suspend fun abbina(telefono: TelefonoPronto) {
+    /** I tentativi con [telefono], fino all'abbinamento o a un esito che ferma; [mostra] scrive il passo del giro. */
+    internal suspend fun abbina(telefono: TelefonoPronto, mostra: (PassoAbbinamento?) -> Unit) {
         var errore: String? = null
         var cifrePrima: String? = null
         var sbagliati = 0
         while (true) {
             val codice = nuovoCodice(cifrePrima)
             cifrePrima = codice.cifre
-            _passo.value = PassoAbbinamento.MostraCodice(telefono.nome, codice.cifre, errore)
+            mostra(PassoAbbinamento.MostraCodice(telefono.nome, codice.cifre, errore))
             val fine = try {
                 PassoAbbinamento.Riuscito(prova(telefono, codice).nomeAltro)
             } catch (e: CancellationException) {
@@ -86,7 +100,7 @@ class AbbinamentoDalPc internal constructor(
                 if (e.motivo == MotivoAllineamento.CODICE_SBAGLIATO) {
                     // Il telefono vero chiude da solo dopo ERRORI_MASSIMI; un dispositivo finto no: tetto anche qui.
                     if (++sbagliati > ProtocolloAllineamento.ERRORI_MASSIMI) {
-                        _passo.value = PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_TENTATIVI)
+                        mostra(PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_TENTATIVI))
                         return
                     }
                     errore = TestiAllineamento.CODICE_NUOVO_SUL_PC
@@ -99,7 +113,7 @@ class AbbinamentoDalPc internal constructor(
                 PassoAbbinamento.Fermo(TestiAllineamento.RETE)
             }
             currentCoroutineContext().ensureActive()
-            _passo.value = fine
+            mostra(fine)
             return
         }
     }
