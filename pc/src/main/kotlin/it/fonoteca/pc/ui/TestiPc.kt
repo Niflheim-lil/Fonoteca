@@ -50,6 +50,16 @@ object TestiAccessoPc {
     /** Mentre la finestra si apre ([dove] null) e poi aperta, con il nome del browser o di Brotify. */
     fun attesa(dove: String?) = if (dove == null) "Apro la finestra di accesso…" else "Aspetto l'accesso nella finestra di $dove…"
     const val IN_ATTESA = "Accedi nella finestra che si è aperta: appena YouTube Music ha la chiave, la finestra si chiude da sola."
+    /** La strada A (ACC): Edge o Chrome come un browser normale, che chiude chi accede. */
+    fun chiudiTu(dove: String) = "Accedi con il tuo account Google nella finestra di $dove. Quando vedi YouTube Music con il tuo " +
+        "account, chiudi la finestra di $dove: ${Marchio.NOME} legge la chiave da solo. Se Google scrive che il browser " +
+        "potrebbe non essere sicuro, chiudi $dove lo stesso: si apre la finestra di ${Marchio.NOME}."
+    fun leggo(dove: String) = "Finestra di $dove chiusa: leggo la chiave…"
+    /** La riga sopra la finestra di Brotify aperta da sola dopo Edge o Chrome. */
+    fun rifiutatoA(dove: String) = "Google non ha accettato l'accesso da $dove: riprova nella finestra di ${Marchio.NOME}."
+    fun senzaChiaveA(dove: String) = "In $dove l'accesso non è arrivato fino a YouTube Music: riprova nella finestra di ${Marchio.NOME}."
+    val RIFIUTATO_B = "Google non ha accettato l'accesso neanche nella finestra di ${Marchio.NOME}. Puoi collegare l'account " +
+        "incollando la chiave a mano: premi «$INCOLLA_ORA» e segui i passi."
     const val COLLEGO = "Collego l'account…"
     const val TAPPE = "ULTIMO TENTATIVO"
 

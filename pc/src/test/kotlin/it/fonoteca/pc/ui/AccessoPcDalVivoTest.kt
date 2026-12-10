@@ -5,6 +5,7 @@ import it.fonoteca.account.VerificaYtm
 import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.accesso.BrowserDiAccesso
 import it.fonoteca.pc.accesso.GiroAccesso
+import it.fonoteca.pc.accesso.MomentoAccesso
 import it.fonoteca.pc.accesso.StradaAccesso
 import it.fonoteca.pc.accesso.accediConFinestraB
 import it.fonoteca.pc.scatti.AccessoDiScena
@@ -33,10 +34,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Dal vivo, solo a richiesta (`-Pdalvivo`): la pagina di accesso apre davvero Edge (strada A) e la finestra di Brotify
- * (strada B, processo a parte con WebView2), si aspetta la pagina di accesso di Google e si preme "Indietro": nessuna
+ * Dal vivo, solo a richiesta (`-Pdalvivo`): la pagina di accesso apre davvero Edge (strada A, che dall'ACC non guarda
+ * la pagina: si aspetta che sia aperta da qualche secondo) e la finestra di Brotify (strada B, processo a parte con
+ * WebView2, fino alla pagina di accesso di Google), poi si preme "Indietro": nessuna
  * password, nessun account, nessuna richiesta di Brotify a YouTube (la rete del programma resta bloccata; il browser
  * apre solo la pagina di Google). Profili in una cartella temporanea, che alla fine deve essere vuota.
  */
@@ -69,7 +72,7 @@ class AccessoPcDalVivoTest {
         servizi.close()
     }
 
-    private fun finoAGoogleEIndietro(strada: (File) -> StradaAccesso, dove: String) {
+    private fun finoAGoogleEIndietro(strada: (File) -> StradaAccesso, dove: String, arrivato: (GiroAccesso) -> Boolean) {
         val cartella = cartelle.newFolder("accesso-$dove")
         val giro = GiroAccesso(collegamento, ambito, strada(cartella), strada(cartella))
         AccessoDiScena.giro = giro
@@ -79,9 +82,9 @@ class AccessoPcDalVivoTest {
             s.assesta()
             s.clicSu(TestiAccessoPc.APRI)
             val fine = System.currentTimeMillis() + 90_000
-            while (giro.tappe.value.none { it.startsWith("accounts.google.com") } && System.currentTimeMillis() < fine) s.assesta(tettoMs = 500, quieteMs = 100)
+            while (!arrivato(giro) && System.currentTimeMillis() < fine) s.assesta(tettoMs = 500, quieteMs = 100)
             println("$dove, tappe: ${giro.tappe.value}")
-            assertTrue("$dove: la pagina di Google non arriva: ${giro.tappe.value} ${giro.fase.value}", giro.tappe.value.any { it.startsWith("accounts.google.com") })
+            assertTrue("$dove: la finestra non arriva: ${giro.tappe.value} ${giro.fase.value}", arrivato(giro))
             s.assesta()
             assertTrue(s.testi().toString(), TestiAccessoPc.attesa(dove) in s.testi())
             s.clicSu("Indietro")
@@ -93,11 +96,16 @@ class AccessoPcDalVivoTest {
         assertFalse(collegamento.stato.value.collegato)
     }
 
-    @Test fun stradaAEdgeFinoAGoogleEIndietro() = finoAGoogleEIndietro({ c ->
-        StradaAccesso { diario, aperta -> BrowserDiAccesso(c, diario = diario, aperto = { aperta(it.nome) }).accedi() }
-    }, "Edge")
+    @Test fun stradaAEdgeFinoAGoogleEIndietro() {
+        val aperta = AtomicLong()
+        finoAGoogleEIndietro({ c ->
+            StradaAccesso { diario, momento ->
+                BrowserDiAccesso(c, diario = diario, aperto = { aperta.set(System.currentTimeMillis()); momento(MomentoAccesso.Aperta(it.nome)) }).accedi()
+            }
+        }, "Edge") { aperta.get() > 0 && System.currentTimeMillis() - aperta.get() > 8_000 }
+    }
 
     @Test fun stradaBFinestraDiBrotifyFinoAGoogleEIndietro() = finoAGoogleEIndietro({ c ->
-        StradaAccesso { diario, aperta -> accediConFinestraB(diario, aperta = { aperta("Brotify") }, cartella = c) }
-    }, "Brotify")
+        StradaAccesso { diario, momento -> accediConFinestraB(diario, aperta = { momento(MomentoAccesso.Aperta("Brotify")) }, cartella = c) }
+    }, "Brotify") { g -> g.tappe.value.any { it.startsWith("accounts.google.com") } }
 }

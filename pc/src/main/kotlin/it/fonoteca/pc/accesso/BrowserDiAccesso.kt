@@ -1,5 +1,7 @@
 package it.fonoteca.pc.accesso
 
+import it.fonoteca.account.ControlloAccessoYtm
+import it.fonoteca.account.tappaAccesso
 import it.fonoteca.sorgenti.AccountYtm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -7,6 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -50,6 +53,8 @@ fun valoreReg(uscita: String, ambiente: (String) -> String? = System::getenv): S
 /** Il browser avviato, visto da chi lo controlla. */
 interface ProcessoBrowser {
     val vivo: Boolean
+    /** Il processo o almeno uno dei suoi processi figli (schede, grafica) è ancora acceso. */
+    val conFigli: Boolean
     /** Aspetta al massimo [attesaMs] che esca da solo (dopo Browser.close), poi chiude a forza lui e i suoi processi. */
     fun chiudi(attesaMs: Long)
 }
@@ -63,6 +68,9 @@ class ProcessoDiSistema(private val processo: Process) : ProcessoBrowser {
             if (processo.isAlive) synchronized(figli) { figli += processo.descendants().toList() }
             return processo.isAlive
         }
+
+    override val conFigli: Boolean
+        get() = vivo || synchronized(figli) { figli.any { it.isAlive } }
 
     override fun chiudi(attesaMs: Long) {
         synchronized(figli) { if (processo.isAlive) figli += processo.descendants().toList() }
@@ -109,12 +117,72 @@ suspend fun pulisciProfili(cartella: File) {
 }
 
 /**
- * La strada A dell'accesso: Edge (o Chrome) in una finestra a parte, con un profilo nuovo e vuoto in
- * `%LOCALAPPDATA%\Brotify\accesso\<n>` (mai il profilo normale di chi usa il PC) e la porta DevTools su 127.0.0.1
- * con numero scelto dal sistema (`--remote-debugging-port=0`, il numero vero nel file DevToolsActivePort). L'utente
- * accede a Google nella pagina vera, con la barra degli indirizzi; [attendiChiave] legge indirizzo e cookie con la
- * regola del telefono; alla fine il browser si chiude e il profilo si cancella, comunque sia andata (anche se chi
- * aspetta smette prima, come "Indietro" della pagina di accesso). [aperto] dice quale browser è partito.
+ * Il profilo [profilo] è ancora in uso da un browser: Edge e Chrome tengono aperto il file `lockfile` del profilo, senza
+ * condivisione, finché il browser con quel profilo è acceso, anche se fosse un altro processo (il browser che passa la
+ * mano o che resta in sottofondo), e Windows lo cancella quando lo chiudono. Un file rimasto da un browser chiuso a
+ * forza si cancella qui e non conta.
+ */
+fun profiloInUso(profilo: File): Boolean {
+    val blocco = File(profilo, "lockfile")
+    return blocco.exists() && !blocco.delete()
+}
+
+/** Nella cronologia e nelle sessioni salvate gli indirizzi stanno in chiaro: qui la parte che serve del rifiuto. */
+private val RIFIUTO_SALVATO = Regex("""accounts\.google\.com((?:/[A-Za-z0-9_.-]+)*?/signin/rejected)""")
+
+/**
+ * La pagina di rifiuto di Google ([paginaRifiuto]) vista nel [profilo] dopo la chiusura del browser: si cerca nella
+ * cronologia (`Default\History`) e nelle sessioni salvate (`Default\Sessions`), dove Edge e Chrome scrivono gli
+ * indirizzi in chiaro. La tappa del diario ("accounts.google.com/v3/signin/rejected") o null. Si legge solo il testo
+ * degli indirizzi, mai i cookie (stanno in un altro file, cifrati).
+ */
+fun rifiutoNelProfilo(profilo: File): String? {
+    val predefinito = File(profilo, "Default")
+    val file = listOf(File(predefinito, "History")) + File(predefinito, "Sessions").listFiles().orEmpty().sortedBy { it.name }
+    return file.filter { it.isFile }.firstNotNullOfOrNull { f ->
+        val testo = runCatching { String(f.readBytes(), Charsets.ISO_8859_1) }.getOrNull() ?: return@firstNotNullOfOrNull null
+        RIFIUTO_SALVATO.find(testo)?.let { "accounts.google.com${it.groupValues[1]}" }
+    }
+}
+
+/** Un cookie di Google (google.com o un suo sottodominio): l'utente è almeno arrivato alla pagina di accesso. */
+private fun cookieDiGoogle(c: CookieDevTools): Boolean = c.dominio.lowercase().trimStart('.').let { it == "google.com" || it.endsWith(".google.com") }
+
+/**
+ * Com'è finito l'accesso a browser chiuso, dai [cookie] e dalle [pagine] riletti nel profilo: la chiave con la regola
+ * di sempre ([rigaCookie] per [host], come `CookieManager.getCookie` del telefono, e [valida], cioè SAPISID come vuole
+ * [AccountYtm.valido]); senza chiave, il rifiuto di Google ([rifiuto] dalla cronologia o una scheda sulla sua pagina);
+ * nessun cookie di Google vuol dire che l'utente ha chiuso prima di accedere; altrimenti Google non ha dato la chiave
+ * a questo browser, e si prova la finestra di Brotify.
+ */
+fun esitoDopoLaChiusura(
+    cookie: List<CookieDevTools>,
+    pagine: List<PaginaAperta>,
+    rifiuto: Boolean,
+    host: String = HOST_MUSIC,
+    valida: (String?) -> Boolean = AccountYtm::valido,
+): EsitoAccesso {
+    val riga = rigaCookie(cookie, host)
+    return when {
+        valida(riga) -> EsitoAccesso.ChiaveArrivata(riga!!)
+        rifiuto || pagine.any { paginaRifiuto(it.url) } -> EsitoAccesso.Rifiutato(pagina = true)
+        cookie.none(::cookieDiGoogle) -> EsitoAccesso.FinestraChiusa
+        else -> EsitoAccesso.Rifiutato(pagina = false)
+    }
+}
+
+/**
+ * La strada A dell'accesso, a due tempi (ACC, dalle prove di Claudio del 10/12: con la porta DevTools accesa durante
+ * l'accesso Google ha rifiutato Edge come "non sicuro"). Primo tempo: Edge (o Chrome) parte come un browser normale,
+ * SENZA porta DevTools né altri argomenti di automazione, con un profilo nuovo e vuoto in
+ * `%LOCALAPPDATA%\Brotify\accesso\<n>` (mai il profilo normale di chi usa il PC) e la pagina di accesso di Google;
+ * l'utente accede e chiude la finestra quando vede YouTube Music. Brotify aspetta che il browser, i suoi processi figli
+ * e chiunque tenga ancora il profilo ([profiloInUso]) siano usciti; tetto di [tettoMs]. Secondo tempo, invisibile: lo
+ * stesso profilo riaperto senza finestra (`--headless=new`) con la porta DevTools su 127.0.0.1 e una pagina vuota, la
+ * lettura di schede e cookie e [esitoDopoLaChiusura]. Alla fine il browser si chiude e il profilo si cancella, comunque
+ * sia andata (anche se chi aspetta smette prima, come "Annulla" o "Indietro" della pagina di accesso). [aperto] dice
+ * quale browser è partito, [chiuso] che la finestra si è chiusa e si legge la chiave. Nel diario le tappe, mai cookie.
+ * [comandoAccesso], [host] e [valida] cambiano solo nella prova vera del meccanismo, che non va da Google.
  */
 class BrowserDiAccesso(
     private val cartella: File = cartellaAccessi(),
@@ -124,8 +192,11 @@ class BrowserDiAccesso(
     private val intervalloMs: Long = INTERVALLO_CONTROLLO_MS,
     private val tettoMs: Long = TETTO_ACCESSO_MS,
     private val attesaPortaMs: Long = 30_000,
-    private val finoA: ((String) -> Boolean)? = null,
     private val aperto: (BrowserTrovato) -> Unit = {},
+    private val chiuso: (BrowserTrovato) -> Unit = {},
+    private val comandoAccesso: (File, File) -> List<String> = { eseguibile, profilo -> Companion.comandoAccesso(eseguibile, profilo) },
+    private val host: String = HOST_MUSIC,
+    private val valida: (String?) -> Boolean = AccountYtm::valido,
 ) {
     /** Il browser usato dall'ultimo [accedi] (per il resoconto). */
     @Volatile var browser: BrowserTrovato? = null
@@ -136,46 +207,107 @@ class BrowserDiAccesso(
         val trovato = withContext(Dispatchers.IO) { trova() } ?: return EsitoAccesso.NessunBrowser.also { diario("né Edge né Chrome sul PC") }
         browser = trovato
         val profilo = nuovoProfilo(cartella)
-        var processo: ProcessoBrowser? = null
-        var devtools: ClientDevTools? = null
         try {
-            diario("apro l'accesso di Google con ${trovato.nome}")
-            val avviato = try {
-                withContext(NonCancellable + Dispatchers.IO) { avvia(comandoBrowser(trovato.eseguibile, profilo)) }
-            } catch (e: IOException) {
-                return EsitoAccesso.NonParte("${trovato.nome} non parte").also { diario(it.motivo) }
-            }
-            processo = avviato
-            currentCoroutineContext().ensureActive()
-            aperto(trovato)
-            val vivo = { avviato.vivo }
-            val (porta, percorso) = aspettaPorta(profilo, vivo, attesaPortaMs)
-                ?: return EsitoAccesso.NonParte("${trovato.nome} non ha aperto la porta DevTools").also { diario(it.motivo) }
-            devtools = try {
-                ClientDevTools.collega(porta, percorso)
-            } catch (e: IOException) {
-                return EsitoAccesso.NonParte("${trovato.nome} non accetta il collegamento").also { diario(it.motivo) }
-            }
-            return attendiChiave(devtools, vivo, diario, intervalloMs, tettoMs, finoA)
+            primoTempo(trovato, profilo)?.let { return it }
+            chiuso(trovato)
+            return secondoTempo(trovato, profilo)
         } finally {
             withContext(NonCancellable) {
-                devtools?.chiudiBrowser()
-                devtools?.close()
-                processo?.let { p -> withContext(Dispatchers.IO) { p.chiudi(10_000) } }
                 if (!cancellaConTentativi(profilo)) diario("profilo temporaneo non cancellato: si riprova al prossimo avvio")
             }
         }
     }
 
+    /** Il browser normale per l'accesso, fino a quando l'utente lo chiude: null se chiuso, l'esito se finisce qui. */
+    private suspend fun primoTempo(trovato: BrowserTrovato, profilo: File): EsitoAccesso? {
+        diario("apro l'accesso di Google con ${trovato.nome}")
+        val processo = try {
+            withContext(NonCancellable + Dispatchers.IO) { avvia(comandoAccesso(trovato.eseguibile, profilo)) }
+        } catch (e: IOException) {
+            return EsitoAccesso.NonParte("${trovato.nome} non parte").also { diario(it.motivo) }
+        }
+        try {
+            currentCoroutineContext().ensureActive()
+            aperto(trovato)
+            val uscito = withTimeoutOrNull(tettoMs) {
+                while (withContext(Dispatchers.IO) { processo.conFigli || profiloInUso(profilo) }) delay(intervalloMs)
+            }
+            if (uscito == null) return EsitoAccesso.TempoScaduto.also { diario("tempo scaduto senza chiave: chiudo") }
+            diario("finestra di ${trovato.nome} chiusa")
+            return null
+        } finally {
+            // Annulla, Indietro o il tetto: la finestra si chiude a forza (dopo la chiusura a mano non c'è più niente).
+            withContext(NonCancellable + Dispatchers.IO) { processo.chiudi(0) }
+        }
+    }
+
+    /** Lo stesso profilo riaperto senza finestra, con la porta DevTools, solo per leggere schede e cookie. */
+    private suspend fun secondoTempo(trovato: BrowserTrovato, profilo: File): EsitoAccesso {
+        diario("leggo la chiave")
+        val rifiuto = withContext(Dispatchers.IO) { rifiutoNelProfilo(profilo) }
+        val processo = try {
+            withContext(NonCancellable + Dispatchers.IO) { avvia(comandoLettura(trovato.eseguibile, profilo)) }
+        } catch (e: IOException) {
+            return EsitoAccesso.NonParte("${trovato.nome} non riparte per leggere la chiave").also { diario(it.motivo) }
+        }
+        var devtools: ClientDevTools? = null
+        try {
+            val (porta, percorso) = aspettaPorta(profilo, { processo.vivo }, attesaPortaMs)
+                ?: return EsitoAccesso.NonParte("${trovato.nome} non ha aperto la porta DevTools").also { diario(it.motivo) }
+            val collegato = try {
+                ClientDevTools.collega(porta, percorso)
+            } catch (e: IOException) {
+                return EsitoAccesso.NonParte("${trovato.nome} non accetta il collegamento").also { diario(it.motivo) }
+            }
+            devtools = collegato
+            val (cookie, pagine) = try {
+                collegato.cookie() to collegato.pagine()
+            } catch (e: IOException) {
+                return EsitoAccesso.NonParte("${trovato.nome} non dà la chiave (${e.message})").also { diario(it.motivo) }
+            }
+            val esito = esitoDopoLaChiusura(cookie, pagine, rifiuto != null, host, valida)
+            when (esito) {
+                is EsitoAccesso.ChiaveArrivata -> ControlloAccessoYtm.Mossa.COLLEGA.tappa?.let(diario)
+                is EsitoAccesso.Rifiutato -> if (esito.pagina) {
+                    (rifiuto ?: pagine.firstOrNull { paginaRifiuto(it.url) }?.let { tappaAccesso(it.url) })?.let(diario)
+                    diario("Google ha rifiutato l'accesso in ${trovato.nome}")
+                } else {
+                    diario("nessuna chiave di YouTube Music in ${trovato.nome}")
+                }
+                else -> {}
+            }
+            return esito
+        } finally {
+            withContext(NonCancellable) {
+                devtools?.chiudiBrowser()
+                devtools?.close()
+                withContext(Dispatchers.IO) { processo.chiudi(10_000) }
+            }
+        }
+    }
+
     companion object {
-        /** Gli argomenti del browser: profilo a parte, porta DevTools scelta dal sistema, niente benvenuti, la pagina di Google. */
-        fun comandoBrowser(eseguibile: File, profilo: File): List<String> = listOf(
+        /**
+         * Il primo tempo: il browser come lo aprirebbe l'utente, con il profilo a parte, niente benvenuti e la pagina
+         * di accesso di Google ([pagina]). Nessuna porta DevTools e nessun altro argomento di automazione.
+         */
+        fun comandoAccesso(eseguibile: File, profilo: File, pagina: String = AccountYtm.INDIRIZZO_ACCESSO): List<String> = listOf(
             eseguibile.path,
             "--user-data-dir=${profilo.path}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            pagina,
+        )
+
+        /** Il secondo tempo: lo stesso profilo senza finestra, porta DevTools scelta dal sistema (su 127.0.0.1), pagina vuota. */
+        fun comandoLettura(eseguibile: File, profilo: File): List<String> = listOf(
+            eseguibile.path,
+            "--user-data-dir=${profilo.path}",
+            "--headless=new",
             "--remote-debugging-port=0",
             "--no-first-run",
             "--no-default-browser-check",
-            AccountYtm.INDIRIZZO_ACCESSO,
+            "about:blank",
         )
     }
 }

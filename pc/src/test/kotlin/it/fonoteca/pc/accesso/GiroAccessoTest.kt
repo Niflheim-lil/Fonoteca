@@ -20,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -60,7 +61,7 @@ class GiroAccessoTest {
     private val giroTesti = mutableListOf<String>()
 
     private fun strada(esito: EsitoAccesso, dove: String = "Edge", tappe: List<String> = emptyList(), volte: AtomicInteger = AtomicInteger()) =
-        StradaAccesso { diario, aperta -> volte.incrementAndGet(); aperta(dove); tappe.forEach(diario); esito }
+        StradaAccesso { diario, momento -> volte.incrementAndGet(); momento(MomentoAccesso.Aperta(dove)); tappe.forEach(diario); esito }
 
     @Test
     fun `dal riquadro di errore si torna alla pagina per incollare la chiave`() {
@@ -76,12 +77,12 @@ class GiroAccessoTest {
     @Test
     fun `l'intero giro con il browser finto della X1 fino a collegato`() {
         val cartella = cartelle.newFolder("accesso")
-        val processo = ProcessoFinto()
+        val processo = ProcessoFinto(chiusoDopo = 2)
         val chiave = listOf(CookieFinto("SAPISID", "$SEGRETO-sapisid"), CookieFinto("HSID", "$SEGRETO-hsid", httpOnly = true))
-        FintoDevTools(listOf(Passo("https://accounts.google.com/v3/signin/identifier?x=1"), Passo("https://music.youtube.com/", chiave))).use { finto ->
-            val a = StradaAccesso { diario, aperta ->
+        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
+            val a = StradaAccesso { diario, momento ->
                 BrowserDiAccesso(cartella, trova = { BrowserTrovato("Edge", File("C:\\finto\\msedge.exe")) }, avvia = finto.avvio(processo),
-                    diario = diario, intervalloMs = 20, tettoMs = 20_000, attesaPortaMs = 2_000, aperto = { aperta(it.nome) }).accedi()
+                    diario = diario, intervalloMs = 20, tettoMs = 20_000, attesaPortaMs = 2_000, aperto = { momento(MomentoAccesso.Aperta(it.nome)) }, chiuso = { momento(MomentoAccesso.Chiusa(it.nome)) }).accedi()
             }
             val g = giro(a)
             assertEquals(FaseAccesso.Pronta, g.fase.value)
@@ -92,7 +93,7 @@ class GiroAccessoTest {
             assertEquals(COOKIE, archivio.cookie())
             assertTrue(processo.chiuso)
             assertEquals(emptyList<File>(), cartella.listFiles()!!.toList())
-            assertEquals(listOf("apro l'accesso di Google con Edge", "accounts.google.com/v3/signin/identifier", "music.youtube.com/ (chiave: sì)",
+            assertEquals(listOf("apro l'accesso di Google con Edge", "finestra di Edge chiusa", "leggo la chiave",
                 "chiave trovata, verifico con YouTube Music", "collegato"), g.tappe.value)
             assertTrue("il diario salvato finisce con collegato", collegamento.diario.value!!.endsWith("collegato"))
             giroTesti += g.tappe.value
@@ -114,6 +115,100 @@ class GiroAccessoTest {
         g2.apri()
         g2.aspetta("collegato") { it == FaseAccesso.Collegato }
         assertEquals(2, b.get())
+    }
+
+    /** ACC: Google rifiuta Edge, la finestra di Brotify si apre da sola con la riga che lo dice, e collega. */
+    @Test
+    fun `Google rifiuta la strada A - la finestra di Brotify si apre da sola e collega`() {
+        val a = AtomicInteger()
+        val b = AtomicInteger()
+        val via = CountDownLatch(1)
+        val bInAttesa = StradaAccesso { diario, momento ->
+            b.incrementAndGet()
+            momento(MomentoAccesso.Aperta("Brotify")); diario("apro l'accesso di Google nella finestra WebView2")
+            via.await()
+            EsitoAccesso.ChiaveArrivata(COOKIE)
+        }
+        val g = giro(strada(EsitoAccesso.Rifiutato(pagina = true), "Chrome", listOf("Google ha rifiutato l'accesso in Chrome"), a), bInAttesa)
+        g.apri()
+        assertEquals(FaseAccesso.InAttesa("Brotify", nota = TestiAccessoPc.rifiutatoA("Chrome")),
+            g.aspetta("in attesa nella finestra di Brotify") { it is FaseAccesso.InAttesa && it.dove == "Brotify" })
+        assertTrue(g.tappe.value.toString(), g.tappe.value.containsAll(listOf("Google ha rifiutato l'accesso in Chrome", "provo la finestra di accesso di Brotify")))
+        via.countDown()
+        g.aspetta("collegato") { it == FaseAccesso.Collegato }
+        assertEquals(1, a.get())
+        assertEquals(1, b.get())
+        assertEquals(COOKIE, archivio.cookie())
+    }
+
+    @Test
+    fun `cookie di Google ma senza chiave in Edge - anche qui la finestra di Brotify, con la sua riga`() {
+        val via = CountDownLatch(1)
+        val g = giro(strada(EsitoAccesso.Rifiutato(pagina = false)), StradaAccesso { _, momento ->
+            momento(MomentoAccesso.Aperta("Brotify"))
+            via.await()
+            EsitoAccesso.ChiaveArrivata(COOKIE)
+        })
+        g.apri()
+        assertEquals(FaseAccesso.InAttesa("Brotify", nota = TestiAccessoPc.senzaChiaveA("Edge")),
+            g.aspetta("in attesa nella finestra di Brotify") { it is FaseAccesso.InAttesa && it.dove == "Brotify" })
+        via.countDown()
+        g.aspetta("collegato") { it == FaseAccesso.Collegato }
+    }
+
+    /** ACC: Google rifiuta anche la finestra di Brotify: riquadro con la chiave da incollare in evidenza, nessun altro giro. */
+    @Test
+    fun `Google rifiuta anche la finestra di Brotify - errore con Incolla la chiave, niente giro infinito`() {
+        val a = AtomicInteger()
+        val b = AtomicInteger()
+        val g = giro(strada(EsitoAccesso.Rifiutato(pagina = true), volte = a),
+            strada(EsitoAccesso.Rifiutato(pagina = true), "Brotify", listOf("Google ha rifiutato l'accesso nella finestra di Brotify"), b))
+        g.apri()
+        assertEquals(FaseAccesso.Errore(TestiAccessoPc.RIFIUTATO_B, finestraB = false, incolla = true), g.aspetta("errore") { it is FaseAccesso.Errore })
+        assertEquals(1, a.get())
+        assertEquals(1, b.get())
+        assertTrue("diario salvato", collegamento.diario.value!!.endsWith("Google ha rifiutato l'accesso nella finestra di Brotify"))
+        // Riprova rifà solo la finestra di Brotify, una volta.
+        g.riprova()
+        g.aspetta("di nuovo l'errore") { it is FaseAccesso.Errore && b.get() == 2 }
+        assertEquals(1, a.get())
+        // Incolla la chiave: si torna alla pagina, dove c'è il campo.
+        g.torna()
+        assertEquals(FaseAccesso.Pronta, g.fase.value)
+        // Dal riquadro della strada A, la finestra di Brotify rifiutata porta allo stesso errore.
+        g.apriFinestraB()
+        assertEquals(FaseAccesso.Errore(TestiAccessoPc.RIFIUTATO_B, finestraB = false, incolla = true),
+            g.aspetta("errore della finestra") { it is FaseAccesso.Errore && b.get() == 3 })
+    }
+
+    @Test
+    fun `Edge chiuso - si legge la chiave, e Annulla chiude anche qui`() {
+        val chiuse = AtomicInteger()
+        val a = StradaAccesso { diario, momento ->
+            try {
+                momento(MomentoAccesso.Aperta("Edge")); diario("finestra di Edge chiusa"); momento(MomentoAccesso.Chiusa("Edge"))
+                awaitCancellation()
+            } finally {
+                chiuse.incrementAndGet()
+            }
+        }
+        val g = giro(a)
+        g.apri()
+        g.aspetta("leggo la chiave") { it == FaseAccesso.Leggo("Edge") }
+        g.annulla()
+        assertEquals(FaseAccesso.Pronta, g.fase.value)
+        val fine = System.currentTimeMillis() + 5_000
+        while (chiuse.get() < 1 && System.currentTimeMillis() < fine) Thread.sleep(10)
+        assertEquals(1, chiuse.get())
+        assertTrue(collegamento.diario.value!!.endsWith("annullato"))
+    }
+
+    @Test
+    fun `Edge chiuso prima di accedere - il riquadro offre la finestra di Brotify, senza aprirla da solo`() {
+        val g = giro(strada(EsitoAccesso.FinestraChiusa))
+        g.apri()
+        assertEquals(FaseAccesso.Errore(TestiAccessoPc.FINESTRA_CHIUSA, finestraB = true), g.aspetta("errore") { it is FaseAccesso.Errore })
+        assertEquals("finestra chiusa prima della chiave", g.tappe.value.last())
     }
 
     @Test
@@ -178,9 +273,9 @@ class GiroAccessoTest {
     fun `Annulla e l'uscita dalla pagina chiudono la finestra, il diario resta`() {
         val chiuse = AtomicInteger()
         val aperta = AtomicBoolean()
-        val a = StradaAccesso { diario, dove ->
+        val a = StradaAccesso { diario, momento ->
             try {
-                diario("apro l'accesso di Google con Edge"); dove("Edge"); aperta.set(true)
+                diario("apro l'accesso di Google con Edge"); momento(MomentoAccesso.Aperta("Edge")); aperta.set(true)
                 awaitCancellation()
             } finally {
                 chiuse.incrementAndGet()
@@ -188,7 +283,7 @@ class GiroAccessoTest {
         }
         val g = giro(a)
         g.apri()
-        g.aspetta("in attesa in Edge") { it == FaseAccesso.InAttesa("Edge") }
+        g.aspetta("in attesa in Edge") { it == FaseAccesso.InAttesa("Edge", chiudiTu = true) }
         g.annulla()
         assertEquals(FaseAccesso.Pronta, g.fase.value)
         val fine = System.currentTimeMillis() + 5_000
@@ -197,7 +292,7 @@ class GiroAccessoTest {
         assertTrue(collegamento.diario.value!!.endsWith("annullato"))
 
         g.apri()
-        g.aspetta("di nuovo in attesa") { it == FaseAccesso.InAttesa("Edge") }
+        g.aspetta("di nuovo in attesa") { it == FaseAccesso.InAttesa("Edge", chiudiTu = true) }
         g.chiudi()
         while (chiuse.get() < 2 && System.currentTimeMillis() < fine + 5_000) Thread.sleep(10)
         assertEquals(2, chiuse.get())

@@ -13,9 +13,9 @@ Cosa fare
 2. PROVA A. Si apre una finestra di Edge sulla pagina di accesso di Google. È una finestra a parte, con un profilo
    nuovo e vuoto: le tue schede, i preferiti e gli accessi di sempre non ci sono, è normale. Controlla che in alto ci
    sia accounts.google.com, poi accedi come sempre (email, password, eventuale conferma sul telefono).
-3. Quando YouTube ha la chiave la finestra di Edge si chiude da sola. Nella finestra nera leggi
-   "chiave arrivata: sì" e il nome del tuo account. Se dopo l'accesso resta ferma su YouTube, aspetta: dopo pochi
-   secondi ripassa da sola dalla pagina di accesso di YouTube Music.
+3. Quando vedi YouTube Music con il tuo account, chiudi tu la finestra di Edge (anche se Google scrive che il browser
+   potrebbe non essere sicuro). Dopo qualche secondo nella finestra nera leggi "chiave arrivata: sì" e il nome del tuo
+   account.
 4. Nella finestra nera premi Invio per la PROVA B. Si apre una finestra "Accedi a YouTube Music (prova B)" con la
    pagina di Google: accedi di nuovo allo stesso modo. Anche questa si chiude da sola.
 5. Premi un tasto per chiudere la finestra nera e mandami il file prova-accesso.txt di questa cartella.

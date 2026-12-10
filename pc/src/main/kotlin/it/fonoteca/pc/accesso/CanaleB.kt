@@ -14,6 +14,7 @@ object CanaleB {
         EsitoAccesso.FinestraChiusa -> listOf("ESITO chiusa")
         EsitoAccesso.TempoScaduto -> listOf("ESITO tempo")
         EsitoAccesso.FermoSuYouTube -> listOf("ESITO fermo")
+        is EsitoAccesso.Rifiutato -> listOf("ESITO rifiutato ${if (e.pagina) "pagina" else "chiave"}")
         EsitoAccesso.NessunBrowser -> listOf("ESITO nessuno")
         is EsitoAccesso.NonParte -> listOf("ESITO nonparte ${e.motivo}")
         is EsitoAccesso.PaginaRaggiunta -> listOf("ESITO pagina ${e.tappa}")
@@ -37,6 +38,7 @@ object CanaleB {
                         "chiusa" -> EsitoAccesso.FinestraChiusa
                         "tempo" -> EsitoAccesso.TempoScaduto
                         "fermo" -> EsitoAccesso.FermoSuYouTube
+                        "rifiutato" -> EsitoAccesso.Rifiutato(pagina = testo == "pagina")
                         "nessuno" -> EsitoAccesso.NessunBrowser
                         "pagina" -> EsitoAccesso.PaginaRaggiunta(testo)
                         else -> EsitoAccesso.NonParte(testo.ifEmpty { "esito sconosciuto" })

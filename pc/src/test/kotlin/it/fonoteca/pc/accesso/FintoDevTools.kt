@@ -85,21 +85,40 @@ class FintoDevTools(private val passi: List<Passo>) : AutoCloseable {
         if (metodo == "Browser.close") ws.close(1000, null)
     }
 
-    /** Un avvio finto: scrive DevToolsActivePort nel profilo come fa il browser e dà [processo]. */
-    fun avvio(processo: ProcessoFinto): (List<String>) -> ProcessoBrowser = { comando ->
+    /**
+     * Un avvio finto della strada A a due tempi: senza porta DevTools (il primo tempo, l'accesso) dà [processo], che
+     * l'utente finto chiude da sé, e se c'è scrive [cronologia] nella cronologia del profilo; con la porta (il secondo
+     * tempo, la lettura) scrive DevToolsActivePort nel profilo come fa il browser e dà [lettura].
+     */
+    fun avvio(processo: ProcessoFinto, lettura: ProcessoFinto = ProcessoFinto(), cronologia: String? = null): (List<String>) -> ProcessoBrowser = { comando ->
         val profilo = File(comando.first { it.startsWith("--user-data-dir=") }.substringAfter('='))
-        File(profilo, "DevToolsActivePort").writeText("$porta\n/devtools/browser/finto-1\n")
-        processo.comando = comando
-        processo
+        if (comando.any { it.startsWith("--remote-debugging-port") }) {
+            File(profilo, "DevToolsActivePort").writeText("$porta\n/devtools/browser/finto-1\n")
+            lettura.comando = comando
+            lettura
+        } else {
+            cronologia?.let { File(profilo, "Default").apply { mkdirs() }.resolve("History").writeText(it, Charsets.ISO_8859_1) }
+            processo.comando = comando
+            processo
+        }
     }
 
     override fun close() = server.close()
 }
 
-/** Il processo finto del browser: vivo finché non lo si chiude (o finché la prova non lo fa morire). */
-class ProcessoFinto(@Volatile var vivoFinto: Boolean = true) : ProcessoBrowser {
+/**
+ * Il processo finto del browser: vivo finché non lo si chiude (o finché la prova non lo fa morire). Con [chiusoDopo]
+ * l'utente finto chiude la finestra da sé dopo tanti controlli di Brotify.
+ */
+class ProcessoFinto(@Volatile var vivoFinto: Boolean = true, private val chiusoDopo: Int? = null) : ProcessoBrowser {
     @Volatile var comando: List<String> = emptyList()
     @Volatile var chiuso = false
+    private var controlli = 0
     override val vivo: Boolean get() = vivoFinto && !chiuso
+    override val conFigli: Boolean
+        get() {
+            if (chiusoDopo != null && ++controlli > chiusoDopo) vivoFinto = false
+            return vivo
+        }
     override fun chiudi(attesaMs: Long) { chiuso = true }
 }

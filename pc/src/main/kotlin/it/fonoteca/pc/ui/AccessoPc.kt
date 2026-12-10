@@ -64,10 +64,12 @@ fun SchermataAccessoPc() {
 
 /**
  * La pagina con la struttura di quella del telefono (ui/account/Accesso.kt) senza il browser dentro: la spiegazione,
- * "Apri l'accesso" (la finestra di Edge o Chrome, o quella di Brotify se non partono), lo stato dell'attesa con
- * Annulla, "Collego l'account…", il riquadro di errore con Riprova e Indietro (e la finestra di Brotify dopo la strada
- * A), le tappe del tentativo e, sotto, la voce discreta per incollare la chiave a mano. Al successo torna indietro come
- * il telefono. [incollaAperta]: solo per le foto, con il campo già aperto.
+ * "Apri l'accesso" (la finestra di Edge o Chrome, o quella di Brotify se non partono o se Google le rifiuta), lo stato
+ * dell'attesa con Annulla (con Edge o Chrome: chiudi la finestra dopo l'accesso, poi "leggo la chiave"), "Collego
+ * l'account…", il riquadro di errore con Riprova e Indietro (e la finestra di Brotify dopo la strada A, o la chiave da
+ * incollare in evidenza se Google ha rifiutato anche lei), le tappe del tentativo e, sotto, la voce discreta per
+ * incollare la chiave a mano. Al successo torna indietro come il telefono. [incollaAperta]: solo per le foto, con il
+ * campo già aperto.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,8 +94,15 @@ fun PaginaAccessoPc(giro: GiroAccesso, incollaAperta: Boolean = false) {
                 Spacer(Modifier.height(14.dp))
                 when (val f = fase) {
                     is FaseAccesso.InAttesa -> {
+                        f.nota?.let { Text(it, style = tema.stileTesto(14.sp, FontWeight.Normal), modifier = Modifier.padding(bottom = 8.dp)) }
                         Text(TestiAccessoPc.attesa(f.dove), style = tema.stileTesto(15.sp, FontWeight.SemiBold))
-                        Text(TestiAccessoPc.IN_ATTESA, style = tenue, modifier = Modifier.padding(vertical = 6.dp))
+                        // Edge o Chrome li chiude chi accede; la finestra di Brotify si chiude da sola.
+                        val come = if (!f.chiudiTu) TestiAccessoPc.IN_ATTESA else f.dove?.let(TestiAccessoPc::chiudiTu)
+                        come?.let { Text(it, style = tenue, modifier = Modifier.padding(vertical = 6.dp)) }
+                        AzioneTesto(TestiAccessoPc.ANNULLA) { giro.annulla() }
+                    }
+                    is FaseAccesso.Leggo -> {
+                        Text(TestiAccessoPc.leggo(f.dove), style = tema.stileTesto(15.sp, FontWeight.SemiBold))
                         AzioneTesto(TestiAccessoPc.ANNULLA) { giro.annulla() }
                     }
                     FaseAccesso.Collego, FaseAccesso.Collegato ->
@@ -143,9 +152,11 @@ fun PaginaAccessoPc(giro: GiroAccesso, incollaAperta: Boolean = false) {
                         Text(e.motivo, style = tema.stileTesto(14.sp), modifier = Modifier.padding(vertical = 8.dp))
                         // A capo nelle finestre strette: i tasti restano tutti in vista.
                         FlowRow(Modifier.offset(x = (-8).dp)) {
+                            // Google ha rifiutato anche la finestra di Brotify: la chiave incollata va per prima, in evidenza.
+                            if (e.incolla) AzioneTesto(TestiAccessoPc.INCOLLA_ORA, primaria = true) { giro.torna(); incolla = true }
                             AzioneTesto(TestiAccessoPc.RIPROVA) { giro.riprova() }
                             if (e.finestraB) AzioneTesto(TestiAccessoPc.FINESTRA_B) { giro.apriFinestraB() }
-                            AzioneTesto(TestiAccessoPc.INCOLLA_ORA) { giro.torna(); incolla = true }
+                            if (!e.incolla) AzioneTesto(TestiAccessoPc.INCOLLA_ORA) { giro.torna(); incolla = true }
                             AzioneTesto(TestiAccessoPc.INDIETRO) { nav.indietro() }
                         }
                     }

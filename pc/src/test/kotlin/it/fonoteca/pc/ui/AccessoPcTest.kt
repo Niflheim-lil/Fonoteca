@@ -6,9 +6,11 @@ import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.accesso.BrowserDiAccesso
 import it.fonoteca.pc.accesso.BrowserTrovato
 import it.fonoteca.pc.accesso.CookieFinto
+import it.fonoteca.pc.accesso.EsitoAccesso
 import it.fonoteca.pc.accesso.FaseAccesso
 import it.fonoteca.pc.accesso.FintoDevTools
 import it.fonoteca.pc.accesso.GiroAccesso
+import it.fonoteca.pc.accesso.MomentoAccesso
 import it.fonoteca.pc.accesso.Passo
 import it.fonoteca.pc.accesso.ProcessoFinto
 import it.fonoteca.pc.accesso.StradaAccesso
@@ -28,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -39,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 /**
  * La pagina di accesso del PC nella finestra (X3), con il browser finto della X1 e il guscio vero: "Apri l'accesso"
@@ -54,7 +58,6 @@ class AccessoPcTest {
         override fun nomeAccount(): String = "Mario Rossi"
         override fun playlistAccount() {}
     })
-    private val processo = ProcessoFinto()
 
     companion object {
         @BeforeClass @JvmStatic fun bloccaRete() {
@@ -77,10 +80,11 @@ class AccessoPcTest {
         servizi.close()
     }
 
-    /** Il giro con la strada A sul browser finto [finto], profili in [cartella]. */
-    private fun giro(finto: FintoDevTools, cartella: File) = GiroAccesso(collegamento, ambito, StradaAccesso { diario, aperta ->
+    /** Il giro con la strada A sul browser finto [finto] e il processo dell'accesso [processo], profili in [cartella]. */
+    private fun giro(finto: FintoDevTools, cartella: File, processo: ProcessoFinto) = GiroAccesso(collegamento, ambito, StradaAccesso { diario, momento ->
         BrowserDiAccesso(cartella, trova = { BrowserTrovato("Edge", File("C:\\finto\\msedge.exe")) }, avvia = finto.avvio(processo),
-            diario = diario, intervalloMs = 20, tettoMs = 20_000, attesaPortaMs = 2_000, aperto = { aperta(it.nome) }).accedi()
+            diario = diario, intervalloMs = 20, tettoMs = 20_000, attesaPortaMs = 2_000, aperto = { momento(MomentoAccesso.Aperta(it.nome)) },
+            chiuso = { momento(MomentoAccesso.Chiusa(it.nome)) }).accedi()
     })
 
     /** La finestra sulla Libreria con la pagina di accesso aperta sopra, con [giro]. */
@@ -100,8 +104,10 @@ class AccessoPcTest {
     @Test fun apriLAccessoFinoACollegatoEIndietroAllaLibreria() {
         val cartella = cartelle.newFolder("accesso")
         val chiave = listOf(CookieFinto("SAPISID", "pagina-inventato-1"), CookieFinto("HSID", "pagina-inventato-2", httpOnly = true))
-        FintoDevTools(listOf(Passo("https://accounts.google.com/v3/signin/identifier"), Passo("https://music.youtube.com/", chiave))).use { finto ->
-            scena(giro(finto, cartella)).use { s ->
+        // L'utente finto chiude Edge da sé poco dopo; la chiave si legge dopo, nel profilo.
+        val processo = ProcessoFinto(chiusoDopo = 5)
+        FintoDevTools(listOf(Passo("about:blank", chiave))).use { finto ->
+            scena(giro(finto, cartella, processo)).use { s ->
                 s.assesta()
                 assertTrue(s.testi().toString(), TestiAccessoPc.TITOLO in s.testi() && TestiAccessoPc.SPIEGAZIONE in s.testi())
                 s.clicSu(TestiAccessoPc.APRI)
@@ -116,20 +122,56 @@ class AccessoPcTest {
 
     @Test fun indietroMentreAspettaChiudeIlBrowser() {
         val cartella = cartelle.newFolder("accesso")
-        FintoDevTools(listOf(Passo("https://accounts.google.com/v3/signin/identifier"))).use { finto ->
-            val g = giro(finto, cartella)
+        val processo = ProcessoFinto()
+        FintoDevTools(listOf(Passo("about:blank"))).use { finto ->
+            val g = giro(finto, cartella, processo)
             scena(g).use { s ->
                 s.assesta()
                 s.clicSu(TestiAccessoPc.APRI)
-                s.finché("in attesa in Edge") { g.fase.value == FaseAccesso.InAttesa("Edge") && TestiAccessoPc.attesa("Edge") in s.testi() }
+                s.finché("in attesa in Edge") {
+                    g.fase.value == FaseAccesso.InAttesa("Edge", chiudiTu = true) && TestiAccessoPc.attesa("Edge") in s.testi() &&
+                        TestiAccessoPc.chiudiTu("Edge") in s.testi()
+                }
                 assertTrue(TestiAccessoPc.ANNULLA in s.testi())
                 s.clicSu("Indietro")
                 s.finché("pagina chiusa, browser chiuso, profilo cancellato") {
                     TestiAccessoPc.TITOLO !in s.testi() && processo.chiuso && cartella.listFiles()!!.isEmpty()
                 }
                 assertFalse(collegamento.stato.value.collegato)
-                assertTrue("il diario del tentativo resta", collegamento.diario.value!!.contains("accounts.google.com/v3/signin/identifier"))
+                assertTrue("nessuna lettura", processo.comando.none { it.startsWith("--remote-debugging") } && finto.metodi.isEmpty())
+                assertTrue("il diario del tentativo resta", collegamento.diario.value!!.contains("apro l'accesso di Google con Edge"))
             }
+        }
+    }
+
+    /**
+     * ACC: Google rifiuta Edge, la finestra di Brotify si apre da sola con la riga che lo dice; Google rifiuta anche lei:
+     * il riquadro dice il motivo e "Incolla la chiave" apre il campo.
+     */
+    @Test fun rifiutoDiGoogleFinestraDiBrotifyPoiLaChiaveIncollata() {
+        val via = CountDownLatch(1)
+        val a = StradaAccesso { diario, momento ->
+            momento(MomentoAccesso.Aperta("Edge")); diario("Google ha rifiutato l'accesso in Edge")
+            EsitoAccesso.Rifiutato(pagina = true)
+        }
+        val b = StradaAccesso { diario, momento ->
+            momento(MomentoAccesso.Aperta("Brotify"))
+            runInterruptible { via.await() }
+            diario("Google ha rifiutato l'accesso nella finestra di Brotify")
+            EsitoAccesso.Rifiutato(pagina = true)
+        }
+        val g = GiroAccesso(collegamento, ambito, a, b)
+        scena(g).use { s ->
+            s.assesta()
+            s.clicSu(TestiAccessoPc.APRI)
+            s.finché("la finestra di Brotify, aperta da sola") {
+                TestiAccessoPc.rifiutatoA("Edge") in s.testi() && TestiAccessoPc.attesa("Brotify") in s.testi() && TestiAccessoPc.IN_ATTESA in s.testi()
+            }
+            via.countDown()
+            s.finché("il riquadro con il motivo") { TestiAccessoPc.RIFIUTATO_B in s.testi() && TestiAccessoPc.INCOLLA_ORA in s.testi() }
+            assertFalse("niente finestra di Brotify da offrire di nuovo", TestiAccessoPc.FINESTRA_B in s.testi())
+            s.clicSu(TestiAccessoPc.INCOLLA_ORA)
+            s.finché("il campo della chiave") { TestiAccessoPc.COME_INCOLLARE in s.testi() && TestiAccessoPc.RIFIUTATO_B !in s.testi() }
         }
     }
 }

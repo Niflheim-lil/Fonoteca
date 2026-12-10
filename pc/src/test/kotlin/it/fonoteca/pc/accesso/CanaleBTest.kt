@@ -11,6 +11,7 @@ class CanaleBTest {
         val esiti = listOf(
             EsitoAccesso.FinestraChiusa, EsitoAccesso.TempoScaduto, EsitoAccesso.FermoSuYouTube, EsitoAccesso.NessunBrowser,
             EsitoAccesso.NonParte("WebView2 non disponibile"), EsitoAccesso.PaginaRaggiunta("accounts.google.com/v3/signin/identifier"),
+            EsitoAccesso.Rifiutato(pagina = true), EsitoAccesso.Rifiutato(pagina = false),
         )
         for (e in esiti) assertEquals(e, CanaleB.leggi(CanaleB.esito(e).asSequence()) {})
         val chiave = CanaleB.leggi(CanaleB.esito(EsitoAccesso.ChiaveArrivata("SAPISID=a; HSID=b")).asSequence()) {}

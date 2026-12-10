@@ -144,11 +144,17 @@ enum class SchermataScatto(val nome: String) {
     IMPORTA_INTERROTTA("importa interrotta"),
     /** Fase 3 (X3): la pagina di accesso a YouTube Music prima di ogni tentativo (AccessoDiScena). */
     ACCESSO("accesso"),
-    /** Mentre aspetta l'accesso nella finestra di Edge, con Annulla e le tappe. */
+    /** Mentre aspetta l'accesso nella finestra di Edge (da chiudere dopo l'accesso, ACC), con Annulla e le tappe. */
     ACCESSO_ATTESA("accesso in attesa"),
+    /** ACC: Edge chiuso, si legge la chiave. */
+    ACCESSO_LEGGO("accesso leggo"),
+    /** ACC: Google ha rifiutato Edge, la finestra di Brotify si è aperta da sola con la riga che lo dice. */
+    ACCESSO_PASSAGGIO_B("accesso passaggio finestra"),
+    /** ACC: Google ha rifiutato anche la finestra di Brotify, riquadro con "Incolla la chiave" in evidenza. */
+    ACCESSO_RIFIUTATO("accesso rifiutato"),
     /** La chiave è arrivata: "Collego l'account…". */
     ACCESSO_COLLEGO("accesso collego"),
-    /** Il riquadro di errore dopo la strada A (fermo su YouTube), con la finestra di Brotify. */
+    /** Il riquadro di errore dopo la strada A (Edge chiuso prima di accedere), con la finestra di Brotify. */
     ACCESSO_ERRORE("accesso errore"),
     /** Il riquadro di errore della finestra di Brotify (né Edge né Chrome, WebView2 che manca). */
     ACCESSO_ERRORE_FINESTRA("accesso errore finestra"),
@@ -237,7 +243,8 @@ enum class SchermataScatto(val nome: String) {
         TELEFONO_PC, TELEFONO_PC_PRONTI, TELEFONO_PC_CODICE, TELEFONO_PC_CODICE_SBAGLIATO, TELEFONO_PC_TROPPI, TELEFONO_PC_UNIONE,
         TELEFONO_PC_FRENO, TELEFONO_PC_STATO, TELEFONO_PC_TOGLI, TELEFONO_PC_COPIE, TELEFONO_PC_COPIE_ABBINATO ->
             StatoGuscioPc(Scheda.HOME).apply { nav.apriImpostazioni() }
-        ACCESSO, ACCESSO_ATTESA, ACCESSO_COLLEGO, ACCESSO_ERRORE, ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA ->
+        ACCESSO, ACCESSO_ATTESA, ACCESSO_LEGGO, ACCESSO_PASSAGGIO_B, ACCESSO_RIFIUTATO, ACCESSO_COLLEGO, ACCESSO_ERRORE,
+        ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA ->
             StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.AccessoYtm) }
         IMPORTA, IMPORTA_RETE, IMPORTA_IN_CORSO, IMPORTA_PAUSA, IMPORTA_SOSPESA, IMPORTA_FATTA, IMPORTA_ELENCHI, IMPORTA_LINK,
         IMPORTA_RICONTROLLATA, IMPORTA_NON_RIUSCITA, IMPORTA_INTERROTTA ->
@@ -316,7 +323,8 @@ enum class SchermataScatto(val nome: String) {
                     scena.scorriFinoA("YOUTUBE MUSIC")
                 }
             }
-            ACCESSO, ACCESSO_ATTESA, ACCESSO_COLLEGO, ACCESSO_ERRORE, ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA -> {
+            ACCESSO, ACCESSO_ATTESA, ACCESSO_LEGGO, ACCESSO_PASSAGGIO_B, ACCESSO_RIFIUTATO, ACCESSO_COLLEGO, ACCESSO_ERRORE,
+            ACCESSO_ERRORE_FINESTRA, ACCESSO_INCOLLA -> {
                 AccessoDiScena.attesa(this)
                 scena.assesta()
             }

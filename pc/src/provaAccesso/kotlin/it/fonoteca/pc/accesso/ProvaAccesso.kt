@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
  * telefono) e il nome dell'account letto con una richiesta a YouTube Music.
  *
  * Argomenti: la cartella del resoconto (predefinita quella corrente); `--solo-a`, `--solo-b`; `--fino-a-google` per le
- * prove degli agenti (si ferma alla pagina di Google, nessun accesso).
+ * prove degli agenti (solo la strada B, che si ferma alla pagina di Google, nessun accesso).
  */
 fun main(args: Array<String>) {
     val cartella = File(args.firstOrNull { !it.startsWith("--") } ?: ".").absoluteFile.normalize()
@@ -26,18 +26,20 @@ fun main(args: Array<String>) {
     resoconto.riga("Prova di accesso a YouTube Music sul PC, ${LocalDateTime.now().format(ORA)}")
     resoconto.riga("(niente viene salvato: qui solo i nomi dei cookie, mai i valori)")
     runBlocking {
-        if ("--solo-b" !in args) {
+        // Dall'ACC la strada A non guarda la pagina mentre si accede: non si ferma da sola a Google, e le prove degli
+        // agenti (--fino-a-google) fanno solo la B.
+        if ("--solo-b" !in args && finoA == null) {
             resoconto.riga("")
-            resoconto.riga("PROVA A: accedi a Google nella finestra di Edge (o Chrome) che si apre adesso.")
+            resoconto.riga("PROVA A: accedi a Google nella finestra di Edge (o Chrome) che si apre adesso; quando vedi YouTube Music, chiudi la finestra.")
             val tappe = mutableListOf<String>()
-            val browser = BrowserDiAccesso(diario = { tappe += it; println("  . $it") }, finoA = finoA)
+            val browser = BrowserDiAccesso(diario = { tappe += it; println("  . $it") })
             val inizio = System.nanoTime()
             val esito = browser.accedi()
             val secondi = (System.nanoTime() - inizio) / 1_000_000_000
             resoconto.righe(resocontoProva("A", browser.browser?.nome ?: "nessuno", esito, secondi, tappe, nomeSeServe(esito, finoA)))
         }
         if ("--solo-a" !in args) {
-            if ("--solo-b" !in args) {
+            if ("--solo-b" !in args && finoA == null) {
                 println()
                 println("Premi Invio per la PROVA B (finestra WebView2)...")
                 readlnOrNull()
@@ -90,6 +92,7 @@ fun resocontoProva(strada: String, browser: String, esito: EsitoAccesso, secondi
         EsitoAccesso.FinestraChiusa -> "finestra chiusa prima della chiave"
         EsitoAccesso.TempoScaduto -> "dieci minuti senza chiave"
         EsitoAccesso.FermoSuYouTube -> "YouTube aperto ma senza chiave, anche dopo il ripasso"
+        is EsitoAccesso.Rifiutato -> if (esito.pagina) "Google ha rifiutato l'accesso" else "browser chiuso con i cookie di Google ma senza chiave"
         EsitoAccesso.NessunBrowser -> "né Edge né Chrome sul PC"
         is EsitoAccesso.NonParte -> "non parte: ${esito.motivo}"
         is EsitoAccesso.PaginaRaggiunta -> "fermata alla pagina ${esito.tappa} (prova senza accesso)"

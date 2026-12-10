@@ -171,5 +171,5 @@ private suspend fun controllaFinestra(profilo: File, aperta: () -> Boolean, diar
     } catch (e: IOException) {
         return EsitoAccesso.NonParte("WebView2 non accetta il collegamento")
     }
-    return devtools.use { attendiChiave(it, aperta, diario, finoA = finoA) }
+    return devtools.use { attendiChiave(it, aperta, diario, "nella finestra di ${Marchio.NOME}", finoA = finoA) }
 }

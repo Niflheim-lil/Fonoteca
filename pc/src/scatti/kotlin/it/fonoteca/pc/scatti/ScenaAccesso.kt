@@ -8,6 +8,7 @@ import it.fonoteca.pc.ServiziPc
 import it.fonoteca.pc.accesso.EsitoAccesso
 import it.fonoteca.pc.accesso.FaseAccesso
 import it.fonoteca.pc.accesso.GiroAccesso
+import it.fonoteca.pc.accesso.MomentoAccesso
 import it.fonoteca.pc.accesso.StradaAccesso
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,25 +70,57 @@ object AccessoDiScena {
     var incollaAperta = false
         private set
 
-    private val TAPPE = listOf("apro l'accesso di Google con Edge", "accounts.google.com/v3/signin/identifier",
-        "accounts.google.com/v3/signin/challenge/pwd")
+    /** Dall'ACC, mentre Edge è aperto Brotify non vede le pagine: c'è solo la riga dell'apertura. */
+    private val TAPPE = listOf("apro l'accesso di Google con Edge")
+
+    /** Le tappe della strada A a due tempi (ACC) quando Google rifiuta Edge, come nel diario di Claudio del 10/12. */
+    private val TAPPE_RIFIUTO_A = listOf("apro l'accesso di Google con Edge", "finestra di Edge chiusa", "leggo la chiave",
+        "accounts.google.com/v3/signin/rejected", "Google ha rifiutato l'accesso in Edge")
+
+    /** La strada A rifiutata da Google: dopo, il giro apre da solo la finestra di Brotify. */
+    private val RIFIUTATA_A = StradaAccesso { diario, momento ->
+        momento(MomentoAccesso.Aperta("Edge"))
+        TAPPE_RIFIUTO_A.forEach(diario)
+        EsitoAccesso.Rifiutato(pagina = true)
+    }
 
     fun prepara(scena: SchermataScatto) {
         giro?.chiudi()
-        val aspetta = StradaAccesso { diario, aperta -> TAPPE.forEach(diario); aperta("Edge"); awaitCancellation() }
+        val aspetta = StradaAccesso { diario, momento -> TAPPE.forEach(diario); momento(MomentoAccesso.Aperta("Edge")); awaitCancellation() }
         val (a, b) = when (scena) {
-            SchermataScatto.ACCESSO_COLLEGO -> StradaAccesso { diario, aperta ->
-                aperta("Edge")
-                (TAPPE + listOf("music.youtube.com/ (chiave: sì)", "chiave trovata, verifico con YouTube Music")).forEach(diario)
+            SchermataScatto.ACCESSO_COLLEGO -> StradaAccesso { diario, momento ->
+                momento(MomentoAccesso.Aperta("Edge"))
+                (TAPPE + listOf("finestra di Edge chiusa", "leggo la chiave", "chiave trovata, verifico con YouTube Music")).forEach(diario)
                 EsitoAccesso.ChiaveArrivata(CHIAVE_FINTA)
             } to aspetta
-            SchermataScatto.ACCESSO_ERRORE -> StradaAccesso { diario, aperta ->
-                aperta("Edge")
-                (TAPPE + listOf("www.youtube.com/ (chiave: no)", "ripasso dall'accesso di YouTube Music", "fermo su YouTube senza chiave")).forEach(diario)
-                EsitoAccesso.FermoSuYouTube
+            SchermataScatto.ACCESSO_LEGGO -> StradaAccesso { diario, momento ->
+                momento(MomentoAccesso.Aperta("Edge"))
+                (TAPPE + listOf("finestra di Edge chiusa", "leggo la chiave")).forEach(diario)
+                momento(MomentoAccesso.Chiusa("Edge"))
+                awaitCancellation()
+            } to aspetta
+            SchermataScatto.ACCESSO_PASSAGGIO_B -> RIFIUTATA_A to StradaAccesso { diario, momento ->
+                momento(MomentoAccesso.Aperta("Brotify"))
+                diario("apro l'accesso di Google nella finestra WebView2")
+                awaitCancellation()
+            }
+            SchermataScatto.ACCESSO_RIFIUTATO -> RIFIUTATA_A to StradaAccesso { diario, momento ->
+                momento(MomentoAccesso.Aperta("Brotify"))
+                listOf("apro l'accesso di Google nella finestra WebView2", "accounts.google.com/v3/signin/identifier",
+                    "accounts.google.com/v3/signin/rejected", "Google ha rifiutato l'accesso nella finestra di Brotify").forEach(diario)
+                EsitoAccesso.Rifiutato(pagina = true)
+            }
+            SchermataScatto.ACCESSO_ERRORE -> StradaAccesso { diario, momento ->
+                momento(MomentoAccesso.Aperta("Edge"))
+                (TAPPE + listOf("finestra di Edge chiusa", "leggo la chiave")).forEach(diario)
+                EsitoAccesso.FinestraChiusa
             } to aspetta
             SchermataScatto.ACCESSO_ERRORE_FINESTRA -> StradaAccesso { diario, _ -> diario("né Edge né Chrome sul PC"); EsitoAccesso.NessunBrowser } to
-                StradaAccesso { diario, aperta -> aperta("Brotify"); diario("apro l'accesso di Google nella finestra WebView2"); EsitoAccesso.NonParte("WebView2 non disponibile") }
+                StradaAccesso { diario, momento ->
+                    momento(MomentoAccesso.Aperta("Brotify"))
+                    diario("apro l'accesso di Google nella finestra WebView2")
+                    EsitoAccesso.NonParte("WebView2 non disponibile")
+                }
             else -> aspetta to aspetta
         }
         val nuovo = GiroAccesso(CollegamentoYtm(ArchivioInMemoria()), ambito, a, b, collega = { awaitCancellation() })
@@ -100,9 +133,11 @@ object AccessoDiScena {
     fun attesa(scena: SchermataScatto) {
         val g = giro ?: return
         val arrivato: (FaseAccesso) -> Boolean = when (scena) {
-            SchermataScatto.ACCESSO_ATTESA -> { f -> f == FaseAccesso.InAttesa("Edge") }
+            SchermataScatto.ACCESSO_ATTESA -> { f -> f == FaseAccesso.InAttesa("Edge", chiudiTu = true) }
+            SchermataScatto.ACCESSO_LEGGO -> { f -> f == FaseAccesso.Leggo("Edge") }
+            SchermataScatto.ACCESSO_PASSAGGIO_B -> { f -> f is FaseAccesso.InAttesa && f.dove == "Brotify" && f.nota != null }
             SchermataScatto.ACCESSO_COLLEGO -> { f -> f == FaseAccesso.Collego }
-            SchermataScatto.ACCESSO_ERRORE, SchermataScatto.ACCESSO_ERRORE_FINESTRA -> { f -> f is FaseAccesso.Errore }
+            SchermataScatto.ACCESSO_ERRORE, SchermataScatto.ACCESSO_ERRORE_FINESTRA, SchermataScatto.ACCESSO_RIFIUTATO -> { f -> f is FaseAccesso.Errore }
             else -> { f -> f == FaseAccesso.Pronta }
         }
         val fine = System.currentTimeMillis() + 5_000

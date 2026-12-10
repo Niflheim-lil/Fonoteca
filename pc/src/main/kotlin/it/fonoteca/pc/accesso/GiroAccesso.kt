@@ -15,40 +15,61 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Una strada dell'accesso a YouTube Music: apre la sua finestra, dice dove accedere ([aperta], con il nome del browser
- * o di Brotify), scrive le tappe nel [diario] (mai cookie) e aspetta la chiave. Chiude la sua finestra comunque finisca.
- */
-fun interface StradaAccesso {
-    suspend fun accedi(diario: (String) -> Unit, aperta: (String) -> Unit): EsitoAccesso
+/** Un momento di una strada che la pagina di accesso mostra. */
+sealed interface MomentoAccesso {
+    /** La finestra di accesso è aperta in [dove]: "Edge", "Chrome" o Brotify. */
+    data class Aperta(val dove: String) : MomentoAccesso
+    /** La finestra di [dove] (Edge o Chrome) è stata chiusa: si legge la chiave, senza finestre. */
+    data class Chiusa(val dove: String) : MomentoAccesso
 }
 
-/** La strada A (Edge o Chrome in una finestra a parte, profilo nuovo), quella normale. */
-val STRADA_A = StradaAccesso { diario, aperta -> BrowserDiAccesso(diario = diario, aperto = { aperta(it.nome) }).accedi() }
+/**
+ * Una strada dell'accesso a YouTube Music: apre la sua finestra, dice alla pagina cosa succede ([momento]), scrive le
+ * tappe nel [diario] (mai cookie) e aspetta la chiave. Chiude la sua finestra comunque finisca.
+ */
+fun interface StradaAccesso {
+    suspend fun accedi(diario: (String) -> Unit, momento: (MomentoAccesso) -> Unit): EsitoAccesso
+}
+
+/** La strada A (Edge o Chrome come browser normale, profilo nuovo, chiave letta dopo la chiusura), quella normale. */
+val STRADA_A = StradaAccesso { diario, momento ->
+    BrowserDiAccesso(diario = diario, aperto = { momento(MomentoAccesso.Aperta(it.nome)) }, chiuso = { momento(MomentoAccesso.Chiusa(it.nome)) }).accedi()
+}
 
 /** La strada B, il ripiego: la finestra di accesso di Brotify (WebView2 di Windows) in un processo a parte. */
-val STRADA_B = StradaAccesso { diario, aperta -> accediConFinestraB(diario, aperta = { aperta(Marchio.NOME) }) }
+val STRADA_B = StradaAccesso { diario, momento -> accediConFinestraB(diario, aperta = { momento(MomentoAccesso.Aperta(Marchio.NOME)) }) }
 
 /** Dov'è la pagina di accesso del PC. */
 sealed interface FaseAccesso {
     /** La spiegazione e "Apri l'accesso". */
     data object Pronta : FaseAccesso
-    /** Una finestra di accesso si apre ([dove] null) o è aperta ([dove]: "Edge", "Chrome" o Brotify). */
-    data class InAttesa(val dove: String?) : FaseAccesso
+    /**
+     * Una finestra di accesso si apre ([dove] null) o è aperta ([dove]: "Edge", "Chrome" o Brotify). Con [chiudiTu]
+     * (strada A) la finestra la chiude l'utente dopo l'accesso; [nota] dice perché si è passati da soli alla finestra
+     * di Brotify.
+     */
+    data class InAttesa(val dove: String?, val chiudiTu: Boolean = false, val nota: String? = null) : FaseAccesso
+    /** La finestra di [dove] è stata chiusa: Brotify legge la chiave. */
+    data class Leggo(val dove: String) : FaseAccesso
     /** La chiave è arrivata (o è stata incollata): la verifica con YouTube Music. */
     data object Collego : FaseAccesso
     /** Account collegato: la pagina torna indietro, come sul telefono. */
     data object Collegato : FaseAccesso
-    /** Accesso non completato: [motivo] per chi usa il programma; con [finestraB] si offre la finestra di Brotify. */
-    data class Errore(val motivo: String, val finestraB: Boolean) : FaseAccesso
+    /**
+     * Accesso non completato: [motivo] per chi usa il programma; con [finestraB] si offre la finestra di Brotify; con
+     * [incolla] il tasto per incollare la chiave a mano è quello in evidenza (Google ha rifiutato anche la finestra B).
+     */
+    data class Errore(val motivo: String, val finestraB: Boolean, val incolla: Boolean = false) : FaseAccesso
 }
 
 /**
  * Il giro della pagina di accesso del PC (fase 3, X3): strada A (Edge o Chrome), e la strada B (finestra di Brotify)
- * da sola quando A non può partire (nessun browser, browser che non si avvia) o a richiesta dal riquadro di errore;
- * strada C, la chiave incollata a mano. Tutte finiscono nella stessa verifica di [collegamento] (come Account.collega
- * del telefono), con il diario del tentativo salvato alla fine di ognuno. Le strade e [collega] cambiano solo nelle
- * prove e nelle foto. I lavori girano in [ambito] (quello della pagina: uscendo dalla pagina la finestra si chiude).
+ * da sola quando A non può partire (nessun browser, browser che non si avvia), quando Google rifiuta A o non le dà la
+ * chiave (ACC), o a richiesta dal riquadro di errore; strada C, la chiave incollata a mano, in evidenza se Google
+ * rifiuta anche B (un passaggio solo, niente giri infiniti). Tutte finiscono nella stessa verifica di [collegamento]
+ * (come Account.collega del telefono), con il diario del tentativo salvato alla fine di ognuno. Le strade e [collega]
+ * cambiano solo nelle prove e nelle foto. I lavori girano in [ambito] (quello della pagina: uscendo dalla pagina la
+ * finestra si chiude).
  */
 class GiroAccesso(
     private val collegamento: CollegamentoYtm,
@@ -67,8 +88,8 @@ class GiroAccesso(
     private var lavoro: Job? = null
     @Volatile private var ultima = Strada.A
 
-    /** "Apri l'accesso": la strada A, con la B se A non parte. */
-    fun apri() = tentativo(Strada.A, FaseAccesso.InAttesa(null)) { accedi(Strada.A) }
+    /** "Apri l'accesso": la strada A, con la B se A non parte o se Google non le dà la chiave. */
+    fun apri() = tentativo(Strada.A, FaseAccesso.InAttesa(null, chiudiTu = true)) { accedi(Strada.A) }
 
     /** "Usa la finestra di Brotify" del riquadro di errore. */
     fun apriFinestraB() = tentativo(Strada.B, FaseAccesso.InAttesa(null)) { accedi(Strada.B) }
@@ -100,9 +121,9 @@ class GiroAccesso(
         }
     }
 
-    /** "Annulla" mentre si aspetta: chiude la finestra di accesso e torna alla spiegazione. */
+    /** "Annulla" mentre si aspetta o si legge la chiave: chiude la finestra di accesso e torna alla spiegazione. */
     fun annulla() {
-        if (_fase.value !is FaseAccesso.InAttesa) return
+        if (_fase.value !is FaseAccesso.InAttesa && _fase.value !is FaseAccesso.Leggo) return
         lavoro?.cancel()
         tappa("annullato")
         collegamento.salvaDiario()
@@ -128,20 +149,35 @@ class GiroAccesso(
     }
 
     private suspend fun accedi(strada: Strada) {
-        val aperta: (String) -> Unit = { dove -> _fase.update { if (it is FaseAccesso.InAttesa) FaseAccesso.InAttesa(dove) else it } }
         var usata = strada
-        var esito = (if (strada == Strada.A) stradaA else stradaB).accedi(::tappa, aperta)
-        if (strada == Strada.A && (esito is EsitoAccesso.NessunBrowser || esito is EsitoAccesso.NonParte)) {
+        // Dove si è aperta la finestra della strada A: il nome del browser nella riga del passaggio alla B.
+        var browserA: String? = null
+        val momento: (MomentoAccesso) -> Unit = { m ->
+            when (m) {
+                is MomentoAccesso.Aperta -> {
+                    if (usata == Strada.A) browserA = m.dove
+                    _fase.update { if (it is FaseAccesso.InAttesa) it.copy(dove = m.dove) else it }
+                }
+                is MomentoAccesso.Chiusa -> _fase.update { if (it is FaseAccesso.InAttesa) FaseAccesso.Leggo(m.dove) else it }
+            }
+        }
+        var esito = (if (strada == Strada.A) stradaA else stradaB).accedi(::tappa, momento)
+        if (strada == Strada.A && esito.allaFinestraB) {
             tappa("provo la finestra di accesso di ${Marchio.NOME}")
             usata = Strada.B
             ultima = Strada.B
-            esito = stradaB.accedi(::tappa, aperta)
+            val dove = browserA ?: "Edge"
+            val nota = (esito as? EsitoAccesso.Rifiutato)?.let { if (it.pagina) TestiAccessoPc.rifiutatoA(dove) else TestiAccessoPc.senzaChiaveA(dove) }
+            _fase.value = FaseAccesso.InAttesa(null, nota = nota)
+            esito = stradaB.accedi(::tappa, momento)
         }
         when (esito) {
             is EsitoAccesso.ChiaveArrivata -> verifica(esito.cookie, usata)
             EsitoAccesso.FinestraChiusa -> { tappa("finestra chiusa prima della chiave"); errore(TestiAccessoPc.FINESTRA_CHIUSA, usata) }
             EsitoAccesso.TempoScaduto -> errore(TestiAccessoPc.TEMPO_SCADUTO, usata)
             EsitoAccesso.FermoSuYouTube -> errore(TestiAccessoPc.FERMO_SU_YOUTUBE, usata)
+            // Arriva qui solo dalla finestra di Brotify: la chiave incollata a mano è l'ultima strada.
+            is EsitoAccesso.Rifiutato -> errore(TestiAccessoPc.RIFIUTATO_B, usata, incolla = true)
             EsitoAccesso.NessunBrowser -> errore(TestiAccessoPc.nonParte("né Edge né Chrome sul PC"), usata)
             is EsitoAccesso.NonParte -> errore(TestiAccessoPc.nonParte(esito.motivo), usata)
             // Solo le prove degli agenti si fermano alla pagina di Google: si torna alla spiegazione.
@@ -167,10 +203,14 @@ class GiroAccesso(
     }
 
     /** Il riquadro di errore; la finestra di Brotify si offre dopo la strada A (dopo B e C non servirebbe). */
-    private fun errore(motivo: String, strada: Strada) {
+    private fun errore(motivo: String, strada: Strada, incolla: Boolean = false) {
         collegamento.salvaDiario()
-        _fase.value = FaseAccesso.Errore(motivo, finestraB = strada == Strada.A)
+        _fase.value = FaseAccesso.Errore(motivo, finestraB = strada == Strada.A, incolla = incolla)
     }
+
+    /** Gli esiti della strada A dopo cui si passa da soli alla finestra di Brotify. */
+    private val EsitoAccesso.allaFinestraB: Boolean
+        get() = this is EsitoAccesso.NessunBrowser || this is EsitoAccesso.NonParte || this is EsitoAccesso.Rifiutato
 
     private fun tappa(testo: String) {
         collegamento.tappa(testo)

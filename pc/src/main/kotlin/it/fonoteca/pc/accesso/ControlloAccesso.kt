@@ -25,6 +25,12 @@ sealed interface EsitoAccesso {
     data object TempoScaduto : EsitoAccesso
     /** Su YouTube senza chiave anche dopo il ripasso dall'accesso di YouTube Music (l'errore del telefono). */
     data object FermoSuYouTube : EsitoAccesso
+    /**
+     * Google non ha dato la chiave a questo browser: con [pagina] si è vista la sua pagina di rifiuto ("Questo browser
+     * o questa app potrebbero non essere sicuri", [paginaRifiuto]); senza, Edge o Chrome chiusi a mano hanno i cookie
+     * di Google ma non la chiave di YouTube. Dopo la strada A si passa da soli alla finestra di Brotify.
+     */
+    data class Rifiutato(val pagina: Boolean) : EsitoAccesso
     /** Né Edge né Chrome sul PC. */
     data object NessunBrowser : EsitoAccesso
     /** Il browser non è partito o non ha aperto la porta DevTools. */
@@ -48,6 +54,16 @@ fun rigaCookie(cookie: List<CookieDevTools>, host: String = HOST_MUSIC, oraSecon
         vale && (c.percorso.isEmpty() || c.percorso == "/") && (c.scadenza <= 0 || c.scadenza > oraSecondi) && !c.partizionato
     }.joinToString("; ") { "${it.nome}=${it.valore}" }.ifEmpty { null }
 
+/**
+ * La pagina con cui Google rifiuta l'accesso ("Questo browser o questa app potrebbero non essere sicuri"): un indirizzo
+ * di accounts.google.com con "/signin/rejected" nel percorso (/v3/signin/rejected, /signin/rejected), visto il 10/12
+ * nell'anteprima 6 con la porta DevTools accesa.
+ */
+fun paginaRifiuto(url: String?): Boolean {
+    val u = url?.let { runCatching { URI(it) }.getOrNull() } ?: return false
+    return u.host?.lowercase() == "accounts.google.com" && "/signin/rejected" in u.path.orEmpty()
+}
+
 /** L'host dei cookie dell'account, quello di `AccountYtm.ORIGINE`. */
 val HOST_MUSIC: String = URI(AccountYtm.ORIGINE).host
 
@@ -55,16 +71,19 @@ const val INTERVALLO_CONTROLLO_MS = 1_500L
 const val TETTO_ACCESSO_MS = 10 * 60_000L
 
 /**
- * Il controllo dell'accesso su un browser già aperto, uguale per Edge o Chrome (strada A) e per la finestra WebView2
- * (strada B): ogni [intervalloMs] l'indirizzo della scheda e, su YouTube, i cookie di music.youtube.com; decide la
- * regola del telefono, la stessa macchina [ControlloAccessoYtm] del comune, con le sue righe del diario. Si ferma da
- * solo dopo [tettoMs]. Non chiude il browser: lo fa chi lo ha aperto.
+ * Il controllo dell'accesso su una finestra già aperta e comandata con la porta DevTools (la finestra WebView2 della
+ * strada B; la strada A dall'ACC non comanda più il browser mentre si accede): ogni [intervalloMs] l'indirizzo della
+ * scheda e, su YouTube, i cookie di music.youtube.com; decide la regola del telefono, la stessa macchina
+ * [ControlloAccessoYtm] del comune, con le sue righe del diario. La pagina di rifiuto di Google ferma tutto con
+ * [EsitoAccesso.Rifiutato] e la riga "Google ha rifiutato l'accesso [dove]". Si ferma da solo dopo [tettoMs]. Non
+ * chiude il browser: lo fa chi lo ha aperto.
  * [finoA]: solo per la prova degli agenti, che vanno fino alla pagina di Google e non oltre.
  */
 suspend fun attendiChiave(
     devtools: ClientDevTools,
     vivo: () -> Boolean,
     diario: (String) -> Unit,
+    dove: String,
     intervalloMs: Long = INTERVALLO_CONTROLLO_MS,
     tettoMs: Long = TETTO_ACCESSO_MS,
     finoA: ((String) -> Boolean)? = null,
@@ -80,6 +99,11 @@ suspend fun attendiChiave(
         if (pagine.isEmpty()) return EsitoAccesso.FinestraChiusa
         val pagina = pagine.firstOrNull { AccountYtm.paginaYouTube(it.url) } ?: pagine.first()
         if (finoA?.invoke(pagina.url) == true) return EsitoAccesso.PaginaRaggiunta(tappaAccesso(pagina.url))
+        pagine.firstOrNull { paginaRifiuto(it.url) }?.let {
+            tappa(tappaAccesso(it.url))
+            diario("Google ha rifiutato l'accesso $dove")
+            return EsitoAccesso.Rifiutato(pagina = true)
+        }
         val suYouTube = AccountYtm.paginaYouTube(pagina.url)
         val riga = if (suYouTube) rigaCookie(devtools.cookie()) else null
         val chiave = AccountYtm.valido(riga)
