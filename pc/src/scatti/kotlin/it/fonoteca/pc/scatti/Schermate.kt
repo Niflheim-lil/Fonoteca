@@ -433,10 +433,8 @@ enum class SchermataScatto(val nome: String) {
                 scena.assesta()
                 scena.testi().firstOrNull { it.equals(TITOLO_CONSIGLI, ignoreCase = true) }?.let(scena::scorriFinoA)
             }
-            HOME_PIENA -> {
-                scena.assesta()
-                scena.testi().firstOrNull { it.equals(TITOLO_PLAYLIST_PC, ignoreCase = true) }?.let(scena::scorriFinoA)
-            }
+            // Dalla fase 7 la libreria sta nelle scorciatoie in cima alla Home: niente da scorrere.
+            HOME_PIENA -> scena.assesta()
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
             // quella della striscia.
             RIGA_SELEZIONATA, MENU_DESTRO, FRECCE_FILA, TRASCINAMENTO -> {
@@ -516,9 +514,6 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
     override fun ultimo() = """{"tag_name":"v$versione","assets":[{"name":"Brotify-Setup-$versione.exe","browser_download_url":"finto://x","size":1}]}"""
     override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
 }
-
-/** Il titolo della griglia delle playlist nella Home del PC (HomePc.kt del comune). */
-private const val TITOLO_PLAYLIST_PC = "Le tue playlist"
 
 /** Il campo che apre la ricerca nella pagina di una playlist propria (CercaPerPlaylist.kt del comune). */
 private const val CAMPO_AGGIUNGI = "Cerca brani da aggiungere"

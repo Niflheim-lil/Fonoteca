@@ -57,7 +57,8 @@ class MouseTastieraTest {
 
     @After fun chiudi() = servizi.close()
 
-    private fun conFinestra(guscio: StatoGuscioPc, conBrano: Boolean, larghezza: Int = 1280, altezza: Int = 800, prova: (ScenaSenzaSchermo, SuonoDiScena, TastieraPc) -> Unit) {
+    // Alta 860: dalla fase 7 la barra in alto (56 dp) toglie spazio alla Coda, e a 800 "Statico" scendeva sotto il bordo.
+    private fun conFinestra(guscio: StatoGuscioPc, conBrano: Boolean, larghezza: Int = 1280, altezza: Int = 860, prova: (ScenaSenzaSchermo, SuonoDiScena, TastieraPc) -> Unit) {
         SuonoDiScena(servizi.cartellaDati, conBrano).use { suono ->
             val tastiera = TastieraPc(guscio, { suono.lettore }, { suono.finestra.volume })
             // Il contenuto delle foto: il guscio con le pagine finte di album e artista, senza rete.

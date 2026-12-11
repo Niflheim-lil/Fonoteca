@@ -92,13 +92,17 @@ class FinestraTest {
             s.assesta()
             assertTrue(s.testi().containsAll(listOf("segnali lontani", "I Segnali Lontani")))
 
-            s.clicSu("HOME")
+            // Fase 7: Home e ricerca nella barra in alto. Il testo resta nel campo, i risultati escono di vista.
+            s.clicSu("Home")
             s.assesta()
             assertEquals(Scheda.HOME, nav.scheda)
-            assertFalse("segnali lontani" in s.testi())
+            assertFalse("I Segnali Lontani" in s.testi())
+            assertEquals(1, s.testi().count { it == "segnali lontani" })
 
-            s.clicSu("CERCA")
+            // Un clic nel campo della barra riporta alla scheda Cerca, con i risultati di prima.
+            s.clicSu("segnali lontani")
             s.assesta()
+            assertEquals(Scheda.CERCA, nav.scheda)
             assertTrue(s.testi().containsAll(listOf("segnali lontani", "I Segnali Lontani", "Onde corte")))
             // Il ViewModel è quello della finestra, non della scheda: lo stesso di prima.
             assertSame(vm, cercaViewModel(s.proprietari))
@@ -242,7 +246,8 @@ class FinestraTest {
 
     @Test fun ilMenuAvvisaDentroLaFinestra() {
         val contenuto = SchermataScatto.ALBUM.contenuto(avvisi)
-        ScenaSenzaSchermo(1000, 750, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
+        // Alta 850: con la barra in alto (fase 7) a 750 la riga di "Statico" scendeva sotto il bordo.
+        ScenaSenzaSchermo(1000, 850, 1f) { RadicePc(servizi, avvisi, contenuto = contenuto) }.use { s ->
             s.assesta()
             s.clicSu("Altre azioni su Statico")
             s.assesta()
@@ -459,7 +464,7 @@ class FinestraTest {
                 assertEquals("$misura", pannello, "Coda vuota" in testi)
                 assertEquals("$misura", layout == LayoutFinestra.STRISCIA, "Niente in ascolto" in testi)
                 assertEquals("$misura", layout != LayoutFinestra.STRISCIA, "Ascoltati di recente" in testi)
-                // La sezione Playlist solo nella barra laterale (le playlist stesse, dalla R2, anche nella Home).
+                // Il filtro Playlist solo nella libreria a sinistra con le scritte (fase 7); con le icone solo copertine.
                 assertEquals("$misura", layout >= LayoutFinestra.BARRA, "Playlist" in testi)
             }
         }
@@ -477,11 +482,13 @@ class FinestraTest {
             s.assesta()
             assertTrue("Nuova" in s.testi())
 
-            s.clicSu("CERCA")
+            // Il campo della barra in alto porta alla Cerca; la Libreria si apre dal tasto in cima alle copertine.
+            s.clicSu("segnali lontani")
             s.assesta()
-            assertTrue("segnali lontani" in s.testi())
+            assertEquals(Scheda.CERCA, guscio.nav.scheda)
+            assertTrue("I Segnali Lontani" in s.testi())
             assertFalse("Nuova" in s.testi())
-            s.clicSu("LIBRERIA")
+            s.clicSu("Libreria")
             s.assesta()
             assertTrue("Nuova" in s.testi())
 
@@ -596,11 +603,41 @@ class FinestraTest {
             s.assesta()
             assertEquals(Destinazione.DiPlaylistLocale(1), guscio.nav.destinazione)
             assertEquals(Scheda.CERCA, guscio.nav.scheda)
-            // Le schede della barra laterale hanno le scritte: Libreria svuota la pila.
+            // "Libreria" in cima alla libreria a sinistra apre la scheda a tutta pagina e svuota la pila.
             s.clicSu("Libreria")
             s.assesta()
             assertEquals(Scheda.LIBRERIA, guscio.nav.scheda)
             assertTrue(guscio.nav.pila.isEmpty())
+        }
+    }
+
+    /** Fase 7: la libreria a sinistra ha i filtri Playlist e Album; con le icone restano le copertine, col nome descritto. */
+    @Test fun laLibreriaASinistraFiltraEConLeIconeMostraLeCopertine() {
+        scena(StatoGuscioPc(Scheda.HOME), 1280, 800).use { s ->
+            // Solo la colonna di sinistra (larga 240 dp più lo spazio delle isole): la Home ha le stesse voci nelle scorciatoie.
+            fun aSinistra(testo: String) = s.riquadriDi(testo).any { it.right <= 260f }
+            s.assesta()
+            assertTrue(aSinistra("Preferiti"))
+            assertTrue(aSinistra("Prova riordinata"))
+            assertTrue("le scorciatoie della Home", s.riquadriDi("Prova riordinata").any { it.left > 260f })
+            s.clicSu("Album")
+            s.assesta()
+            assertFalse(aSinistra("Prova riordinata"))
+            assertFalse(aSinistra("Preferiti"))
+            // Un altro clic spegne il filtro: tornano tutte.
+            s.clicSu("Album")
+            s.assesta()
+            assertTrue(aSinistra("Prova riordinata"))
+        }
+        val guscio = StatoGuscioPc(Scheda.HOME)
+        scena(guscio, 1000, 750).use { s ->
+            s.assesta()
+            // Con le icone a sinistra niente scritte (larga 72 dp più lo spazio): solo copertine col nome descritto.
+            assertTrue(s.riquadriDi("Prova riordinata").none { it.right <= 90f })
+            assertTrue(s.descrizioni().containsAll(listOf("Libreria", "Preferiti", "Prova riordinata")))
+            s.clicSu("Prova riordinata")
+            s.assesta()
+            assertEquals(Destinazione.DiPlaylistLocale(1), guscio.nav.destinazione)
         }
     }
 

@@ -323,35 +323,18 @@ class CercaViewModel : ViewModel() {
 
 /**
  * Il ViewModel si crea con il costruttore esplicito: sul PC non c'e' una regola ProGuard che protegga quello per riflessione.
- * [fuoco] porta il cursore nella barra di ricerca da fuori (Ctrl+K sul PC); il telefono non lo passa.
+ * [fuoco] porta il cursore nella barra di ricerca da fuori (Ctrl+K sul PC); il telefono non lo passa. Con [campo] falso
+ * il campo non c'è: sul PC sta nella barra in alto della finestra ([CampoRicerca], lo stesso ViewModel; fase 7, 11/12).
  */
 @Composable
-fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { CercaViewModel() }, fuoco: FocusRequester? = null) {
+fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { CercaViewModel() }, fuoco: FocusRequester? = null, campo: Boolean = true) {
     val tema = LocalTema.current
     val s by vm.stato.collectAsStateWithLifecycle()
-    val focus = LocalFocusManager.current
     suonaInit()
 
     Column(Modifier.fillMaxSize()) {
         Testata(Scheda.CERCA, apriAspetto)
-        Pannello(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp)) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icone.cerca, null, Modifier.size(20.dp), tint = tema.colori.testoTenue)
-                Spacer(Modifier.width(12.dp))
-                BasicTextField(
-                    value = s.testo, onValueChange = vm::scrivi, singleLine = true,
-                    textStyle = tema.stileTesto(17.sp), cursorBrush = SolidColor(tema.colori.accento),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { vm.cercaSubito(); focus.clearFocus() }),
-                    modifier = Modifier.weight(1f).then(if (fuoco != null) Modifier.focusRequester(fuoco) else Modifier),
-                    decorationBox = { campo ->
-                        if (s.testo.isEmpty()) Text("Artisti, brani, album o un link", style = tema.stileTesto(17.sp, colore = tema.colori.testoTenue))
-                        campo()
-                    },
-                )
-                if (s.testo.isNotEmpty()) TastoIcona(Icone.chiudi, "Cancella", colore = tema.colori.testoTenue, dimensione = 18.dp) { vm.scrivi("") }
-            }
-        }
+        if (campo) CampoRicerca(fuoco, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp), vm = vm)
         when {
             s.testo.isBlank() -> RicercaVuota()
             s.link != null -> RisultatiLink(s)
@@ -365,6 +348,38 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
                 SelettoreSezioni(SezioneRicerca.entries, s.sezione, { it.nome }, scegli = vm::sezione)
                 if (s.sezione == SezioneRicerca.GENERALE) Generale(s) else Sezione(s, vm)
             }
+        }
+    }
+}
+
+/**
+ * Il campo della ricerca: la lente, il testo e la X che lo svuota. Lo usano la scheda Cerca e, sul PC, la barra in alto
+ * della finestra; scrivere qui scrive nel ViewModel [vm] della finestra. [allaScrittura] avvisa chi lo ospita (la barra
+ * in alto porta in vista la scheda Cerca). Invio cerca subito.
+ */
+@Composable
+fun CampoRicerca(fuoco: FocusRequester?, modifier: Modifier, testoGuida: String = "Artisti, brani, album o un link",
+                 dimensione: androidx.compose.ui.unit.TextUnit = 17.sp, allaScrittura: () -> Unit = {},
+                 vm: CercaViewModel = viewModel { CercaViewModel() }) {
+    val tema = LocalTema.current
+    val s by vm.stato.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
+    Pannello(modifier) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icone.cerca, null, Modifier.size(20.dp), tint = tema.colori.testoTenue)
+            Spacer(Modifier.width(12.dp))
+            BasicTextField(
+                value = s.testo, onValueChange = { vm.scrivi(it); allaScrittura() }, singleLine = true,
+                textStyle = tema.stileTesto(dimensione), cursorBrush = SolidColor(tema.colori.accento),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { vm.cercaSubito(); allaScrittura(); focus.clearFocus() }),
+                modifier = Modifier.weight(1f).then(if (fuoco != null) Modifier.focusRequester(fuoco) else Modifier),
+                decorationBox = { c ->
+                    if (s.testo.isEmpty()) Text(testoGuida, style = tema.stileTesto(dimensione, colore = tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    c()
+                },
+            )
+            if (s.testo.isNotEmpty()) TastoIcona(Icone.chiudi, "Cancella", colore = tema.colori.testoTenue, dimensione = 18.dp) { vm.scrivi("") }
         }
     }
 }
