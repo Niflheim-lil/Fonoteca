@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -362,6 +363,9 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     fun soundCloudMostrato() { impostazioniSuSoundCloud = false }
 }
 
+/** Il campo della ricerca sta nella barra in alto ([BarraInAlto]): la scheda Cerca non ripete il suo. */
+private val LocalRicercaInAlto = staticCompositionLocalOf { false }
+
 /** La chiave dello stato salvato di una pagina della pila: la stessa pagina a un'altra altezza della pila è un'altra. */
 private data class ChiavePagina(val indice: Int, val destinazione: Destinazione)
 
@@ -441,17 +445,25 @@ fun GuscioPc(
                         val inVista = pannello.inVista(d)
                         val testoAccanto = pannello.testoAccanto(d)
                         if (d.layout == LayoutFinestra.COLONNA) SchedeInAlto(nav.scheda, inVista, stato::scegliScheda, apriLinguetta, finestra)
+                        // Con le isole (da 640 dp) Home e ricerca stanno nella barra in alto, come in Spotify (fase 7).
+                        else BarraInAlto(stato)
                         val isole = d.layout.conIsole
                         val spazio = MisureFinestra.SPAZIO_ISOLE
+                        val libreriaAttiva = nav.scheda == Scheda.LIBRERIA && nav.destinazione == null
+                        val apriPagina: (Destinazione) -> Unit = {
+                            nav.navigazione.apri(it)
+                            pannello.usato(Parte.CONTENUTO)
+                        }
                         Row(
-                            Modifier.weight(1f).fillMaxWidth().then(if (isole) Modifier.padding(spazio) else Modifier),
+                            Modifier.weight(1f).fillMaxWidth().then(if (isole) Modifier.padding(start = spazio, end = spazio, bottom = spazio) else Modifier),
                             horizontalArrangement = Arrangement.spacedBy(if (isole) spazio else 0.dp),
                         ) {
                             when (d.layout) {
-                                LayoutFinestra.ICONE -> BarraIcone(nav.scheda, stato::scegliScheda)
-                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, stato::scegliScheda) {
-                                    nav.navigazione.apri(it)
-                                    pannello.usato(Parte.CONTENUTO)
+                                LayoutFinestra.ICONE -> Box(Modifier.fillMaxHeight().isola()) {
+                                    BarraCopertine(libreriaAttiva, { stato.scegliScheda(Scheda.LIBRERIA) }, apriPagina)
+                                }
+                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> Box(Modifier.fillMaxHeight().isola()) {
+                                    BarraLibreria(libreriaAttiva, { stato.scegliScheda(Scheda.LIBRERIA) }, apriPagina)
                                 }
                                 LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> Unit
                             }
@@ -462,7 +474,7 @@ fun GuscioPc(
                                         misureElencoPc(d.fascia, larghezzaContenuto(larghezza, d, visibile != null, testoAccanto), d.tabella)
                                     }
                                     Box(Modifier.widthIn(max = MisureFinestra.LISTE_MASSIME).fillMaxSize()) {
-                                        CompositionLocalProvider(LocalMisureElenco provides misure, LocalCopertinaInVista provides copertinaInVista) { corpo() }
+                                        CompositionLocalProvider(LocalMisureElenco provides misure, LocalCopertinaInVista provides copertinaInVista, LocalRicercaInAlto provides isole) { corpo() }
                                     }
                                 }
                                 // A tutta pagina il pannello sta sopra il contenuto, che resta composto: il gesto va registrato dopo i suoi.
@@ -547,7 +559,9 @@ private fun CorpoGuscio(stato: StatoGuscioPc, custode: SaveableStateHolder, pagi
         else when (nav.scheda) {
             // La Home del PC (R2): quella comune con le parti per le finestre larghe.
             Scheda.HOME -> SchermataHomePc(nav.apriImpostazioni, apriCerca = { stato.vaiAllaRicerca() }, apriLibreria = { stato.scegliScheda(Scheda.LIBRERIA) })
-            Scheda.CERCA -> SchermataCerca(nav.apriImpostazioni, fuoco = stato.fuocoRicerca)
+            // Con la barra in alto il campo sta lassù (con il fuoco di Ctrl+K): la scheda mostra solo i risultati.
+            Scheda.CERCA -> if (LocalRicercaInAlto.current) SchermataCerca(nav.apriImpostazioni, campo = false)
+                else SchermataCerca(nav.apriImpostazioni, fuoco = stato.fuocoRicerca)
             Scheda.LIBRERIA -> SchermataLibreria(nav.apriImpostazioni, collegaSoundCloud = stato::collegaSoundCloud)
         }
     }
@@ -642,51 +656,6 @@ private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sched
 }
 
 /**
- * Icone a sinistra (da 640 a 1159 dp): le tre schede con l'etichetta sotto. Coda e Testo stanno solo nella barra del
- * lettore (11/12, Claudio: tolti i doppioni in fondo a questa colonna e alla barra laterale).
- */
-@Composable
-private fun BarraIcone(attiva: Scheda, scegli: (Scheda) -> Unit) {
-    val tema = LocalTema.current
-    Row(Modifier.fillMaxHeight().isola()) {
-        Column(Modifier.width(MisureFinestra.BARRA_ICONE).fillMaxHeight().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(IconaBrotify, null, Modifier.padding(top = 4.dp, bottom = 8.dp).size(32.dp))
-            Scheda.entries.forEach { s ->
-                val scelta = s == attiva
-                val colore = coloreVoce(scelta)
-                Column(
-                    Modifier.fillMaxWidth().height(64.dp).semantics { selected = scelta }
-                        .clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(Modifier.size(40.dp, 28.dp).clip(tema.forme.piccola).background(if (scelta) tema.colori.accento.copy(alpha = 0.14f) else Color.Transparent),
-                        contentAlignment = Alignment.Center) { Icon(s.icona, null, Modifier.size(20.dp), tint = colore) }
-                    Spacer(Modifier.height(4.dp))
-                    Text(etichetta(s), maxLines = 1, overflow = TextOverflow.Clip, style = tema.stileEtichetta(10.sp, colore))
-                }
-            }
-        }
-    }
-}
-
-/**
- * Il marchio in cima alla barra laterale: l'icona del programma e il nome nel carattere dei titoli, con il materiale
- * del tema nelle lettere (in Segnale l'accento acceso, come i suoi titoli).
- */
-@Composable
-private fun MarchioBarra() {
-    val tema = LocalTema.current
-    val base = tema.stileTitolo(22.sp)
-    val stile = if (tema.id == IdTema.SEGNALE) base.copy(color = tema.colori.accento, shadow = Shadow(tema.colori.accento.copy(alpha = 0.6f), Offset.Zero, 10f))
-        else base.copy(brush = tema.pennelloMateriale())
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(IconaBrotify, null, Modifier.size(30.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(if (tema.caratteri.maiuscoloTitoli) Marchio.NOME.uppercase() else Marchio.NOME, style = stile, maxLines = 1)
-    }
-}
-
-/**
  * Le isole della finestra (da 640 dp): navigazione, contenuto e pannello sono superfici staccate, nella forma dei
  * pannelli del tema; in Segnale, televideo, gli angoli a gradini.
  */
@@ -698,14 +667,6 @@ private fun Modifier.isola(): Modifier {
 }
 
 private val FORMA_ISOLA_SEGNALE = FormaAGradini(4.dp)
-
-private val SOLIDO_TRASPARENTE = SolidColor(Color.Transparent)
-
-/** La voce attiva della barra laterale: una tacca nell'accento sul bordo sinistro, oltre al fondo acceso. */
-private fun Modifier.indicatoreVoce(colore: Color): Modifier = drawBehind {
-    val alta = size.height * 0.5f
-    drawRect(colore, Offset(0f, (size.height - alta) / 2), Size(3.dp.toPx(), alta))
-}
 
 /**
  * La luce in testa al contenuto: una sfumatura che resta ferma dietro le pagine e sfuma nel fondo dell'isola. Nelle pagine
@@ -720,70 +681,6 @@ private fun LuceAmbiente(colore: Color?) {
     val alta by animateColorAsState(colore?.copy(alpha = ColoreCopertina.OPACITA_LUCE) ?: tema.colori.accento.copy(alpha = 0.13f), passaggio)
     val media by animateColorAsState(colore?.copy(alpha = 0.10f) ?: tema.colori.accento2.copy(alpha = 0.04f), passaggio)
     Box(Modifier.fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(alta, media, Color.Transparent))))
-}
-
-/**
- * Barra laterale (da 1160 dp, 240 dp): le schede con le scritte, poi le playlist della Libreria dal database, che
- * scorrono (un clic apre la playlist sopra la scheda), in fondo lo stato dell'allineamento col telefono.
- */
-@Composable
-private fun BarraLaterale(attiva: Scheda, scegli: (Scheda) -> Unit, apriPagina: (Destinazione) -> Unit) {
-    val tema = LocalTema.current
-    val playlist by LocalServizi.current.db.playlistViste().tutte().collectAsState(initial = emptyList())
-    Row(Modifier.fillMaxHeight().isola()) {
-        Column(Modifier.width(MisureFinestra.BARRA_LATERALE).fillMaxHeight().padding(top = 4.dp, bottom = 4.dp)) {
-            MarchioBarra()
-            Spacer(Modifier.height(4.dp))
-            Scheda.entries.forEach { s ->
-                val scelta = s == attiva
-                val colore = coloreVoce(scelta)
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp).clip(tema.forme.piccola)
-                        .background(if (scelta) Brush.horizontalGradient(listOf(tema.colori.accento.copy(alpha = 0.22f), tema.colori.accento.copy(alpha = 0.05f))) else SOLIDO_TRASPARENTE)
-                        .then(if (scelta) Modifier.indicatoreVoce(tema.colori.accento) else Modifier)
-                        .semantics { selected = scelta }.clickable(role = Role.Tab, onClickLabel = s.nome) { scegli(s) }.pointerHoverIcon(PointerIcon.Hand)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(s.icona, null, Modifier.size(20.dp), tint = colore)
-                    Spacer(Modifier.width(14.dp))
-                    Text(s.nome, maxLines = 1, style = tema.stileTesto(15.sp, if (scelta) FontWeight.SemiBold else FontWeight.Medium, colore))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Divisore(verticale = false)
-            Text("Playlist", style = tema.stileEtichetta(11.sp), modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                // I Preferiti in cima, come una playlist in cui si entra (11/12).
-                item(key = "preferiti") {
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Apri Preferiti") { apriPagina(Destinazione.Preferiti) }.pointerHoverIcon(PointerIcon.Hand)
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CopertinaPreferiti(32.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Preferiti", style = tema.stileTesto(14.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (playlist.isEmpty()) item {
-                    Text("Nessuna playlist", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                }
-                items(playlist, key = { it.id }) { p ->
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Apri ${p.nome}") { apriPagina(Destinazione.DiPlaylistLocale(p.id)) }.pointerHoverIcon(PointerIcon.Hand)
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Copertina(p.copertina, 32.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(p.nome, style = tema.stileTesto(14.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            RigaAllineamentoPc()
-        }
-    }
 }
 
 /**

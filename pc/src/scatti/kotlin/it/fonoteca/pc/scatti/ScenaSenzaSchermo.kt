@@ -239,12 +239,14 @@ class ScenaSenzaSchermo(larghezzaDp: Int, altezzaDp: Int, densita: Float, conten
     }
 
     /**
-     * Scrive [testo] nel primo campo di testo della scena, come se lo si battesse (l'azione di accessibilità del campo,
-     * che chiama lo stesso onValueChange della tastiera). False se non c'è nessun campo.
+     * Scrive [testo] nel campo di testo con il fuoco o, se nessuno ce l'ha, nel primo della scena, come se lo si battesse
+     * (l'azione di accessibilità del campo, che chiama lo stesso onValueChange della tastiera). Il fuoco prima: dalla fase 7
+     * il campo della ricerca nella barra in alto c'è sempre. False se non c'è nessun campo.
      */
     fun scriviNelCampo(testo: String): Boolean = suSwing {
-        val azione = nodi().firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.SetText)?.action } ?: return@suSwing false
-        azione(AnnotatedString(testo))
+        val campi = nodi().filter { it.config.getOrNull(SemanticsActions.SetText) != null }
+        val campo = campi.firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: campi.firstOrNull() ?: return@suSwing false
+        campo.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(testo)) ?: false
     }
 
     /** Le descrizioni delle icone in vista (i tasti a icona), per le prove. */

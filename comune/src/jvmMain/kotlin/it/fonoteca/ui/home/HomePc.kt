@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,9 +24,7 @@ import it.fonoteca.LocalServizi
 import it.fonoteca.Marchio
 import it.fonoteca.dati.BranoEntita
 import it.fonoteca.dati.PlaylistRiassunto
-import it.fonoteca.dati.brano
 import it.fonoteca.home.Raccolta
-import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.sorgenti.Scaffale
 import it.fonoteca.ui.FilaOrizzontale
 import it.fonoteca.ui.LocalMisureElenco
@@ -44,7 +41,6 @@ import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.tema.Icone
 import it.fonoteca.ui.tema.IdTema
 import it.fonoteca.ui.tema.TastoIcona
-import it.fonoteca.ui.tema.IntestazioneSezione
 import it.fonoteca.ui.tema.LocalTema
 import it.fonoteca.ui.tema.Pannello
 import it.fonoteca.ui.tema.Pulsante
@@ -67,16 +63,14 @@ fun SchermataHomePc(apriAspetto: () -> Unit, apriCerca: () -> Unit, apriLibreria
     CompositionLocalProvider(LocalAggiunteHome provides aggiunte) { SchermataHome(apriAspetto) }
 }
 
-/** Le playlist della libreria che stanno nella Home: due righe della griglia al massimo, il resto con "Tutte". */
-private const val RIGHE_PLAYLIST = 2
-
-/** I preferiti più recenti nella loro fila. */
-private const val PREFERITI_IN_FILA = 20
+/** Le scorciatoie in cima alla Home: Preferiti e le ultime playlist cambiate, otto al massimo (fase 7, come Spotify). */
+internal const val SCORCIATOIE_MASSIME = 8
 
 /**
- * Le parti del solo PC: il benvenuto con la libreria vuota, le raccolte larghe quanto la pagina, le playlist a griglia e
- * i preferiti recenti, le playlist e gli artisti degli scaffali di YouTube Music (già nella Home salvata: nessuna
- * richiesta in più).
+ * Le parti del solo PC: il benvenuto con la libreria vuota, le scorciatoie in cima, le raccolte larghe quanto la pagina,
+ * le playlist e gli artisti degli scaffali di YouTube Music (già nella Home salvata: nessuna richiesta in più). La
+ * griglia "Le tue playlist" e la fila "Preferiti recenti" non ci sono più (fase 7, 11/12): playlist e Preferiti stanno
+ * nella libreria a sinistra, e i più usati nelle scorciatoie.
  */
 private class AggiunteHomePc(
     private val apriCerca: () -> Unit,
@@ -89,15 +83,14 @@ private class AggiunteHomePc(
 
     override fun LazyListScope.inCima(vuota: Boolean) {
         if (vuota) item(key = "pc benvenuto") { Benvenuto(apriCerca) }
+        if (playlist.value.isNotEmpty() || preferiti.value.isNotEmpty()) item(key = "pc scorciatoie") { Scorciatoie(playlist.value) }
     }
 
     @Composable
     override fun Raccolte(l: List<Raccolta>, apri: (Raccolta) -> Unit) = RaccolteLarghe(l, apri)
 
-    override fun LazyListScope.libreria() {
-        if (playlist.value.isNotEmpty()) item(key = "pc playlist") { PlaylistAGriglia(playlist.value, apriLibreria) }
-        if (preferiti.value.isNotEmpty()) item(key = "pc preferiti") { PreferitiRecenti(preferiti.value) }
-    }
+    /** Sul PC la libreria sta a sinistra e nelle scorciatoie: qui niente, per non ripeterla. */
+    override fun LazyListScope.libreria() = Unit
 
     override fun LazyListScope.scaffale(s: Scaffale) {
         // Senza chiave, come gli scaffali della Home comune: due scaffali possono avere lo stesso titolo.
@@ -217,49 +210,41 @@ private fun CartaRaccoltaLarga(rc: Raccolta, larga: Dp, lato: Dp, alTocco: () ->
 }
 
 /**
- * Le playlist della libreria a griglia, le ultime modificate prima: tante colonne quante ne stanno, due righe al
- * massimo; "Tutte" porta alla Libreria. Un clic apre la playlist. Senza playlist la sezione non c'è.
+ * Le scorciatoie in cima alla Home (fase 7, come Spotify): riquadri bassi con la copertina a sinistra e il nome, i
+ * Preferiti e poi le ultime playlist cambiate, [SCORCIATOIE_MASSIME] al massimo, in quattro colonne dove ci stanno
+ * (due nelle finestre strette). Un clic apre la pagina.
  */
 @Composable
-private fun PlaylistAGriglia(playlist: List<PlaylistRiassunto>, apriLibreria: () -> Unit) {
+private fun Scorciatoie(playlist: List<PlaylistRiassunto>) {
     val tema = LocalTema.current
     val nav = LocalNavigazione.current
-    val lato = LocalMisureElenco.current.cartaAlbum
-    Column {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            val spazio = 12.dp
-            val colonne = ((maxWidth + spazio) / (lato + spazio)).toInt().coerceAtLeast(2)
-            val carta = (maxWidth - spazio * (colonne - 1)) / colonne
-            val inVista = playlist.take(colonne * RIGHE_PLAYLIST)
-            Column {
-                IntestazioneSezione("Le tue playlist", sotto = "Le ultime che hai cambiato",
-                    azione = if (playlist.size > inVista.size) { { Pulsante("Tutte", alTocco = apriLibreria) } } else null)
-                inVista.chunked(colonne).forEach { riga ->
-                    Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(spazio)) {
-                        riga.forEach { p ->
-                            Column(Modifier.width(carta).cartaDelPc().clickable(onClickLabel = "Apri ${p.nome}") { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }.manoDelPc()) {
-                                Copertina(p.copertina, carta)
-                                Text(p.nome, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                                Text(if (p.brani == 1) "1 brano" else "${p.brani} brani", style = tema.stileTesto(12.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
-                            }
+    val voci = remember(playlist) {
+        listOf<Pair<String, Destinazione>>("Preferiti" to Destinazione.Preferiti) +
+            playlist.take(SCORCIATOIE_MASSIME - 1).map { it.nome to Destinazione.DiPlaylistLocale(it.id) }
+    }
+    val copertine = remember(playlist) { playlist.associate { it.id to it.copertina } }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
+        val spazio = 8.dp
+        val colonne = if (maxWidth >= 760.dp) 4 else 2
+        val larga = (maxWidth - spazio * (colonne - 1)) / colonne
+        Column(verticalArrangement = Arrangement.spacedBy(spazio)) {
+            voci.chunked(colonne).forEach { riga ->
+                Row(horizontalArrangement = Arrangement.spacedBy(spazio)) {
+                    riga.forEach { (nome, dest) ->
+                        Row(
+                            Modifier.width(larga).height(56.dp).clip(tema.forme.piccola).background(tema.colori.pannello.copy(alpha = 0.75f))
+                                .clickable(onClickLabel = "Apri $nome") { nav.apri(dest) }.manoDelPc(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (dest is Destinazione.DiPlaylistLocale) Copertina(copertine[dest.id], 56.dp, RectangleShape)
+                            else it.fonoteca.ui.libreria.CopertinaPreferiti(56.dp)
+                            Text(nome, style = tema.stileTesto(14.sp, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp))
                         }
                     }
                 }
             }
         }
-    }
-}
-
-/** I brani messi fra i preferiti di recente, in fila come gli ascoltati; senza preferiti la sezione non c'è. */
-@Composable
-private fun PreferitiRecenti(preferiti: List<BranoEntita>) {
-    val r = LocalRiproduzione.current
-    val brani = remember(preferiti) { preferiti.take(PREFERITI_IN_FILA).map { it.brano() } }
-    Column {
-        Titolo("Preferiti recenti", "Gli ultimi brani che ti sono piaciuti") { r?.suona(brani, 0) }
-        FilaOrizzontale { fila -> LazyRow(state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(brani, key = { _, b -> "p" + b.id }) { i, b -> CartaBrano(b) { r?.suona(brani, i) } }
-        } }
     }
 }
 
