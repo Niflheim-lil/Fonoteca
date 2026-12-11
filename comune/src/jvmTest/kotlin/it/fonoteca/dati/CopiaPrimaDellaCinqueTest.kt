@@ -103,7 +103,7 @@ class CopiaPrimaDellaCinqueTest {
             assertEquals(0L, c.numero("SELECT count(*) FROM sqlite_master WHERE name LIKE 'allinea_%'"))
         }
         BundledSQLiteDriver().open(file.absolutePath).use { c ->
-            assertEquals(5L, c.numero("PRAGMA user_version"))
+            assertEquals(6L, c.numero("PRAGMA user_version"))
             assertEquals(6L, c.numero("SELECT count(*) FROM brani"))
         }
         // Seconda apertura, già alla 5: nessuna migrazione, la copia resta identica.
@@ -119,7 +119,7 @@ class CopiaPrimaDellaCinqueTest {
         apriEChiudi()
         assertEquals("copia di prima", copia.readText())
         assertFalse(copiaWal.exists())
-        BundledSQLiteDriver().open(file.absolutePath).use { assertEquals(5L, it.numero("PRAGMA user_version")) }
+        BundledSQLiteDriver().open(file.absolutePath).use { assertEquals(6L, it.numero("PRAGMA user_version")) }
     }
 
     /** Se la copia non riesce la migrazione non parte: l'apertura fallisce e il database resta alla 4, intatto. */
@@ -157,7 +157,7 @@ class CopiaPrimaDellaCinqueTest {
         for (fine in listOf("", "-wal", "-shm")) File("${file.path}$fine").takeIf { it.exists() }?.renameTo(File("${altro.path}$fine"))
         assertTrue(altro.isFile)
         runBlocking { apriDatabasePc(altro).apply { try { copia().playlist() } finally { close() } } }
-        BundledSQLiteDriver().open(altro.absolutePath).use { assertEquals(5L, it.numero("PRAGMA user_version")) }
+        BundledSQLiteDriver().open(altro.absolutePath).use { assertEquals(6L, it.numero("PRAGMA user_version")) }
         assertEquals(emptyList<String>(), cartella.list()!!.filter { "prima-della-5" in it })
     }
 
@@ -180,7 +180,7 @@ class CopiaPrimaDellaCinqueTest {
             assertEquals(35L, c.numero("SELECT count(*) FROM coda"))
         }
         BundledSQLiteDriver().open(file.absolutePath).use { c ->
-            assertEquals(5L, c.numero("PRAGMA user_version"))
+            assertEquals(6L, c.numero("PRAGMA user_version"))
             assertEquals(1939L, c.numero("SELECT count(*) FROM brani"))
         }
         println("Copia del database vero: ${copia.length()} byte, -wal ${copiaWal.length()} byte")

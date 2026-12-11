@@ -89,7 +89,7 @@ class MigrazioneCinqueTest {
             "vp ext:spotify:zip:Corsa${s}yt:b 630", "vp p:500:7${s}yt:a 600", "vp p:500:7${s}yt:b 600",
         ), v5.testi("SELECT tipo || ' ' || chiave || ' ' || ora FROM allinea_righe WHERE numero = 0 AND cancellato = 0 ORDER BY tipo, chiave"))
         assertEquals(0L, v5.numero("SELECT count(*) FROM allinea_righe WHERE numero <> 0 OR cancellato <> 0 OR valore IS NOT NULL"))
-        assertEquals(InneschiAllineamento.NOMI.sorted(), v5.testi("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"))
+        assertEquals(InneschiAllineamento.NOMI_5.sorted(), v5.testi("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"))
         // Stato: un codice a caso di 16 cifre, l'orologio già oltre l'ora più alta dei segni, nessun numero usato.
         assertTrue(v5.testi("SELECT dispositivo FROM allinea_stato").single().matches(Regex("[0-9a-f]{16}")))
         assertEquals(990L, v5.numero("SELECT orologio FROM allinea_stato"))
@@ -111,7 +111,7 @@ class MigrazioneCinqueTest {
         assertEquals(1L, v5.numero("SELECT fnt FROM catalogo"))
         assertEquals("p:40:3", v5.testi("SELECT uid FROM playlist").single())
         assertEquals(1L, v5.numero("SELECT count(*) FROM voci_playlist"))
-        assertEquals(InneschiAllineamento.NOMI.size.toLong(), v5.numero("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"))
+        assertEquals(InneschiAllineamento.NOMI_5.size.toLong(), v5.numero("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"))
         v5.close()
     }
 
@@ -204,7 +204,7 @@ class MigrazioneCinqueTest {
             assertTrue("$nome: migrazioni solo da regoleFonoteca", "addMigrations" !in testo && "addCallback" !in testo)
             assertTrue("$nome: niente fallback distruttivo", "fallbackToDestructiveMigration" !in testo)
         }
-        assertEquals(listOf(Migrazione4a5), MIGRAZIONI)
+        assertEquals(listOf(Migrazione4a5, Migrazione5a6), MIGRAZIONI)
         val tutte = File(sorgenti, "commonMain/kotlin/it/fonoteca/dati").listFiles()!!.filter { it.extension == "kt" }
         assertEquals("addMigrations solo in regoleFonoteca", listOf("InneschiAllineamento.kt"),
             tutte.filter { "addMigrations(" in it.readText() }.map { it.name })
@@ -251,8 +251,9 @@ class MigrazioneCinqueTest {
         }
         BundledSQLiteDriver().open(vero.absolutePath).use { c ->
             c.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
-            assertEquals(5L, c.numero("PRAGMA user_version"))
-            assertEquals("in ogni tabella gli stessi numeri", prima, c.conteggi())
+            assertEquals(6L, c.numero("PRAGMA user_version"))
+            // Dalla 6 c'è in più la tabella degli artisti seguiti, vuota.
+            assertEquals("in ogni tabella gli stessi numeri", prima, c.conteggi() - "artisti_seguiti")
             assertEquals("ok", c.testi("PRAGMA integrity_check").single())
             val segni = c.testi("SELECT tipo || '=' || count(*) FROM allinea_righe GROUP BY tipo ORDER BY tipo")
             val voci = c.numero("SELECT count(*) FROM voci_playlist v JOIN playlist p ON p.id = v.playlistId WHERE p.seguita = 0")

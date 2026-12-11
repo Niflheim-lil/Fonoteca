@@ -251,6 +251,8 @@ data class Vista(
     val ascolti: Map<String, String>,
     val abbinamenti: Map<String, String>,
     val impostazioni: Map<String, String>,
+    /** Gli artisti seguiti (v6): id e riga in JSON. */
+    val artisti: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -269,6 +271,7 @@ fun vista(stato: StatoAllineato): Vista {
     val ascolti = sortedMapOf<String, String>()
     val abbinamenti = sortedMapOf<String, String>()
     val impostazioni = sortedMapOf<String, String>()
+    val artisti = sortedMapOf<String, String>()
     val perPlaylist = HashMap<String, MutableList<Segno>>()
     for (s in stato.values) {
         if (s.tipo in TIPI_PLAYLIST) {
@@ -282,12 +285,13 @@ fun vista(stato: StatoAllineato): Vista {
             TipoElemento.ASCOLTO -> ascolti[s.chiave] = testoDi(s)
             TipoElemento.ABBINAMENTO_SPOTIFY -> abbinamenti[s.chiave] = testoDi(s)
             TipoElemento.IMPOSTAZIONI -> impostazioni[s.chiave] = testoDi(s)
+            TipoElemento.ARTISTA_SEGUITO -> artisti[s.chiave] = testoDi(s)
             else -> Unit
         }
     }
     val playlist = sortedMapOf<String, PlaylistVista>()
     for ((uid, segni) in perPlaylist) playlistVista(uid, segni)?.let { playlist[uid] = it }
-    return Vista(preferitiBrani, preferitiAlbum, playlist, ascolti, abbinamenti, impostazioni)
+    return Vista(preferitiBrani, preferitiAlbum, playlist, ascolti, abbinamenti, impostazioni, artisti)
 }
 
 private fun testoDi(s: Segno): String = (s.valore as? Valore.Testo)?.testo.orEmpty()
@@ -354,6 +358,8 @@ fun improntaDella(vista: Vista): String {
     mappa(TipoElemento.ASCOLTO, vista.ascolti.toSortedMap())
     mappa(TipoElemento.ABBINAMENTO_SPOTIFY, vista.abbinamenti.toSortedMap())
     mappa(TipoElemento.IMPOSTAZIONI, vista.impostazioni.toSortedMap())
+    // Solo se ce ne sono: senza artisti l'impronta resta quella della versione 5 (e di chi non li conosce ancora).
+    if (vista.artisti.isNotEmpty()) mappa(TipoElemento.ARTISTA_SEGUITO, vista.artisti.toSortedMap())
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
@@ -447,6 +453,7 @@ fun primaUnione(locale: StatoAllineato, remoto: StatoAllineato, orologio: Orolog
         prima.playlist.keys.filter { it !in vistaFinale.playlist && it !in assorbite }.forEach { add(ChiaveElemento(TipoElemento.PLAYLIST, it)) }
         prima.ascolti.keys.filter { it !in vistaFinale.ascolti }.forEach { add(ChiaveElemento(TipoElemento.ASCOLTO, it)) }
         prima.abbinamenti.keys.filter { it !in vistaFinale.abbinamenti }.forEach { add(ChiaveElemento(TipoElemento.ABBINAMENTO_SPOTIFY, it)) }
+        prima.artisti.keys.filter { it !in vistaFinale.artisti }.forEach { add(ChiaveElemento(TipoElemento.ARTISTA_SEGUITO, it)) }
     }
     val anteprima = AnteprimaUnione(
         locale = conteggiDi(vistaLocale),
@@ -515,6 +522,7 @@ fun cancellazioni(locale: StatoAllineato, ricevuti: Iterable<Segno>): Cancellazi
         TipoElemento.VOCE_PLAYLIST to voci,
         TipoElemento.ASCOLTO to prima.ascolti.keys.filter { it !in dopo.ascolti },
         TipoElemento.ABBINAMENTO_SPOTIFY to prima.abbinamenti.keys.filter { it !in dopo.abbinamenti },
+        TipoElemento.ARTISTA_SEGUITO to prima.artisti.keys.filter { it !in dopo.artisti },
     ).filterValues { it.isNotEmpty() }
     val presentiPrima = mapOf(
         TipoElemento.PREFERITO_BRANO to prima.preferitiBrani.size,
@@ -523,6 +531,7 @@ fun cancellazioni(locale: StatoAllineato, ricevuti: Iterable<Segno>): Cancellazi
         TipoElemento.VOCE_PLAYLIST to prima.playlist.values.filterNot { it.bloccoUnico }.sumOf { it.brani.distinct().size },
         TipoElemento.ASCOLTO to prima.ascolti.size,
         TipoElemento.ABBINAMENTO_SPOTIFY to prima.abbinamenti.size,
+        TipoElemento.ARTISTA_SEGUITO to prima.artisti.size,
     )
     return Cancellazioni(chiavi, presentiPrima)
 }
@@ -541,7 +550,7 @@ data class Freno(val massimoPerTipo: Int = 20, val percentuale: Int = 10, val mi
     }
 
     private companion object {
-        val TIPI_IN_PERCENTUALE = setOf(TipoElemento.PREFERITO_BRANO, TipoElemento.PREFERITO_ALBUM, TipoElemento.PLAYLIST)
+        val TIPI_IN_PERCENTUALE = setOf(TipoElemento.PREFERITO_BRANO, TipoElemento.PREFERITO_ALBUM, TipoElemento.PLAYLIST, TipoElemento.ARTISTA_SEGUITO)
     }
 }
 

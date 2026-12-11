@@ -114,6 +114,14 @@ data class AlbumEntita(
 @Entity(tableName = "preferiti_album", foreignKeys = [ForeignKey(entity = AlbumEntita::class, parentColumns = ["id"], childColumns = ["albumId"])])
 data class PreferitoAlbum(@PrimaryKey val albumId: String, val quando: Long)
 
+/**
+ * v6 (11/12/2026): artisti seguiti, per il filtro Artisti della Libreria. [id] è l'id YouTube Music dell'artista
+ * ("UC..."); nome e foto stanno qui, così l'elenco si mostra senza rete e viaggia intero fra telefono e PC.
+ */
+@kotlinx.serialization.Serializable
+@Entity(tableName = "artisti_seguiti")
+data class ArtistaSeguito(@PrimaryKey val id: String, val nome: String, val copertina: String?, val quando: Long)
+
 /** Classifica degli ascolti: brano e quante volte. */
 data class BranoAscoltato(
     val chiave: String, val titolo: String, val artisti: String, val album: String?, val albumId: String?,

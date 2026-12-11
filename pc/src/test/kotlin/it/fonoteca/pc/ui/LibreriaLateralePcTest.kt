@@ -1,6 +1,7 @@
 package it.fonoteca.pc.ui
 
 import it.fonoteca.dati.AlbumEntita
+import it.fonoteca.dati.ArtistaSeguito
 import it.fonoteca.dati.PlaylistRiassunto
 import it.fonoteca.ui.pagine.Destinazione
 import org.junit.Assert.assertEquals
@@ -11,6 +12,7 @@ class LibreriaLateralePcTest {
     private val mia = PlaylistRiassunto(1, "Strada", "fonoteca", false, null, 2, 12, null)
     private val seguita = PlaylistRiassunto(2, "Hit", "youtube", true, "YouTube Music", 1, 50, null)
     private val disco = AlbumEntita("MPRE1", "Onde corte", "I Segnali Lontani", null, "2020", "Album", null)
+    private val salmo = ArtistaSeguito("UCsalmo", "Salmo", null, 5)
 
     @Test fun preferitiInCimaPoiPlaylistPoiAlbum() {
         val v = vociLibreria(null, 3, listOf(mia, seguita), listOf(disco))
@@ -22,6 +24,15 @@ class LibreriaLateralePcTest {
     @Test fun iFiltri() {
         assertEquals(listOf("Preferiti", "Strada", "Hit"), vociLibreria(FiltroLibreriaPc.PLAYLIST, 0, listOf(mia, seguita), listOf(disco)).map { it.nome })
         assertEquals(listOf("Onde corte"), vociLibreria(FiltroLibreriaPc.ALBUM, 0, listOf(mia, seguita), listOf(disco)).map { it.nome })
+    }
+
+    @Test fun gliArtistiSeguitiFraPlaylistEAlbumEColFiltro() {
+        val v = vociLibreria(null, 0, listOf(mia), listOf(disco), listOf(salmo))
+        assertEquals(listOf("Preferiti", "Strada", "Salmo", "Onde corte"), v.map { it.nome })
+        assertEquals(Destinazione.DiArtista("UCsalmo", "Salmo"), v[2].destinazione)
+        assertEquals("Artista", dettaglioVoce(v[2]))
+        assertEquals(listOf("Salmo"), vociLibreria(FiltroLibreriaPc.ARTISTI, 0, listOf(mia), listOf(disco), listOf(salmo)).map { it.nome })
+        assertEquals(listOf("Onde corte"), vociLibreria(FiltroLibreriaPc.ALBUM, 0, listOf(mia), listOf(disco), listOf(salmo)).map { it.nome })
     }
 
     @Test fun laRigaSottoIlNome() {

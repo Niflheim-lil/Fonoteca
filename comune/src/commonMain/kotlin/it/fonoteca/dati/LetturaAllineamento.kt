@@ -34,6 +34,9 @@ fun RigaAllineamento.comeSegno(dalleTabelle: Valore? = null): Segno? {
 /** Il resto della riga di un ascolto per le regole: secondi e saltato (1 o 0). L'id è locale e non viaggia. */
 fun Ascolto.comeValore(): Valore.Testo = Valore.Testo("$secondi$SEPARATORE_ALLINEAMENTO${if (saltato) 1 else 0}")
 
+/** Un artista seguito per le regole: la riga in JSON. */
+fun ArtistaSeguito.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(ArtistaSeguito.serializer(), this))
+
 /** Il resto di un abbinamento con Spotify per le regole: la riga in JSON. */
 fun AbbinamentoSpotify.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(AbbinamentoSpotify.serializer(), this))
 
@@ -65,6 +68,7 @@ internal suspend fun FonotecaDb.leggiStatoAllineato(): StatoAllineato {
     val ascolti = c.ascolti().groupBy { chiaveAscolto(it.chiaveBrano, it.inizio) }
         .mapValues { (_, uguali) -> uguali.maxBy { it.comeValore().testo } }
     val abbinamenti = c.abbinamenti().associateBy { it.chiaveSpotify }
+    val artisti = c.artistiSeguiti().associateBy { it.id }
     val impostazioni = a.impostazioni().associate { it.gruppo to it.valore }
     val stato = LinkedHashMap<ChiaveElemento, Segno>()
     for (riga in a.tutti()) {
@@ -75,6 +79,7 @@ internal suspend fun FonotecaDb.leggiStatoAllineato(): StatoAllineato {
             TipoElemento.ASCOLTO -> ascolti[riga.chiave]?.comeValore()
             TipoElemento.ABBINAMENTO_SPOTIFY -> abbinamenti[riga.chiave]?.comeValore()
             TipoElemento.IMPOSTAZIONI -> impostazioni[riga.chiave]?.let(Valore::Testo)
+            TipoElemento.ARTISTA_SEGUITO -> artisti[riga.chiave]?.comeValore()
             TipoElemento.PREFERITO_BRANO, TipoElemento.PREFERITO_ALBUM, TipoElemento.VOCE_PLAYLIST -> null
         }
         val segno = riga.comeSegno(dalleTabelle) ?: continue

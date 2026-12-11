@@ -39,6 +39,12 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
         if (preferito) db.preferiti().aggiungiAlbum(PreferitoAlbum(a.id, adesso())) else db.preferiti().togliAlbum(a.id)
     }
 
+    /** Artisti seguiti (11/12, filtro Artisti della Libreria): nome e foto si salvano con l'id, per l'elenco senza rete. */
+    fun artistaSeguito(id: String): Flow<Boolean> = db.preferiti().artistaSeguito(id)
+    fun cambiaArtistaSeguito(id: String, nome: String, copertina: String?, seguito: Boolean) = ambito.launch(Dispatchers.IO) {
+        if (seguito) db.preferiti().segui(ArtistaSeguito(id, nome, copertina, adesso())) else db.preferiti().smettiDiSeguire(id)
+    }
+
     /** L'id della playlist con [idEsterno] se è nella Libreria, altrimenti null (si aggiorna da solo). */
     fun playlistSalvata(idEsterno: String): Flow<Long?> = db.playlist().osservaPerIdEsterno(idEsterno)
 

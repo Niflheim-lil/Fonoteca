@@ -43,7 +43,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import it.fonoteca.dati.AlbumEntita
+import it.fonoteca.dati.ArtistaSeguito
+import it.fonoteca.ui.schermate.CopertinaArtista
 import it.fonoteca.dati.PlaylistRiassunto
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.libreria.CopertinaPreferiti
@@ -58,11 +62,11 @@ import kotlinx.coroutines.launch
 
 /**
  * I filtri della libreria a sinistra (fase 7, "La tua libreria" di Spotify): nessuno scelto = tutto, Preferiti in cima.
- * Gli artisti non ci sono ancora: Brotify non ha "segui l'artista" (da decidere con Claudio).
+ * Artisti: quelli seguiti con "Segui" nella loro pagina (11/12, decisione di Claudio).
  */
-enum class FiltroLibreriaPc(val nome: String) { PLAYLIST("Playlist"), ALBUM("Album") }
+enum class FiltroLibreriaPc(val nome: String) { PLAYLIST("Playlist"), ARTISTI("Artisti"), ALBUM("Album") }
 
-/** Una voce della libreria a sinistra: i Preferiti, una playlist o un album preferito. */
+/** Una voce della libreria a sinistra: i Preferiti, una playlist, un artista seguito o un album preferito. */
 internal sealed interface VoceLibreriaPc {
     val nome: String
     val chiave: String
@@ -80,6 +84,12 @@ internal sealed interface VoceLibreriaPc {
         override val destinazione get() = Destinazione.DiPlaylistLocale(p.id)
     }
 
+    data class DiArtista(val a: ArtistaSeguito) : VoceLibreriaPc {
+        override val nome get() = a.nome
+        override val chiave get() = "r${a.id}"
+        override val destinazione get() = Destinazione.DiArtista(a.id, a.nome)
+    }
+
     data class DiAlbum(val a: AlbumEntita) : VoceLibreriaPc {
         override val nome get() = a.titolo
         override val chiave get() = "a${a.id}"
@@ -88,21 +98,27 @@ internal sealed interface VoceLibreriaPc {
 }
 
 /**
- * Le voci della libreria con il [filtro] (null = tutte): i Preferiti sempre in cima tranne che fra gli album, poi le
- * playlist (ultime modificate prima) e gli album preferiti (ultimi aggiunti prima).
+ * Le voci della libreria con il [filtro] (null = tutte): i Preferiti in cima con le playlist (ultime modificate prima),
+ * poi gli artisti seguiti e gli album preferiti (ultimi aggiunti prima).
  */
-internal fun vociLibreria(filtro: FiltroLibreriaPc?, preferiti: Int, playlist: List<PlaylistRiassunto>, album: List<AlbumEntita>): List<VoceLibreriaPc> = buildList {
-    if (filtro != FiltroLibreriaPc.ALBUM) {
+internal fun vociLibreria(
+    filtro: FiltroLibreriaPc?, preferiti: Int, playlist: List<PlaylistRiassunto>, album: List<AlbumEntita>,
+    artisti: List<ArtistaSeguito> = emptyList(),
+): List<VoceLibreriaPc> = buildList {
+    fun con(f: FiltroLibreriaPc) = filtro == null || filtro == f
+    if (con(FiltroLibreriaPc.PLAYLIST)) {
         add(VoceLibreriaPc.Preferiti(preferiti))
         playlist.forEach { add(VoceLibreriaPc.DiPlaylist(it)) }
     }
-    if (filtro != FiltroLibreriaPc.PLAYLIST) album.forEach { add(VoceLibreriaPc.DiAlbum(it)) }
+    if (con(FiltroLibreriaPc.ARTISTI)) artisti.forEach { add(VoceLibreriaPc.DiArtista(it)) }
+    if (con(FiltroLibreriaPc.ALBUM)) album.forEach { add(VoceLibreriaPc.DiAlbum(it)) }
 }
 
-/** La riga sotto il nome: "Playlist · 12 brani", "Album · artista". */
+/** La riga sotto il nome: "Playlist · 12 brani", "Artista", "Album · artista". */
 internal fun dettaglioVoce(v: VoceLibreriaPc): String = when (v) {
     is VoceLibreriaPc.Preferiti -> "Playlist · ${conteggioBrani(v.brani)}"
     is VoceLibreriaPc.DiPlaylist -> "Playlist · " + (v.p.autore?.takeIf { v.p.seguita && it.isNotBlank() } ?: conteggioBrani(v.p.brani))
+    is VoceLibreriaPc.DiArtista -> "Artista"
     is VoceLibreriaPc.DiAlbum -> listOfNotNull("Album", v.a.artista?.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
@@ -112,6 +128,7 @@ private fun conteggioBrani(n: Int) = if (n == 1) "1 brano" else "$n brani"
 private fun CopertinaVoce(v: VoceLibreriaPc, lato: Dp) = when (v) {
     is VoceLibreriaPc.Preferiti -> CopertinaPreferiti(lato)
     is VoceLibreriaPc.DiPlaylist -> Copertina(v.p.copertina, lato)
+    is VoceLibreriaPc.DiArtista -> CopertinaArtista(v.a.copertina, lato)
     is VoceLibreriaPc.DiAlbum -> Copertina(v.a.copertina, lato)
 }
 
@@ -122,7 +139,8 @@ private fun vociDalDatabase(filtro: FiltroLibreriaPc?): List<VoceLibreriaPc> {
     val playlist by remember(db) { db.playlistViste().tutte() }.collectAsState(initial = emptyList())
     val album by remember(db) { db.preferiti().albumPreferiti() }.collectAsState(initial = emptyList())
     val preferiti by remember(db) { db.preferiti().brani() }.collectAsState(initial = emptyList())
-    return remember(filtro, preferiti.size, playlist, album) { vociLibreria(filtro, preferiti.size, playlist, album) }
+    val artisti by remember(db) { db.preferiti().artistiSeguiti() }.collectAsState(initial = emptyList())
+    return remember(filtro, preferiti.size, playlist, album, artisti) { vociLibreria(filtro, preferiti.size, playlist, album, artisti) }
 }
 
 /** La finestra "Nuova playlist" del tasto +: crea la playlist vuota e la apre. */
@@ -138,8 +156,8 @@ private fun NuovaPlaylist(aperta: Boolean, chiudi: () -> Unit, apriPagina: (Dest
 
 /**
  * La libreria a sinistra (da 1160 dp, fase 7): in cima "Libreria", che apre la scheda a tutta pagina (le sezioni, la
- * ricerca, SoundCloud), e il + per una nuova playlist; poi i filtri Playlist e Album e l'elenco: Preferiti, playlist,
- * album preferiti, con la riga del tipo sotto il nome. Un clic apre la pagina sopra la scheda. In fondo lo stato
+ * ricerca, SoundCloud), e il + per una nuova playlist; poi i filtri Playlist, Artisti e Album (scorrono se non
+ * ci stanno) e l'elenco: Preferiti, playlist, artisti seguiti, album preferiti, con la riga del tipo sotto il nome. Un clic apre la pagina sopra la scheda. In fondo lo stato
  * dell'allineamento col telefono. Home e Cerca stanno nella barra in alto ([BarraInAlto]).
  */
 @Composable
@@ -165,7 +183,8 @@ internal fun BarraLibreria(attiva: Boolean, apriLibreria: () -> Unit, apriPagina
             }
             TastoIcona(Icone.aggiungi, "Nuova playlist", colore = tema.colori.testoTenue, dimensione = 20.dp) { nuova = true }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FiltroLibreriaPc.entries.forEach { f ->
                 Filtro(f.nome, f == filtro) { filtro = if (filtro == f) null else f }
             }
@@ -186,7 +205,7 @@ internal fun BarraLibreria(attiva: Boolean, apriLibreria: () -> Unit, apriPagina
                 }
             }
             if (voci.size == 1 && filtro == null) item(key = "vuota") {
-                Text("Le tue playlist e gli album che ti piacciono compaiono qui.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
+                Text("Le tue playlist, gli artisti che segui e gli album che ti piacciono compaiono qui.", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
@@ -214,7 +233,7 @@ private fun Filtro(nome: String, acceso: Boolean, alTocco: () -> Unit) {
 
 /**
  * La libreria a sole copertine (da 640 a 1159 dp, fase 7, come Spotify con la libreria chiusa): in cima il tasto che
- * apre la scheda Libreria, sotto le copertine di Preferiti, playlist e album preferiti. Il nome sta nella descrizione
+ * apre la scheda Libreria, sotto le copertine di Preferiti, playlist, artisti seguiti (tonde) e album preferiti. Il nome sta nella descrizione
  * della copertina (lettori di schermo e prove).
  */
 @Composable
@@ -232,7 +251,7 @@ internal fun BarraCopertine(attiva: Boolean, apriLibreria: () -> Unit, apriPagin
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(voci, key = { it.chiave }) { v ->
                 Box(
-                    Modifier.size(52.dp).clip(tema.forme.piccola).semantics { contentDescription = v.nome }
+                    Modifier.size(52.dp).clip(if (v is VoceLibreriaPc.DiArtista) CircleShape else tema.forme.piccola).semantics { contentDescription = v.nome }
                         .clickable(onClickLabel = "Apri ${v.nome}") { apriPagina(v.destinazione) }.pointerHoverIcon(PointerIcon.Hand),
                     contentAlignment = Alignment.Center,
                 ) { CopertinaVoce(v, 48.dp) }

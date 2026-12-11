@@ -118,13 +118,13 @@ class DatabasePcTest {
         db.brani().salva(branoDiProva(1))
         assertEquals(2001, db.catalogo().archivia("yt:id1", 1))
         db.close()
-        // Il file era alla versione 4 (impronta 9e37a5ed...): migrato alla 5 con la migrazione scritta a mano (fase 5),
+        // Il file era alla versione 4 (impronta 9e37a5ed...): migrato alla 6 con le migrazioni scritte a mano (fasi 5 e 7),
         // senza ricreare niente (i numeri sopra sono quelli di prima).
         val connessione = BundledSQLiteDriver().open(file.absolutePath)
         try {
-            connessione.prepare("PRAGMA user_version").use { assertTrue(it.step()); assertEquals(5L, it.getLong(0)) }
+            connessione.prepare("PRAGMA user_version").use { assertTrue(it.step()); assertEquals(6L, it.getLong(0)) }
             connessione.prepare("SELECT identity_hash FROM room_master_table WHERE id = 42").use {
-                assertTrue(it.step()); assertEquals("65c741ccee42e0606ed9716753b974dd", it.getText(0))
+                assertTrue(it.step()); assertEquals("a11c796d0fbb74467b98f4f3686d5c01", it.getText(0))
             }
             connessione.prepare("PRAGMA quick_check").use { assertTrue(it.step()); assertEquals("ok", it.getText(0)) }
         } finally {

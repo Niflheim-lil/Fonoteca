@@ -140,6 +140,7 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
     val conAlbum = listOf("Album" to p.album, "Singoli ed EP" to p.singoli).filter { it.second.isNotEmpty() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(p.artista.copertina, true, "Artista", p.artista.nome, null, alPlay = if (p.braniTop.isNotEmpty()) { { r?.suona(p.braniTop, 0) } } else null) }
+        item { AzioniArtista(p) }
         // Sul PC largo brani e album stanno affiancati (lo spazio a destra dei brani restava vuoto); altrimenti uno sotto l'altro.
         if (grande && p.braniTop.isNotEmpty() && conAlbum.isNotEmpty()) item {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -175,6 +176,23 @@ internal fun PaginaArtistaVista(p: PaginaArtista) {
                 Text(it, style = tema.stileTesto(13.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 8, overflow = TextOverflow.Ellipsis)
             }
         } }
+    }
+}
+
+/**
+ * Segui l'artista (11/12, richiesta di Claudio per il filtro Artisti della Libreria): "Segui" e, se già seguito,
+ * "Segui già" con la spunta, come su Spotify. Nome e foto si salvano con l'id: l'elenco della Libreria non va in rete.
+ */
+@Composable
+private fun AzioniArtista(p: PaginaArtista) {
+    val app = LocalServizi.current
+    val avvisi = it.fonoteca.ui.LocalAvvisi.current
+    val seguito by app.libreria.artistaSeguito(p.artista.id).collectAsState(initial = false)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Pulsante(if (seguito) "Segui già" else "Segui", icona = if (seguito) Icone.fatto else Icone.aggiungi) {
+            app.libreria.cambiaArtistaSeguito(p.artista.id, p.artista.nome, p.artista.copertina, !seguito)
+            avvisi.avvisa(if (seguito) "Non segui più ${p.artista.nome}" else "Segui ${p.artista.nome}: è nella Libreria")
+        }
     }
 }
 

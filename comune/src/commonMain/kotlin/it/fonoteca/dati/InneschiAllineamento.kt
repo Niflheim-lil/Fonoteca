@@ -20,7 +20,7 @@ import it.fonoteca.allineamento.VocabolarioSql
  * da `FonotecaDb.di` (Database.android.kt) e da `apriDatabasePc` (Database.jvm.kt). Una migrazione dimenticata in uno
  * dei due vorrebbe dire un'app che non si apre più. Le automatiche 1 → 4 stanno nell'annotazione di [FonotecaDb].
  */
-val MIGRAZIONI: List<Migration> = listOf(Migrazione4a5)
+val MIGRAZIONI: List<Migration> = listOf(Migrazione4a5, Migrazione5a6)
 
 /**
  * Migrazioni e inneschi di Brotify sul costruttore del database: l'unica strada per aprire [FonotecaDb] con i dati
@@ -46,6 +46,17 @@ object Migrazione4a5 : Migration(4, 5) {
     override fun migrate(connection: SQLiteConnection) {
         CopiaPrimaDellaCinque.fai(connection)
         InneschiAllineamento.MIGRAZIONE_4_5.forEach(connection::execSQL)
+    }
+}
+
+/**
+ * Da 5 a 6 (11/12/2026, artisti seguiti per il filtro Artisti della Libreria): con la regola di [Migrazione4a5], prima
+ * si tolgono tutti gli inneschi, poi la tabella nuova (vuota: nessun segno di prima da scrivere). Gli inneschi, anche
+ * quelli della tabella nuova, li rimette [InneschiAllApertura] alla prima apertura.
+ */
+object Migrazione5a6 : Migration(5, 6) {
+    override fun migrate(connection: SQLiteConnection) {
+        (InneschiAllineamento.TOGLI_TUTTI + InneschiAllineamento.MIGRAZIONE_5_6).forEach(connection::execSQL)
     }
 }
 
@@ -197,7 +208,8 @@ object InneschiAllineamento {
 
     private val COLONNE_PLAYLIST = listOf("nome", "origine", "seguita", "autore", "idEsterno", "copertina")
 
-    private val ELENCO: List<Innesco> =
+    /** Gli inneschi della versione 5: la migrazione da 4 a 5 crea solo questi (la tabella degli artisti non c'è ancora). */
+    private val ELENCO_5: List<Innesco> =
         tre(TipoElemento.PREFERITO_BRANO, "preferiti_brani") { "$it.chiaveBrano" } +
         tre(TipoElemento.PREFERITO_ALBUM, "preferiti_album") { "$it.albumId" } +
         tre(TipoElemento.ASCOLTO, "ascolti", conInserimento = false) { VocabolarioSql.chiaveAscolto("$it.chiaveBrano", "$it.inizio") } +
@@ -244,6 +256,9 @@ object InneschiAllineamento {
                         se = "OLD.playlistId IS NOT NEW.playlistId AND ${ordineDaSegnare("OLD")}")),
         )
 
+    /** Dalla 6 anche gli artisti seguiti, con la riga intera come valore (letta dalla tabella, come gli abbinamenti). */
+    private val ELENCO: List<Innesco> = ELENCO_5 + tre(TipoElemento.ARTISTA_SEGUITO, "artisti_seguiti") { "$it.id" }
+
     /**
      * I nomi degli inneschi di questa versione. Gli ascolti nuovi non hanno innesco: si aggiungono e basta, e la loro
      * tabella fa da registro da sola (id AUTOINCREMENT, mai riusato: le novità sono gli ascolti con id oltre
@@ -255,13 +270,22 @@ object InneschiAllineamento {
     /** Le CREATE TRIGGER, nell'ordine (per le prove e per [controlla]). */
     val INNESCHI: List<String> = ELENCO.map { it.sql }
 
+    /** I nomi degli inneschi della versione 5 (quelli che crea la migrazione da 4 a 5). */
+    val NOMI_5: List<String> = ELENCO_5.map { it.nome }
+
     /** Per le migrazioni future: toglie tutti gli inneschi dell'allineamento (li rimette [controlla] all'apertura). */
     val TOGLI_TUTTI: List<String> = NOMI.map { "DROP TRIGGER IF EXISTS $it" }
 
     internal val MIGRAZIONE_4_5: List<String> =
         listOf("ALTER TABLE `playlist` ADD COLUMN `uid` TEXT", UID_DI_PRIMA,
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_playlist_uid` ON `playlist` (`uid`)") +
-            TABELLE + STATO + SEGNI_DI_PRIMA + OROLOGIO_OLTRE_I_SEGNI + INNESCHI
+            TABELLE + STATO + SEGNI_DI_PRIMA + OROLOGIO_OLTRE_I_SEGNI + ELENCO_5.map { it.sql }
+
+    /** La CREATE della tabella degli artisti seguiti: quella di schemas/6.json (la prova di migrazione la confronta con Room). */
+    internal val MIGRAZIONE_5_6: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `artisti_seguiti` (`id` TEXT NOT NULL, `nome` TEXT NOT NULL, `copertina` TEXT, " +
+            "`quando` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+    )
 
     private fun normale(sql: String) = sql.trim().replace(Regex("\\s+"), " ")
 

@@ -118,6 +118,27 @@ class InneschiTest {
         assertEquals(listOf("pa MPREb_1 -"), segni { db.preferiti().togliAlbum("MPREb_1") })
     }
 
+    // ------------------------------------------------------------ artisti seguiti (v6)
+
+    private fun artista(id: String, nome: String = "Salmo") = ArtistaSeguito(id, nome, null, 1)
+
+    @Test fun preferitiSegui() {
+        assertEquals(listOf("ar UC1 +"), segni { db.preferiti().segui(artista("UC1")) })
+        // Seguirlo di nuovo (upsert) con la foto nuova: lo stesso segno, aggiornato.
+        assertEquals(listOf("ar UC1 +"), segni { db.preferiti().segui(artista("UC1").copy(copertina = "https://x.invalid/a.jpg")) })
+    }
+
+    @Test fun preferitiSmettiDiSeguire() = runBlocking {
+        db.preferiti().segui(artista("UC1"))
+        assertEquals(listOf("ar UC1 -"), segni { db.preferiti().smettiDiSeguire("UC1") })
+        nessuno { db.preferiti().smettiDiSeguire("UC1") }
+    }
+
+    @Test fun copiaArtistiSeguiti() = runBlocking {
+        assertEquals(listOf("ar UC1 +", "ar UC2 +"), segni { db.copia().mettiArtistiSeguiti(listOf(artista("UC1"), artista("UC2", "Lazza"))) })
+        assertEquals(listOf("ar UC1 -", "ar UC2 -"), segni { db.copia().svuotaArtistiSeguiti() })
+    }
+
     // ------------------------------------------------------------ playlist
 
     @Test fun playlistCrea() = runBlocking {
@@ -502,11 +523,13 @@ class InneschiTest {
                 "salvaSeguita",
             CodaDao::class to "svuota inserisci sostituisci",
             AscoltiDao::class to "registra registraTutti",
-            PreferitiDao::class to "salvaAlbum aggiungiBrano aggiungiBrani aggiungiAlbumTutti togliBrano aggiungiAlbum togliAlbum",
+            PreferitiDao::class to "salvaAlbum aggiungiBrano aggiungiBrani aggiungiAlbumTutti togliBrano aggiungiAlbum togliAlbum " +
+                "segui smettiDiSeguire",
             PlaylistVisteDao::class to "inserisciVoci tocca aggiungiInFondo",
             AbbinamentiDao::class to "salvaTutti cambiaEsito dimenticaNonTrovati",
             CopiaDao::class to "metti mettiAlbum mettiCatalogo mettiPlaylist mettiVociPlaylist mettiPreferitiBrani mettiPreferitiAlbum " +
-                "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist togliVociDiPlaylist",
+                "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist togliVociDiPlaylist " +
+                "mettiArtistiSeguiti svuotaArtistiSeguiti",
             // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
             // le prove sono in CopiaAllineamentoTest.
             AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +
@@ -521,10 +544,10 @@ class InneschiTest {
             PlaylistDao::class to "tutte copertina voci perIdEsterno osservaPerIdEsterno daLinkSpotify",
             CodaDao::class to "voci",
             AscoltiDao::class to "quanti piuAscoltati artistiPiuAscoltati recenti maiAscoltatiEsclusi riscoperte",
-            PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti",
+            PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti artistaSeguito artistiSeguiti",
             PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti inOrdine conBrano",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
-            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo",
+            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo artistiSeguiti",
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +
                 "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione " +
                 // ultimoSegnoMio (Z4t): la prova è in CicloTelefonoTest (avviso senza eco).
