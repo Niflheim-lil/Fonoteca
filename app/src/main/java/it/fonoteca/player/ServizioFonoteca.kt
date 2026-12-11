@@ -212,6 +212,13 @@ class ServizioFonoteca : MediaLibraryService() {
             voce.localConfiguration?.uri?.let(Risolutore::dimentica)
             // Il brano riaperto (o il successivo) riparte dal silenzio, non al massimo dopo il vuoto dell'errore.
             c.processore.entrata.arma()
+            // Musica ferma (la coda ripristinata all'apertura, preparata ma non avviata): senza rete il brano non si apre,
+            // e riprovare o passare al successivo la faceva partire da sola, saltando un brano dopo l'altro (11/12, prova
+            // di aggiornamento senza rete). Si resta fermi sul brano: con Play il lettore si riprepara e riprova.
+            if (!player.playWhenReady) {
+                android.util.Log.w("Servizio", "Errore su ${voce.mediaId} a musica ferma: resto fermo", errore)
+                return
+            }
             // Primo errore su questo brano (es. 403 di YouTube su un indirizzo): si chiede un indirizzo nuovo e si
             // riprova dallo stesso punto. Al secondo errore si passa al successivo invece di fermarsi.
             if (riprovati.add(voce.mediaId)) {
