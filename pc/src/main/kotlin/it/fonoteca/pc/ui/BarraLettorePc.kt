@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.Image
+import it.fonoteca.ui.tema.MarchioCorvo
 import it.fonoteca.ui.pagine.Destinazione
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,7 +105,7 @@ fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> 
                 b == null -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (d.layout.conIsole) {
-                            Image(IconaBrotify, null, Modifier.size(22.dp))
+                            MarchioCorvo(dimensione = 24.dp)
                             Spacer(Modifier.width(10.dp))
                         }
                         Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))

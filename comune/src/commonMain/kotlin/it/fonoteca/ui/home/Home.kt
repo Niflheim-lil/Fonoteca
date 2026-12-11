@@ -95,7 +95,12 @@ fun SchermataHome(apriAspetto: () -> Unit) {
     val saluto = remember { when (java.time.LocalTime.now().hour) { in 5..12 -> "Buongiorno"; in 13..17 -> "Buon pomeriggio"; in 18..22 -> "Buonasera"; else -> "Buonanotte" } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { if (aggiunte != null) aggiunte.Saluto(saluto, apriAspetto) else Testata(Scheda.HOME, apriAspetto) }
+        // Sul telefono il marchio del corvo apre la testata della Home, nel materiale del tema (dicembre 2026).
+        item {
+            if (aggiunte != null) aggiunte.Saluto(saluto, apriAspetto)
+            else Testata(Scheda.HOME.nome, Scheda.HOME.pagina, apriAspetto,
+                sinistra = { MarchioCorvo(Modifier.padding(start = 12.dp, end = 10.dp), dimensione = 30.dp) })
+        }
         item {
             if (aggiunte == null) Text(saluto, style = tema.stileTesto(15.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp))
             if (c == null && aggiornando) Text("Preparo la tua Home…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
