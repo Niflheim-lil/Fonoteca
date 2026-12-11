@@ -5,7 +5,9 @@ import it.fonoteca.conNumero
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,6 +48,7 @@ import it.fonoteca.ui.schermate.SelettoreSezioni
 import it.fonoteca.ui.tema.*
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 enum class SezioneLibreria(val nome: String) {
@@ -54,7 +57,6 @@ enum class SezioneLibreria(val nome: String) {
     ARTISTI("Artisti"),
 }
 enum class FiltroPlaylist(val nome: String) { TUTTE("Tutte"), MIE("Mie"), SEGUITE("Seguite") }
-enum class OrdineLibreria(val nome: String) { RECENTI("Recenti"), TITOLO("Titolo"), ARTISTA("Artista") }
 
 private fun corrisponde(testo: String, vararg campi: String?): Boolean {
     if (testo.isBlank()) return true
@@ -95,7 +97,18 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
     val preferiti = preferitiLetti.orEmpty()
     val albumPreferiti = albumPreferitiLetti.orEmpty()
     val playlist = playlistLette.orEmpty()
-    val pronte = ordineSalvato != null && preferitiLetti != null && albumPreferitiLetti != null && playlistLette != null && artistiLetti != null
+    val fissateLette by fissateLette()
+    val personale by remember(app) { app.libreria.ordinePreferiti() }.collectAsState(initial = null)
+    val quando by remember(app) { app.libreria.quandoPreferiti() }.collectAsState(initial = emptyMap())
+    val pronte = ordineSalvato != null && preferitiLetti != null && albumPreferitiLetti != null && playlistLette != null &&
+        artistiLetti != null && fissateLette != null
+    // Le fissate in cima che valgono (playlist e album che ci sono), nel loro ordine.
+    val attive = remember(fissateLette, playlist, albumPreferiti) {
+        fissateAttive(fissateLette.orEmpty(), playlist.map { it.uid }, albumPreferiti.map { it.id })
+    }
+    // Il menu di una playlist o di un album (pressione lunga, tasto destro): "Fissa in cima" o "Togli da in cima".
+    var menuPer by remember { mutableStateOf<ElementoConMenu?>(null) }
+    menuPer?.let { e -> MenuElementoLibreria(e.nome, e.tipo, e.copertina, e.chiave, e.chiave in attive, e.apri) { menuPer = null } }
     val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val albumScaricati = remember(archiviati) { albumDaArchivio(archiviati.filter { it.file != null }) }
     val inAttesa by app.db.catalogo().quantiInAttesa().collectAsState(initial = 0)
@@ -108,22 +121,26 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
         // Dove gli scaricamenti non ci sono (il PC) la linguetta Album scaricati non compare; sul telefono c'è sempre.
         val sezioni = remember(app) { if (app.scaricamenti != null) SezioneLibreria.entries else SezioneLibreria.entries - SezioneLibreria.ALBUM_SCARICATI }
         SelettoreSezioni(sezioni, sezione, { it.nome }) { sezione = it }
-        CercaEOrdina(testo, { testo = it }, ordine) {
-            val prossimo = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size]
-            ambito.launch { app.preferenze.salvaOrdineLibreria(prossimo) }
-        }
+        CercaEOrdina(testo, { testo = it }, ordine) { scelto -> ambito.launch { app.preferenze.salvaOrdineLibreria(scelto) } }
         if (!pronte) return@Column
-        // Ricerca e ordinamento valgono per la sezione aperta (preferiti, album, playlist).
-        val preferitiVisti = remember(preferiti, testo, ordine) {
-            preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }.let { l ->
-                when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.artisti.lowercase() } }
-            }
+        // Ricerca e ordinamento valgono per la sezione aperta (preferiti, album, playlist); le fissate stanno in cima.
+        val preferitiVisti = remember(preferiti, testo, ordine, quando, personale) {
+            ordinaPreferiti(preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }, ordine, quando, personale)
         }
-        fun ordinaAlbum(l: List<Album>) = l.filter { corrisponde(testo, it.titolo, it.artista) }.let { v ->
-            when (ordine) { OrdineLibreria.RECENTI -> v; OrdineLibreria.TITOLO -> v.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> v.sortedBy { it.artista.orEmpty().lowercase() } }
-        }
+        fun ordinaAlbum(l: List<Album>) = ordinaElenco(l.filter { corrisponde(testo, it.titolo, it.artista) }, ordine, { it.titolo }, { it.artista })
         when (sezione) {
-            SezioneLibreria.GENERALE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            SezioneLibreria.GENERALE -> {
+              val statoGenerale = rememberLazyListState()
+              // Nell'ordine personalizzato, senza ricerca, i preferiti si trascinano con la maniglia.
+              val trascina = trascinaPreferiti(statoGenerale, preferitiVisti, attiva = ordine == OrdineLibreria.PERSONALIZZATO && testo.isBlank())
+              val inCima = remember(attive, playlist, albumPreferiti, nav) { elementiInCima(attive, playlist, albumPreferiti, nav) }
+                  .filter { corrisponde(testo, it.nome) }
+              LazyColumn(Modifier.fillMaxSize(), state = statoGenerale, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                // Le playlist e gli album fissati in cima (11/12, come su Spotify), prima di tutto il resto.
+                if (inCima.isNotEmpty()) {
+                    item(key = "in-cima") { IntestazioneSezione("In cima", destra = "${inCima.size}") }
+                    items(inCima, key = { "in-cima-" + it.chiave }) { e -> RigaInCima(e) { menuPer = e } }
+                }
                 // Scorciatoie (piano estetico del 26/11, al posto dei riquadri con i numeri): una riga per sezione.
                 item {
                     val account by app.account.stato.collectAsState()
@@ -156,23 +173,20 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                         if (parti.importaSpotify != null) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
                     }
                 } else {
-                    val brani = preferitiVisti.map { it.brano() }
+                    val brani = trascina.brani
                     item { Row(verticalAlignment = Alignment.CenterVertically) {
                         Pulsante("Riproduci", primario = true, icona = Icone.play) { r?.suona(brani, 0) }
                         Pulsante("Casuale", icona = Icone.casuale) { r?.suona(brani.shuffled(), 0) }
                         it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
                     } }
-                    if (misure.tabella) item { IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true) }
-                    itemsIndexed(preferitiVisti, key = { _, p -> p.chiave }) { i, p ->
-                        val b = brani[i]
-                        RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                            numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella && misure.colonnaAlbum) b.album.orEmpty() else null, inTabella = misure.tabella) { r?.suona(brani, i) }
-                    }
+                    if (misure.tabella) item { IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true, codaExtra = if (trascina.attiva) 44.dp else 0.dp) }
+                    righePreferiti(trascina, misure.tabella, misure.colonnaAlbum) { lista, i -> r?.suona(lista, i) }
                 }
                 if (albumPreferiti.isNotEmpty()) {
                     item { IntestazioneSezione("Album preferiti") }
                     item { Box(Modifier.offset(x = (-16).dp)) { FilaAlbum(albumPreferiti.map { it.album() }) { nav.apri(Destinazione.DiAlbum(it.id, it)) } } }
                 }
+              }
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
                 StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero ${Marchio.SIGLA} si ascolta anche senza rete.", icona = Icone.scarica)
@@ -181,12 +195,15 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
             }
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
                 StatoVuoto("Nessun album preferito", testi.albumPreferitiVuoti, icona = Icone.cuore)
-            else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
+            else ElencoAlbum(RegoleLibreria.inCima(ordinaAlbum(albumPreferiti.map { it.album() }), attive) { chiaveFissataAlbum(it.id) },
+                { listOfNotNull(it.artista, it.anno).joinToString(" · ") }, fissate = attive.toSet(), chiave = { chiaveFissataAlbum(it.id) },
+                menu = { a -> menuPer = ElementoConMenu(a.titolo, "Album", a.copertina, chiaveFissataAlbum(a.id)) { nav.apri(Destinazione.DiAlbum(a.id, a)) } },
+            ) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
             SezioneLibreria.ARTISTI -> if (artisti.isEmpty())
                 StatoVuoto("Nessun artista seguito", "Apri la pagina di un artista e tocca «Segui»: lo ritrovi qui.", icona = Icone.artista)
-            else ElencoArtisti(artisti.filter { corrisponde(testo, it.nome) }.let { l ->
-                if (ordine == OrdineLibreria.RECENTI) l else l.sortedBy { it.nome.lowercase() }
-            }) { nav.apri(Destinazione.DiArtista(it.id, it.nome)) }
+            else ElencoArtisti(ordinaElenco(artisti.filter { corrisponde(testo, it.nome) }, ordine, { it.nome }, { it.nome })) {
+                nav.apri(Destinazione.DiArtista(it.id, it.nome))
+            }
             SezioneLibreria.PLAYLIST -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Filtro come testo neutro con la scelta in grassetto; le azioni come pulsanti.
@@ -199,19 +216,24 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                 }
                 val visibili = playlist.filter { when (filtro) { FiltroPlaylist.TUTTE -> true; FiltroPlaylist.MIE -> !it.seguita; FiltroPlaylist.SEGUITE -> it.seguita } }
                     .filter { corrisponde(testo, it.nome, it.autore) }
-                    .let { l -> when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.nome.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.autore.orEmpty().lowercase() } } }
+                    .let { l -> RegoleLibreria.inCima(ordinaElenco(l, ordine, { it.nome }, { it.autore }), attive) { chiaveFissataPlaylist(it.uid) } }
                 val account by app.account.stato.collectAsState()
                 val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
                 if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", testi.playlistVuote, icona = Icone.playlist)
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
                     elementiInColonne(visibili, misure.colonne, { it.id }) { p ->
-                        Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
+                        val chiave = chiaveFissataPlaylist(p.uid)
+                        val apri = { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }
+                        Row(Modifier.fillMaxWidth().height(68.dp).toccoEMenu("Apri ${p.nome}",
+                            chiave?.let { k -> { menuPer = ElementoConMenu(p.nome, "Playlist", p.copertina, k, apri) } }, apri),
+                            verticalAlignment = Alignment.CenterVertically) {
                             Copertina(p.copertina, 52.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (chiave != null && chiave in attive) PuntinaFissata()
                                     Text((if (p.seguita) "SEGUITA" else "MIA"), style = tema.stileEtichetta(9.sp, tema.colori.testoTenue), modifier = Modifier.padding(end = 6.dp))
                                     Text(listOfNotNull(conNumero(p.brani, "brano", "brani"), p.autore, origine(p.origine)).joinToString(" · "),
                                         style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
@@ -244,7 +266,8 @@ private fun Scorciatoia(icona: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** Ricerca nella libreria (sul telefono, istantanea anche con migliaia di brani) e ordine della sezione. */
 @Composable
-private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: OrdineLibreria, suggerimento: String = "Cerca nella libreria", prossimo: () -> Unit) {
+private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: OrdineLibreria, suggerimento: String = "Cerca nella libreria",
+                        scegli: (OrdineLibreria) -> Unit) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icone.cerca, null, Modifier.size(18.dp), tint = tema.colori.testoTenue)
@@ -259,11 +282,7 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
             },
         )
         if (testo.isNotEmpty()) TastoIcona(Icone.chiudi, "Cancella", colore = tema.colori.testoTenue, dimensione = 16.dp) { cambia("") }
-        Row(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia ordine") { prossimo() }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testo))
-            Icon(Icone.giu, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tema.colori.testoTenue)
-        }
+        SceltaOrdine(ordine, scegli)
     }
 }
 
@@ -286,16 +305,19 @@ fun PaginaPreferiti() {
     var testo by rememberSaveable { mutableStateOf("") }
     val ordineSalvato by remember(app) { app.preferenze.ordineLibreria }.collectAsState(initial = null)
     val letti by app.db.preferiti().brani().collectAsState(initial = null)
+    val personale by remember(app) { app.libreria.ordinePreferiti() }.collectAsState(initial = null)
+    val quando by remember(app) { app.libreria.quandoPreferiti() }.collectAsState(initial = emptyMap())
+    val statoLista = rememberLazyListState()
     it.fonoteca.ui.pagine.CopertinaDellaPagina(null)
     val preferiti = letti ?: return
     val ordine = ordineSalvato ?: return
-    val visti = remember(preferiti, testo, ordine) {
-        preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }.let { l ->
-            when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.artisti.lowercase() } }
-        }
+    val visti = remember(preferiti, testo, ordine, quando, personale) {
+        ordinaPreferiti(preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }, ordine, quando, personale)
     }
-    val brani = remember(visti) { visti.map { it.brano() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    // Nell'ordine personalizzato, senza ricerca, i preferiti si trascinano con la maniglia (11/12).
+    val trascina = trascinaPreferiti(statoLista, visti, attiva = ordine == OrdineLibreria.PERSONALIZZATO && testo.isBlank())
+    val brani = trascina.brani
+    LazyColumn(Modifier.fillMaxSize(), state = statoLista, contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "intestazione") {
             it.fonoteca.ui.pagine.Intestazione(null, false, "Playlist", "Preferiti", conNumero(preferiti.size, "brano", "brani"),
                 alPlay = if (brani.isEmpty()) null else { { r?.suona(brani, 0) } }, disegno = { CopertinaPreferiti(it) })
@@ -306,11 +328,12 @@ fun PaginaPreferiti() {
                     AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
                     it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
                 }
-                CercaEOrdina(testo, { testo = it }, ordine, "Cerca nei preferiti") {
-                    val prossimo = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size]
-                    ambito.launch { app.preferenze.salvaOrdineLibreria(prossimo) }
+                CercaEOrdina(testo, { testo = it }, ordine, "Cerca nei preferiti") { scelto -> ambito.launch { app.preferenze.salvaOrdineLibreria(scelto) } }
+                if (trascina.attiva && brani.size > 1) Text("Trascina i brani con la maniglia per metterli nell'ordine che vuoi.",
+                    style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                if (misure.tabella && brani.isNotEmpty()) Box(Modifier.padding(horizontal = 16.dp)) {
+                    IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true, codaExtra = if (trascina.attiva) 44.dp else 0.dp)
                 }
-                if (misure.tabella && brani.isNotEmpty()) Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true) }
             }
         }
         if (preferiti.isEmpty()) item(key = "vuoto") {
@@ -321,12 +344,104 @@ fun PaginaPreferiti() {
         } else if (brani.isEmpty()) item(key = "nessuno") {
             Text("Nessun preferito con «$testo».", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
         }
-        itemsIndexed(visti, key = { _, p -> p.chiave }) { i, p ->
-            val b = brani[i]
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
-                    numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella && misure.colonnaAlbum) b.album.orEmpty() else null,
-                    inTabella = misure.tabella) { r?.suona(brani, i) }
+        righePreferiti(trascina, misure.tabella, misure.colonnaAlbum, margine = 16.dp) { lista, i -> r?.suona(lista, i) }
+    }
+}
+
+/**
+ * I preferiti come si vedono ([brani], nell'ordine trascinato mentre si trascina) e il trascinamento con la maniglia
+ * dell'ordine personalizzato ([attiva]: solo nel personalizzato e senza ricerca, quando l'elenco è intero).
+ */
+internal class TrascinaPreferiti(
+    val lista: List<BranoEntita>,
+    val brani: List<it.fonoteca.sorgenti.Brano>,
+    val stato: ReorderableLazyListState,
+    val attiva: Boolean,
+    val inizia: () -> Unit,
+    val finisci: () -> Unit,
+)
+
+/**
+ * Il riordino dei preferiti trascinando, come quello delle playlist: l'ordine del trascinamento (null: quello letto) in
+ * uno stato che non si ricrea quando arriva l'ordine nuovo (la maniglia tiene le lambda della composizione in cui il
+ * gesto è nato, come nella Coda, R1), e un'emissione del database durante il gesto non rimette la riga a posto. Le
+ * righe si riconoscono dalla chiave del brano: nella Libreria sopra i preferiti ci sono altre righe. Lasciata la
+ * riga si salva l'elenco intero ([it.fonoteca.dati.Libreria.riordinaPreferiti]).
+ */
+@Composable
+internal fun trascinaPreferiti(statoLista: LazyListState, visti: List<BranoEntita>, attiva: Boolean): TrascinaPreferiti {
+    val app = LocalServizi.current
+    var ordine by remember { mutableStateOf<List<BranoEntita>?>(null) }
+    var trascinando by remember { mutableStateOf(false) }
+    val vivi by rememberUpdatedState(visti)
+    LaunchedEffect(visti) { if (!trascinando) ordine = null }
+    val stato = rememberReorderableLazyListState(statoLista) { da, a ->
+        val attuale = ordine ?: vivi
+        val i = attuale.indexOfFirst { it.chiave == da.key }
+        val j = attuale.indexOfFirst { it.chiave == a.key }
+        if (i >= 0 && j >= 0) ordine = attuale.toMutableList().apply { add(j, removeAt(i)) }
+    }
+    val lista = ordine ?: visti
+    val brani = remember(lista) { lista.map { it.brano() } }
+    return TrascinaPreferiti(lista, brani, stato, attiva, inizia = { trascinando = true }, finisci = {
+        trascinando = false
+        ordine?.let { o -> app.libreria.riordinaPreferiti(o.map { it.chiave }) }
+    })
+}
+
+/** Le righe dei preferiti, con la maniglia a destra quando si trascinano ([TrascinaPreferiti.attiva]). */
+internal fun androidx.compose.foundation.lazy.LazyListScope.righePreferiti(
+    t: TrascinaPreferiti, tabella: Boolean, conAlbum: Boolean, margine: androidx.compose.ui.unit.Dp = 0.dp,
+    suona: (List<it.fonoteca.sorgenti.Brano>, Int) -> Unit,
+) {
+    itemsIndexed(t.lista, key = { _, p -> p.chiave }) { i, p ->
+        ReorderableItem(t.stato, key = p.chiave, enabled = t.attiva) { trascinato ->
+            val tema = LocalTema.current
+            val b = t.brani[i]
+            Row(Modifier.fillMaxWidth().padding(horizontal = margine)
+                .background(if (trascinato) tema.colori.pannello else androidx.compose.ui.graphics.Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                        numero = if (tabella) i + 1 else null, album = if (tabella && conAlbum) b.album.orEmpty() else null,
+                        inTabella = tabella) { suona(t.brani, i) }
+                }
+                if (t.attiva) Box(Modifier.size(44.dp).draggableHandle(onDragStarted = { t.inizia() }, onDragStopped = { t.finisci() }),
+                    contentAlignment = Alignment.Center) { Icon(Icone.trascina, "Trascina per riordinare", Modifier.size(20.dp), tint = tema.colori.testoTenue) }
+            }
+        }
+    }
+}
+
+/** Gli elementi fissati in cima che ci sono ([attive], nel loro ordine): playlist e album preferiti, per le righe "In cima". */
+private fun elementiInCima(attive: List<String>, playlist: List<PlaylistRiassunto>, album: List<AlbumEntita>,
+                           nav: it.fonoteca.ui.pagine.Navigazione): List<ElementoConMenu> {
+    val perPlaylist = playlist.mapNotNull { p -> chiaveFissataPlaylist(p.uid)?.let { it to p } }.toMap()
+    val perAlbum = album.associateBy { chiaveFissataAlbum(it.id) }
+    return attive.mapNotNull { k ->
+        perPlaylist[k]?.let { p ->
+            ElementoConMenu(p.nome, "Playlist · " + (p.autore?.takeIf { p.seguita && it.isNotBlank() } ?: conNumero(p.brani, "brano", "brani")),
+                p.copertina, k) { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }
+        } ?: perAlbum[k]?.let { a ->
+            ElementoConMenu(a.titolo, listOfNotNull("Album", a.artista?.takeIf { it.isNotBlank() }).joinToString(" · "), a.copertina, k) {
+                nav.apri(Destinazione.DiAlbum(a.id, a.album()))
+            }
+        }
+    }
+}
+
+/** Una riga "In cima" della Libreria del telefono: copertina, nome, la puntina e il tipo; il tocco apre, la pressione lunga il menu. */
+@Composable
+private fun RigaInCima(e: ElementoConMenu, menu: () -> Unit) {
+    val tema = LocalTema.current
+    Row(Modifier.fillMaxWidth().height(60.dp).toccoEMenu("Apri ${e.nome}", menu, e.apri), verticalAlignment = Alignment.CenterVertically) {
+        Copertina(e.copertina, 48.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PuntinaFissata()
+                Text(e.tipo, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -424,18 +539,27 @@ fun albumDaArchivio(l: List<BranoArchiviato>): List<Pair<Album, Int>> = l.filter
     .map { (k, v) -> Album("locale:${k.first}|${k.second}", k.first, k.second, null, v.firstNotNullOfOrNull { it.copertina }, "Album") to v.size }
     .sortedBy { it.first.titolo.lowercase() }
 
+/**
+ * Un elenco di album. Con [menu] (gli album preferiti) la pressione lunga o il tasto destro aprono il menu, e quelli con
+ * [chiave] fra le [fissate] hanno la puntina.
+ */
 @Composable
-private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Album) -> Unit) {
+private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, fissate: Set<String> = emptySet(), chiave: ((Album) -> String)? = null,
+                        menu: ((Album) -> Unit)? = null, apri: (Album) -> Unit) {
     val tema = LocalTema.current
     val colonne = LocalMisureElenco.current.colonne
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
         elementiInColonne(l, colonne, { it.id }) { a ->
-            Row(Modifier.fillMaxWidth().height(72.dp).clickable { apri(a) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(72.dp).toccoEMenu("Apri ${a.titolo}", menu?.let { m -> { m(a) } }) { apri(a) },
+                verticalAlignment = Alignment.CenterVertically) {
                 Copertina(a.copertina, 56.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(dettagli(a), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (chiave != null && chiave(a) in fissate) PuntinaFissata()
+                        Text(dettagli(a), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+                    }
                 }
             }
         }
@@ -501,6 +625,8 @@ fun PaginaPlaylistLocale(id: Long) {
     // La ricerca dei brani da aggiungere (S3): indietro (Esc sul PC) la chiude prima di uscire dalla playlist.
     var cercando by rememberSaveable(id) { mutableStateOf(false) }
     GestoIndietro(cercando) { cercando = false }
+    val fissate by fissateLette()
+    val fissa = azioneFissa()
     val p = pl?.takeIf { entitaLette != null } ?: return
     if (finestraImmagine && apriGalleria != null) FinestraImmaginePlaylist(ImmaginiPlaylist.sceltaAMano(p.copertina), scegli = apriGalleria,
         automatica = { app.libreria.immagineAutomatica(id) }, chiudi = { finestraImmagine = false })
@@ -550,9 +676,16 @@ fun PaginaPlaylistLocale(id: Long) {
             }
             item(key = "comandi") {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Scorre: con "Fissa in cima" sul telefono stretto i comandi non stanno tutti.
+                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
                         it.fonoteca.ui.pagine.PulsanteScarica(brani)
+                        chiaveFissataPlaylist(p.uid)?.let { k ->
+                            val fissata = fissate.orEmpty().any { it.chiave == k }
+                            AzioneTesto(if (fissata) "Togli da in cima" else "Fissa in cima", icona = if (fissata) Icone.puntinaPiena else Icone.puntina) {
+                                fissa(k, fissata, p.nome)
+                            }
+                        }
                         AzioneTesto("Rinomina") { rinomina = true }
                         AzioneTesto("Elimina") { conferma = true }
                     }

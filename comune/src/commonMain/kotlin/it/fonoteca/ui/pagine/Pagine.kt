@@ -350,7 +350,10 @@ private fun PulsanteSalvaPlaylist(idEsterno: String, nome: String, autore: Strin
     }
 }
 
-/** Cuore dell'album (Album preferiti), tutto l'album in coda o in una playlist, archiviazione (compito 11). */
+/**
+ * Cuore dell'album (Album preferiti), la puntina "Fissa in cima" per gli album preferiti (11/12), tutto l'album in coda
+ * o in una playlist, archiviazione (compito 11).
+ */
 @Composable
 private fun AzioniAlbum(p: PaginaAlbum) {
     val tema = LocalTema.current
@@ -363,6 +366,15 @@ private fun AzioniAlbum(p: PaginaAlbum) {
         verticalAlignment = Alignment.CenterVertically) {
         TastoIcona(if (preferito) Icone.cuorePieno else Icone.cuore, if (preferito) "Togli dagli album preferiti" else "Aggiungi agli album preferiti",
             colore = if (preferito) tema.colori.accento2 else tema.colori.testo) { app.libreria.cambiaAlbumPreferito(p.album, !preferito) }
+        // Fissa in cima (11/12): solo un album preferito sta nella Libreria, e quindi si può fissare.
+        if (preferito) {
+            val fissate by it.fonoteca.ui.libreria.fissateLette()
+            val fissa = it.fonoteca.ui.libreria.azioneFissa()
+            val chiave = it.fonoteca.ui.libreria.chiaveFissataAlbum(p.album.id)
+            val fissato = fissate.orEmpty().any { f -> f.chiave == chiave }
+            TastoIcona(if (fissato) Icone.puntinaPiena else Icone.puntina, if (fissato) "Togli da in cima" else "Fissa in cima",
+                colore = if (fissato) tema.colori.accento else tema.colori.testo, dimensione = 20.dp) { fissa(chiave, fissato, p.album.titolo) }
+        }
         Pulsante("Casuale", icona = Icone.casuale) { r?.suona(p.brani.shuffled(), 0) }
         PulsanteScarica(p.brani, "Scarica")
         Pulsante("In coda", icona = Icone.coda) { r?.aggiungiInCoda(p.brani) }

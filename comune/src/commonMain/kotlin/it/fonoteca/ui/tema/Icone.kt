@@ -51,4 +51,7 @@ object Icone {
     val artista = icona("artista", "M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1")
     val album = icona("album", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z")
     val modifica = icona("modifica", "M4 20v-4L15 5l4 4L8 20z", "M12 8l4 4")
+    /** "Fissa in cima" (11/12, come su Spotify): una puntina; piena accanto agli elementi fissati. */
+    val puntina = icona("puntina", "M9 3h6", "M10 3v6l-3 4h10l-3-4V3", "M12 13v8")
+    val puntinaPiena = icona("puntinaPiena", "M12 14v7", pieno = "M8 2h8v2h-2v5l3 4v2H7v-2l3-4V4H8z")
 }

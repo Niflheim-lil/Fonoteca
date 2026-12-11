@@ -104,6 +104,7 @@ fun main(args: Array<String>) {
                 val sv = if (s.libreriaVuota) checkNotNull(vuoti) else servizi
                 sv.soundCloudDiProva(s.soundCloudCollegato)
                 sv.accountDiProva(s.account)
+                runBlocking { sv.fissateDiProva(s.conFissate, s.ordine) }
                 SuonoDiScena(cartella, s.conBrano).use { suono ->
                     val finestra = s.finestraPc()
                     val tasti = s.tasti()

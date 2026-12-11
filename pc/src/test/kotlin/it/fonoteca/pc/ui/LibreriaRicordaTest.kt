@@ -89,17 +89,22 @@ class LibreriaRicordaTest {
         }
     }
 
+    /** Dall'11/12 l'ordine si sceglie da un menu con cinque voci (prima un tocco passava al successivo). */
     @Test fun lOrdineSceltoResta() {
         conLibreria(StatoGuscioPc(Scheda.LIBRERIA)) { s ->
             assertTrue("Recenti" in s.testi())
             s.clicSu("Recenti")
             s.assesta()
-            assertTrue("Titolo" in s.testi())
+            assertTrue("il menu degli ordini è aperto", "Personalizzato" in s.testi())
+            s.clicSu("Aggiunti per primi")
+            s.assesta()
+            assertTrue("Meno recenti" in s.testi())
+            assertFalse("il menu si è chiuso", "Personalizzato" in s.testi())
         }
-        assertEquals(OrdineLibreria.TITOLO, runBlocking { servizi.preferenze.ordineLibreria.first() })
+        assertEquals(OrdineLibreria.MENO_RECENTI, runBlocking { servizi.preferenze.ordineLibreria.first() })
         // Una finestra nuova (come alla riapertura del programma) parte dall'ordine salvato.
         conLibreria(StatoGuscioPc(Scheda.LIBRERIA)) { s ->
-            assertTrue(s.testi().toString(), "Titolo" in s.testi())
+            assertTrue(s.testi().toString(), "Meno recenti" in s.testi())
             assertFalse("Recenti" in s.testi())
         }
     }

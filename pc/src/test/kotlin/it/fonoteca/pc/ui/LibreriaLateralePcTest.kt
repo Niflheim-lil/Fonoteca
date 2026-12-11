@@ -9,8 +9,8 @@ import org.junit.Test
 
 /** Le voci della libreria a sinistra (fase 7): ordine, filtri e la riga del tipo sotto il nome. */
 class LibreriaLateralePcTest {
-    private val mia = PlaylistRiassunto(1, "Strada", "fonoteca", false, null, 2, 12, null)
-    private val seguita = PlaylistRiassunto(2, "Hit", "youtube", true, "YouTube Music", 1, 50, null)
+    private val mia = PlaylistRiassunto(1, "Strada", "fonoteca", false, null, 2, 12, null, uid = "p:1:1")
+    private val seguita = PlaylistRiassunto(2, "Hit", "youtube", true, "YouTube Music", 1, 50, null, uid = "ext:VLhit")
     private val disco = AlbumEntita("MPRE1", "Onde corte", "I Segnali Lontani", null, "2020", "Album", null)
     private val salmo = ArtistaSeguito("UCsalmo", "Salmo", null, 5)
 
@@ -33,6 +33,21 @@ class LibreriaLateralePcTest {
         assertEquals("Artista", dettaglioVoce(v[2]))
         assertEquals(listOf("Salmo"), vociLibreria(FiltroLibreriaPc.ARTISTI, 0, listOf(mia), listOf(disco), listOf(salmo)).map { it.nome })
         assertEquals(listOf("Onde corte"), vociLibreria(FiltroLibreriaPc.ALBUM, 0, listOf(mia), listOf(disco), listOf(salmo)).map { it.nome })
+    }
+
+    /** "Fissa in cima" (11/12): dopo i Preferiti le fissate, nell'ordine dato, poi le altre voci senza di loro. */
+    @Test fun leFissateSubitoDopoIPreferiti() {
+        val v = vociLibreria(null, 0, listOf(mia, seguita), listOf(disco), listOf(salmo), fissate = listOf("pa:MPRE1", "pl:ext:VLhit"))
+        assertEquals(listOf("Preferiti", "Onde corte", "Hit", "Strada", "Salmo"), v.map { it.nome })
+        assertEquals(listOf(false, true, true, false, false), v.map { it.fissata })
+        assertEquals("pa:MPRE1", v[1].chiaveFissata)
+        assertEquals(null, v[4].chiaveFissata)
+    }
+
+    @Test fun leFissateRispettanoIlFiltro() {
+        val fissate = listOf("pa:MPRE1", "pl:ext:VLhit")
+        assertEquals(listOf("Preferiti", "Hit", "Strada"), vociLibreria(FiltroLibreriaPc.PLAYLIST, 0, listOf(mia, seguita), listOf(disco), fissate = fissate).map { it.nome })
+        assertEquals(listOf("Onde corte"), vociLibreria(FiltroLibreriaPc.ALBUM, 0, listOf(mia, seguita), listOf(disco), fissate = fissate).map { it.nome })
     }
 
     @Test fun laRigaSottoIlNome() {
