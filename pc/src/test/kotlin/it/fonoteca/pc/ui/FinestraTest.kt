@@ -622,7 +622,7 @@ class FinestraTest {
     /** Fase 7: la libreria a sinistra ha i filtri Playlist, Artisti e Album; con le icone restano le copertine, col nome descritto. */
     @Test fun laLibreriaASinistraFiltraEConLeIconeMostraLeCopertine() {
         scena(StatoGuscioPc(Scheda.HOME), 1280, 800).use { s ->
-            // Solo la colonna di sinistra (larga 240 dp più lo spazio delle isole): la Home ha le stesse voci nelle scorciatoie.
+            // Solo la colonna di sinistra (larga 300 dp più lo spazio delle isole): la Home ha le stesse voci nelle scorciatoie.
             fun aSinistra(testo: String) = s.riquadriDi(testo).any { it.right <= 260f }
             s.assesta()
             assertTrue(aSinistra("Preferiti"))
