@@ -12,6 +12,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.Marchio
+import it.fonoteca.pc.AvvioConWindows
+import it.fonoteca.pc.ModoAvvio
 import it.fonoteca.pc.MotoreGrafico
 import it.fonoteca.ui.impostazioni.Nota
 import it.fonoteca.ui.impostazioni.RigaApri
@@ -26,6 +28,8 @@ object TestiFinestraPc {
     const val SEZIONE = "Finestra"
     const val PRIMO_PIANO = "Sempre in primo piano"
     const val VASSOIO = "Chiudi nell'area di notifica"
+    const val AVVIO = "Avvia Brotify con Windows"
+    const val AVVIO_NASCOSTO = "All'avvio di Windows resta nell'area di notifica"
     const val LICENZE = "Licenze dei caratteri"
     const val TERZE_PARTI = "Programmi di terzi"
 
@@ -39,11 +43,24 @@ object TestiFinestraPc {
 /**
  * La sezione Finestra delle Impostazioni, solo sul PC: la puntina (la stessa del tasto nella colonna), "Chiudi
  * nell'area di notifica" (solo se Windows ha l'area di notifica: senza, la X deve poter chiudere) e il motore grafico,
- * che vale dal prossimo avvio. Ogni scelta si scrive subito.
+ * che vale dal prossimo avvio. Ogni scelta si scrive subito. Dalla fase 7 "Avvia Brotify con Windows" (solo nel
+ * programma installato: [avvio] non disponibile con Brotify.bat e nelle prove), scritto nel registro di Windows, che
+ * resta l'unica fonte; con l'area di notifica si sceglie anche se partire nascosti lì o con la finestra.
  */
 @Composable
-fun SezioneFinestraPc(finestra: FinestraPc, vassoio: Boolean) {
+fun SezioneFinestraPc(finestra: FinestraPc, vassoio: Boolean, avvio: AvvioConWindows = remember { AvvioConWindows() }) {
     Sezione(TestiFinestraPc.SEZIONE)
+    if (avvio.disponibile) {
+        var modo by remember(avvio) { mutableStateOf(avvio.modo()) }
+        fun scegli(nuovo: ModoAvvio?) { if (avvio.imposta(nuovo)) modo = nuovo else modo = avvio.modo() }
+        RigaInterruttore(TestiFinestraPc.AVVIO, "${Marchio.NOME} si apre da solo quando accendi il PC ed entri in Windows.", modo != null) { acceso ->
+            scegli(if (acceso) (if (vassoio) ModoAvvio.NASCOSTO else ModoAvvio.FINESTRA) else null)
+        }
+        if (vassoio && modo != null) {
+            RigaInterruttore(TestiFinestraPc.AVVIO_NASCOSTO, "Parte senza aprire la finestra: la trovi con l'icona vicino all'orologio.",
+                modo == ModoAvvio.NASCOSTO) { acceso -> scegli(if (acceso) ModoAvvio.NASCOSTO else ModoAvvio.FINESTRA) }
+        }
+    }
     RigaInterruttore(TestiFinestraPc.PRIMO_PIANO, "La finestra resta sopra le altre, anche mentre lavori in un altro programma.",
         finestra.sempreInPrimoPiano) { finestra.cambiaSempreInPrimoPiano() }
     if (vassoio) {

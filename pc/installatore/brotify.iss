@@ -87,6 +87,12 @@ Name: "{autodesktop}\Brotify"; Filename: "{app}\Brotify.exe"; AppUserModelID: "B
 Filename: "{app}\Brotify.exe"; Description: "Avvia Brotify"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Brotify.exe"; Flags: nowait; Check: WizardSilent and RiapriDopo
 
+[Registry]
+; "Avvia Brotify con Windows" (Impostazioni > Finestra, fase 7) la scrive Brotify stesso in HKCU\...\Run: qui non si crea
+; nulla (ValueType: none, dontcreatekey), ma la disinstallazione toglie la voce, e lo "spento" di Windows accanto.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Brotify"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Brotify"; Flags: uninsdeletevalue dontcreatekey
+
 [UninstallDelete]
 ; Solo ciò che si può rifare (FFmpeg estratto, DLL dei controlli multimediali e di SWT estratte, copertine, profili temporanei
 ; dell'accesso, aggiornamenti scaricati dalla Y5). I dati di Brotify (%APPDATA%\Brotify: coda, libreria, impostazioni) restano.

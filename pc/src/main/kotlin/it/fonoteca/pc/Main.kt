@@ -154,6 +154,15 @@ fun main(argomenti: Array<String>) {
         servizi.impostazioniPc::segnaControlloAggiornamenti, chiudi = azioni::esci) { Registro.i("Aggiornamenti", it) }
     val tastiera = TastieraPc(guscio, { suono.finestra.lettore }, { suono.finestra.volume }, allarga = azioni::allarga, finestra = finestraPc)
     val vassoio = isTraySupported
+    // Aperto da Windows all'accensione con "resta nell'area di notifica": solo l'icona, la finestra si apre da lì. Senza
+    // area di notifica la finestra si mostra comunque (nascosta non si potrebbe più aprire).
+    if (exe.nascostoAllAvvio && vassoio) {
+        finestraPc.nascondi()
+        Registro.i("Brotify", "avviato con Windows: finestra nascosta nell'area di notifica")
+    }
+    // L'avvio con Windows segue Brotify.exe se il programma è stato spostato o reinstallato altrove.
+    Thread({ runCatching { AvvioConWindows().riallinea() }.onFailure { Registro.w("Brotify", "avvio con Windows non controllato", it) } },
+        "Brotify-avvio-windows").apply { isDaemon = true }.start()
     val azioniVassoio = AzioniVassoio({ suono.finestra.lettore }, apri = azioni::mostra, esci = azioni::esci)
     val regia = servizi.regiaAllineamento
     try {

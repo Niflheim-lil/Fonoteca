@@ -29,6 +29,7 @@ import it.fonoteca.player.LocalRiproduzione
 import it.fonoteca.ui.CuorePlayer
 import it.fonoteca.ui.pagine.Destinazione
 import it.fonoteca.ui.player.CopertinaPlayer
+import it.fonoteca.ui.player.SchermataAudio
 import it.fonoteca.ui.player.SchermataPlayer
 import it.fonoteca.ui.player.SchermataTimer
 import it.fonoteca.ui.player.copertinaAlta
@@ -92,8 +93,8 @@ private fun VeloInBasso(modifier: Modifier) {
 
 /**
  * Il player del comune con i comandi del PC, nella vista e nella linguetta: Coda e Testo aprono la loro linguetta (e
- * chiudono la vista), Audio apre la pagina nel contenuto (aprire una pagina chiude la vista), Timer apre la pagina del
- * comune al posto del player, come sul telefono (la sua freccia torna al player). [copertina] è il lato massimo della
+ * chiudono la vista), Audio e Timer aprono la loro pagina del comune al posto del player, come sul telefono (la freccia
+ * torna al player; dal 11/12 anche Audio, che prima si apriva nel contenuto dietro la vista). [copertina] è il lato massimo della
  * copertina (0 = senza).
  */
 @Composable
@@ -105,13 +106,14 @@ internal fun PlayerDelPc(
     azioniExtra: @Composable RowScope.() -> Unit = {},
 ) {
     if (stato.timer) { SchermataTimer(chiudi = stato::chiudiTimer, indietroAttivo = indietroAttivo); return }
-    // Audio, album e artisti si aprono nel contenuto, che torna in vista sopra il pannello (aprire una pagina chiude la vista).
+    if (stato.audio) { SchermataAudio(chiudi = stato::chiudiAudio, indietroAttivo = indietroAttivo); return }
+    // Album e artisti si aprono nel contenuto, che torna in vista sopra il pannello (aprire una pagina chiude la vista).
     val apriPagina: (Destinazione) -> Unit = { stato.navigazione.apri(it); stato.pannello.usato(Parte.CONTENUTO) }
     SchermataPlayer(
         chiudi = chiudi,
         apriCoda = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.CODA) },
         apriTesto = { stato.chiudiInAscolto(); stato.pannello.scegli(Linguetta.TESTO) },
-        apriAudio = { apriPagina(Destinazione.Audio) },
+        apriAudio = stato::apriAudio,
         apriTimer = stato::apriTimer,
         indietroAttivo = indietroAttivo,
         copertinaMassima = copertina,

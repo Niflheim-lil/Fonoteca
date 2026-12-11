@@ -218,7 +218,7 @@ class StatoPannello(private val allaScelta: () -> Unit = {}) {
 @Stable
 class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     val nav = StatoNavigazione(schedaIniziale)
-    val pannello = StatoPannello(allaScelta = { chiudiTimer() })
+    val pannello = StatoPannello(allaScelta = { chiudiTimer(); chiudiAudio() })
 
     /**
      * La vista In ascolto sopra tutta la finestra (clic su copertina o titolo della barra, F11): il contenuto, il
@@ -234,9 +234,20 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     var timer by mutableStateOf(false)
         private set
 
-    fun apriTimer() { timer = true }
+    fun apriTimer() { timer = true; audio = false }
 
     fun chiudiTimer() { timer = false }
+
+    /**
+     * La pagina Audio al posto del player, come il Timer (fase 7, 11/12: prima si apriva nel contenuto, dietro la vista
+     * In ascolto che si chiudeva). Si chiude allo stesso modo: freccia, Esc nella vista, vista aperta o chiusa, altra linguetta.
+     */
+    var audio by mutableStateOf(false)
+        private set
+
+    fun apriAudio() { audio = true; timer = false }
+
+    fun chiudiAudio() { audio = false }
 
     /**
      * La navigazione delle schermate comuni: aprire una pagina (artista, album, Audio) chiude la vista In ascolto, come
@@ -326,9 +337,9 @@ class StatoGuscioPc(schedaIniziale: Scheda = Scheda.HOME) {
     fun formaInAscolto(larghezza: Float, altezza: Float): FormaInAscolto = formaInAscolto(larghezza, altezza, forma).also { forma = it }
 
     /** Aprendo si riparte senza la forma di prima: l'isteresi vale solo mentre la vista è in vista. */
-    fun apriInAscolto() { forma = null; inAscolto = true; timer = false }
+    fun apriInAscolto() { forma = null; inAscolto = true; timer = false; audio = false }
 
-    fun chiudiInAscolto() { forma = null; inAscolto = false; timer = false }
+    fun chiudiInAscolto() { forma = null; inAscolto = false; timer = false; audio = false }
 
     /**
      * Un tasto premuto nella finestra, prima di chiunque altro: F11 apre o chiude In ascolto. True se è suo. Nella

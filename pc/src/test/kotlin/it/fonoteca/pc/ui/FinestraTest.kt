@@ -731,7 +731,7 @@ class FinestraTest {
                 assertEquals("la ricerca sotto è rimasta", RICERCA_FINTA, statoDi(cercaViewModel(s.proprietari)).value)
                 assertTrue(s.testi().toString(), "segnali lontani" in s.testi())
 
-                // Sopra una pagina aperta Esc chiude prima la vista; l'Audio dalla vista apre la pagina e la chiude.
+                // Sopra una pagina aperta Esc chiude prima la vista; l'Audio si apre nella vista, al posto del player (11/12).
                 suSwing { guscio.navigazione.apri(PLAYLIST_DI_PROVA); guscio.premuto(Key.F11) }
                 s.assesta()
                 s.premi(Key.Escape)
@@ -742,11 +742,15 @@ class FinestraTest {
                 s.assesta()
                 s.clicSu("Audio")
                 s.assesta()
-                assertFalse("aprire una pagina dalla vista la chiude", guscio.inAscolto)
-                assertEquals(Destinazione.Audio, guscio.nav.destinazione)
-                suSwing { guscio.premuto(Key.F11) }
+                assertTrue("la vista resta aperta", guscio.inAscolto)
+                assertTrue(guscio.audio)
+                assertTrue(s.testi().toString(), "Torna al player" in s.descrizioni() || "Torna al player" in s.testi())
+                assertEquals("il contenuto sotto non cambia", PLAYLIST_DI_PROVA, guscio.nav.destinazione)
+                s.premi(Key.Escape)
                 s.assesta()
+                assertFalse("Esc torna al player", guscio.audio)
                 assertTrue(guscio.inAscolto)
+                assertTrue("IN RIPRODUZIONE" in s.testi())
                 suSwing { guscio.premuto(Key.F11) }
                 s.assesta()
                 assertFalse("F11 di nuovo la chiude", guscio.inAscolto)

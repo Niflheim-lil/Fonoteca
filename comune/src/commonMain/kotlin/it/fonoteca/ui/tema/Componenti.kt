@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -146,15 +147,26 @@ fun TastoIcona(icona: ImageVector, descrizione: String, modifier: Modifier = Mod
     ) { Icon(icona, descrizione, Modifier.size(dimensione), tint = colore ?: tema.colori.testo) }
 }
 
-/** Tasto play nel materiale del tema (rotondo in Cromo e Frequenza, blocco a gradini in Segnale). */
+/**
+ * Tasto play nel materiale del tema (rotondo in Cromo, Frequenza e Aurora, blocco a gradini in Segnale). Il bordo solo
+ * in Cromo: un border(0.dp) di Compose disegna comunque una riga di un pixel, e in Aurora e Frequenza faceva un anello
+ * sfasato di un altro colore sul bordo del cerchio (11/12). In Aurora un alone di luce morbido attorno, come il bagliore
+ * dell'aurora sulla neve.
+ */
 @Composable
 fun TastoPlay(inRiproduzione: Boolean, dimensione: Dp, modifier: Modifier = Modifier, alTocco: () -> Unit) {
     val tema = LocalTema.current
     val forma = tema.forme.play
+    val alone = if (tema.id == IdTema.AURORA) tema.colori.accento else null
     Box(
-        modifier.size(dimensione).clip(forma)
+        modifier.size(dimensione)
+            .then(if (alone != null) Modifier.drawBehind {
+                drawCircle(Brush.radialGradient(listOf(alone.copy(alpha = 0.30f), alone.copy(alpha = 0.10f), Color.Transparent),
+                    center = center, radius = size.minDimension * 0.82f), radius = size.minDimension * 0.82f)
+            } else Modifier)
+            .clip(forma)
             .background(if (tema.id == IdTema.SEGNALE) Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento)) else tema.pennelloMateriale())
-            .border(if (tema.id == IdTema.CROMO) 2.dp else 0.dp, Brush.sweepGradient(tema.materiale), forma)
+            .then(if (tema.id == IdTema.CROMO) Modifier.border(2.dp, Brush.sweepGradient(tema.materiale), forma) else Modifier)
             .clickable(role = Role.Button, onClickLabel = if (inRiproduzione) "Pausa" else "Riproduci", onClick = alTocco).manoDelPc(),
         contentAlignment = Alignment.Center,
     ) {
