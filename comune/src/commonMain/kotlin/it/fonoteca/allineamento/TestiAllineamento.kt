@@ -68,10 +68,25 @@ object TestiAllineamento {
     const val NON_RIUSCITO = "L'abbinamento non è riuscito: ricomincia dall'inizio."
     fun abbinato(nome: String) = "Abbinato con «$nome»."
     fun giaAbbinato(nome: String?) =
-        if (nome == null) "L'altro dispositivo ha ancora l'abbinamento: toglilo anche lì (Impostazioni, Telefono e PC) e riprova." else "È già abbinato: togli prima l'abbinamento con «$nome»."
+        if (nome == null) "L'altro dispositivo ha una versione vecchia di Brotify e ha ancora l'abbinamento: aggiornalo, oppure togli lì l'abbinamento (Impostazioni, Telefono e PC) e riprova."
+        else "«$nome» ha una versione vecchia di Brotify e ha ancora l'abbinamento: aggiornalo, oppure togli lì l'abbinamento e riprova."
 
     // ---- Altri messaggi
     const val RETE = "Il telefono e il PC non si vedono: sono sullo stesso Wi-Fi? Alcune reti per ospiti tengono separati i dispositivi."
+
+    /**
+     * Quando solo alcuni dispositivi non si vedono (11/12: «TIMBALLO» non raggiungibile con «Biscotto» collegato, e la
+     * nota della rete non compariva).
+     */
+    fun nonSiVedono(nomi: List<String>, sulPc: Boolean): String {
+        val chi = nomi.joinToString(", ") { "«$it»" }
+        val verbo = if (nomi.size == 1) "non si vede" else "non si vedono"
+        return if (sulPc) "$chi $verbo: se è acceso sullo stesso Wi-Fi, fai clic sul suo nome qui sopra e scegli «Scrivi l'indirizzo»: l'indirizzo è sul telefono, nella stessa pagina."
+        else "$chi $verbo: se è acceso sullo stesso Wi-Fi, sul PC apri Impostazioni, Telefono e PC, e scrivi l'indirizzo qui sotto."
+    }
+
+    /** Il telefono ha già [ProtocolloAllineamento.PC_MASSIMI] PC abbinati (11/12, Claudio: fino a 3). */
+    val TROPPI_PC = "Questo telefono ha già ${ProtocolloAllineamento.PC_MASSIMI} PC abbinati, il massimo: togline uno per abbinarne un altro."
     const val VERSIONE = "Il telefono ha una versione di Brotify troppo vecchia per allinearsi: aggiornalo."
     const val OLTRE_UN_GIORNO = "La differenza supera un giorno: non allineo finché non la sistemi."
     const val MODIFICA_NEL_FUTURO = "Una modifica ha una data oltre un giorno nel futuro: controlla data e ora."

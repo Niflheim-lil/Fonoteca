@@ -64,8 +64,11 @@ class AllineamentoTelefono(
     private var chiusuraSportello: Job? = null
     private var controlloRete: Job? = null
 
-    /** I giri riusciti con un PC da quando il processo è vivo: il lavoro periodico finisce al primo. */
+    /** I giri riusciti con un PC da quando il processo è vivo (per il registro). */
     private val giri = AtomicInteger()
+
+    /** Per ogni PC, quando ha finito l'ultimo giro: il lavoro periodico aspetta tutti quelli collegati (11/12). */
+    private val ultimoGiro = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Completo quando [avvia] ha preparato l'identità (o ha rinunciato). */
     private val pronto = CompletableDeferred<Unit>()
@@ -176,6 +179,13 @@ class AllineamentoTelefono(
      */
     fun abbinaUnPc() {
         ambito.launch {
+            // Fino a 3 PC (11/12): oltre, la pagina dice di toglierne uno e lo sportello non si apre.
+            if (archivio.elenco().size >= ProtocolloAllineamento.PC_MASSIMI) {
+                dimenticaSportello()
+                domanda.ferma(TestiAllineamento.TROPPI_PC)
+                valuta()
+                return@launch
+            }
             val generazione = domanda.apri()
             apriAdesso({ nome -> domanda.chiedi(nome, generazione) }, generazione)
         }
@@ -296,7 +306,6 @@ class AllineamentoTelefono(
             LavoroAllineamento.togli(context)
             return
         }
-        val giriPrima = giri.get()
         val inizio = System.currentTimeMillis()
         withContext(seriale) {
             condizioni = condizioni.copy(abbinamenti = true, lavoro = true)
@@ -305,7 +314,11 @@ class AllineamentoTelefono(
         try {
             while (true) {
                 val (acceso, collegati) = withContext(seriale) { (porta != null) to (porta?.collegati ?: 0) }
-                if (AccensioneAllineamento.lavoroFinito(System.currentTimeMillis() - inizio, giri.get() > giriPrima, collegati, acceso)) break
+                val adesso = System.currentTimeMillis()
+                val girati = ultimoGiro.values.filter { it >= inizio }
+                val abbinati = withContext(seriale) { archivio.elenco().size }
+                if (AccensioneAllineamento.lavoroFinito(adesso - inizio, girati.size, collegati, acceso, abbinati,
+                        girati.minOrNull()?.let { adesso - it })) break
                 delay(500)
             }
         } finally {
@@ -447,7 +460,7 @@ class AllineamentoTelefono(
         if (porta != null && portaDiProva != prova) chiudiPorta()
         if (porta == null) {
             val p = PortaAllineamento(
-                io, archivio, motore, { sportelloAperto }, ::dopoAbbinamento, { giri.incrementAndGet() },
+                io, archivio, motore, { sportelloAperto }, ::dopoAbbinamento, { idPc -> giri.incrementAndGet(); ultimoGiro[idPc] = System.currentTimeMillis() },
                 alCambioSessioni = ::aggiornaCollegati,
             )
             val numero = p.apri(AccensioneAllineamento.porte(prova, leggiUltimaPorta())) ?: return

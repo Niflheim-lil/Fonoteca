@@ -100,12 +100,23 @@ object AccensioneAllineamento {
     }
 
     /**
-     * Il lavoro periodico finisce appena un giro con il PC è riuscito; senza PC dopo [ATTESA_PC_MS]; con un PC collegato
-     * che non ha ancora finito, al più tardi dopo [LAVORO_MASSIMO_MS]. Se il telefono non si è potuto accendere (niente
-     * rete locale) non c'è niente da aspettare.
+     * Il lavoro periodico finisce quando hanno fatto un giro tutti i PC che si sono fatti vivi (11/12: fino a 3 PC; prima
+     * finiva al primo giro, e un secondo PC acceso nella stessa casa restava indietro): tutti gli [abbinati], oppure tutti
+     * i [collegati] dopo [ATTESA_ALTRI_PC_MS] dal primo giro, per dare agli altri il tempo di trovare il telefono. Senza
+     * PC finisce dopo [ATTESA_PC_MS]; con un PC collegato che non ha ancora finito, al più tardi dopo [LAVORO_MASSIMO_MS].
+     * Se il telefono non si è potuto accendere (niente rete locale) non c'è niente da aspettare.
+     * [pcGirati]: i PC diversi con almeno un giro riuscito da quando il lavoro è partito; [dalPrimoGiroMs]: da quanto è
+     * riuscito il primo (null se nessuno).
      */
-    fun lavoroFinito(trascorsoMs: Long, giroRiuscito: Boolean, collegati: Int, acceso: Boolean): Boolean =
-        !acceso || giroRiuscito || trascorsoMs >= LAVORO_MASSIMO_MS || (collegati == 0 && trascorsoMs >= ATTESA_PC_MS)
+    fun lavoroFinito(trascorsoMs: Long, pcGirati: Int, collegati: Int, acceso: Boolean, abbinati: Int = 1, dalPrimoGiroMs: Long? = null): Boolean = when {
+        !acceso || trascorsoMs >= LAVORO_MASSIMO_MS -> true
+        pcGirati == 0 -> collegati == 0 && trascorsoMs >= ATTESA_PC_MS
+        pcGirati >= abbinati -> true
+        else -> pcGirati >= collegati && (dalPrimoGiroMs ?: 0) >= ATTESA_ALTRI_PC_MS
+    }
+
+    /** Dopo il primo giro, il tempo lasciato agli altri PC abbinati per trovare il telefono e collegarsi. */
+    const val ATTESA_ALTRI_PC_MS = 20_000L
 
     /** Il nome con cui il telefono si presenta finché la Z8 non ne fa scegliere un altro: il modello, corto e pulito. */
     fun nomeTelefono(modello: String?): String =

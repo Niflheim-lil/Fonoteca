@@ -46,7 +46,8 @@ class PortaAllineamento(
      * no (null, con il motivo se il protocollo l'ha dato: codice sbagliato, troppi tentativi...).
      */
     private val dopoAbbinamento: (SportelloTelefono?, Abbinamento?, MotivoAllineamento?) -> Unit,
-    private val alGiro: () -> Unit,
+    /** Un giro riuscito con il PC di quell'id (11/12: il lavoro periodico aspetta tutti i PC collegati). */
+    private val alGiro: (idPc: String) -> Unit,
     private val limite: LimiteTentativi = LimiteTentativi(),
     private val adesso: () -> Long = System::currentTimeMillis,
     /** Il tempo massimo della domanda del codice; le prove lo accorciano. */
@@ -149,7 +150,8 @@ class PortaAllineamento(
                 is CollegamentoRicevuto.Sessione -> {
                     Registro.i(ETICHETTA_TELEFONO, "PC ${r.canale.idAltro.take(8)} collegato")
                     val g = guardia ?: throw IOException("porta chiusa")
-                    r.canale.use { canale -> conversa(ConversazionePc(canale, g, alGiro)) }
+                    val idPc = r.canale.idAltro
+                    r.canale.use { canale -> conversa(ConversazionePc(canale, g) { alGiro(idPc) }) }
                 }
             }
         } catch (e: Exception) {
@@ -213,8 +215,8 @@ class PortaAllineamento(
     }
 
     companion object {
-        /** Più di così insieme no: uno sportello occupato e qualche PC abbinato bastano. */
-        const val COLLEGAMENTI_MASSIMI = 4
+        /** Più di così insieme no: uno sportello occupato e i PC abbinati, al massimo [ProtocolloAllineamento.PC_MASSIMI]. */
+        const val COLLEGAMENTI_MASSIMI = ProtocolloAllineamento.PC_MASSIMI + 1
 
         private const val PAUSA_ERRORE_MS = 200L
 

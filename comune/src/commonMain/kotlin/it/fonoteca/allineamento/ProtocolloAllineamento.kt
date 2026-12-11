@@ -13,6 +13,9 @@ object ProtocolloAllineamento {
      */
     const val VERSIONE = 1
 
+    /** I PC che un telefono può avere abbinati insieme (11/12, Claudio: il telefono è la base, fino a 3 PC). */
+    const val PC_MASSIMI = 3
+
     /** La versione più vecchia con cui si parla ancora; sotto, il messaggio "aggiorna". */
     const val VERSIONE_MINIMA = 1
 

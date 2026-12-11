@@ -107,14 +107,28 @@ class AccensioneAllineamentoTest {
     }
 
     @Test fun lavoroPeriodicoAlMassimoUnMinutoSenzaPc() {
-        assertFalse(AccensioneAllineamento.lavoroFinito(59_999, giroRiuscito = false, collegati = 0, acceso = true))
-        assertTrue(AccensioneAllineamento.lavoroFinito(60_000, giroRiuscito = false, collegati = 0, acceso = true))
+        assertFalse(AccensioneAllineamento.lavoroFinito(59_999, pcGirati = 0, collegati = 0, acceso = true))
+        assertTrue(AccensioneAllineamento.lavoroFinito(60_000, pcGirati = 0, collegati = 0, acceso = true))
         // Il PC è collegato: si aspetta che il giro finisca, ma non oltre 5 minuti.
-        assertFalse(AccensioneAllineamento.lavoroFinito(120_000, giroRiuscito = false, collegati = 1, acceso = true))
-        assertTrue(AccensioneAllineamento.lavoroFinito(300_000, giroRiuscito = false, collegati = 1, acceso = true))
-        assertTrue(AccensioneAllineamento.lavoroFinito(1_000, giroRiuscito = true, collegati = 1, acceso = true))
+        assertFalse(AccensioneAllineamento.lavoroFinito(120_000, pcGirati = 0, collegati = 1, acceso = true))
+        assertTrue(AccensioneAllineamento.lavoroFinito(300_000, pcGirati = 0, collegati = 1, acceso = true))
+        assertTrue(AccensioneAllineamento.lavoroFinito(1_000, pcGirati = 1, collegati = 1, acceso = true, abbinati = 1, dalPrimoGiroMs = 0))
         // Niente rete locale: niente da aspettare.
-        assertTrue(AccensioneAllineamento.lavoroFinito(0, giroRiuscito = false, collegati = 0, acceso = false))
+        assertTrue(AccensioneAllineamento.lavoroFinito(0, pcGirati = 0, collegati = 0, acceso = false))
+    }
+
+    @Test fun conPiuPcSiAspettanoTuttiQuelliCheSiFannoVivi() {
+        // Due abbinati, uno solo ha fatto il giro: si lascia all'altro il tempo di trovare il telefono.
+        assertFalse(AccensioneAllineamento.lavoroFinito(5_000, pcGirati = 1, collegati = 1, acceso = true, abbinati = 2, dalPrimoGiroMs = 3_000))
+        assertTrue(AccensioneAllineamento.lavoroFinito(25_000, pcGirati = 1, collegati = 1, acceso = true, abbinati = 2, dalPrimoGiroMs = 20_000))
+        // L'altro si è collegato e non ha ancora finito: si aspetta lui.
+        assertFalse(AccensioneAllineamento.lavoroFinito(40_000, pcGirati = 1, collegati = 2, acceso = true, abbinati = 2, dalPrimoGiroMs = 35_000))
+        // Hanno finito tutti e due: subito.
+        assertTrue(AccensioneAllineamento.lavoroFinito(41_000, pcGirati = 2, collegati = 2, acceso = true, abbinati = 2, dalPrimoGiroMs = 36_000))
+        // Tre abbinati, tutti e tre fatti.
+        assertTrue(AccensioneAllineamento.lavoroFinito(10_000, pcGirati = 3, collegati = 0, acceso = true, abbinati = 3, dalPrimoGiroMs = 1_000))
+        // Mai oltre 5 minuti.
+        assertTrue(AccensioneAllineamento.lavoroFinito(300_000, pcGirati = 1, collegati = 2, acceso = true, abbinati = 3, dalPrimoGiroMs = 1_000))
     }
 
     @Test fun nomeDelTelefono() {

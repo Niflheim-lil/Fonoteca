@@ -73,9 +73,10 @@ object AbbinamentoAllineamento {
         // Da qui il telefono aspetta la nostra prova: se qualcosa non va glielo diciamo, invece di lasciarlo in attesa.
         val chiavi = try {
             if (!codice.valido(adesso())) throw ErroreAllineamento(MotivoAllineamento.CODICE_SCADUTO)
-            // Un id già abbinato non si sostituisce in silenzio: prima della prova, così il telefono non salva niente.
-            // Uno tolto qui e non ancora avvisato (Z8b) sì: il nuovo abbinamento prende il suo posto.
-            if (archivio.attivo(risposta.id)) throw ErroreAllineamento(MotivoAllineamento.ID_GIA_ABBINATO)
+            // Un id già abbinato si abbina di nuovo (11/12, Claudio): il codice scritto sul telefono dice che chi usa i due
+            // dispositivi lo vuole, e la chiave nuova prende il posto della vecchia su tutti e due. Prima si fermava, e
+            // un PC che non si collegava restava in un vicolo cieco. Le versioni fino alla 0.11 rifiutano ancora (gia).
+            if (archivio.attivo(risposta.id)) Registro.i(ETICHETTA_ALLINEAMENTO, "abbinamento di nuovo con «${risposta.nome}»: la chiave nuova sostituisce la vecchia")
             // Bouncy Castle vuole il proprio secondo giro creato prima di validare quello dell'altro.
             val giro2 = conBouncyCastle {
                 jpake.validateRound1PayloadReceived(giro1DaByte(daBase64(risposta.giro1), RISPONDITORE))
@@ -159,9 +160,9 @@ object AbbinamentoAllineamento {
                 if (!CifrarioAllineamento.uguali(daBase64(prova.prova), CifrarioAllineamento.hmac(chiavi.conferma, CHIAMANTE))) {
                     throw ErroreAllineamento(sportello.errore())
                 }
-                // Un id già abbinato non si sostituisce in silenzio: l'altro lo riceve come rifiuto firmato dalla prova.
-                // Uno tolto qui e non ancora avvisato (Z8b) sì: il nuovo abbinamento prende il suo posto.
-                if (archivio.attivo(saluto.id)) throw ErroreAllineamento(MotivoAllineamento.ID_GIA_ABBINATO)
+                // Un id già abbinato si abbina di nuovo (11/12): con il codice giusto la chiave nuova sostituisce la vecchia,
+                // come per uno tolto e non ancora avvisato (Z8b).
+                if (archivio.attivo(saluto.id)) Registro.i(ETICHETTA_ALLINEAMENTO, "abbinamento di nuovo con «${saluto.nome}»: la chiave nuova sostituisce la vecchia")
                 val abbinamento = Abbinamento(saluto.id, saluto.nome, chiavi.chiave)
                 archivio.salva(abbinamento)
                 sportello.chiudi()

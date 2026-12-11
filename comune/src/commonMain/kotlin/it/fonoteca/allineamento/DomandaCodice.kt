@@ -99,6 +99,19 @@ class DomandaCodice {
         }
     }
 
+    /**
+     * La pagina si apre già ferma su [testo], senza sportello (11/12: il telefono ha già [ProtocolloAllineamento.PC_MASSIMI]
+     * PC abbinati). Cambia la generazione come [apri]: un tentativo vecchio non la tocca.
+     */
+    @Synchronized
+    fun ferma(testo: String) {
+        attesa?.complete(null)
+        attesa = null
+        errore = null
+        generazione++
+        _passo.value = PassoAbbinamento.Fermo(testo)
+    }
+
     @Synchronized
     fun chiudi() {
         attesa?.complete(null)

@@ -94,4 +94,15 @@ class DomandaCodiceTest {
         d.esito(null, MotivoAllineamento.CODICE_SBAGLIATO, nuova)
         assertEquals(PassoAbbinamento.AttesaPc(TestiAllineamento.CODICE_SBAGLIATO), d.passo.value)
     }
+
+    @Test fun conTrePcLaPaginaSiApreFermaENessunaDomandaPassa() = runBlocking {
+        // 11/12: il telefono ha già 3 PC abbinati, il massimo.
+        val d = DomandaCodice()
+        val vecchia = d.apri()
+        d.ferma(TestiAllineamento.TROPPI_PC)
+        assertEquals(PassoAbbinamento.Fermo(TestiAllineamento.TROPPI_PC), d.passo.value)
+        assertEquals("una domanda della pagina di prima non passa", null, d.chiedi("PC di casa", vecchia))
+        assertEquals("nemmeno una nuova: la pagina è ferma", null, d.chiedi("PC di casa"))
+        assertEquals(3, ProtocolloAllineamento.PC_MASSIMI)
+    }
 }

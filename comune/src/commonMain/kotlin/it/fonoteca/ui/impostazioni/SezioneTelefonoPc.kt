@@ -96,7 +96,10 @@ fun SezioneTelefonoPc(regia: RegiaAllineamento) {
     }
     // Solo sul telefono: il suo indirizzo, da scrivere sul PC se la rete blocca la ricerca (0.10.1).
     val indirizzo by regia.piattaforma.indirizzoQui.collectAsState()
-    NonSiVedono(s.dispositivi.isNotEmpty() && s.dispositivi.none { it.raggiungibile }, indirizzo = indirizzo)
+    // Anche se ne manca uno solo (11/12): «TIMBALLO» non raggiungibile con «Biscotto» collegato non diceva niente.
+    val lontani = s.dispositivi.filter { !it.raggiungibile }.map { it.nome }
+    NonSiVedono(lontani.isNotEmpty(), indirizzo = indirizzo,
+        testo = if (lontani.size == s.dispositivi.size) T.RETE + (if (sulPc) "" else " " + T.nonSiVedono(lontani, sulPc = false)) else T.nonSiVedono(lontani, sulPc))
     val passo = s.abbinamento
     if (passo == null) {
         // Sul PC il tasto parte dal margine del testo; sul telefono resta come gli altri tasti delle Impostazioni.
@@ -137,7 +140,7 @@ private fun PortaInVista(regia: RegiaAllineamento) {
  * telefono, con la porta accesa, segue il suo [indirizzo] da scrivere sul PC.
  */
 @Composable
-private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS, indirizzo: String? = null) {
+private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS, indirizzo: String? = null, testo: String = T.RETE) {
     var mostra by remember { mutableStateOf(false) }
     LaunchedEffect(attivo) {
         mostra = false
@@ -147,7 +150,7 @@ private fun NonSiVedono(attivo: Boolean, dopoMs: Long = ATTESA_RETE_MS, indirizz
         }
     }
     if (attivo && mostra) {
-        Nota(T.RETE)
+        Nota(testo)
         indirizzo?.let { Testo(T.indirizzoQuestoTelefono(it)) }
     }
 }
