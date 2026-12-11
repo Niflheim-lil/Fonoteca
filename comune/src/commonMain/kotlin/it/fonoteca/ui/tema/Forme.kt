@@ -78,4 +78,7 @@ object Forme {
     val cromo = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = androidx.compose.foundation.shape.CircleShape, schedaAttiva = TASTO, tasto = TASTO)
     val segnale = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = RoundedCornerShape(14.dp), schedaAttiva = TASTO, tasto = TASTO)
     val frequenza = FormeTema(pannello = PANNELLO, piccola = PICCOLA, play = androidx.compose.foundation.shape.CircleShape, schedaAttiva = TASTO, tasto = TASTO)
+    /** Aurora: un po' più morbida degli altri (la luce non ha spigoli), sempre senza pillole. */
+    val aurora = FormeTema(pannello = RoundedCornerShape(16.dp), piccola = RoundedCornerShape(10.dp),
+        play = androidx.compose.foundation.shape.CircleShape, schedaAttiva = RoundedCornerShape(12.dp), tasto = RoundedCornerShape(12.dp))
 }

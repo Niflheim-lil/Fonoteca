@@ -20,9 +20,10 @@ internal actual val shaderDisponibili: Boolean = false
 internal actual fun creaShaderTema(id: IdTema): ShaderTema? = null
 
 internal actual fun effettoContenuto(id: IdTema, p: Float, shader: ShaderTema?, w: Float, h: Float): RenderEffect? {
-    if (id != IdTema.FREQUENZA) return null
+    if (id != IdTema.FREQUENZA && id != IdTema.AURORA) return null
     val forza = 1f - p
-    val raggio = 26f * forza * forza
+    // Come sul telefono: Frequenza si mette a fuoco da 26, Aurora esce da una nebbia più leggera.
+    val raggio = (if (id == IdTema.AURORA) 14f else 26f) * forza * forza
     return if (raggio > 0.5f) BlurEffect(raggio, raggio, TileMode.Clamp) else null
 }
 

@@ -30,7 +30,7 @@ internal actual fun creaShaderTema(id: IdTema): ShaderTema? =
     if (Build.VERSION.SDK_INT >= 33) when (id) {
         IdTema.SEGNALE -> ShaderAndroid(DISTURBO)
         IdTema.FREQUENZA -> ShaderAndroid(ONDA)
-        IdTema.CROMO -> null
+        IdTema.CROMO, IdTema.AURORA -> null
     } else null
 
 internal actual fun effettoContenuto(id: IdTema, p: Float, shader: ShaderTema?, w: Float, h: Float): androidx.compose.ui.graphics.RenderEffect? =
@@ -50,6 +50,11 @@ private fun effettoAndroid(id: IdTema, p: Float, shader: ShaderTema?): androidx.
     val forza = 1f - p
     return when (id) {
         IdTema.CROMO -> null
+        // Aurora: la copertina esce da una nebbia leggera mentre il velo passa (più corta di quella di Frequenza).
+        IdTema.AURORA -> {
+            val raggio = 14f * forza * forza
+            if (raggio > 0.5f) RenderEffect.createBlurEffect(raggio, raggio, Shader.TileMode.CLAMP).asComposeRenderEffect() else null
+        }
         IdTema.SEGNALE -> if (Build.VERSION.SDK_INT >= 33 && shader is ShaderAndroid) Shaders.disturbo(shader.shader, forza, (p * 14).toInt().toFloat()) else null
         IdTema.FREQUENZA -> {
             val raggio = 26f * forza * forza

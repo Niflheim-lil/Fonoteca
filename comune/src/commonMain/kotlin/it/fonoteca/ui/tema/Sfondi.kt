@@ -15,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Canvas as TelaBitmap
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -107,6 +109,7 @@ fun SfondoTema(tema: Tema, modifier: Modifier = Modifier) {
             IdTema.CROMO -> sfondoCromo(tema, t, livello())
             IdTema.SEGNALE -> sfondoSegnale(tema, t, livello(), ridotte, scala)
             IdTema.FREQUENZA -> sfondoFrequenza(tema, t, livello(), scala)
+            IdTema.AURORA -> sfondoAurora(tema, t, livello(), ridotte, scala)
         }
     }
 }
@@ -237,4 +240,121 @@ private fun DrawScope.fascioOnda(asse: Float, t: Float, livello: Float, colore: 
         }
         drawPath(path, colore.copy(alpha = 0.10f + 0.03f * (linee - l)), style = Stroke(width = tratto))
     }
+}
+
+// ---------------------------------------------------------------- Aurora: veli di luce sulla notte polare
+
+/**
+ * Un velo dell'aurora: il bordo basso ondeggia (due onde che scorrono in versi opposti), la luce sale verso l'alto e
+ * sfuma. [altezza] è la frazione dello schermo dove sta il bordo, [alto] quanto sale il velo (sul lato corto); con
+ * [raggi] il velo ha anche le pieghe verticali, le righe di luce dell'aurora vera.
+ */
+private class VeloAurora(val colore: Color, val altezza: Float, val alto: Float, val ampiezza: Float,
+                         val onda: Float, val velocita: Float, val fase: Float, val forza: Float, val densita: Float) {
+    /**
+     * La luce di un raggio, in coordinate di un raggio alto 1 col piede in 0: il piede quasi bianco, poi il colore del
+     * velo, che salendo vira al viola (come l'aurora vera, verde in basso e rossa o viola in alto) e svanisce.
+     */
+    val luceRaggio = Brush.verticalGradient(
+        0f to Color.Transparent, 0.3f to VIOLA_AURORA.copy(alpha = 0.10f), 0.62f to colore.copy(alpha = 0.22f),
+        0.9f to colore.copy(alpha = 0.50f), 0.975f to Color.White.copy(alpha = 0.20f), 1f to Color.Transparent,
+        startY = -1f, endY = 0.03f,
+    )
+}
+
+private val VIOLA_AURORA = Color(0xFFB57BFF)
+
+private val VELI_AURORA = listOf(
+    // Dal più lontano al più vicino: viola in alto, poi acquamarina, il verde pieno e un secondo verde più basso.
+    VeloAurora(Color(0xFFC58BFF), 0.14f, 0.22f, 0.035f, 1.1f, 0.031f, 0.0f, 0.55f, densita = 1f),
+    VeloAurora(Color(0xFF43D9D3), 0.20f, 0.30f, 0.050f, 1.5f, -0.024f, 1.9f, 0.75f, densita = 1.5f),
+    VeloAurora(Color(0xFF6CF5B4), 0.26f, 0.36f, 0.060f, 1.25f, 0.019f, 3.7f, 1.00f, densita = 1.5f),
+    VeloAurora(Color(0xFF8DFFC4), 0.32f, 0.16f, 0.040f, 2.1f, -0.028f, 5.3f, 0.45f, densita = 1f),
+)
+
+/** Le stelle: posizioni fisse (frazioni dello schermo), grandezza e fase dello scintillio, fatte una volta sola. */
+private class Stella(val x: Float, val y: Float, val raggio: Float, val fase: Float, val luce: Float)
+
+private val STELLE: List<Stella> = Random(1777).let { r ->
+    List(STELLE_MASSIME) {
+        // Più fitte in alto, dove il cielo è più scuro; quasi nessuna nella parte bassa.
+        val y = r.nextFloat().let { it * it } * 0.85f
+        Stella(r.nextFloat(), y, 0.6f + r.nextFloat() * 0.9f, r.nextFloat() * 6.28f, 0.35f + r.nextFloat() * 0.5f)
+    }
+}
+private const val STELLE_MASSIME = 260
+
+private fun DrawScope.sfondoAurora(tema: Tema, t: Float, livello: Float, ridotte: Boolean, scala: ScalaSfondi) {
+    val c = tema.colori
+    // Il cielo: più chiaro in alto, dove sta l'aurora, quasi nero in basso.
+    drawRect(Brush.verticalGradient(0f to c.fondo2, 0.55f to c.fondo, 1f to Color(0xFF04070F)))
+    // Le stelle: sul telefono 70, su misura quante ne starebbero sul telefono nella stessa area (mai oltre 260).
+    val quante = minOf(scala.puntini(size), STELLE_MASSIME)
+    val raggioStella = scala.px(1.6f)
+    for (i in 0 until quante) {
+        val st = STELLE[i]
+        val scintilla = if (ridotte) 0.8f else 0.65f + 0.35f * sin(t * 1.3f + st.fase)
+        drawCircle(Color(0xFFDDF3FF).copy(alpha = st.luce * scintilla), radius = raggioStella * st.raggio,
+            center = Offset(st.x * size.width, st.y * size.height))
+    }
+    // Il bagliore dietro l'aurora: un'ellisse larga e bassa, verde, che respira con la musica.
+    val lato = if (scala.suMisura) size.minDimension else size.width
+    val centroBagliore = Offset(size.width * (0.5f + 0.18f * sin(t * 0.021f)), size.height * 0.22f)
+    withTransform({ scale(2.4f, 1f, centroBagliore) }) {
+        drawCircle(Brush.radialGradient(listOf(c.accento.copy(alpha = 0.16f + 0.06f * livello), Color.Transparent),
+            center = centroBagliore, radius = lato * 0.55f), radius = lato * 0.55f, center = centroBagliore)
+    }
+    // I veli, sommati alla luce che c'è sotto (come la luce vera).
+    val passi = scala.passiOnda(size.width)
+    VELI_AURORA.forEach { v -> veloAurora(v, t, livello, lato, passi) }
+    // L'orizzonte: un crinale di montagne appena più chiaro della notte, con un filo di luce riflessa sulla cima.
+    crinale(c)
+}
+
+private fun DrawScope.veloAurora(v: VeloAurora, t: Float, livello: Float, lato: Float, passi: Int) {
+    val base = size.height * v.altezza
+    val alto = lato * v.alto * (1f + 0.25f * livello)
+    val ampiezza = lato * v.ampiezza
+    val giro = 2f * PI.toFloat()
+    fun bordo(x: Float) = base + ampiezza * sin(x * giro * v.onda + t * v.velocita * 6f + v.fase) +
+        ampiezza * 0.45f * sin(x * giro * v.onda * 2.3f - t * v.velocita * 9f + v.fase * 1.7f)
+    val forza = v.forza * (0.85f + 0.3f * livello)
+    // Le pieghe: raggi fitti e sovrapposti, dal bordo verso l'alto, ognuno con la luce che parte dal suo piede. La luce
+    // e l'altezza cambiano piano lungo il velo (due onde lente e una fitta): da vicino pieghe, da lontano un velo.
+    val quanti = (passi * v.densita).roundToInt()
+    val passo = size.width / quanti
+    for (s in 0..quanti) {
+        val x = s * passo
+        val f = s.toFloat() / quanti
+        val lento = 0.5f + 0.5f * sin(f * giro * 2.2f + v.fase + t * v.velocita * 3f)
+        val fitto = 0.5f + 0.5f * sin(s * 1.37f + v.fase * 2.3f + t * v.velocita * 7f)
+        val luce = (0.35f * lento + 0.65f * lento * fitto) * forza
+        if (luce < 0.04f) continue
+        val h = alto * (0.55f + 0.35f * lento + 0.25f * fitto)
+        withTransform({ translate(x, bordo(f)); scale(1f, h, Offset.Zero) }) {
+            drawRect(v.luceRaggio, topLeft = Offset(-passo * 1.25f, -1f), size = Size(passo * 2.5f, 1.03f),
+                alpha = (luce * 0.62f).coerceAtMost(1f), blendMode = BlendMode.Plus)
+        }
+    }
+}
+
+/** Il crinale in basso: due file di montagne scure, la più vicina più scura. Fermo, si calcola dalla sola misura. */
+private fun DrawScope.crinale(c: ColoriTema) {
+    fun fila(livelloY: Float, altezza: Float, seme: Int, colore: Color, filo: Color?) {
+        val r = Random(seme)
+        val punti = 9
+        val path = Path().apply {
+            moveTo(0f, size.height)
+            for (i in 0..punti) {
+                val x = size.width * i / punti
+                val y = size.height * livelloY - size.height * altezza * (0.35f + 0.65f * r.nextFloat())
+                lineTo(x, y)
+            }
+            lineTo(size.width, size.height); close()
+        }
+        drawPath(path, colore)
+        filo?.let { drawPath(path, it, style = Stroke(width = 1.2f)) }
+    }
+    fila(0.93f, 0.07f, 11, Color(0xFF0A182D), c.accento.copy(alpha = 0.16f))
+    fila(0.97f, 0.05f, 23, Color(0xFF050B17), null)
 }

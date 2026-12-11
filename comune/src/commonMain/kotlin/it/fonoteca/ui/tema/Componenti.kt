@@ -56,7 +56,7 @@ fun TitoloSchermata(testo: String, pagina: String? = null, corpo: TextUnit = 28.
             IdTema.SEGNALE -> Text(parole, style = base.copy(shadow = Shadow(tema.colori.accento.copy(alpha = 0.6f), Offset.Zero, 10f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             else -> Text(parole, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = base.copy(brush = if (tema.id == IdTema.CROMO) METALLO_CROMO else METALLO_CHIARO))
+                style = base.copy(brush = when (tema.id) { IdTema.CROMO -> METALLO_CROMO; IdTema.AURORA -> LUCE_AURORA; else -> METALLO_CHIARO }))
         }
     }
 }
@@ -70,6 +70,11 @@ val METALLO_CROMO: Brush = Brush.verticalGradient(
 /** Cromo più chiaro e freddo per Frequenza. */
 val METALLO_CHIARO: Brush = Brush.verticalGradient(
     0f to Color(0xFFFFFFFF), 0.34f to Color(0xFFE4E2F5), 0.5f to Color(0xFFB9B4E0), 0.64f to Color(0xFFF6F3FF), 1f to Color(0xFFD5CEF5),
+)
+
+/** Aurora: lettere di ghiaccio, bianche in alto e appena verdi in basso, come la neve sotto l'aurora. */
+val LUCE_AURORA: Brush = Brush.verticalGradient(
+    0f to Color(0xFFFFFFFF), 0.55f to Color(0xFFEAF8F4), 1f to Color(0xFFB9F3DA),
 )
 
 /** Pannello del tema: fondo, bordo e forma (smussi per Cromo e Frequenza, spigoli vivi per Segnale). */

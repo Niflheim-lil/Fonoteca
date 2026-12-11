@@ -80,12 +80,13 @@ fun CopertinaConEffetti(chiave: String?, pronta: Boolean, modifier: Modifier = M
                     }
                 }
                 IdTema.FREQUENZA -> sintonia(tema, p, !sfocaturaDisponibile)
+                IdTema.AURORA -> veloDAurora(tema, p, !sfocaturaDisponibile)
             }
         }
     }
 }
 
-private fun durata(id: IdTema) = when (id) { IdTema.CROMO -> 750; IdTema.SEGNALE -> 600; IdTema.FREQUENZA -> 950 }
+private fun durata(id: IdTema) = when (id) { IdTema.CROMO -> 750; IdTema.SEGNALE -> 600; IdTema.FREQUENZA -> 950; IdTema.AURORA -> 1100 }
 
 // ---------------------------------------------------------------- Parti della piattaforma
 
@@ -194,4 +195,26 @@ private fun DrawScope.sintonia(tema: Tema, p: Float, senzaSfocatura: Boolean) {
     val scansione = p * size.height
     drawRect(Brush.verticalGradient(listOf(Color.Transparent, tema.colori.accento.copy(alpha = 0.45f * forza), Color.Transparent),
         startY = scansione - 40f, endY = scansione + 40f), Offset(0f, scansione - 40f), Size(size.width, 80f))
+}
+
+/**
+ * Aurora: un velo di luce (i colori del tema) attraversa la copertina da sinistra a destra e la scopre; il bordo che
+ * avanza è la parte più luminosa, come il bordo basso dell'aurora. Senza sfocatura la parte ancora coperta è più scura.
+ */
+private fun DrawScope.veloDAurora(tema: Tema, p: Float, senzaSfocatura: Boolean) {
+    val forza = 1f - p
+    val bordo = -size.width * 0.3f + p * size.width * 1.6f
+    // Quello che il velo non ha ancora scoperto: notte velata.
+    if (bordo < size.width) drawRect(tema.colori.fondo.copy(alpha = (if (senzaSfocatura) 0.75f else 0.45f) * forza.coerceAtLeast(0.4f)),
+        topLeft = Offset(bordo.coerceAtLeast(0f), 0f), size = Size(size.width - bordo.coerceAtLeast(0f), size.height))
+    // Il velo: una fascia dei colori dell'aurora, più luminosa sul bordo che avanza.
+    val largo = size.width * 0.35f
+    drawRect(
+        Brush.horizontalGradient(
+            listOf(Color.Transparent) + tema.materiale.map { it.copy(alpha = 0.42f * forza) } + listOf(Color.White.copy(alpha = 0.55f * forza), Color.Transparent),
+            startX = bordo - largo, endX = bordo + size.width * 0.04f,
+        ),
+        topLeft = Offset(bordo - largo, 0f), size = Size(largo + size.width * 0.04f, size.height),
+        blendMode = androidx.compose.ui.graphics.BlendMode.Plus,
+    )
 }

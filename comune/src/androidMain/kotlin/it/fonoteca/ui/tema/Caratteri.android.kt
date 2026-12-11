@@ -30,6 +30,8 @@ internal actual fun carattere(file: FileCarattere, peso: FontWeight): Font = Fon
         FileCarattere.JETBRAINS_MONO_400 -> R.font.jetbrains_mono_400
         FileCarattere.JETBRAINS_MONO_500 -> R.font.jetbrains_mono_500
         FileCarattere.JETBRAINS_MONO_700 -> R.font.jetbrains_mono_700
+        FileCarattere.FRAUNCES_600 -> R.font.fraunces_600
+        FileCarattere.FRAUNCES_700 -> R.font.fraunces_700
     },
     peso,
 )

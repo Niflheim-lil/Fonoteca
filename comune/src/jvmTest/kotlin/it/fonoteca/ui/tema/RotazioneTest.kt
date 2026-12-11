@@ -72,13 +72,15 @@ class RotazioneTest {
     @Test fun aOgniAperturaGiraInOrdine() {
         val imp = rotazione.copy(tipo = TipoRotazione.APERTURA)
         val sequenza = (0L until 6L).map { Rotazione.allApertura(imp, lunedi, it, null, Random(0)) }
-        assertEquals(listOf(IdTema.CROMO, IdTema.SEGNALE, IdTema.FREQUENZA, IdTema.CROMO, IdTema.SEGNALE, IdTema.FREQUENZA), sequenza)
+        assertEquals(listOf(IdTema.CROMO, IdTema.SEGNALE, IdTema.FREQUENZA, IdTema.AURORA, IdTema.CROMO, IdTema.SEGNALE), sequenza)
     }
 
     @Test fun aOgniBranoPassaAlSuccessivo() {
         val imp = rotazione.copy(tipo = TipoRotazione.BRANO)
         assertEquals(IdTema.SEGNALE, Rotazione.alCambioBrano(imp, IdTema.CROMO))
-        assertEquals(IdTema.CROMO, Rotazione.alCambioBrano(imp, IdTema.FREQUENZA))
+        assertEquals(IdTema.AURORA, Rotazione.alCambioBrano(imp, IdTema.FREQUENZA))
+        // Aurora, l'ultimo, ricomincia dal primo.
+        assertEquals(IdTema.CROMO, Rotazione.alCambioBrano(imp, IdTema.AURORA))
         // Con un'altra rotazione il cambio di brano non tocca il tema.
         assertEquals(IdTema.CROMO, Rotazione.alCambioBrano(imp.copy(tipo = TipoRotazione.GIORNALIERA), IdTema.CROMO))
     }

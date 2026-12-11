@@ -1,3 +1,4 @@
 Caratteri incorporati in Fonoteca, tutti con licenza SIL Open Font License 1.1 (testo tipo in OFL-Oxanium.txt):
-Oxanium, Chakra Petch, Silkscreen, VT323, IBM Plex Sans Condensed, Archivo, JetBrains Mono.
+Oxanium, Chakra Petch, Silkscreen, VT323, IBM Plex Sans Condensed, Archivo, JetBrains Mono, Fraunces
+(Copyright 2018 The Fraunces Project Authors, https://github.com/undercasetype/Fraunces).
 Fonte: https://github.com/google/fonts (cartella ofl). Pesi fissi ricavati con fontTools dalle versioni variabili.

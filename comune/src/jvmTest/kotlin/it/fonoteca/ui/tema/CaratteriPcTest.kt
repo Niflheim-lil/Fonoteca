@@ -14,19 +14,19 @@ class CaratteriPcTest {
      * I caratteri delle 7 famiglie, come li costruisce davvero l'actual del PC: ResourceFont apre il file solo al primo
      * testo disegnato, quindi un percorso sbagliato in Caratteri.jvm.kt si vede qui e non in esecuzione.
      */
-    private val voci = with(Caratteri) { listOf(oxanium, chakraPetch, silkscreen, vt323, plexCondensed, archivo, jetbrainsMono) }
+    private val voci = with(Caratteri) { listOf(oxanium, chakraPetch, silkscreen, vt323, plexCondensed, archivo, jetbrainsMono, fraunces) }
         .flatMap { famiglia -> (famiglia as FontListFontFamily).fonts.map { it as ResourceFont } }
 
     private val cartellaRes = File("src/androidMain/res")
 
     @Test
-    fun `le voci sono i 20 file incorporati`() {
-        assertEquals(20, FileCarattere.entries.size)
+    fun `le voci sono i 22 file incorporati`() {
+        assertEquals(22, FileCarattere.entries.size)
     }
 
     @Test
     fun `ogni carattere di Caratteri sta nel classpath con la dimensione del file originale`() {
-        assertEquals(20, voci.size)
+        assertEquals(22, voci.size)
         for (font in voci) {
             val risorsa = javaClass.classLoader.getResourceAsStream(font.name)
             assertNotNull("${font.name} manca nel classpath", risorsa)

@@ -5,7 +5,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
 /**
- * I 20 file dei caratteri incorporati, in comune/src/androidMain/res/font: il nome del file è `name.lowercase()`.
+ * I 22 file dei caratteri incorporati, in comune/src/androidMain/res/font: il nome del file è `name.lowercase()`.
  * Una voce per file, così l'actual di Android li elenca tutti (il `when` esaustivo segnala quello che manca).
  */
 internal enum class FileCarattere {
@@ -16,6 +16,7 @@ internal enum class FileCarattere {
     PLEX_CONDENSED_400, PLEX_CONDENSED_500, PLEX_CONDENSED_600, PLEX_CONDENSED_700,
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_700,
     JETBRAINS_MONO_400, JETBRAINS_MONO_500, JETBRAINS_MONO_700,
+    FRAUNCES_600, FRAUNCES_700,
 }
 
 /** Il carattere di un file con il suo peso: su Android dalle risorse (R.font), sul PC dal classpath. */
@@ -56,5 +57,13 @@ object Caratteri {
         carattere(FileCarattere.JETBRAINS_MONO_400, FontWeight.Normal),
         carattere(FileCarattere.JETBRAINS_MONO_500, FontWeight.Medium),
         carattere(FileCarattere.JETBRAINS_MONO_700, FontWeight.Bold),
+    )
+    /**
+     * Fraunces (Aurora, 11/12/2026): un carattere con le grazie morbide, per i titoli. I due pesi sono ricavati con
+     * fontTools dalla versione variabile di google/fonts: wght 600 e 700, opsz 48, SOFT 100 (grazie arrotondate), WONK 0.
+     */
+    val fraunces = FontFamily(
+        carattere(FileCarattere.FRAUNCES_600, FontWeight.SemiBold),
+        carattere(FileCarattere.FRAUNCES_700, FontWeight.Bold),
     )
 }

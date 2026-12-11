@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -177,6 +178,11 @@ private fun BarraSchede(attiva: Scheda, scegli: (Scheda) -> Unit) {
             IdTema.FREQUENZA -> Box(
                 Modifier.offset(x = x + larghezza * 0.34f).size(larghezza * 0.32f, 2.dp).background(tema.pennelloMateriale()),
             )
+            // Un bagliore dell'aurora che sale dal bordo della barra, morbido, sotto la scheda scelta.
+            IdTema.AURORA -> Box(
+                Modifier.offset(x = x + larghezza * 0.14f).size(larghezza * 0.72f, 62.dp)
+                    .background(Brush.verticalGradient(listOf(tema.colori.accento.copy(alpha = 0.16f), Color.Transparent))),
+            ) { Box(Modifier.align(Alignment.TopCenter).size(larghezza * 0.36f, 2.dp).clip(RoundedCornerShape(1.dp)).background(tema.pennelloMateriale())) }
         }
         Row(Modifier.fillMaxSize()) {
             Scheda.entries.forEach { s -> VoceScheda(s, s == attiva, Modifier.weight(1f).fillMaxHeight(), scegli) }
@@ -210,6 +216,10 @@ private fun ColonnaSchede(attiva: Scheda, scegli: (Scheda) -> Unit) {
                 IdTema.FREQUENZA -> Box(
                     Modifier.offset(y = y + alta * 0.34f).size(2.dp, alta * 0.32f).background(tema.pennelloMateriale()),
                 )
+                IdTema.AURORA -> Box(
+                    Modifier.offset(y = y + alta * 0.12f).size(larga, alta * 0.76f)
+                        .background(Brush.horizontalGradient(listOf(tema.colori.accento.copy(alpha = 0.16f), Color.Transparent))),
+                ) { Box(Modifier.align(Alignment.CenterStart).size(2.dp, alta * 0.36f).clip(RoundedCornerShape(1.dp)).background(tema.pennelloMateriale())) }
             }
             Column(Modifier.fillMaxSize()) {
                 Scheda.entries.forEach { s -> VoceScheda(s, s == attiva, Modifier.fillMaxWidth().height(alta), scegli) }

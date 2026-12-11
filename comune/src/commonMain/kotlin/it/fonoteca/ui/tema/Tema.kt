@@ -151,10 +151,34 @@ object Temi {
         materiale = listOf(Color(0xFF86F0FF), Color(0xFFBBA6FF), Color(0xFFFF97E0), Color(0xFFFFE4A0), Color(0xFF86F0FF)),
     )
 
+    /**
+     * Aurora (11/12/2026, il quarto tema): un'aurora boreale sulla notte polare. Fondo blu notte quasi nero, veli di
+     * luce verde smeraldo, acquamarina e viola che scorrono lenti (Sfondi.kt), stelle fini. Accento verde aurora, secondo
+     * accento orchidea; titoli in Fraunces, un carattere con le grazie morbide, l'unico tema non tecnico. Contrasti sul
+     * fondo: testo 17:1, testo tenue 9:1, accento 14:1.
+     */
+    val aurora = Tema(
+        id = IdTema.AURORA,
+        colori = ColoriTema(
+            fondo = Color(0xFF050A17), fondo2 = Color(0xFF0A1730), pannello = Color(0xFF0C1A2E),
+            testo = Color(0xFFECF6F3), testoTenue = Color(0xFF9FB4C2),
+            accento = Color(0xFF6CF5B4), accento2 = Color(0xFFE77CFF),
+            bordo = Color(0x2E7FFFD0), suChiaro = Color(0xFF03140F),
+        ),
+        caratteri = CaratteriTema(
+            titolo = Caratteri.fraunces, pesoTitolo = FontWeight.Bold,
+            testo = Caratteri.archivo, numeri = Caratteri.jetbrainsMono, etichetta = Caratteri.archivo,
+        ),
+        forme = Forme.aurora,
+        // Il velo dell'aurora: verde, acquamarina, indaco, viola, orchidea.
+        materiale = listOf(Color(0xFF6CF5B4), Color(0xFF43D9D3), Color(0xFF6F8BFF), Color(0xFFB57BFF), Color(0xFFE77CFF)),
+    )
+
     fun di(id: IdTema) = when (id) {
         IdTema.CROMO -> cromo
         IdTema.SEGNALE -> segnale
         IdTema.FREQUENZA -> frequenza
+        IdTema.AURORA -> aurora
     }
 }
 
