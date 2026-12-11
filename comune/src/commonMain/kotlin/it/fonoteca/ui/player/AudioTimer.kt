@@ -127,10 +127,15 @@ private fun RigaInterruttore(titolo: String, spiegazione: String, acceso: Boolea
     }
 }
 
-/** Cursore verticale di una banda (-12..+12 dB): si trascina o si tocca; doppio tocco = 0. */
+/**
+ * Cursore verticale di una banda (-12..+12 dB): si trascina o si tocca; doppio tocco = 0. I gesti partono una volta sola
+ * (pointerInput(Unit)) e chiamano sempre il [cambia] di adesso: quello della prima composizione ripartiva dalle bande di
+ * allora, così ogni banda mossa rimetteva le altre come prima (11/12, "l'equalizzatore non si modifica a mano").
+ */
 @Composable
 private fun CursoreBanda(valore: Float, etichetta: String, modifier: Modifier, cambia: (Float) -> Unit) {
     val tema = LocalTema.current
+    val cambiaOra by rememberUpdatedState(cambia)
     var trascinando by remember { mutableStateOf<Float?>(null) }
     val v = trascinando ?: valore
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -139,11 +144,11 @@ private fun CursoreBanda(valore: Float, etichetta: String, modifier: Modifier, c
             .semantics { contentDescription = "Banda $etichetta hertz, ${v.toInt()} decibel" }
             .pointerInput(Unit) {
                 fun daY(y: Float) = (12f - 24f * (y / size.height)).coerceIn(-12f, 12f).let { (it * 2).toInt() / 2f }
-                detectTapGestures(onDoubleTap = { cambia(0f) }, onTap = { cambia(daY(it.y)) })
+                detectTapGestures(onDoubleTap = { cambiaOra(0f) }, onTap = { cambiaOra(daY(it.y)) })
             }
             .pointerInput(Unit) {
                 fun daY(y: Float) = (12f - 24f * (y / size.height)).coerceIn(-12f, 12f).let { (it * 2).toInt() / 2f }
-                detectVerticalDragGestures(onDragEnd = { trascinando?.let(cambia); trascinando = null }, onDragCancel = { trascinando = null }) { c, _ -> trascinando = daY(c.position.y) }
+                detectVerticalDragGestures(onDragEnd = { trascinando?.let(cambiaOra); trascinando = null }, onDragCancel = { trascinando = null }) { c, _ -> trascinando = daY(c.position.y) }
             }) {
             val x = size.width / 2; val y0 = size.height / 2; val y = size.height * (12f - v) / 24f
             drawRect(tema.colori.bordo, Offset(x - 1.5f, 0f), Size(3f, size.height))

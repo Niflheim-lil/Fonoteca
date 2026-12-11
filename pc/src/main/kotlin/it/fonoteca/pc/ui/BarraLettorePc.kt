@@ -86,7 +86,7 @@ private fun statoLettore(r: Lettore?): StatoPlayer {
 /**
  * La barra del lettore in basso, componente del PC (layout del 26/11): occupa sempre la sua altezza (80 dp con le
  * icone, 88 da 1160, 64 nella colonna), così l'arrivo del primo brano non sposta il contenuto. Senza brano una riga
- * sobria. Con un brano: copertina (apre In ascolto), titolo e artista, cuore; casuale, precedente, play, successivo e
+ * sobria. Con un brano: copertina (apre In ascolto), titolo e artista, il + ([TastoSalvaBrano]); casuale, precedente, play, successivo e
  * ripeti con l'avanzamento trascinabile e i tempi; Coda e Testo (aprono o chiudono la loro linguetta, accesi quando sono
  * in vista) e il volume dell'app. Nella colonna, stretta, la versione corta del mini player del telefono: copertina,
  * titoli, precedente, play, successivo e l'avanzamento sul bordo alto.
@@ -102,12 +102,20 @@ fun BarraLettore(d: Disposizione, inVista: Set<Linguetta>, apri: (Linguetta) -> 
         if (!d.layout.conIsole) Box(Modifier.fillMaxWidth().height(1.dp).background(tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.6f)))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
-                b == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (d.layout.conIsole) {
-                        Image(IconaBrotify, null, Modifier.size(22.dp))
-                        Spacer(Modifier.width(10.dp))
+                b == null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (d.layout.conIsole) {
+                            Image(IconaBrotify, null, Modifier.size(22.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
                     }
-                    Text("Scegli qualcosa da ascoltare", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue))
+                    // Coda e Testo ci sono anche senza brano (11/12): tolti dalla barra laterale, sono l'unico ingresso al
+                    // pannello con le proposte della Coda vuota. Nella colonna stanno già nelle schede in alto.
+                    if (d.fascia != LayoutFinestra.COLONNA) Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TastoBarra(Icone.coda, Linguetta.CODA.nome, acceso = Linguetta.CODA in inVista, modifier = Modifier.bersaglioCoda()) { apri(Linguetta.CODA) }
+                        TastoBarra(Icone.testo, Linguetta.TESTO.nome, acceso = Linguetta.TESTO in inVista) { apri(Linguetta.TESTO) }
+                    }
                 }
                 d.fascia == LayoutFinestra.COLONNA -> BarraCorta(r, s, b, apriInAscolto)
                 else -> BarraLarga(r, s, b, d, inVista, apri, apriInAscolto, apriPagina)
@@ -123,7 +131,8 @@ private fun BarraLarga(r: Lettore?, s: StatoPlayer, b: Brano, d: Disposizione, i
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(0.3f), verticalAlignment = Alignment.CenterVertically) {
             CopertinaETitoli(b, copertina, b.artisti.joinToString(", "), apriInAscolto, Modifier.weight(1f), apriPagina = apriPagina)
-            CuorePlayer()
+            // Il + al posto del cuore (11/12): Preferiti al primo clic, poi il menu "Salva in".
+            TastoSalvaBrano(b)
         }
         Column(Modifier.weight(0.4f).widthIn(max = 640.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Comandi(r, s, play = 40.dp)
@@ -288,7 +297,8 @@ private fun TastoBarra(icona: ImageVector, descrizione: String, attivo: Boolean 
 
 /**
  * Il volume dell'app: l'icona e un cursore (clic o trascinamento) da 0 a 100 %; la rotella del mouse sopra l'uno o
- * l'altro lo cambia a passi del 5 %. Senza volume (nessun suono) non compare.
+ * l'altro lo cambia a passi del 5 %. Un clic sull'icona mette il muto e lo toglie (torna il volume di prima); l'icona
+ * segue il livello: muto, basso, medio, alto (11/12). Senza volume (nessun suono) non compare.
  */
 @Composable
 private fun CursoreVolume(modifier: Modifier = Modifier) {
@@ -313,8 +323,12 @@ private fun CursoreVolume(modifier: Modifier = Modifier) {
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (p == 0) ICONA_MUTO else ICONA_VOLUME, null, Modifier.size(18.dp), tint = tema.colori.testoTenue)
-        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(32.dp).clip(tema.forme.piccola)
+            .clickable(role = Role.Button, onClickLabel = if (p == 0) "Togli il muto" else "Muto", onClick = volume::cambiaMuto)
+            .pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) {
+            Icon(iconaVolume(p), if (p == 0) "Togli il muto" else "Muto", Modifier.size(18.dp), tint = tema.colori.testoTenue)
+        }
+        Spacer(Modifier.width(4.dp))
         Canvas(
             Modifier.weight(1f).height(28.dp)
                 .pointerInput(volume) { detectTapGestures { o -> volume.imposta((o.x / size.width * 100).roundToInt()) } }
@@ -340,5 +354,16 @@ internal fun iconaPc(nome: String, vararg tracciati: String): ImageVector =
         }
     }.build()
 
-private val ICONA_VOLUME = iconaPc("volume", "M4 9h4l5-4v14l-5-4H4z", "M16 9v6", "M19 6v12")
-private val ICONA_MUTO = iconaPc("volumeMuto", "M4 9h4l5-4v14l-5-4H4z", "M16 9l5 6", "M21 9l-5 6")
+/** L'icona del volume secondo il livello: muto (0), basso (fino a 33 %), medio (fino a 66 %), alto. */
+internal fun iconaVolume(percento: Int): ImageVector = when {
+    percento <= 0 -> ICONA_MUTO
+    percento <= 33 -> ICONA_VOLUME_BASSO
+    percento <= 66 -> ICONA_VOLUME_MEDIO
+    else -> ICONA_VOLUME_ALTO
+}
+
+private const val ALTOPARLANTE = "M4 9h4l5-4v14l-5-4H4z"
+private val ICONA_VOLUME_BASSO = iconaPc("volumeBasso", ALTOPARLANTE, "M16 10v4")
+private val ICONA_VOLUME_MEDIO = iconaPc("volumeMedio", ALTOPARLANTE, "M16 10v4", "M19 7v10")
+private val ICONA_VOLUME_ALTO = iconaPc("volumeAlto", ALTOPARLANTE, "M16 10v4", "M19 7v10", "M22 4v16")
+private val ICONA_MUTO = iconaPc("volumeMuto", ALTOPARLANTE, "M16 9l5 6", "M21 9l-5 6")

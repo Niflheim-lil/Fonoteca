@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.fonoteca.LocalServizi
+import it.fonoteca.home.brano
 import it.fonoteca.Registro
 import it.fonoteca.sorgenti.*
 import it.fonoteca.ui.LocalMisureElenco
@@ -352,7 +353,7 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
             }
         }
         when {
-            s.testo.isBlank() -> StatoVuoto("Cerca la tua musica", "YouTube Music e SoundCloud, senza pubblicità. Puoi anche incollare un link.")
+            s.testo.isBlank() -> RicercaVuota()
             s.link != null -> RisultatiLink(s)
             s.errore != null -> Column(Modifier.padding(16.dp)) {
                 Text(s.errore!!, style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue))
@@ -510,12 +511,18 @@ private fun Sezione(s: StatoCerca, vm: CercaViewModel) {
     }
 }
 
-/** Il risultato principale in grande: copertina, tipo, nome, dettagli, tasto play. */
+/**
+ * Il risultato principale in grande: copertina, tipo, nome, dettagli, tasto play. Sul PC, quando è un brano, ha i gesti
+ * di una riga (11/12, richiesta di Claudio): tasto destro per il menu, doppio clic suona, si trascina sulla Coda.
+ */
 @Composable
 private fun SchedaPrincipale(e: Elemento, alPlay: () -> Unit) {
     val tema = LocalTema.current
     val nav = it.fonoteca.ui.pagine.LocalNavigazione.current
-    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }
+    val gesti = it.fonoteca.ui.LocalGestiScrivania.current
+    val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
+    val mouse = if (gesti != null && e is Elemento.DiBrano) gesti.riga(e.brano, alPlay, { azioni.apriMenu(e.brano) }, null, true).modificatore else Modifier
+    Pannello(Modifier.fillMaxWidth().padding(vertical = 8.dp).then(mouse).clickable(enabled = e !is Elemento.DiBrano) { nav.apri(destinazione(e)) }
         .then(if (e !is Elemento.DiBrano) Modifier.manoDelPc() else Modifier)) {
         // Scheda più bassa (piano estetico del 26/11): i risultati sotto si vedono subito.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -591,6 +598,29 @@ private fun dettagliDi(e: Elemento) = when (e) {
     is Elemento.DiBrano -> listOfNotNull(e.brano.artisti.joinToString(", ").ifEmpty { null }, e.brano.album?.let { "album $it" }).joinToString(" · ")
     is Elemento.DiPlaylist -> listOfNotNull(e.playlist.autore, e.playlist.visualizzazioni).joinToString(" · ")
 }
+
+/**
+ * La ricerca col campo vuoto (11/12, Claudio): i brani ascoltati di recente, ognuno una volta, per ritrovarli senza
+ * scrivere. Un clic fa partire il brano e poi la radio, come un brano trovato; sul PC hanno il tasto destro come ogni
+ * riga. Senza ascolti, la spiegazione di prima.
+ */
+@Composable
+private fun RicercaVuota() {
+    val app = LocalServizi.current
+    val letti by remember(app) { app.db.ascolti().recenti(RECENTI_IN_RICERCA) }.collectAsState(initial = null)
+    val recenti = letti ?: return
+    if (recenti.isEmpty()) {
+        StatoVuoto("Cerca la tua musica", "YouTube Music e SoundCloud, senza pubblicità. Puoi anche incollare un link.")
+        return
+    }
+    val brani = remember(recenti) { recenti.map { it.brano() } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+        item(key = "titolo") { IntestazioneSezione("Ascoltati di recente") }
+        items(brani, key = { "rec" + it.fonte + it.id }) { b -> RigaElemento(Elemento.DiBrano(b)) { suonaTrovato(b) } }
+    }
+}
+
+private const val RECENTI_IN_RICERCA = 30
 
 /** Fa partire [scelto] e mette in coda gli altri brani della stessa lista, nell'ordine in cui si vedono. */
 private var riproduzioneCorrente: it.fonoteca.player.Lettore? = null

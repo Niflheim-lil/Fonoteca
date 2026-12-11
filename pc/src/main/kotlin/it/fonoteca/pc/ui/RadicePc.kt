@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
  * a YouTube Music (fase 3), la copia di sicurezza con la riga dell'importazione, nella sezione Libreria
  * delle Impostazioni, la sezione Aggiornamenti ([aggiornatore], fase 4), le sezioni Finestra e Tasti multimediali
  * ([tasti]) prima delle Informazioni e le licenze dei caratteri nelle Informazioni
- * (niente scaricamenti, schermo spento, galleria). [vassoio]:
+ * (niente scaricamenti e schermo spento; l'immagine delle playlist dalla finestra "Apri" di Windows). [vassoio]:
  * Windows ha l'area di notifica. Con la [regia] dell'allineamento (Z8) c'è anche la sezione "Telefono e PC", subito
  * prima delle Informazioni. Si crea una volta per finestra: un valore nuovo a ogni ricomposizione farebbe
  * ricomporre tutto l'albero.
@@ -57,7 +57,8 @@ fun partiPc(
     regia: RegiaAllineamento? = null,
 ) = PartiPiattaforma(
     importaSpotify = { SchermataImportaPc() }, accessoYtm = { SchermataAccessoPc() }, sezioneScaricamenti = null, sezioneLibreria = { SezioneCopiaPc(copia) },
-    sezioneAggiornamenti = { SezioneAggiornamentiPc(aggiornatore) }, sezioneSchermoSpento = null, sceltaImmagine = null,
+    sezioneAggiornamenti = { SezioneAggiornamentiPc(aggiornatore) }, sezioneSchermoSpento = null,
+    sceltaImmagine = { alRisultato -> SceltaImmaginePc(alRisultato) },
     sezioneFinestra = { SezioneFinestraPc(finestra, vassoio); SezioneTastiPc(finestra, tasti) },
     informazioniPiattaforma = { InformazioniPc() },
     sezioneAllineamento = regia?.let { r -> { SezioneTelefonoPc(r) } },

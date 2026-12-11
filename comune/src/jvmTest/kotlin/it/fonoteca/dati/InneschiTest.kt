@@ -522,7 +522,7 @@ class InneschiTest {
             CodaDao::class to "voci",
             AscoltiDao::class to "quanti piuAscoltati artistiPiuAscoltati recenti maiAscoltatiEsclusi riscoperte",
             PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti",
-            PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti",
+            PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti inOrdine conBrano",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
             CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo",
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +

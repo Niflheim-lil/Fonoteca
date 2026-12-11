@@ -32,6 +32,31 @@ class VolumePcTest {
         assertEquals(100, v.percento)
     }
 
+    @Test fun ilClicSullIconaMetteEToglieIlMuto() {
+        val salvati = mutableListOf<Int>()
+        val v = VolumePc(35, salva = { salvati += it })
+        v.cambiaMuto()
+        assertEquals("muto", 0, v.percento)
+        v.cambiaMuto()
+        assertEquals("torna il volume di prima", 35, v.percento)
+        v.imposta(0); v.imposta(20); v.cambiaMuto(); v.cambiaMuto()
+        assertEquals(20, v.percento)
+        assertEquals(listOf(0, 35, 0, 20, 0, 20), salvati)
+        val partitoMuto = VolumePc(0)
+        partitoMuto.cambiaMuto()
+        assertEquals("partito muto: torna a metà", VolumePc.RIPRESA_DAL_MUTO, partitoMuto.percento)
+    }
+
+    @Test fun lIconaSegueIlLivello() {
+        assertEquals(iconaVolume(0).name, "volumeMuto")
+        assertEquals(iconaVolume(1).name, "volumeBasso")
+        assertEquals(iconaVolume(33).name, "volumeBasso")
+        assertEquals(iconaVolume(34).name, "volumeMedio")
+        assertEquals(iconaVolume(66).name, "volumeMedio")
+        assertEquals(iconaVolume(67).name, "volumeAlto")
+        assertEquals(iconaVolume(100).name, "volumeAlto")
+    }
+
     @Test fun ilVolumeSiRitrovaAllAvvioDopo() {
         val file = File(cartella.root, "impostazioni.preferences_pb")
         val prima = CoroutineScope(SupervisorJob() + Dispatchers.IO)

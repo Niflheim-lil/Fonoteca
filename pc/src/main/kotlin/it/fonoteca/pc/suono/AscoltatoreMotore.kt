@@ -54,12 +54,15 @@ interface RisolutoreAudio {
 }
 
 /**
- * Il volume dell'app sul PC, da 0 a 100 %, in decibel: 6 dB in meno a ogni dimezzamento (50 % = -6 dB, 25 % = -12 dB,
- * 10 % = -20 dB, 1 % = -40 dB), 0 % muto. Così la metà della barra suona davvero come "metà" e gli ultimi tratti
- * restano usabili per ascoltare piano.
+ * Il volume dell'app sul PC, da 0 a 100 %, in decibel: curva a potenza 2,5 come i lettori comuni (75 % = -6 dB,
+ * 50 % = -15 dB, 25 % = -30 dB, 10 % = -50 dB, 5 % = -65 dB), 0 % muto. Fino alla 0.11 era lineare (5 % = -26 dB):
+ * col PC di casa anche al minimo suonava forte (11/12, Claudio). Ora la parte bassa della barra è davvero piano.
  */
 object VolumeApp {
-    fun db(percento: Int): Float = if (percento <= 0) Float.NEGATIVE_INFINITY else 20f * log10(percento.coerceAtMost(100) / 100f)
+    /** L'esponente della curva: l'ampiezza è (percento / 100) elevato a questo. */
+    const val ESPONENTE = 2.5f
+
+    fun db(percento: Int): Float = if (percento <= 0) Float.NEGATIVE_INFINITY else ESPONENTE * 20f * log10(percento.coerceAtMost(100) / 100f)
 
     fun ampiezza(percento: Int): Float = if (percento <= 0) 0f else 10f.pow(db(percento) / 20f)
 }

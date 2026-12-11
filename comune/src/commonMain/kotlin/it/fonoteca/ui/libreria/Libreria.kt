@@ -232,7 +232,7 @@ private fun Scorciatoia(icona: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** Ricerca nella libreria (sul telefono, istantanea anche con migliaia di brani) e ordine della sezione. */
 @Composable
-private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: OrdineLibreria, prossimo: () -> Unit) {
+private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: OrdineLibreria, suggerimento: String = "Cerca nella libreria", prossimo: () -> Unit) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icone.cerca, null, Modifier.size(18.dp), tint = tema.colori.testoTenue)
@@ -242,7 +242,7 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
             textStyle = tema.stileTesto(15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(tema.colori.accento),
             modifier = Modifier.weight(1f).padding(vertical = 10.dp),
             decorationBox = { campo ->
-                if (testo.isEmpty()) Text("Cerca nella libreria", style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue))
+                if (testo.isEmpty()) Text(suggerimento, style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue))
                 campo()
             },
         )
@@ -252,6 +252,82 @@ private fun CercaEOrdina(testo: String, cambia: (String) -> Unit, ordine: Ordine
             Text(ordine.nome, style = tema.stileTesto(13.sp, FontWeight.SemiBold, tema.colori.testo))
             Icon(Icone.giu, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tema.colori.testoTenue)
         }
+    }
+}
+
+/**
+ * I brani preferiti come una playlist in cui si entra (11/12, Claudio): la copertina col cuore, play, casuale e scarica,
+ * la ricerca fra i preferiti e l'ordine (lo stesso della Libreria, che resta nelle preferenze). Si apre dalla barra
+ * laterale del PC. Si mostra solo quando preferiti e ordine sono arrivati, come la Libreria (lo scorrimento salvato
+ * non si perde su una lista vuota).
+ */
+@Composable
+fun PaginaPreferiti() {
+    val tema = LocalTema.current
+    val app = LocalServizi.current
+    val r = LocalRiproduzione.current
+    val nav = LocalNavigazione.current
+    val misure = LocalMisureElenco.current
+    val testi = LocalTestiPiattaforma.current
+    val parti = LocalPartiPiattaforma.current
+    val ambito = rememberCoroutineScope()
+    var testo by rememberSaveable { mutableStateOf("") }
+    val ordineSalvato by remember(app) { app.preferenze.ordineLibreria }.collectAsState(initial = null)
+    val letti by app.db.preferiti().brani().collectAsState(initial = null)
+    it.fonoteca.ui.pagine.CopertinaDellaPagina(null)
+    val preferiti = letti ?: return
+    val ordine = ordineSalvato ?: return
+    val visti = remember(preferiti, testo, ordine) {
+        preferiti.filter { corrisponde(testo, it.titolo, it.artisti, it.album) }.let { l ->
+            when (ordine) { OrdineLibreria.RECENTI -> l; OrdineLibreria.TITOLO -> l.sortedBy { it.titolo.lowercase() }; OrdineLibreria.ARTISTA -> l.sortedBy { it.artisti.lowercase() } }
+        }
+    }
+    val brani = remember(visti) { visti.map { it.brano() } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item(key = "intestazione") {
+            it.fonoteca.ui.pagine.Intestazione(null, false, "Playlist", "Preferiti", conNumero(preferiti.size, "brano", "brani"),
+                alPlay = if (brani.isEmpty()) null else { { r?.suona(brani, 0) } }, disegno = { CopertinaPreferiti(it) })
+        }
+        item(key = "comandi") {
+            Column {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AzioneTesto("Casuale") { if (brani.isNotEmpty()) r?.suona(brani.shuffled(), 0) }
+                    it.fonoteca.ui.pagine.PulsanteScarica(brani, "Scarica tutti")
+                }
+                CercaEOrdina(testo, { testo = it }, ordine, "Cerca nei preferiti") {
+                    val prossimo = OrdineLibreria.entries[(ordine.ordinal + 1) % OrdineLibreria.entries.size]
+                    ambito.launch { app.preferenze.salvaOrdineLibreria(prossimo) }
+                }
+                if (misure.tabella && brani.isNotEmpty()) Box(Modifier.padding(horizontal = 16.dp)) { IntestazioneTabella(conAlbum = misure.colonnaAlbum, conCopertina = true) }
+            }
+        }
+        if (preferiti.isEmpty()) item(key = "vuoto") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(testi.preferitiVuoti, style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(bottom = 4.dp))
+                if (parti.importaSpotify != null) Pulsante("Importa da Spotify") { nav.apri(Destinazione.ImportaSpotify) }
+            }
+        } else if (brani.isEmpty()) item(key = "nessuno") {
+            Text("Nessun preferito con «$testo».", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
+        }
+        itemsIndexed(visti, key = { _, p -> p.chiave }) { i, p ->
+            val b = brani[i]
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                RigaBrano(null, b.titolo, b.artisti.joinToString(", "), b.durataSecondi, b.copertina, brano = b,
+                    numero = if (misure.tabella) i + 1 else null, album = if (misure.tabella && misure.colonnaAlbum) b.album.orEmpty() else null,
+                    inTabella = misure.tabella) { r?.suona(brani, i) }
+            }
+        }
+    }
+}
+
+/** La copertina dei Preferiti: il cuore su una sfumatura dei colori del tema, larga [lato]. */
+@Composable
+fun CopertinaPreferiti(lato: androidx.compose.ui.unit.Dp) {
+    val tema = LocalTema.current
+    Box(Modifier.size(lato).clip(tema.forme.piccola)
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tema.colori.accento, tema.colori.accento2))),
+        contentAlignment = Alignment.Center) {
+        Icon(Icone.cuorePieno, null, Modifier.size(lato * 0.42f), tint = androidx.compose.ui.graphics.Color.White)
     }
 }
 

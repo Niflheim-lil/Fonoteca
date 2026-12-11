@@ -18,6 +18,8 @@ sealed interface Destinazione {
     data class DiPlaylistLocale(val id: Long) : Destinazione
     data class DiAlbumScaricato(val titolo: String, val artista: String?) : Destinazione
     data class DiRaccolta(val titolo: String, val sottotitolo: String, val brani: List<Brano>) : Destinazione
+    /** I brani preferiti come una playlist in cui si entra (11/12). */
+    data object Preferiti : Destinazione
     data object ImportaSpotify : Destinazione
     data object AccessoYtm : Destinazione
     /** Impostazioni (pagina sola a sezioni) e le due pagine che si aprono da lì. */

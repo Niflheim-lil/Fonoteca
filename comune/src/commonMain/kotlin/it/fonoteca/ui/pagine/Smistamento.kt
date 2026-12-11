@@ -66,6 +66,7 @@ fun PaginaDestinazione(d: Destinazione) {
             is Destinazione.DiPlaylistLocale -> it.fonoteca.ui.libreria.PaginaPlaylistLocale(d.id)
             is Destinazione.DiAlbumScaricato -> it.fonoteca.ui.libreria.PaginaAlbumScaricato(d.titolo, d.artista)
             is Destinazione.DiRaccolta -> it.fonoteca.ui.home.PaginaRaccolta(d.titolo, d.sottotitolo, d.brani)
+            Destinazione.Preferiti -> it.fonoteca.ui.libreria.PaginaPreferiti()
             Destinazione.ImportaSpotify -> LocalPartiPiattaforma.current.importaSpotify?.invoke()
             Destinazione.AccessoYtm -> LocalPartiPiattaforma.current.accessoYtm?.invoke()
             Destinazione.Impostazioni, Destinazione.Aspetto, Destinazione.Audio -> {}

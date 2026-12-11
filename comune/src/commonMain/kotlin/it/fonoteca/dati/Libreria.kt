@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -94,6 +95,16 @@ class Libreria(private val db: FonotecaDb, private val ambito: CoroutineScope, p
     }
     fun riordina(id: Long, chiavi: List<String>) = ambito.launch(Dispatchers.IO) { db.playlist().riordina(id, chiavi, adesso()) }
     fun togliDaPlaylist(id: Long, chiavi: List<String>, daTogliere: String) = riordina(id, chiavi.filter { it != daTogliere })
+
+    /** Le playlist che contengono [b] (il + della barra del PC, 11/12); si aggiorna da solo. */
+    fun playlistCon(b: Brano): Flow<Set<Long>> = db.playlistViste().conBrano(b.chiave()).map { it.toSet() }
+
+    /** Toglie [b] dalla playlist [id], dovunque sia (il menu del + della barra del PC, 11/12). */
+    fun togliBrano(id: Long, b: Brano) = ambito.launch(Dispatchers.IO) {
+        val chiavi = db.playlistViste().inOrdine(id)
+        val k = b.chiave()
+        if (k in chiavi) db.playlist().riordina(id, chiavi.filter { it != k }, adesso())
+    }
 
     companion object {
         /**

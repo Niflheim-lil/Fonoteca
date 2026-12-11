@@ -281,21 +281,24 @@ class MotoreDuePostiTest {
         chiudiERegistrazione(m, chi)
     }
 
-    @Test fun volumeAMetaEMenoSeiDecibelSenzaScatti() {
-        assertEquals(-6.02, VolumeApp.db(50).toDouble(), 0.01)
+    @Test fun volumeAMenoSeiDecibelSenzaScatti() {
+        // La curva (11/12): metà barra -15 dB, il 5 % (ultimo scatto della rotella) -65 dB; -6 dB è il 76 %.
+        assertEquals(-15.05, VolumeApp.db(50).toDouble(), 0.01)
+        assertEquals(-65.05, VolumeApp.db(5).toDouble(), 0.01)
+        assertEquals(-5.96, VolumeApp.db(76).toDouble(), 0.01)
         assertEquals(0f, VolumeApp.ampiezza(0))
         assertEquals(1f, VolumeApp.ampiezza(100))
         val chi = ChiComanda(listOf(tono("a", 440, 4)))
         val m = banco.motore(registro, chi)
         chi.suona(0)
         aspettaPosizione(m, 1500)
-        m.volume = 50
+        m.volume = 76
         chi.aspettaFine()
         val x = chiudiERegistrazione(m, chi)
-        val v = fotogramma(m, "volume 50 %")
+        val v = fotogramma(m, "volume 76 %")
         val prima = banco.db(x, v - 8 * f / 10, v - f / 10)
         val dopo = banco.db(x, v + f / 5, v + f)
-        assertEquals("50 % = -6 dB", -6.02, dopo - prima, 0.3)
+        assertEquals("76 % = -6 dB", -5.96, dopo - prima, 0.3)
         // La rampa: nei primi 5 periodi del tono (11 ms) il volume è a metà strada, non già sceso; in 100 ms è arrivato.
         val periodi = 5 * f / 440
         val mezzo = banco.db(x, v, v + periodi) - prima

@@ -70,12 +70,18 @@ object DialogoFileWindows : SceltaFile {
     }
 
     /** Lo zip di Spotify da importare: filtro *.zip, nella cartella Download dove il browser lo scarica. */
-    fun zipDiSpotify(): File? = mostra("Scegli il file zip di Spotify", FileDialog.LOAD, "*.zip", cartellaUtente("Downloads"), ".zip")
+    fun zipDiSpotify(): File? = mostra("Scegli il file zip di Spotify", FileDialog.LOAD, "*.zip", cartellaUtente("Downloads"), listOf(".zip"))
 
-    private fun mostra(titolo: String, modo: Int, nome: String, cartella: File?, estensione: String = ".json"): File? {
+    /** L'immagine di una playlist (11/12): i formati che Java sa leggere, nella cartella Immagini. */
+    fun immagine(): File? = mostra("Scegli l'immagine della playlist", FileDialog.LOAD, ESTENSIONI_IMMAGINI.joinToString(";") { "*$it" },
+        cartellaUtente("Pictures"), ESTENSIONI_IMMAGINI)
+
+    private val ESTENSIONI_IMMAGINI = listOf(".jpg", ".jpeg", ".png", ".bmp", ".gif")
+
+    private fun mostra(titolo: String, modo: Int, nome: String, cartella: File?, estensioni: List<String> = listOf(".json")): File? {
         val padre = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? Frame
         val dialogo = FileDialog(padre, titolo, modo).apply {
-            filenameFilter = FilenameFilter { _, n -> n.endsWith(estensione, ignoreCase = true) }
+            filenameFilter = FilenameFilter { _, n -> estensioni.any { n.endsWith(it, ignoreCase = true) } }
             cartella?.let { directory = it.absolutePath }
             file = nome
         }

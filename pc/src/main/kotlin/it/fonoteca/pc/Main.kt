@@ -45,6 +45,7 @@ import it.fonoteca.pc.ui.AzioniVassoio
 import it.fonoteca.pc.ui.ContatoreFotogrammi
 import it.fonoteca.pc.ui.CopiaFinestra
 import it.fonoteca.pc.ui.FinestraPc
+import it.fonoteca.pc.ui.BarraTitoloDelTema
 import it.fonoteca.pc.ui.GuscioPc
 import it.fonoteca.pc.ui.IconaBrotify
 import it.fonoteca.pc.ui.RadicePc
@@ -218,6 +219,8 @@ fun main(argomenti: Array<String>) {
                 SideEffect { azioni.ferma = ferma }
                 Box(Modifier.fillMaxSize().then(fotogrammi.modificatore)) {
                     RadicePc(servizi, avvisi, copia, suono.finestra, ferma, finestraPc, vassoio, tasti, aggiornatore, regia) {
+                        // La barra del titolo di Windows nei colori del tema, non più bianca (11/12).
+                        BarraTitoloDelTema(window)
                         GuscioPc(guscio, avvisi, allarga = azioni::allarga, finestra = finestraPc)
                     }
                 }

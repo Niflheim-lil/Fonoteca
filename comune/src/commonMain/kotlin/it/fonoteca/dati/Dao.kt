@@ -323,6 +323,12 @@ interface PlaylistVisteDao {
         return nuove.size
     }
     @Query("SELECT chiaveBrano FROM voci_playlist WHERE playlistId = :id") suspend fun presenti(id: Long): List<String>
+
+    /** Le playlist che contengono il brano [chiave] (il + della barra del PC, 11/12). */
+    @Query("SELECT DISTINCT playlistId FROM voci_playlist WHERE chiaveBrano = :chiave") fun conBrano(chiave: String): Flow<List<Long>>
+
+    /** I brani della playlist [id] nel loro ordine. */
+    @Query("SELECT chiaveBrano FROM voci_playlist WHERE playlistId = :id ORDER BY posizione") suspend fun inOrdine(id: Long): List<String>
 }
 
 @Dao

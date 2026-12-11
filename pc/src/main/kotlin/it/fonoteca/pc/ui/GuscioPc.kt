@@ -81,6 +81,7 @@ import it.fonoteca.ui.MisureElenco
 import it.fonoteca.ui.Scheda
 import it.fonoteca.ui.StatoVuoto
 import it.fonoteca.ui.home.SchermataHomePc
+import it.fonoteca.ui.libreria.CopertinaPreferiti
 import it.fonoteca.ui.libreria.LocalAzioniBrano
 import it.fonoteca.ui.libreria.OspiteAzioniBrano
 import it.fonoteca.ui.libreria.SchermataLibreria
@@ -447,8 +448,8 @@ fun GuscioPc(
                             horizontalArrangement = Arrangement.spacedBy(if (isole) spazio else 0.dp),
                         ) {
                             when (d.layout) {
-                                LayoutFinestra.ICONE -> BarraIcone(nav.scheda, inVista, stato::scegliScheda, apriLinguetta)
-                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, inVista, stato::scegliScheda, apriLinguetta) {
+                                LayoutFinestra.ICONE -> BarraIcone(nav.scheda, stato::scegliScheda)
+                                LayoutFinestra.BARRA, LayoutFinestra.LARGO -> BarraLaterale(nav.scheda, stato::scegliScheda) {
                                     nav.navigazione.apri(it)
                                     pannello.usato(Parte.CONTENUTO)
                                 }
@@ -640,9 +641,12 @@ private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sched
     }
 }
 
-/** Icone a sinistra (da 640 a 1159 dp): le tre schede con l'etichetta sotto, Coda e Testo in fondo. */
+/**
+ * Icone a sinistra (da 640 a 1159 dp): le tre schede con l'etichetta sotto. Coda e Testo stanno solo nella barra del
+ * lettore (11/12, Claudio: tolti i doppioni in fondo a questa colonna e alla barra laterale).
+ */
 @Composable
-private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit) {
+private fun BarraIcone(attiva: Scheda, scegli: (Scheda) -> Unit) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxHeight().isola()) {
         Column(Modifier.width(MisureFinestra.BARRA_ICONE).fillMaxHeight().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -661,8 +665,6 @@ private fun BarraIcone(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda)
                     Text(etichetta(s), maxLines = 1, overflow = TextOverflow.Clip, style = tema.stileEtichetta(10.sp, colore))
                 }
             }
-            Spacer(Modifier.weight(1f))
-            TastiPannello(inVista, apri)
         }
     }
 }
@@ -722,10 +724,10 @@ private fun LuceAmbiente(colore: Color?) {
 
 /**
  * Barra laterale (da 1160 dp, 240 dp): le schede con le scritte, poi le playlist della Libreria dal database, che
- * scorrono (un clic apre la playlist sopra la scheda), Coda e Testo in fondo.
+ * scorrono (un clic apre la playlist sopra la scheda), in fondo lo stato dell'allineamento col telefono.
  */
 @Composable
-private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, apriPagina: (Destinazione) -> Unit) {
+private fun BarraLaterale(attiva: Scheda, scegli: (Scheda) -> Unit, apriPagina: (Destinazione) -> Unit) {
     val tema = LocalTema.current
     val playlist by LocalServizi.current.db.playlistViste().tutte().collectAsState(initial = emptyList())
     Row(Modifier.fillMaxHeight().isola()) {
@@ -752,6 +754,18 @@ private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sche
             Divisore(verticale = false)
             Text("Playlist", style = tema.stileEtichetta(11.sp), modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                // I Preferiti in cima, come una playlist in cui si entra (11/12).
+                item(key = "preferiti") {
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clickable(onClickLabel = "Apri Preferiti") { apriPagina(Destinazione.Preferiti) }.pointerHoverIcon(PointerIcon.Hand)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CopertinaPreferiti(32.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Preferiti", style = tema.stileTesto(14.sp, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (playlist.isEmpty()) item {
                     Text("Nessuna playlist", style = tema.stileTesto(13.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
@@ -768,8 +782,6 @@ private fun BarraLaterale(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sche
                 }
             }
             RigaAllineamentoPc()
-            Divisore(verticale = false)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { TastiPannello(inVista, apri) }
         }
     }
 }

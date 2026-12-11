@@ -574,7 +574,7 @@ class FinestraTest {
         scena(guscio).use { s ->
             s.assesta()
             assertFalse("Coda vuota" in s.testi())
-            // Il tasto Testo delle icone apre il pannello accanto al contenuto, sulla sua linguetta.
+            // Il tasto Testo della barra del lettore (anche senza brano) apre il pannello accanto al contenuto, sulla sua linguetta.
             s.clicSu("Testo")
             s.assesta()
             assertTrue(s.testi().containsAll(listOf("Nessun testo", "Ascoltati di recente")))

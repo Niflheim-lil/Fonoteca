@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.fonoteca.LocalServizi
@@ -64,12 +65,14 @@ internal fun CopertinaDellaPagina(url: String?) {
     }
 }
 
+/** L'intestazione di album, artista e playlist; [disegno] prende il posto della copertina (il cuore dei Preferiti). */
 @Composable
-private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
+internal fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?,
+                          disegno: (@Composable (Dp) -> Unit)? = null) {
     val tema = LocalTema.current
-    if (LocalMisureElenco.current.intestazioneGrande) { IntestazioneGrande(copertina, rotonda, tipo, titolo, dettagli, alPlay); return }
+    if (LocalMisureElenco.current.intestazioneGrande) { IntestazioneGrande(copertina, rotonda, tipo, titolo, dettagli, alPlay, disegno); return }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (rotonda) CopertinaArtista(copertina, 120.dp) else Copertina(copertina, 120.dp)
+        if (disegno != null) disegno(120.dp) else if (rotonda) CopertinaArtista(copertina, 120.dp) else Copertina(copertina, 120.dp)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(tipo.uppercase(), style = tema.stileEtichetta(10.sp, tema.colori.testoTenue))
@@ -85,10 +88,11 @@ private fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, tit
  * 208 dp (tonda per l'artista), etichetta nell'accento, titolo grande e dati sotto, il play più grande a destra.
  */
 @Composable
-private fun IntestazioneGrande(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?) {
+private fun IntestazioneGrande(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?,
+                               disegno: (@Composable (Dp) -> Unit)?) {
     val tema = LocalTema.current
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
-        if (rotonda) CopertinaArtista(copertina, 208.dp) else Copertina(copertina, 208.dp)
+        if (disegno != null) disegno(208.dp) else if (rotonda) CopertinaArtista(copertina, 208.dp) else Copertina(copertina, 208.dp)
         Spacer(Modifier.width(28.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
             Text(tipo.uppercase(), style = tema.stileEtichetta(12.sp, tema.colori.accento))

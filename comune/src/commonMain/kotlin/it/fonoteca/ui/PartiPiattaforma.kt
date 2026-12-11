@@ -20,8 +20,8 @@ class PartiPiattaforma(
     val sezioneSchermoSpento: (@Composable () -> Unit)?,
     /**
      * La scelta di un'immagine dalla galleria (compito 62): dà la funzione che apre il selettore; l'immagine arriva ad
-     * alRisultato già quadrata e ridotta, come JPEG. null dove il selettore non c'è (il PC): "Cambia immagine" non
-     * compare.
+     * alRisultato già quadrata e ridotta, come JPEG. Sul PC la finestra "Apri" di Windows (11/12). null dove il
+     * selettore non c'è (prove e foto): "Cambia immagine" non compare.
      */
     val sceltaImmagine: (@Composable (alRisultato: (ByteArray) -> Unit) -> () -> Unit)?,
     /** Una sezione delle Impostazioni prima delle Informazioni: sul PC la finestra (puntina, area di notifica, motore grafico). */
