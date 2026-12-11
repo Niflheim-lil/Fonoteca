@@ -285,6 +285,12 @@ interface PreferitiDao {
     @Query("SELECT EXISTS(SELECT 1 FROM preferiti_album WHERE albumId = :id)") fun albumPreferito(id: String): Flow<Boolean>
     @Query("SELECT a.* FROM preferiti_album p JOIN album a ON a.id = p.albumId ORDER BY p.quando DESC")
     fun albumPreferiti(): Flow<List<AlbumEntita>>
+
+    /** v6: artisti seguiti (Segui nella pagina dell'artista, filtro Artisti della Libreria). */
+    @Upsert suspend fun segui(a: ArtistaSeguito)
+    @Query("DELETE FROM artisti_seguiti WHERE id = :id") suspend fun smettiDiSeguire(id: String)
+    @Query("SELECT EXISTS(SELECT 1 FROM artisti_seguiti WHERE id = :id)") fun artistaSeguito(id: String): Flow<Boolean>
+    @Query("SELECT * FROM artisti_seguiti ORDER BY quando DESC") fun artistiSeguiti(): Flow<List<ArtistaSeguito>>
 }
 
 /** Una playlist con il numero di brani e la copertina del primo, per gli elenchi della Libreria. */

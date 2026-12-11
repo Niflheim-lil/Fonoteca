@@ -49,6 +49,8 @@ data class CopiaLibreria(
      * ripristinata su un altro telefono non si finge il primo.
      */
     val allineamento: List<SegnoInCopia> = emptyList(),
+    /** Gli artisti seguiti (v6): le copie di prima non li hanno. */
+    val artistiSeguiti: List<ArtistaSeguito> = emptyList(),
 ) {
     companion object {
         const val FORMATO = "fonoteca-copia"
@@ -96,9 +98,10 @@ interface CopiaDao {
     @Query("SELECT * FROM preferiti_album") suspend fun preferitiAlbum(): List<PreferitoAlbum>
     @Query("SELECT * FROM ascolti ORDER BY inizio") suspend fun ascolti(): List<Ascolto>
     @Query("SELECT * FROM abbinamenti_spotify") suspend fun abbinamenti(): List<AbbinamentoSpotify>
+    @Query("SELECT * FROM artisti_seguiti ORDER BY quando") suspend fun artistiSeguiti(): List<ArtistaSeguito>
 
     /** Quanto c'è di "personale": catalogo, playlist, preferiti. Gli ascolti e i brani conosciuti non contano. */
-    @Query("SELECT (SELECT COUNT(*) FROM catalogo) + (SELECT COUNT(*) FROM playlist) + (SELECT COUNT(*) FROM preferiti_brani) + (SELECT COUNT(*) FROM preferiti_album)")
+    @Query("SELECT (SELECT COUNT(*) FROM catalogo) + (SELECT COUNT(*) FROM playlist) + (SELECT COUNT(*) FROM preferiti_brani) + (SELECT COUNT(*) FROM preferiti_album) + (SELECT COUNT(*) FROM artisti_seguiti)")
     suspend fun contenutiPersonali(): Int
 
     @Query("SELECT fnt FROM catalogo") suspend fun numeriCatalogo(): List<Int>
@@ -109,6 +112,7 @@ interface CopiaDao {
     @Query("DELETE FROM ascolti") suspend fun svuotaAscolti()
     @Query("DELETE FROM preferiti_brani") suspend fun svuotaPreferitiBrani()
     @Query("DELETE FROM preferiti_album") suspend fun svuotaPreferitiAlbum()
+    @Query("DELETE FROM artisti_seguiti") suspend fun svuotaArtistiSeguiti()
     /** Le voci se ne vanno con la playlist (cascata): come "Elimina playlist", lascia solo il segno della playlist. */
     @Query("DELETE FROM playlist") suspend fun svuotaPlaylist()
     /** Le voci delle playlist con questi codici, tolte una per una con la playlist ancora presente: lasciano il loro segno di cancellazione. */
@@ -124,6 +128,7 @@ interface CopiaDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun mettiPreferitiAlbum(p: List<PreferitoAlbum>)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun mettiAscolti(a: List<Ascolto>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun mettiAbbinamenti(a: List<AbbinamentoSpotify>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun mettiArtistiSeguiti(a: List<ArtistaSeguito>)
 }
 
 object Copia {
@@ -150,7 +155,7 @@ object Copia {
             playlist = playlist.map { if (ImmaginiPlaylist.sceltaAMano(it.copertina)) it.copy(copertina = null) else it },
             vociPlaylist = d.vociPlaylist(),
             preferitiBrani = d.preferitiBrani(), preferitiAlbum = d.preferitiAlbum(), ascolti = d.ascolti(), abbinamenti = d.abbinamenti(),
-            immaginiPlaylist = immagini, allineamento = segni,
+            immaginiPlaylist = immagini, allineamento = segni, artistiSeguiti = d.artistiSeguiti(),
         ))
     }
 
@@ -227,7 +232,7 @@ object Copia {
                 c.playlist.map { it.uid ?: if (it.idEsterno != null) "ext:${it.idEsterno}" else "p:${it.creataIl}:${it.id}" }
                     .chunked(500).forEach { db.copia().togliVociDiPlaylist(it) }
                 db.copia().apply {
-                    svuotaAbbinamenti(); svuotaAscolti(); svuotaPreferitiBrani(); svuotaPreferitiAlbum(); svuotaPlaylist()
+                    svuotaAbbinamenti(); svuotaAscolti(); svuotaPreferitiBrani(); svuotaPreferitiAlbum(); svuotaArtistiSeguiti(); svuotaPlaylist()
                 }
                 val fatto = db.scrivi(c, cartellaDati, scritte, soloCatalogoMancante = true)
                 val dopo = db.leggiStatoAllineato()
@@ -292,6 +297,7 @@ object Copia {
         d.mettiPreferitiAlbum(c.preferitiAlbum)
         d.mettiAscolti(c.ascolti.map { it.copy(id = 0) })
         d.mettiAbbinamenti(c.abbinamenti)
+        d.mettiArtistiSeguiti(c.artistiSeguiti)
         val attive = catalogo.filter { it.rimossoIl == null }
         return EsitoRipristino.Fatto(c.brani.size, c.playlist.size, c.preferitiBrani.size, attive.size, attive.sumOf { it.byte } / 1_000_000)
     }

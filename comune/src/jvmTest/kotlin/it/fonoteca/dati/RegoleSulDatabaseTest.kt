@@ -65,6 +65,7 @@ class RegoleSulDatabaseTest {
         db.sql("UPDATE ascolti SET secondi = 61")
         db.abbinamenti().salvaTutti(listOf(abbinamento("CERTO")))
         db.sql("INSERT INTO allinea_impostazioni VALUES ('aspetto', 'scuro')")
+        db.preferiti().segui(ArtistaSeguito("UCsalmo", "Salmo", null, 1))
 
         // Ogni riga scritta dal database ha un tipo che le regole conoscono, e ci sono tutti i tipi.
         val righe = db.allineamento().tutti()
@@ -98,6 +99,7 @@ class RegoleSulDatabaseTest {
         assertEquals(mapOf(chiaveAscolto("yt:id1", 500) to "61${SEPARATORE_ALLINEAMENTO}0"), v.ascolti)
         assertEquals(setOf("spotify:track:1"), v.abbinamenti.keys)
         assertEquals(GRUPPI_IMPOSTAZIONI.associateWith { if (it == "aspetto") "scuro" else "" }, v.impostazioni)
+        assertEquals(mapOf("UCsalmo" to ArtistaSeguito("UCsalmo", "Salmo", null, 1).comeValore().testo), v.artisti)
     }
 
     /** L'ordine "da leggere dalle voci" (valore null) e quello fissato si leggono uguali. */

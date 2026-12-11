@@ -35,6 +35,9 @@ enum class TipoElemento(val codice: String) {
 
     /** Un gruppo di impostazioni. Chiave: uno di [GRUPPI_IMPOSTAZIONI]. Valore: [Valore.Testo] con i valori. */
     IMPOSTAZIONI("im"),
+
+    /** Un artista seguito (v6). Chiave: l'id dell'artista. Valore: [Valore.Testo] con la riga in JSON. */
+    ARTISTA_SEGUITO("ar"),
     ;
 
     companion object {

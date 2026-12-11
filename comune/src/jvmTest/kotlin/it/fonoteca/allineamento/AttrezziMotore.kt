@@ -144,6 +144,7 @@ suspend fun controllaTabelle(db: FonotecaDb) {
         c.playlist().associate { it.uid!! to (it.nome to voci[it.id].orEmpty()) })
     assertEquals("ascolti", v.ascolti.keys, c.ascolti().map { chiaveAscolto(it.chiaveBrano, it.inizio) }.toSet())
     assertEquals("abbinamenti", v.abbinamenti.keys, c.abbinamenti().map { it.chiaveSpotify }.toSet())
+    assertEquals("artisti", v.artisti.keys, c.artistiSeguiti().map { it.id }.toSet())
     // Un gruppo che nessuno ha cambiato ha il segno senza valore (testo vuoto nella vista) e nessuna riga.
     assertEquals("impostazioni", v.impostazioni.filterValues { it.isNotEmpty() }, db.allineamento().impostazioni().associate { it.gruppo to it.valore })
 }
