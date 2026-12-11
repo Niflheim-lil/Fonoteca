@@ -48,7 +48,11 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-enum class SezioneLibreria(val nome: String) { GENERALE("Generale"), ALBUM_SCARICATI("Album scaricati"), ALBUM_PREFERITI("Album preferiti"), PLAYLIST("Playlist") }
+enum class SezioneLibreria(val nome: String) {
+    GENERALE("Generale"), ALBUM_SCARICATI("Album scaricati"), ALBUM_PREFERITI("Album preferiti"), PLAYLIST("Playlist"),
+    /** Gli artisti seguiti con "Segui" nella loro pagina (11/12). */
+    ARTISTI("Artisti"),
+}
 enum class FiltroPlaylist(val nome: String) { TUTTE("Tutte"), MIE("Mie"), SEGUITE("Seguite") }
 enum class OrdineLibreria(val nome: String) { RECENTI("Recenti"), TITOLO("Titolo"), ARTISTA("Artista") }
 
@@ -86,10 +90,12 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
     val preferitiLetti by app.db.preferiti().brani().collectAsState(initial = null)
     val albumPreferitiLetti by app.db.preferiti().albumPreferiti().collectAsState(initial = null)
     val playlistLette by app.db.playlistViste().tutte().collectAsState(initial = null)
+    val artistiLetti by app.db.preferiti().artistiSeguiti().collectAsState(initial = null)
+    val artisti = artistiLetti.orEmpty()
     val preferiti = preferitiLetti.orEmpty()
     val albumPreferiti = albumPreferitiLetti.orEmpty()
     val playlist = playlistLette.orEmpty()
-    val pronte = ordineSalvato != null && preferitiLetti != null && albumPreferitiLetti != null && playlistLette != null
+    val pronte = ordineSalvato != null && preferitiLetti != null && albumPreferitiLetti != null && playlistLette != null && artistiLetti != null
     val archiviati by app.db.catalogo().archiviati().collectAsState(initial = emptyList())
     val albumScaricati = remember(archiviati) { albumDaArchivio(archiviati.filter { it.file != null }) }
     val inAttesa by app.db.catalogo().quantiInAttesa().collectAsState(initial = 0)
@@ -125,6 +131,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                         if (app.scaricamenti != null) Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · ${conNumero(inAttesa, "brano in arrivo", "brani in arrivo")}" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
                         Scorciatoia(Icone.cuore, "Album preferiti", "${albumPreferiti.size}") { sezione = SezioneLibreria.ALBUM_PREFERITI }
                         Scorciatoia(Icone.playlist, "Playlist", "${playlist.size}") { sezione = SezioneLibreria.PLAYLIST }
+                        Scorciatoia(Icone.fonoteca, "Artisti", "${artisti.size}") { sezione = SezioneLibreria.ARTISTI }
                         when {
                             account.collegato && !account.daRicollegare ->
                                 Scorciatoia(Icone.play, "YouTube Music", account.nome ?: "Collegato") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
@@ -175,6 +182,11 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
                 StatoVuoto("Nessun album preferito", testi.albumPreferitiVuoti)
             else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
+            SezioneLibreria.ARTISTI -> if (artisti.isEmpty())
+                StatoVuoto("Nessun artista seguito", "Apri la pagina di un artista e tocca «Segui»: lo ritrovi qui.")
+            else ElencoArtisti(artisti.filter { corrisponde(testo, it.nome) }.let { l ->
+                if (ordine == OrdineLibreria.RECENTI) l else l.sortedBy { it.nome.lowercase() }
+            }) { nav.apri(Destinazione.DiArtista(it.id, it.nome)) }
             SezioneLibreria.PLAYLIST -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Filtro come testo neutro con la scelta in grassetto; le azioni come pulsanti.
@@ -424,6 +436,25 @@ private fun ElencoAlbum(l: List<Album>, dettagli: (Album) -> String, apri: (Albu
                 Column(Modifier.weight(1f)) {
                     Text(a.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(dettagli(a), style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Gli artisti seguiti: foto tonda e nome, il tocco apre la pagina dell'artista. */
+@Composable
+private fun ElencoArtisti(l: List<it.fonoteca.dati.ArtistaSeguito>, apri: (it.fonoteca.dati.ArtistaSeguito) -> Unit) {
+    val tema = LocalTema.current
+    val colonne = LocalMisureElenco.current.colonne
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        elementiInColonne(l, colonne, { it.id }) { a ->
+            Row(Modifier.fillMaxWidth().height(72.dp).clickable(onClickLabel = "Apri ${a.nome}") { apri(a) }, verticalAlignment = Alignment.CenterVertically) {
+                it.fonoteca.ui.schermate.CopertinaArtista(a.copertina, 56.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.nome, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Artista", style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1)
                 }
             }
         }
