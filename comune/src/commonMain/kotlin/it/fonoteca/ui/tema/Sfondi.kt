@@ -246,8 +246,8 @@ private fun DrawScope.fascioOnda(asse: Float, t: Float, livello: Float, colore: 
 
 /**
  * Un velo dell'aurora: il bordo basso ondeggia (due onde che scorrono in versi opposti), la luce sale verso l'alto e
- * sfuma. [altezza] è la frazione dello schermo dove sta il bordo, [alto] quanto sale il velo (sul lato corto); con
- * [raggi] il velo ha anche le pieghe verticali, le righe di luce dell'aurora vera.
+ * sfuma. [altezza] è la frazione dello schermo dove sta il bordo, [alto] quanto sale il velo (sul lato corto); il velo
+ * è fatto di raggi verticali, le pieghe dell'aurora vera, [densita] raggi per ogni passo dell'onda.
  */
 private class VeloAurora(val colore: Color, val altezza: Float, val alto: Float, val ampiezza: Float,
                          val onda: Float, val velocita: Float, val fase: Float, val forza: Float, val densita: Float) {
