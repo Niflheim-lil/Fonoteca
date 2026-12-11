@@ -52,13 +52,18 @@ fun Testata(titolo: String, pagina: String, apriAspetto: (() -> Unit)?, modifier
 fun Testata(scheda: Scheda, apriAspetto: () -> Unit, modifier: Modifier = Modifier) =
     Testata(scheda.nome, scheda.pagina, apriAspetto, modifier)
 
-/** Stato vuoto comune: una riga di titolo e una di spiegazione, nello stile del tema. */
+/**
+ * Stato vuoto comune: una riga di titolo e una di spiegazione, nello stile del tema. Nel riquadro sopra l'[icona] di
+ * quello che manca (rifinitura dell'11/12: il riquadro vuoto sembrava un'immagine non caricata).
+ */
 @Composable
-fun StatoVuoto(titolo: String, spiegazione: String, modifier: Modifier = Modifier) {
+fun StatoVuoto(titolo: String, spiegazione: String, modifier: Modifier = Modifier, icona: ImageVector? = null) {
     val tema = LocalTema.current
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(tema.forme.pannello).border(1.dp, tema.colori.bordo, tema.forme.pannello)
-            .background(Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.18f) })))
+            .background(Brush.linearGradient(tema.materiale.map { it.copy(alpha = 0.18f) })), contentAlignment = Alignment.Center) {
+            if (icona != null) androidx.compose.material3.Icon(icona, null, Modifier.size(26.dp), tint = tema.colori.accento)
+        }
         Spacer(Modifier.height(16.dp))
         Text(titolo, style = tema.stileTesto(17.sp, FontWeight.SemiBold), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

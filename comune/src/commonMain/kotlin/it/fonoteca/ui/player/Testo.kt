@@ -75,9 +75,9 @@ fun SchermataTesto(chiudi: () -> Unit, indietroAttivo: Boolean = true) {
             style = tema.stileTesto(14.sp, FontWeight.Normal, tema.colori.testoTenue), modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         val t = testo?.getOrNull()
         when {
-            b == null -> StatoVuoto("Niente in ascolto", "Fai partire un brano per vederne il testo.")
+            b == null -> StatoVuoto("Niente in ascolto", "Fai partire un brano per vederne il testo.", icona = Icone.testo)
             testo == null -> Text("Cerco il testo…", style = tema.stileTesto(15.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(20.dp))
-            t == null -> StatoVuoto("Testo non trovato", "Per questo brano non c'è un testo nell'archivio di lrclib.")
+            t == null -> StatoVuoto("Testo non trovato", "Per questo brano non c'è un testo nell'archivio di lrclib.", icona = Icone.testo)
             t.sincronizzato -> TestoSincronizzato(t, s.posizioneMs) { r?.vaiA(it) }
             else -> Text(t.semplice.orEmpty(), style = tema.stileTesto(18.sp, FontWeight.Medium),
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp))

@@ -667,7 +667,7 @@ private fun RicercaVuota() {
     val letti by remember(app) { app.db.ascolti().recenti(RECENTI_IN_RICERCA) }.collectAsState(initial = null)
     val recenti = letti ?: return
     if (recenti.isEmpty()) {
-        StatoVuoto("Cerca la tua musica", "YouTube Music e SoundCloud, senza pubblicità. Puoi anche incollare un link.")
+        StatoVuoto("Cerca la tua musica", "YouTube Music e SoundCloud, senza pubblicità. Puoi anche incollare un link.", icona = Icone.cerca)
         return
     }
     val brani = remember(recenti) { recenti.map { it.brano() } }

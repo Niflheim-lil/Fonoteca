@@ -47,5 +47,8 @@ object Icone {
     val archivia = icona("archivia", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
     val aggiungi = icona("aggiungi", "M12 5v14", "M5 12h14")
     val fatto = icona("fatto", "M5 12l5 5 9-10")
+    /** Rifinitura dell'11/12: artisti e album avevano le icone della Home e della Libreria. */
+    val artista = icona("artista", "M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1")
+    val album = icona("album", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z")
     val modifica = icona("modifica", "M4 20v-4L15 5l4 4L8 20z", "M12 8l4 4")
 }

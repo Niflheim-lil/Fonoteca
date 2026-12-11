@@ -42,6 +42,8 @@ internal val ALTEZZA_BARRA_IN_ALTO: Dp = 56.dp
 
 /** Il campo della ricerca nella barra in alto non si allarga oltre, come in Spotify. */
 private val CAMPO_MASSIMO: Dp = 480.dp
+/** Lo spazio che il gruppo Home e ricerca lascia ai lati, per non coprire l'icona del programma. */
+private val MARGINE_GRUPPO: Dp = 44.dp
 
 /**
  * La barra in alto della finestra (fase 7, modello Spotify, richiesta di Claudio dell'11/12): l'icona del programma a
@@ -60,35 +62,32 @@ internal fun BarraInAlto(stato: StatoGuscioPc) {
     val vaiACerca = { if (nav.scheda != Scheda.CERCA || nav.destinazione != null || stato.inAscolto) stato.scegliScheda(Scheda.CERCA) }
     // Tornando alla Home il campo si svuota, come su Spotify (Claudio, 11/12): da qualunque strada ci si arrivi.
     SvuotaRicercaQuando(inHome)
-    Row(
-        Modifier.fillMaxWidth().height(ALTEZZA_BARRA_IN_ALTO).padding(horizontal = MisureFinestra.SPAZIO_ISOLE + 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(IconaBrotify, null, Modifier.size(28.dp))
-        Spacer(Modifier.weight(1f))
+    // Home e ricerca al centro della finestra (come Spotify), qualunque sia la larghezza; l'icona resta a sinistra e
+    // il gruppo non le passa sopra (margine [MARGINE_GRUPPO] per lato).
+    Box(Modifier.fillMaxWidth().height(ALTEZZA_BARRA_IN_ALTO).padding(horizontal = MisureFinestra.SPAZIO_ISOLE + 8.dp)) {
+        Image(IconaBrotify, null, Modifier.align(Alignment.CenterStart).size(28.dp))
         val bordo = tema.colori.bordo.copy(alpha = tema.colori.bordo.alpha * 0.8f)
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(tema.colori.pannello.copy(alpha = 0.7f)).border(1.dp, bordo, CircleShape)
-                .semantics { selected = inHome }
-                .clickable(role = Role.Tab, onClickLabel = "Home") { stato.scegliScheda(Scheda.HOME) }.pointerHoverIcon(PointerIcon.Hand),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icone.home, "Home", Modifier.size(22.dp), tint = if (inHome) tema.colori.testo else tema.colori.testoTenue) }
-        Spacer(Modifier.width(8.dp))
-        CampoRicerca(
-            stato.fuocoRicerca,
-            Modifier.weight(3f, fill = false).widthIn(max = CAMPO_MASSIMO).fillMaxWidth().height(44.dp)
-                .onFocusChanged { if (it.hasFocus) vaiACerca() }
-                .pointerInput(stato) {
-                    awaitPointerEventScope {
-                        while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) vaiACerca()
-                    }
-                },
-            testoGuida = "Che cosa vuoi ascoltare?",
-            dimensione = 15.sp,
-            allaScrittura = vaiACerca,
-        )
-        Spacer(Modifier.weight(1f))
-        // Lo stesso spazio dell'icona a sinistra: il gruppo Home e ricerca resta al centro della finestra.
-        Spacer(Modifier.width(28.dp))
+        Row(Modifier.align(Alignment.Center).padding(horizontal = MARGINE_GRUPPO), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(tema.colori.pannello.copy(alpha = 0.7f)).border(1.dp, bordo, CircleShape)
+                    .semantics { selected = inHome }
+                    .clickable(role = Role.Tab, onClickLabel = "Home") { stato.scegliScheda(Scheda.HOME) }.pointerHoverIcon(PointerIcon.Hand),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icone.home, "Home", Modifier.size(22.dp), tint = if (inHome) tema.colori.testo else tema.colori.testoTenue) }
+            Spacer(Modifier.width(8.dp))
+            CampoRicerca(
+                stato.fuocoRicerca,
+                Modifier.weight(1f, fill = false).widthIn(max = CAMPO_MASSIMO).fillMaxWidth().height(44.dp)
+                    .onFocusChanged { if (it.hasFocus) vaiACerca() }
+                    .pointerInput(stato) {
+                        awaitPointerEventScope {
+                            while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) vaiACerca()
+                        }
+                    },
+                testoGuida = "Che cosa vuoi ascoltare?",
+                dimensione = 15.sp,
+                allaScrittura = vaiACerca,
+            )
+        }
     }
 }

@@ -65,12 +65,15 @@ internal fun CopertinaDellaPagina(url: String?) {
     }
 }
 
-/** L'intestazione di album, artista e playlist; [disegno] prende il posto della copertina (il cuore dei Preferiti). */
+/**
+ * L'intestazione di album, artista e playlist; [disegno] prende il posto della copertina (il cuore dei Preferiti, la
+ * copertina modificabile delle playlist). [margine]: 0 dove l'elenco ha già il suo margine ai lati.
+ */
 @Composable
 internal fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?,
-                          disegno: (@Composable (Dp) -> Unit)? = null) {
+                          disegno: (@Composable (Dp) -> Unit)? = null, margine: Dp = 16.dp) {
     val tema = LocalTema.current
-    if (LocalMisureElenco.current.intestazioneGrande) { IntestazioneGrande(copertina, rotonda, tipo, titolo, dettagli, alPlay, disegno); return }
+    if (LocalMisureElenco.current.intestazioneGrande) { IntestazioneGrande(copertina, rotonda, tipo, titolo, dettagli, alPlay, disegno, margine); return }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (disegno != null) disegno(120.dp) else if (rotonda) CopertinaArtista(copertina, 120.dp) else Copertina(copertina, 120.dp)
         Spacer(Modifier.width(16.dp))
@@ -89,9 +92,9 @@ internal fun Intestazione(copertina: String?, rotonda: Boolean, tipo: String, ti
  */
 @Composable
 private fun IntestazioneGrande(copertina: String?, rotonda: Boolean, tipo: String, titolo: String, dettagli: String?, alPlay: (() -> Unit)?,
-                               disegno: (@Composable (Dp) -> Unit)?) {
+                               disegno: (@Composable (Dp) -> Unit)?, margine: Dp) {
     val tema = LocalTema.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(start = margine, end = margine, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
         if (disegno != null) disegno(208.dp) else if (rotonda) CopertinaArtista(copertina, 208.dp) else Copertina(copertina, 208.dp)
         Spacer(Modifier.width(28.dp))
         Column(Modifier.weight(1f).padding(bottom = 6.dp)) {
@@ -124,7 +127,7 @@ internal fun PaginaAlbumVista(p: PaginaAlbum) {
         }
         p.album.idArtista?.let { id -> item {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Pulsante("Altro di ${p.album.artista ?: "questo artista"}", icona = Icone.fonoteca) { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }
+                Pulsante("Altro di ${p.album.artista ?: "questo artista"}", icona = Icone.artista) { nav.apri(Destinazione.DiArtista(id, p.album.artista)) }
             }
         } }
     }
@@ -192,6 +195,12 @@ private fun AzioniArtista(p: PaginaArtista) {
         Pulsante(if (seguito) "Segui già" else "Segui", icona = if (seguito) Icone.fatto else Icone.aggiungi) {
             app.libreria.cambiaArtistaSeguito(p.artista.id, p.artista.nome, p.artista.copertina, !seguito)
             avvisi.avvisa(if (seguito) "Non segui più ${p.artista.nome}" else "Segui ${p.artista.nome}: è nella Libreria")
+        }
+        // Come la riga dell'album (rifinitura dell'11/12): il Segui non resta da solo.
+        if (p.braniTop.isNotEmpty()) {
+            val r = LocalRiproduzione.current
+            Pulsante("Casuale", icona = Icone.casuale) { r?.suona(p.braniTop.shuffled(), 0) }
+            Pulsante("In coda", icona = Icone.coda) { r?.aggiungiInCoda(p.braniTop) }
         }
     }
 }
@@ -275,7 +284,7 @@ internal fun PaginaPlaylistVista(titolo: String?, brani: List<Brano>, copertina:
     val azioni = it.fonoteca.ui.libreria.LocalAzioniBrano.current
     val tabella = LocalMisureElenco.current.tabella
     val conAlbum = LocalMisureElenco.current.colonnaAlbum
-    if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica."); return }
+    if (brani.isEmpty()) { StatoVuoto("Playlist vuota", "Questa playlist non ha brani o non è pubblica.", icona = Icone.playlist); return }
     CopertinaDellaPagina(copertina ?: brani.first().copertina)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { Intestazione(copertina ?: brani.first().copertina, false, "Playlist", titolo ?: "Playlist", conNumero(brani.size, "brano", "brani"), alPlay = { r?.suona(brani, 0) }) }

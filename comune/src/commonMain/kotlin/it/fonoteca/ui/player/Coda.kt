@@ -146,7 +146,7 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boo
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Testata("Coda", "P400", apriAspetto = null, sinistra = { TastoIcona(Icone.indietro, "Chiudi la coda", alTocco = chiudi) })
         if (lista.isEmpty()) {
-            StatoVuoto("La coda è vuota", LocalTestiPiattaforma.current.codaVuota)
+            StatoVuoto("La coda è vuota", LocalTestiPiattaforma.current.codaVuota, icona = Icone.coda)
             return@Column
         }
         if (aCapo) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

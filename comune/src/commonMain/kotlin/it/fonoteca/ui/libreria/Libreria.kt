@@ -131,7 +131,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                         if (app.scaricamenti != null) Scorciatoia(Icone.scarica, "Scaricati", if (inAttesa > 0) "${albumScaricati.size} album · ${conNumero(inAttesa, "brano in arrivo", "brani in arrivo")}" else "${albumScaricati.size} album") { sezione = SezioneLibreria.ALBUM_SCARICATI }
                         Scorciatoia(Icone.cuore, "Album preferiti", "${albumPreferiti.size}") { sezione = SezioneLibreria.ALBUM_PREFERITI }
                         Scorciatoia(Icone.playlist, "Playlist", "${playlist.size}") { sezione = SezioneLibreria.PLAYLIST }
-                        Scorciatoia(Icone.fonoteca, "Artisti", "${artisti.size}") { sezione = SezioneLibreria.ARTISTI }
+                        Scorciatoia(Icone.artista, "Artisti", "${artisti.size}") { sezione = SezioneLibreria.ARTISTI }
                         when {
                             account.collegato && !account.daRicollegare ->
                                 Scorciatoia(Icone.play, "YouTube Music", account.nome ?: "Collegato") { nav.apri(Destinazione.DiPlaylist("VLLM", "Brani che ti piacciono")) }
@@ -175,15 +175,15 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                 }
             }
             SezioneLibreria.ALBUM_SCARICATI -> if (albumScaricati.isEmpty())
-                StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero ${Marchio.SIGLA} si ascolta anche senza rete.")
+                StatoVuoto("Nessun album scaricato", "Apri un album e tocca «Scarica l'album»: con il suo numero ${Marchio.SIGLA} si ascolta anche senza rete.", icona = Icone.scarica)
             else ElencoAlbum(ordinaAlbum(albumScaricati.map { it.first }), { a -> conNumero(albumScaricati.first { it.first.id == a.id }.second, "brano offline", "brani offline") }) {
                 nav.apri(Destinazione.DiAlbumScaricato(it.titolo, it.artista))
             }
             SezioneLibreria.ALBUM_PREFERITI -> if (albumPreferiti.isEmpty())
-                StatoVuoto("Nessun album preferito", testi.albumPreferitiVuoti)
+                StatoVuoto("Nessun album preferito", testi.albumPreferitiVuoti, icona = Icone.cuore)
             else ElencoAlbum(ordinaAlbum(albumPreferiti.map { it.album() }), { listOfNotNull(it.artista, it.anno).joinToString(" · ") }) { nav.apri(Destinazione.DiAlbum(it.id, it)) }
             SezioneLibreria.ARTISTI -> if (artisti.isEmpty())
-                StatoVuoto("Nessun artista seguito", "Apri la pagina di un artista e tocca «Segui»: lo ritrovi qui.")
+                StatoVuoto("Nessun artista seguito", "Apri la pagina di un artista e tocca «Segui»: lo ritrovi qui.", icona = Icone.artista)
             else ElencoArtisti(artisti.filter { corrisponde(testo, it.nome) }.let { l ->
                 if (ordine == OrdineLibreria.RECENTI) l else l.sortedBy { it.nome.lowercase() }
             }) { nav.apri(Destinazione.DiArtista(it.id, it.nome)) }
@@ -203,7 +203,7 @@ fun SchermataLibreria(apriAspetto: () -> Unit, collegaSoundCloud: (() -> Unit)? 
                 val account by app.account.stato.collectAsState()
                 val conAccount = account.collegato && filtro != FiltroPlaylist.MIE
                 if (conAccount) PlaylistAccount(visibili.isEmpty())
-                if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", testi.playlistVuote)
+                if (visibili.isEmpty() && !conAccount) StatoVuoto("Nessuna playlist", testi.playlistVuote, icona = Icone.playlist)
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp)) {
                     elementiInColonne(visibili, misure.colonne, { it.id }) { p ->
                         Row(Modifier.fillMaxWidth().height(68.dp).clickable { nav.apri(Destinazione.DiPlaylistLocale(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
@@ -520,15 +520,25 @@ fun PaginaPlaylistLocale(id: Long) {
         val conAlbum = LocalMisureElenco.current.colonnaAlbum
         LazyColumn(modifier, state = statoLista, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
             item(key = "intestazione") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                    val copertina = p.copertina ?: brani.firstOrNull()?.copertina
+                val copertina = p.copertina ?: brani.firstOrNull()?.copertina
+                // La copertina con la matita (playlist proprie, dove si può scegliere l'immagine), a qualunque misura.
+                val disegnoCopertina: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { lato ->
                     if (apriGalleria != null && !p.seguita) Box(Modifier.clickable(role = Role.Button, onClickLabel = "Cambia immagine") { finestraImmagine = true }) {
-                        Copertina(copertina, 104.dp)
-                        Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        Copertina(copertina, lato)
+                        val grande = lato > 150.dp
+                        Box(Modifier.align(Alignment.BottomEnd).padding(if (grande) 10.dp else 6.dp).size(if (grande) 34.dp else 26.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
                             .background(tema.colori.fondo2.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
-                            Icon(Icone.modifica, "Cambia immagine", Modifier.size(14.dp), tint = tema.colori.testo)
+                            Icon(Icone.modifica, "Cambia immagine", Modifier.size(if (grande) 17.dp else 14.dp), tint = tema.colori.testo)
                         }
-                    } else Copertina(copertina, 104.dp)
+                    } else Copertina(copertina, lato)
+                }
+                // Sul PC largo la stessa intestazione grande di album e artisti (rifinitura dell'11/12).
+                if (LocalMisureElenco.current.intestazioneGrande) it.fonoteca.ui.pagine.Intestazione(copertina, false,
+                    if (p.seguita) "Playlist seguita" else "La tua playlist", p.nome, conNumero(brani.size, "brano", "brani"),
+                    alPlay = if (brani.isEmpty()) null else { { r?.suona(brani, 0) } }, disegno = disegnoCopertina, margine = 0.dp)
+                else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                    disegnoCopertina(104.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (p.seguita) "PLAYLIST SEGUITA" else "LA TUA PLAYLIST", style = tema.stileEtichetta(10.sp, tema.colori.accento))

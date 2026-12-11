@@ -82,7 +82,7 @@ internal fun CodaVuotaPc() {
     val playlist by app.db.playlistViste().tutte().collectAsState(initial = emptyList())
     val proposte = remember(home, recenti, playlist) { proposteCoda(home, recenti.map { it.brano() }, playlist) }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { StatoVuoto(Linguetta.CODA.titoloVuoto, Linguetta.CODA.spiegazioneVuota) }
+        item { StatoVuoto(Linguetta.CODA.titoloVuoto, Linguetta.CODA.spiegazioneVuota, icona = Linguetta.CODA.icona) }
         if (proposte.isNotEmpty()) item {
             Text("DA ASCOLTARE ADESSO", style = tema.stileEtichetta(10.sp, tema.colori.accento), modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
         }

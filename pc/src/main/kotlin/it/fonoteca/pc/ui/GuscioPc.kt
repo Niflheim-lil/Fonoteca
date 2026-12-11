@@ -625,6 +625,9 @@ private fun TastiPannello(inVista: Set<Linguetta>, apri: (Linguetta) -> Unit) {
 @Composable
 private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Scheda) -> Unit, apri: (Linguetta) -> Unit, finestra: ComandiFinestra?) {
     val tema = LocalTema.current
+    // Sotto 440 dp le scritte non ci stanno più ("LIBRER", rifinitura dell'11/12): restano le icone, col nome per chi
+    // usa un lettore dello schermo.
+    BoxWithConstraints(Modifier.fillMaxWidth()) { val soloIcone = maxWidth < SCHEDE_SOLO_ICONE
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Scheda.entries.forEach { s ->
@@ -636,9 +639,12 @@ private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sched
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(s.icona, null, Modifier.size(18.dp), tint = colore)
-                        Spacer(Modifier.width(8.dp))
-                        Text(etichetta(s), maxLines = 1, style = tema.stileEtichetta(11.sp, colore))
+                        if (soloIcone) Icon(s.icona, s.nome, Modifier.size(20.dp), tint = colore)
+                        else {
+                            Icon(s.icona, null, Modifier.size(18.dp), tint = colore)
+                            Spacer(Modifier.width(8.dp))
+                            Text(etichetta(s), maxLines = 1, style = tema.stileEtichetta(11.sp, colore))
+                        }
                     }
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.width(36.dp).height(2.dp).background(if (scelta) tema.colori.accento else Color.Transparent))
@@ -653,7 +659,11 @@ private fun SchedeInAlto(attiva: Scheda, inVista: Set<Linguetta>, scegli: (Sched
         }
         Divisore(verticale = false)
     }
+    }
 }
+
+/** Sotto questa larghezza le schede in alto mostrano solo le icone. */
+private val SCHEDE_SOLO_ICONE = 440.dp
 
 /**
  * Le isole della finestra (da 640 dp): navigazione, contenuto e pannello sono superfici staccate, nella forma dei
@@ -730,7 +740,7 @@ private fun PannelloLinguette(
         custode.SaveableStateProvider("pannello ${l.name}") {
             CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
                 if (!conBrano && l == Linguetta.CODA) CodaVuotaPc()
-                else if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota)
+                else if (!conBrano) StatoVuoto(l.titoloVuoto, l.spiegazioneVuota, icona = l.icona)
                 else when (l) {
                     Linguetta.CODA -> {
                         val azioni = LocalAzioniBrano.current
@@ -762,7 +772,7 @@ private fun ColonnaTesto(stato: StatoGuscioPc, custode: SaveableStateHolder, con
         Divisore(verticale = false)
         custode.SaveableStateProvider("pannello ${Linguetta.TESTO.name}") {
             CompositionLocalProvider(LocalMisureElenco provides misure) { Box(Modifier.fillMaxSize()) {
-                if (!conBrano) StatoVuoto(Linguetta.TESTO.titoloVuoto, Linguetta.TESTO.spiegazioneVuota)
+                if (!conBrano) StatoVuoto(Linguetta.TESTO.titoloVuoto, Linguetta.TESTO.spiegazioneVuota, icona = Linguetta.TESTO.icona)
                 else SchermataTesto(chiudi = { pannello.scegli(Linguetta.IN_ASCOLTO) }, indietroAttivo = false)
             } }
         }

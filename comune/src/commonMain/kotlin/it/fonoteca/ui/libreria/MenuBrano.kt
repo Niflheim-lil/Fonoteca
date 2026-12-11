@@ -63,6 +63,9 @@ fun OspiteAzioniBrano(alCambioLivello: (Boolean) -> Unit = {}, contenuto: @Compo
     }
 }
 
+/** La larghezza del menu ⋯ sul PC. */
+private val LARGHEZZA_MENU_PC = 420.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
@@ -76,8 +79,11 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
     val archiviato = voceArchivio?.takeIf { it.rimossoIl == null }
     val spiegaModo = LocalTestiPiattaforma.current.modoRadio
     // Sul telefono il modificatore di sempre (nessun gesto della scrivania); sul PC quello del guscio.
-    ModalBottomSheet(onDismissRequest = chiudi, modifier = LocalGestiScrivania.current?.foglio ?: Modifier,
+    // Sul PC più stretto (rifinitura dell'11/12): largo 640 come sul telefono sembrava un pannello, non un menu.
+    val scrivania = LocalGestiScrivania.current
+    ModalBottomSheet(onDismissRequest = chiudi, modifier = scrivania?.foglio ?: Modifier,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = if (scrivania != null) LARGHEZZA_MENU_PC else androidx.compose.material3.BottomSheetDefaults.SheetMaxWidth,
         containerColor = tema.colori.fondo2, shape = tema.forme.pannello, dragHandle = null) {
         // Scorre: con il telefono in orizzontale le voci non stanno tutte nell'altezza (S4).
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding()) {
@@ -120,8 +126,8 @@ private fun MenuBrano(b: Brano, chiudi: () -> Unit, aPlaylist: () -> Unit) {
                     s.togli(b.chiave()); avvisa("Tolto dall'archivio"); chiudi()
                 }
             }
-            b.albumId?.let { id -> VoceMenu(Icone.fonoteca, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }
-            b.idArtisti.firstOrNull()?.let { id -> VoceMenu(Icone.home, "Vai all'artista") { nav.apri(Destinazione.DiArtista(id, b.artisti.firstOrNull())); chiudi() } }
+            b.albumId?.let { id -> VoceMenu(Icone.album, "Vai all'album") { nav.apri(Destinazione.DiAlbum(id)); chiudi() } }
+            b.idArtisti.firstOrNull()?.let { id -> VoceMenu(Icone.artista, "Vai all'artista") { nav.apri(Destinazione.DiArtista(id, b.artisti.firstOrNull())); chiudi() } }
         }
     }
 }

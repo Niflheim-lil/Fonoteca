@@ -143,10 +143,13 @@ private fun PlayerAffiancato(s: StatoPlayer, chiudi: () -> Unit, apriCoda: () ->
 @Composable
 private fun IntestazionePlayer(chiudi: () -> Unit, azioniExtra: @Composable RowScope.() -> Unit) {
     val tema = LocalTema.current
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi)
-        Text("IN RIPRODUZIONE", style = tema.stileEtichetta(11.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Row { azioniExtra() }
+    // La scritta al centro della colonna, qualunque cosa ci sia ai lati (rifinitura dell'11/12: con la sola freccia a
+    // sinistra stava spostata a destra).
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Box(Modifier.align(Alignment.CenterStart)) { TastoIcona(Icone.giu, "Chiudi il player", alTocco = chiudi) }
+        Text("IN RIPRODUZIONE", style = tema.stileEtichetta(11.sp), textAlign = TextAlign.Center, maxLines = 1,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 56.dp))
+        Row(Modifier.align(Alignment.CenterEnd)) { azioniExtra() }
     }
 }
 
