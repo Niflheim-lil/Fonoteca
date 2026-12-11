@@ -54,18 +54,18 @@ class MisurePcTest {
     }
 
     @Test fun larghezzaDelContenutoTogliNavigazioneEPannello() {
-        // Colonna: tutta la finestra, senza isole. Dalle icone le isole: 8 dp a sinistra, la barra (72 o 240), 8 fra le
+        // Colonna: tutta la finestra, senza isole. Dalle icone le isole: 8 dp a sinistra, la barra (72, 300 o 340), 8 fra le
         // isole e 8 a destra.
         assertEquals(500.dp, larghezzaContenuto(500.dp, disposizione(500f, 800f), pannelloInVista = false))
         assertEquals(904.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = false))
         // Con il pannello accanto: meno 340 e gli 8 dp fra le isole.
         assertEquals(556.dp, larghezzaContenuto(1000.dp, disposizione(1000f, 800f), pannelloInVista = true))
-        assertEquals(668.dp, larghezzaContenuto(1280.dp, disposizione(1280f, 800f), pannelloInVista = true))
+        assertEquals(608.dp, larghezzaContenuto(1280.dp, disposizione(1280f, 800f), pannelloInVista = true))
         // Se il pannello è a tutta pagina (sotto 880 dp) non toglie spazio al contenuto.
         assertEquals(704.dp, larghezzaContenuto(800.dp, disposizione(800f, 800f), pannelloInVista = true))
         // Mai oltre le liste da 1400 dp.
         assertEquals(1400.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = false))
-        assertEquals(1308.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = true))
+        assertEquals(1208.dp, larghezzaContenuto(1920.dp, disposizione(1920f, 1080f), pannelloInVista = true))
     }
 
     @Test fun laTabellaArrivaConLaFinestraDa880AncheConIlPannelloAperto() {

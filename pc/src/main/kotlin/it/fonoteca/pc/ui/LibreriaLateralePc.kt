@@ -143,13 +143,14 @@ private fun NuovaPlaylist(aperta: Boolean, chiudi: () -> Unit, apriPagina: (Dest
  * dell'allineamento col telefono. Home e Cerca stanno nella barra in alto ([BarraInAlto]).
  */
 @Composable
-internal fun BarraLibreria(attiva: Boolean, apriLibreria: () -> Unit, apriPagina: (Destinazione) -> Unit) {
+internal fun BarraLibreria(attiva: Boolean, apriLibreria: () -> Unit, apriPagina: (Destinazione) -> Unit,
+                           larghezza: Dp = MisureFinestra.BARRA_LATERALE) {
     val tema = LocalTema.current
     var filtro by rememberSaveable { mutableStateOf<FiltroLibreriaPc?>(null) }
     var nuova by remember { mutableStateOf(false) }
     NuovaPlaylist(nuova, { nuova = false }, apriPagina)
     val voci = vociDalDatabase(filtro)
-    Column(Modifier.width(MisureFinestra.BARRA_LATERALE).fillMaxHeight().padding(top = 4.dp, bottom = 4.dp)) {
+    Column(Modifier.width(larghezza).fillMaxHeight().padding(top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val colore = if (attiva) tema.colori.testo else tema.colori.testoTenue
             Row(

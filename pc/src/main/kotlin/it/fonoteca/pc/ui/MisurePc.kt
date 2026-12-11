@@ -29,7 +29,7 @@ fun larghezzaContenuto(finestra: Dp, disposizione: Disposizione, pannelloInVista
     val spazio = if (isole) MisureFinestra.SPAZIO_ISOLE else 1.dp
     val navigazione = when (disposizione.layout) {
         LayoutFinestra.ICONE -> MisureFinestra.BARRA_ICONE + spazio * 2
-        LayoutFinestra.BARRA, LayoutFinestra.LARGO -> MisureFinestra.BARRA_LATERALE + spazio * 2
+        LayoutFinestra.BARRA, LayoutFinestra.LARGO -> MisureFinestra.barraLaterale(disposizione.layout) + spazio * 2
         LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> 0.dp
     }
     val bordoDestro = if (isole) MisureFinestra.SPAZIO_ISOLE else 0.dp

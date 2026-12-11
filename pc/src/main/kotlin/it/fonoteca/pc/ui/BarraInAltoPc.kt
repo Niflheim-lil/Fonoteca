@@ -1,5 +1,6 @@
 package it.fonoteca.pc.ui
 
+import it.fonoteca.ui.schermate.SvuotaRicercaQuando
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +58,8 @@ internal fun BarraInAlto(stato: StatoGuscioPc) {
     // Toccare il campo o scriverci porta alla scheda Cerca (svuotando la pila, come una scheda scelta); se è già lei in
     // vista non cambia niente.
     val vaiACerca = { if (nav.scheda != Scheda.CERCA || nav.destinazione != null || stato.inAscolto) stato.scegliScheda(Scheda.CERCA) }
+    // Tornando alla Home il campo si svuota, come su Spotify (Claudio, 11/12): da qualunque strada ci si arrivi.
+    SvuotaRicercaQuando(inHome)
     Row(
         Modifier.fillMaxWidth().height(ALTEZZA_BARRA_IN_ALTO).padding(horizontal = MisureFinestra.SPAZIO_ISOLE + 8.dp),
         verticalAlignment = Alignment.CenterVertically,

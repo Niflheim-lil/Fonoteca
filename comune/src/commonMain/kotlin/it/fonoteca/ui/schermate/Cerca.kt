@@ -369,6 +369,12 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
  * della finestra; scrivere qui scrive nel ViewModel [vm] della finestra. [allaScrittura] avvisa chi lo ospita (la barra
  * in alto porta in vista la scheda Cerca). Invio cerca subito.
  */
+/** Svuota il campo della ricerca quando [svuota] diventa vero (sul PC tornando alla Home, come Spotify: Claudio, 11/12). */
+@Composable
+fun SvuotaRicercaQuando(svuota: Boolean, vm: CercaViewModel = viewModel { CercaViewModel() }) {
+    LaunchedEffect(svuota) { if (svuota && vm.stato.value.testo.isNotEmpty()) vm.scrivi("") }
+}
+
 @Composable
 fun CampoRicerca(fuoco: FocusRequester?, modifier: Modifier, testoGuida: String = "Artisti, brani, album o un link",
                  dimensione: androidx.compose.ui.unit.TextUnit = 17.sp, allaScrittura: () -> Unit = {},

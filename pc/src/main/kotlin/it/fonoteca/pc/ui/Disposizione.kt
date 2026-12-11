@@ -14,9 +14,9 @@ enum class LayoutFinestra(val nome: String) {
     COLONNA("colonna"),
     /** Da 640 a 1159: icone a sinistra (72 dp). */
     ICONE("icone"),
-    /** Da 1160 a 1559: barra laterale da 240 dp con le scritte e le playlist, pannello aperto. */
+    /** Da 1160 a 1559: libreria a sinistra da 300 dp con le scritte e le playlist, pannello aperto. */
     BARRA("barra"),
-    /** Da 1560: come la barra, con le liste fino a 1400 dp. */
+    /** Da 1560: come la barra, con la libreria da 340 dp e le liste fino a 1400 dp. */
     LARGO("largo");
 
     /**
@@ -53,7 +53,10 @@ object MisureFinestra {
     const val ISTERESI_PER_LATO = 12f
 
     val BARRA_ICONE: Dp = 72.dp
-    val BARRA_LATERALE: Dp = 240.dp
+    /** La libreria a sinistra: 300 dp da 1160, 340 dallo schermo largo (prima 240; "allargala", Claudio, 11/12). */
+    val BARRA_LATERALE: Dp = 300.dp
+    val BARRA_LATERALE_LARGA: Dp = 340.dp
+    fun barraLaterale(layout: LayoutFinestra): Dp = if (layout == LayoutFinestra.LARGO) BARRA_LATERALE_LARGA else BARRA_LATERALE
     val PANNELLO: Dp = 340.dp
     val LISTE_MASSIME: Dp = 1400.dp
     /** Lo spazio intorno e fra le isole (navigazione, contenuto, pannello), al posto delle linee di prima. */

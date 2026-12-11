@@ -463,7 +463,7 @@ fun GuscioPc(
                                     BarraCopertine(libreriaAttiva, { stato.scegliScheda(Scheda.LIBRERIA) }, apriPagina)
                                 }
                                 LayoutFinestra.BARRA, LayoutFinestra.LARGO -> Box(Modifier.fillMaxHeight().isola()) {
-                                    BarraLibreria(libreriaAttiva, { stato.scegliScheda(Scheda.LIBRERIA) }, apriPagina)
+                                    BarraLibreria(libreriaAttiva, { stato.scegliScheda(Scheda.LIBRERIA) }, apriPagina, MisureFinestra.barraLaterale(d.layout))
                                 }
                                 LayoutFinestra.STRISCIA, LayoutFinestra.COLONNA -> Unit
                             }

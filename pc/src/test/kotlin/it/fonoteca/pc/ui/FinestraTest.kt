@@ -92,10 +92,11 @@ class FinestraTest {
             s.assesta()
             assertTrue(s.testi().containsAll(listOf("segnali lontani", "I Segnali Lontani")))
 
-            // Fase 7: Home e ricerca nella barra in alto. Il testo resta nel campo, i risultati escono di vista.
-            s.clicSu("Home")
+            // Fase 7: ricerca nella barra in alto. Cambiando scheda (la Libreria) il testo resta nel campo, i risultati
+            // escono di vista.
+            s.clicSu("Libreria")
             s.assesta()
-            assertEquals(Scheda.HOME, nav.scheda)
+            assertEquals(Scheda.LIBRERIA, nav.scheda)
             assertFalse("I Segnali Lontani" in s.testi())
             assertEquals(1, s.testi().count { it == "segnali lontani" })
 
@@ -106,6 +107,13 @@ class FinestraTest {
             assertTrue(s.testi().containsAll(listOf("segnali lontani", "I Segnali Lontani", "Onde corte")))
             // Il ViewModel è quello della finestra, non della scheda: lo stesso di prima.
             assertSame(vm, cercaViewModel(s.proprietari))
+
+            // La Home invece svuota il campo, come su Spotify (Claudio, 11/12).
+            s.clicSu("Home")
+            s.assesta()
+            assertEquals(Scheda.HOME, nav.scheda)
+            assertEquals("", vm.stato.value.testo)
+            assertFalse("segnali lontani" in s.testi())
         }
     }
 
