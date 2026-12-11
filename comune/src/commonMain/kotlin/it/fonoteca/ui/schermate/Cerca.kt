@@ -77,6 +77,8 @@ data class StatoCerca(
     val caricate: Set<SezioneRicerca> = emptySet(),
     val sezioneInCarico: SezioneRicerca? = null,
     val sezioneNonRiuscita: SezioneRicerca? = null,
+    /** I brani che Genius trova con le parole dei testi, quando la ricerca è dubbia (11/12, [Rilevanza.ricercaDubbia]). */
+    val dalTesto: List<Genius.BranoDalTesto> = emptyList(),
 )
 
 /**
@@ -116,6 +118,8 @@ class CercaViewModel : ViewModel() {
         val t = _stato.value.testo
         if (t.isNotBlank()) { memoria.remove(chiave(t)); lavoro = viewModelScope.launch { avvia(t) } }
     }
+    /** Un brano trovato dal testo: lo si cerca su YouTube Music col suo titolo e l'artista, subito. */
+    fun cercaDalTesto(b: Genius.BranoDalTesto) { scrivi("${b.titolo} ${b.artista}"); cercaSubito() }
     fun sezione(s: SezioneRicerca) { _stato.update { it.copy(sezione = s) }; caricaSezioneSeServe() }
     fun riprovaSezione() { _stato.update { it.copy(sezioneNonRiuscita = null) }; caricaSezioneSeServe() }
     fun cambiaOrdine(s: SezioneRicerca) = _stato.update { st ->
@@ -131,13 +135,13 @@ class CercaViewModel : ViewModel() {
         }
         memoria[chiave(t)]?.takeIf { System.currentTimeMillis() - it.quando < DURATA_RICORDO_MS }?.let { m ->
             _stato.update { it.copy(inCorso = false, errore = null, link = null, braniLink = emptyList(), risultati = m.stato.risultati,
-                generale = m.stato.generale, braniPrincipale = m.stato.braniPrincipale, caricate = m.stato.caricate,
+                generale = m.stato.generale, braniPrincipale = m.stato.braniPrincipale, caricate = m.stato.caricate, dalTesto = m.stato.dalTesto,
                 sezioneInCarico = null, sezioneNonRiuscita = null) }
             caricaSezioneSeServe()
             return
         }
         _stato.update { it.copy(inCorso = true, errore = null, link = null, braniLink = emptyList(), caricate = emptySet(),
-            sezioneInCarico = null, sezioneNonRiuscita = null) }
+            sezioneInCarico = null, sezioneNonRiuscita = null, dalTesto = emptyList()) }
         try {
             var r = ytm.cercaMista(t)
             var caricate = emptySet<SezioneRicerca>()
@@ -155,6 +159,14 @@ class CercaViewModel : ViewModel() {
             // Legati a questa ricerca (si annullano se si scrive altro): SoundCloud e i brani dell'album o della
             // playlist principale.
             coroutineScope {
+                // Una frase che nessun risultato contiene: forse sono parole del testo, e lo si chiede a Genius (11/12).
+                if (Genius.disponibile && Rilevanza.ricercaDubbia(g, t)) launch {
+                    val trovati = try { withContext(Dispatchers.IO) { Genius.cerca(t) } }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { Registro.w("Cerca", "Genius non ha risposto per \"$t\"", e); emptyList() }
+                    _stato.update { st -> if (st.testo != t) st else st.copy(dalTesto = trovati) }
+                    ricorda(t)
+                }
                 launch {
                     // Fino a 30 nella sezione Brani, i primi 5 nella Generale (patch 0.9).
                     val brani = runCatching { withContext(Dispatchers.IO) { sc.cercaBrani(r.correzione ?: t, QUANTI_SC) } }.getOrDefault(emptyList())
@@ -363,7 +375,7 @@ fun SchermataCerca(apriAspetto: () -> Unit, vm: CercaViewModel = viewModel { Cer
             s.risultati == null -> Text("Cerco…", style = tema.stileTesto(14.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(16.dp))
             else -> {
                 SelettoreSezioni(SezioneRicerca.entries, s.sezione, { it.nome }, scegli = vm::sezione)
-                if (s.sezione == SezioneRicerca.GENERALE) Generale(s) else Sezione(s, vm)
+                if (s.sezione == SezioneRicerca.GENERALE) Generale(s, vm::cercaDalTesto) else Sezione(s, vm)
             }
         }
     }
@@ -424,7 +436,7 @@ private fun LazyListScope.spotifyLink(s: StatoCerca, l: Collegamento.Spotify) {
 }
 
 @Composable
-private fun Generale(s: StatoCerca) {
+private fun Generale(s: StatoCerca, cercaDalTesto: (Genius.BranoDalTesto) -> Unit) {
     val tema = LocalTema.current
     val g = s.generale ?: return
     // Toccando un brano trovato parte solo lui e poi la radio (suonaTrovato); i brani di un album o di una playlist
@@ -432,6 +444,10 @@ private fun Generale(s: StatoCerca) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
         if (g.ricercaUsata != s.testo && s.risultati?.correzione != null) item {
             Text("Risultati per «${g.ricercaUsata}»", style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), modifier = Modifier.padding(vertical = 6.dp))
+        }
+        if (s.dalTesto.isNotEmpty()) {
+            item(key = "tdt") { IntestazioneSezione("Dalle parole del testo") }
+            items(s.dalTesto, key = { "dt" + it.titolo + "|" + it.artista }) { b -> RigaDalTesto(b) { cercaDalTesto(b) } }
         }
         g.principale?.let { p -> item(key = "principale") { SchedaPrincipale(p) {
             when (p) {
@@ -460,6 +476,26 @@ private fun Generale(s: StatoCerca) {
             items(g.soundcloud, key = { "sc" + it.id }) { b -> RigaElemento(Elemento.DiBrano(b), etichetta = "SOUNDCLOUD") { suonaTrovato(b, g.soundcloud) } }
         }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** Un brano che Genius ha trovato dal testo: toccandolo lo si cerca su YouTube Music (titolo e artista). */
+@Composable
+private fun RigaDalTesto(b: Genius.BranoDalTesto, alTocco: () -> Unit) {
+    val tema = LocalTema.current
+    val misure = LocalMisureElenco.current
+    Row(Modifier.fillMaxWidth().height(misure.altezzaRiga).clickable(onClickLabel = "Cerca ${b.titolo}", onClick = alTocco).manoDelPc(),
+        verticalAlignment = Alignment.CenterVertically) {
+        Copertina(b.copertina, misure.copertinaRiga)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(b.titolo, style = tema.stileTesto(15.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TESTO", style = tema.stileEtichetta(9.sp, tema.colori.accento), modifier = Modifier.padding(end = 6.dp))
+                Text(b.artista, style = tema.stileTesto(12.5.sp, FontWeight.Normal, tema.colori.testoTenue), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Icon(Icone.cerca, contentDescription = null, tint = tema.colori.testoTenue, modifier = Modifier.size(18.dp))
     }
 }
 

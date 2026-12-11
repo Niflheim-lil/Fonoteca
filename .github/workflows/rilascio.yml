@@ -39,6 +39,9 @@ on:
         required: true
       FONOTECA_KEY_PASSWORD:
         required: true
+      # La chiave di Genius per la ricerca dalle parole dei testi (11/12): senza, l'app esce lo stesso, senza quella ricerca.
+      GENIUS_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -98,6 +101,7 @@ jobs:
           FONOTECA_KEYSTORE_PASSWORD: ${{ secrets.FONOTECA_KEYSTORE_PASSWORD }}
           FONOTECA_KEY_ALIAS: ${{ secrets.FONOTECA_KEY_ALIAS }}
           FONOTECA_KEY_PASSWORD: ${{ secrets.FONOTECA_KEY_PASSWORD }}
+          GENIUS_TOKEN: ${{ secrets.GENIUS_TOKEN }}
           FONOTECA_VERSION_NAME: ${{ steps.v.outputs.nome }}
           FONOTECA_VERSION_CODE: ${{ steps.v.outputs.codice }}
           FONOTECA_AGGIORNAMENTI_URL: https://api.github.com/repos/${{ github.repository }}/releases/latest
@@ -181,6 +185,9 @@ jobs:
     uses: ./.github/workflows/windows-costruzione.yml
     permissions:
       contents: read
+    # Solo la chiave di Genius: le costruzioni di prova (pc-windows.yml) restano senza.
+    secrets:
+      GENIUS_TOKEN: ${{ secrets.GENIUS_TOKEN }}
     with:
       rilascio: true
       versione: ${{ inputs.versione }}

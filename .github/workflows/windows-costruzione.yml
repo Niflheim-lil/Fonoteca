@@ -28,6 +28,10 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      GENIUS_TOKEN:
+        description: "Chiave di Genius (ricerca dalle parole dei testi): solo nel rilascio, senza l'app esce senza quella ricerca"
+        required: false
     outputs:
       versione:
         description: "Versione dell'installatore"
@@ -47,6 +51,8 @@ jobs:
     outputs:
       versione: ${{ steps.v.outputs.nome }}
       impronta: ${{ steps.impronta.outputs.impronta }}
+    env:
+      GENIUS_TOKEN: ${{ secrets.GENIUS_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

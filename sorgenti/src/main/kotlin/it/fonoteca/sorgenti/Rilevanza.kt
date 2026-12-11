@@ -58,6 +58,17 @@ object Rilevanza {
         return if (artisti.any { a -> normalizza(a).let { it.isNotEmpty() && q.contains(" $it ") } }) 3 else 0
     }
 
+    /**
+     * La ricerca è dubbia (11/12): sembra una frase (almeno 3 parole) e nessun risultato la contiene per intero nel nome,
+     * nel titolo o in titolo + artista. Allora si prova Genius con le parole dei testi ([Genius]). "ne è valsa la pena"
+     * trova il brano col suo titolo e non è dubbia; "tu parli di me ma guardati te" sì.
+     */
+    fun ricercaDubbia(g: Generale, ricerca: String): Boolean {
+        if (normalizza(ricerca).split(' ').count { it.isNotEmpty() } < 3) return false
+        val ricerche = listOf(ricerca, g.ricercaUsata).filter { it.isNotBlank() }.distinct()
+        return (listOfNotNull(g.principale) + g.resto).none { e -> ricerche.any { gradoElemento(e, it) >= 2 } }
+    }
+
     enum class Legame(val titolo: String) {
         ALBUM_DEL_BRANO("Dall'album"), ARTISTA("Artista"), ALTRE_VERSIONI("Altre versioni"),
         BRANI_ALBUM("Brani dell'album"), ALBUM_ARTISTA("Album"), BRANI_ARTISTA("Brani più ascoltati"), BRANI_PLAYLIST("Brani della playlist"),
