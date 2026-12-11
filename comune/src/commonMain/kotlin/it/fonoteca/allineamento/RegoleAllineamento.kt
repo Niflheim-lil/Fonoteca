@@ -253,6 +253,10 @@ data class Vista(
     val impostazioni: Map<String, String>,
     /** Gli artisti seguiti (v6): id e riga in JSON. */
     val artisti: Map<String, String> = emptyMap(),
+    /** Le playlist e gli album fissati in cima (v7): chiave e riga in JSON. */
+    val fissate: Map<String, String> = emptyMap(),
+    /** Gli ordini personalizzati della Libreria (v7): elenco e riga in JSON. */
+    val ordiniPersonali: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -272,6 +276,8 @@ fun vista(stato: StatoAllineato): Vista {
     val abbinamenti = sortedMapOf<String, String>()
     val impostazioni = sortedMapOf<String, String>()
     val artisti = sortedMapOf<String, String>()
+    val fissate = sortedMapOf<String, String>()
+    val ordiniPersonali = sortedMapOf<String, String>()
     val perPlaylist = HashMap<String, MutableList<Segno>>()
     for (s in stato.values) {
         if (s.tipo in TIPI_PLAYLIST) {
@@ -286,12 +292,14 @@ fun vista(stato: StatoAllineato): Vista {
             TipoElemento.ABBINAMENTO_SPOTIFY -> abbinamenti[s.chiave] = testoDi(s)
             TipoElemento.IMPOSTAZIONI -> impostazioni[s.chiave] = testoDi(s)
             TipoElemento.ARTISTA_SEGUITO -> artisti[s.chiave] = testoDi(s)
+            TipoElemento.FISSATA -> fissate[s.chiave] = testoDi(s)
+            TipoElemento.ORDINE_PERSONALE -> ordiniPersonali[s.chiave] = testoDi(s)
             else -> Unit
         }
     }
     val playlist = sortedMapOf<String, PlaylistVista>()
     for ((uid, segni) in perPlaylist) playlistVista(uid, segni)?.let { playlist[uid] = it }
-    return Vista(preferitiBrani, preferitiAlbum, playlist, ascolti, abbinamenti, impostazioni, artisti)
+    return Vista(preferitiBrani, preferitiAlbum, playlist, ascolti, abbinamenti, impostazioni, artisti, fissate, ordiniPersonali)
 }
 
 private fun testoDi(s: Segno): String = (s.valore as? Valore.Testo)?.testo.orEmpty()
@@ -360,6 +368,9 @@ fun improntaDella(vista: Vista): String {
     mappa(TipoElemento.IMPOSTAZIONI, vista.impostazioni.toSortedMap())
     // Solo se ce ne sono: senza artisti l'impronta resta quella della versione 5 (e di chi non li conosce ancora).
     if (vista.artisti.isNotEmpty()) mappa(TipoElemento.ARTISTA_SEGUITO, vista.artisti.toSortedMap())
+    // Lo stesso per le fissate e gli ordini personalizzati (v7): senza, l'impronta è quella della versione 6.
+    if (vista.fissate.isNotEmpty()) mappa(TipoElemento.FISSATA, vista.fissate.toSortedMap())
+    if (vista.ordiniPersonali.isNotEmpty()) mappa(TipoElemento.ORDINE_PERSONALE, vista.ordiniPersonali.toSortedMap())
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 

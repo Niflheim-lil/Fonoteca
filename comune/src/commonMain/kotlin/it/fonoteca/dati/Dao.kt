@@ -291,18 +291,38 @@ interface PreferitiDao {
     @Query("DELETE FROM artisti_seguiti WHERE id = :id") suspend fun smettiDiSeguire(id: String)
     @Query("SELECT EXISTS(SELECT 1 FROM artisti_seguiti WHERE id = :id)") fun artistaSeguito(id: String): Flow<Boolean>
     @Query("SELECT * FROM artisti_seguiti ORDER BY quando DESC") fun artistiSeguiti(): Flow<List<ArtistaSeguito>>
+
+    /** v7: playlist e album fissati in cima alla Libreria ("Fissa in cima"), dalla prima fissata. */
+    @Upsert suspend fun fissa(f: Fissata)
+    @Query("DELETE FROM fissate WHERE chiave = :chiave") suspend fun togliFissata(chiave: String)
+    @Query("SELECT * FROM fissate ORDER BY quando, chiave") fun fissate(): Flow<List<Fissata>>
+    @Query("SELECT * FROM fissate ORDER BY quando, chiave") suspend fun fissateAdesso(): List<Fissata>
+    /** Gli uid delle playlist e gli id degli album preferiti: gli elementi che si possono fissare (Libreria.fissa). */
+    @Query("SELECT uid FROM playlist WHERE uid IS NOT NULL") suspend fun uidPlaylist(): List<String>
+    @Query("SELECT albumId FROM preferiti_album") suspend fun idAlbumPreferiti(): List<String>
+    @Query("SELECT uid FROM playlist WHERE id = :id") suspend fun uidDellaPlaylist(id: Long): String?
+
+    /** v7: l'ordine personalizzato di un elenco (i brani preferiti), scritto dal trascinamento. */
+    @Upsert suspend fun salvaOrdine(o: OrdinePersonale)
+    @Query("DELETE FROM ordini_personali WHERE elenco = :elenco") suspend fun togliOrdine(elenco: String)
+    @Query("SELECT * FROM ordini_personali WHERE elenco = :elenco") fun ordine(elenco: String): Flow<OrdinePersonale?>
+    /** Quando ogni brano è diventato preferito: per l'ordine personalizzato (i cuori nuovi vanno in cima). */
+    @Query("SELECT * FROM preferiti_brani") fun quandoPreferiti(): Flow<List<PreferitoBrano>>
 }
 
-/** Una playlist con il numero di brani e la copertina del primo, per gli elenchi della Libreria. */
+/**
+ * Una playlist con il numero di brani e la copertina del primo, per gli elenchi della Libreria. [uid]: il codice
+ * dell'allineamento, che serve a fissarla in cima (v7).
+ */
 data class PlaylistRiassunto(
     val id: Long, val nome: String, val origine: String, val seguita: Boolean, val autore: String?,
-    val modificataIl: Long, val brani: Int, val copertina: String?,
+    val modificataIl: Long, val brani: Int, val copertina: String?, val uid: String? = null,
 )
 
 @Dao
 interface PlaylistVisteDao {
     @Query("""
-        SELECT p.id, p.nome, p.origine, p.seguita, p.autore, p.modificataIl,
+        SELECT p.id, p.nome, p.origine, p.seguita, p.autore, p.modificataIl, p.uid,
                (SELECT COUNT(*) FROM voci_playlist v WHERE v.playlistId = p.id) AS brani,
                COALESCE(p.copertina, (SELECT b.copertina FROM voci_playlist v JOIN brani b ON b.chiave = v.chiaveBrano
                                       WHERE v.playlistId = p.id ORDER BY v.posizione LIMIT 1)) AS copertina

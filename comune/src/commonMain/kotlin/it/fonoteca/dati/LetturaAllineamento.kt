@@ -37,6 +37,12 @@ fun Ascolto.comeValore(): Valore.Testo = Valore.Testo("$secondi$SEPARATORE_ALLIN
 /** Un artista seguito per le regole: la riga in JSON. */
 fun ArtistaSeguito.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(ArtistaSeguito.serializer(), this))
 
+/** Una fissata in cima per le regole: la riga in JSON. */
+fun Fissata.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(Fissata.serializer(), this))
+
+/** Un ordine personalizzato per le regole: la riga in JSON. */
+fun OrdinePersonale.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(OrdinePersonale.serializer(), this))
+
 /** Il resto di un abbinamento con Spotify per le regole: la riga in JSON. */
 fun AbbinamentoSpotify.comeValore(): Valore.Testo = Valore.Testo(Json.encodeToString(AbbinamentoSpotify.serializer(), this))
 
@@ -69,6 +75,8 @@ internal suspend fun FonotecaDb.leggiStatoAllineato(): StatoAllineato {
         .mapValues { (_, uguali) -> uguali.maxBy { it.comeValore().testo } }
     val abbinamenti = c.abbinamenti().associateBy { it.chiaveSpotify }
     val artisti = c.artistiSeguiti().associateBy { it.id }
+    val fissate = c.fissate().associateBy { it.chiave }
+    val ordini = c.ordiniPersonali().associateBy { it.elenco }
     val impostazioni = a.impostazioni().associate { it.gruppo to it.valore }
     val stato = LinkedHashMap<ChiaveElemento, Segno>()
     for (riga in a.tutti()) {
@@ -80,6 +88,8 @@ internal suspend fun FonotecaDb.leggiStatoAllineato(): StatoAllineato {
             TipoElemento.ABBINAMENTO_SPOTIFY -> abbinamenti[riga.chiave]?.comeValore()
             TipoElemento.IMPOSTAZIONI -> impostazioni[riga.chiave]?.let(Valore::Testo)
             TipoElemento.ARTISTA_SEGUITO -> artisti[riga.chiave]?.comeValore()
+            TipoElemento.FISSATA -> fissate[riga.chiave]?.comeValore()
+            TipoElemento.ORDINE_PERSONALE -> ordini[riga.chiave]?.comeValore()
             TipoElemento.PREFERITO_BRANO, TipoElemento.PREFERITO_ALBUM, TipoElemento.VOCE_PLAYLIST -> null
         }
         val segno = riga.comeSegno(dalleTabelle) ?: continue

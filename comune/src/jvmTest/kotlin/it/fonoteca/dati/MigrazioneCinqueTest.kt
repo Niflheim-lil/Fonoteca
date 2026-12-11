@@ -204,7 +204,7 @@ class MigrazioneCinqueTest {
             assertTrue("$nome: migrazioni solo da regoleFonoteca", "addMigrations" !in testo && "addCallback" !in testo)
             assertTrue("$nome: niente fallback distruttivo", "fallbackToDestructiveMigration" !in testo)
         }
-        assertEquals(listOf(Migrazione4a5, Migrazione5a6), MIGRAZIONI)
+        assertEquals(listOf(Migrazione4a5, Migrazione5a6, Migrazione6a7), MIGRAZIONI)
         val tutte = File(sorgenti, "commonMain/kotlin/it/fonoteca/dati").listFiles()!!.filter { it.extension == "kt" }
         assertEquals("addMigrations solo in regoleFonoteca", listOf("InneschiAllineamento.kt"),
             tutte.filter { "addMigrations(" in it.readText() }.map { it.name })
@@ -251,9 +251,9 @@ class MigrazioneCinqueTest {
         }
         BundledSQLiteDriver().open(vero.absolutePath).use { c ->
             c.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
-            assertEquals(6L, c.numero("PRAGMA user_version"))
-            // Dalla 6 c'è in più la tabella degli artisti seguiti, vuota.
-            assertEquals("in ogni tabella gli stessi numeri", prima, c.conteggi() - "artisti_seguiti")
+            assertEquals(7L, c.numero("PRAGMA user_version"))
+            // Dalla 6 c'è in più la tabella degli artisti seguiti, dalla 7 quelle delle fissate e degli ordini: vuote.
+            assertEquals("in ogni tabella gli stessi numeri", prima, c.conteggi() - setOf("artisti_seguiti", "fissate", "ordini_personali"))
             assertEquals("ok", c.testi("PRAGMA integrity_check").single())
             val segni = c.testi("SELECT tipo || '=' || count(*) FROM allinea_righe GROUP BY tipo ORDER BY tipo")
             val voci = c.numero("SELECT count(*) FROM voci_playlist v JOIN playlist p ON p.id = v.playlistId WHERE p.seguita = 0")

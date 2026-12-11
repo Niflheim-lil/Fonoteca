@@ -20,7 +20,7 @@ import it.fonoteca.allineamento.VocabolarioSql
  * da `FonotecaDb.di` (Database.android.kt) e da `apriDatabasePc` (Database.jvm.kt). Una migrazione dimenticata in uno
  * dei due vorrebbe dire un'app che non si apre più. Le automatiche 1 → 4 stanno nell'annotazione di [FonotecaDb].
  */
-val MIGRAZIONI: List<Migration> = listOf(Migrazione4a5, Migrazione5a6)
+val MIGRAZIONI: List<Migration> = listOf(Migrazione4a5, Migrazione5a6, Migrazione6a7)
 
 /**
  * Migrazioni e inneschi di Brotify sul costruttore del database: l'unica strada per aprire [FonotecaDb] con i dati
@@ -57,6 +57,16 @@ object Migrazione4a5 : Migration(4, 5) {
 object Migrazione5a6 : Migration(5, 6) {
     override fun migrate(connection: SQLiteConnection) {
         (InneschiAllineamento.TOGLI_TUTTI + InneschiAllineamento.MIGRAZIONE_5_6).forEach(connection::execSQL)
+    }
+}
+
+/**
+ * Da 6 a 7 (11/12/2026, "Fissa in cima" e ordine personalizzato dei preferiti): come [Migrazione5a6], prima si tolgono
+ * tutti gli inneschi, poi le due tabelle nuove (vuote). Gli inneschi li rimette [InneschiAllApertura].
+ */
+object Migrazione6a7 : Migration(6, 7) {
+    override fun migrate(connection: SQLiteConnection) {
+        (InneschiAllineamento.TOGLI_TUTTI + InneschiAllineamento.MIGRAZIONE_6_7).forEach(connection::execSQL)
     }
 }
 
@@ -256,8 +266,13 @@ object InneschiAllineamento {
                         se = "OLD.playlistId IS NOT NEW.playlistId AND ${ordineDaSegnare("OLD")}")),
         )
 
-    /** Dalla 6 anche gli artisti seguiti, con la riga intera come valore (letta dalla tabella, come gli abbinamenti). */
-    private val ELENCO: List<Innesco> = ELENCO_5 + tre(TipoElemento.ARTISTA_SEGUITO, "artisti_seguiti") { "$it.id" }
+    /**
+     * Dalla 6 anche gli artisti seguiti, dalla 7 le fissate in cima e gli ordini personalizzati: tutti con la riga
+     * intera come valore (letta dalla tabella, come gli abbinamenti).
+     */
+    private val ELENCO: List<Innesco> = ELENCO_5 + tre(TipoElemento.ARTISTA_SEGUITO, "artisti_seguiti") { "$it.id" } +
+        tre(TipoElemento.FISSATA, "fissate") { "$it.chiave" } +
+        tre(TipoElemento.ORDINE_PERSONALE, "ordini_personali") { "$it.elenco" }
 
     /**
      * I nomi degli inneschi di questa versione. Gli ascolti nuovi non hanno innesco: si aggiungono e basta, e la loro
@@ -285,6 +300,13 @@ object InneschiAllineamento {
     internal val MIGRAZIONE_5_6: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `artisti_seguiti` (`id` TEXT NOT NULL, `nome` TEXT NOT NULL, `copertina` TEXT, " +
             "`quando` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+    )
+
+    /** Le CREATE delle tabelle della 7: quelle di schemas/7.json (la prova di migrazione le confronta con Room). */
+    internal val MIGRAZIONE_6_7: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `fissate` (`chiave` TEXT NOT NULL, `quando` INTEGER NOT NULL, PRIMARY KEY(`chiave`))",
+        "CREATE TABLE IF NOT EXISTS `ordini_personali` (`elenco` TEXT NOT NULL, `chiavi` TEXT NOT NULL, " +
+            "`quando` INTEGER NOT NULL, PRIMARY KEY(`elenco`))",
     )
 
     private fun normale(sql: String) = sql.trim().replace(Regex("\\s+"), " ")
