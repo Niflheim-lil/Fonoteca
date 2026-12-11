@@ -29,6 +29,10 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
+import it.fonoteca.allineamento.TipoElemento
+import it.fonoteca.allineamento.chiaveFissata
+import it.fonoteca.dati.Fissata
+import it.fonoteca.ui.libreria.OrdineLibreria
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -99,6 +103,21 @@ fun ServiziPc.soundCloudDiProva(collegato: Boolean) {
         archivio.salvaConteggi(870, 18)
     } else archivio.cancella()
     soundCloud.inizializza()
+}
+
+/**
+ * Le fissate in cima delle foto (11/12): con [conFissate] la playlist seguita del database di prova e il suo album
+ * preferito, prima la playlist; senza, nessuna. Poi l'ordine della Libreria della scena. Dopo l'ultima foto la
+ * cartella si cancella: il database di prova non cambia.
+ */
+suspend fun ServiziPc.fissateDiProva(conFissate: Boolean, ordine: OrdineLibreria) {
+    val p = db.preferiti()
+    p.fissateAdesso().forEach { p.togliFissata(it.chiave) }
+    if (conFissate) {
+        p.uidDellaPlaylist(2)?.let { p.fissa(Fissata(chiaveFissata(TipoElemento.PLAYLIST, it), 1)) }
+        p.idAlbumPreferiti().firstOrNull()?.let { p.fissa(Fissata(chiaveFissata(TipoElemento.PREFERITO_ALBUM, it), 2)) }
+    }
+    preferenze.salvaOrdineLibreria(ordine)
 }
 
 /** Il tema [id] fisso e "Riduci animazioni" acceso, poi la scelta del tema dell'apertura come all'avvio. */

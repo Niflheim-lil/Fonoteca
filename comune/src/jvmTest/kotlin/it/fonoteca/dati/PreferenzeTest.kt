@@ -149,6 +149,9 @@ class PreferenzeTest {
         assertEquals(OrdineLibreria.ARTISTA, preferenze.ordineLibreria.first())
         preferenze.salvaOrdineLibreria(OrdineLibreria.TITOLO)
         assertEquals(OrdineLibreria.TITOLO, preferenze.ordineLibreria.first())
+        // Gli ordini dell'11/12 (aggiunti per primi, personalizzato) si salvano e si rileggono allo stesso modo.
+        preferenze.salvaOrdineLibreria(OrdineLibreria.PERSONALIZZATO)
+        assertEquals(OrdineLibreria.PERSONALIZZATO, preferenze.ordineLibreria.first())
     }
 
     @Test fun contaAperturaRestituisceLeAperturePrecedenti() = runTest {

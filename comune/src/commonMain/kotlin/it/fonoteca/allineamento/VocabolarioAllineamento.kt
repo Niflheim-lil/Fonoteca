@@ -38,6 +38,19 @@ enum class TipoElemento(val codice: String) {
 
     /** Un artista seguito (v6). Chiave: l'id dell'artista. Valore: [Valore.Testo] con la riga in JSON. */
     ARTISTA_SEGUITO("ar"),
+
+    /**
+     * Una playlist o un album fissato in cima alla Libreria (v7). Chiave: [chiaveFissata] dell'elemento fissato.
+     * Valore: [Valore.Testo] con la riga in JSON (l'ora in cui è stato fissato dà l'ordine fra le fissate).
+     */
+    FISSATA("fi"),
+
+    /**
+     * L'ordine personalizzato di un elenco della Libreria (v7), per ora solo i brani preferiti ([ELENCO_PREFERITI]).
+     * Chiave: il nome dell'elenco. Valore: [Valore.Testo] con la riga in JSON (le chiavi in ordine, scritte con
+     * [testoOrdine], e l'ora del riordino). Vale l'ultimo riordino intero, come l'ordine di una playlist seguita.
+     */
+    ORDINE_PERSONALE("or"),
     ;
 
     companion object {
@@ -79,6 +92,15 @@ fun branoDellaVoce(chiave: String): String = chiave.substringAfter(SEPARATORE_AL
 
 /** L'uid della playlist di una chiave fatta da [chiaveVoce]. */
 fun uidDellaVoce(chiave: String): String = chiave.substringBefore(SEPARATORE_ALLINEAMENTO)
+
+/**
+ * Chiave di un elemento fissato in cima alla Libreria (v7): il codice del tipo che lo allinea, ":" e la sua chiave.
+ * Una playlist è "pl:" più il suo uid, un album preferito "pa:" più l'id dell'album: la stessa su tutti i dispositivi.
+ */
+fun chiaveFissata(tipo: TipoElemento, chiave: String): String = "${tipo.codice}:$chiave"
+
+/** Il nome dell'elenco dei brani preferiti negli ordini personalizzati ([TipoElemento.ORDINE_PERSONALE]). */
+const val ELENCO_PREFERITI = "preferiti"
 
 /** I brani di un ordine come si scrivono nel valore del suo segno: separati da [SEPARATORE_ALLINEAMENTO]. */
 fun testoOrdine(brani: List<String>): String = brani.joinToString(SEPARATORE_ALLINEAMENTO.toString())

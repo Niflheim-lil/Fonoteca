@@ -139,6 +139,28 @@ class InneschiTest {
         assertEquals(listOf("ar UC1 -", "ar UC2 -"), segni { db.copia().svuotaArtistiSeguiti() })
     }
 
+    // ------------------------------------------------------------ fissate in cima e ordini personalizzati (v7)
+
+    @Test fun preferitiFissaETogliFissata() = runBlocking {
+        assertEquals(listOf("fi pl:p:1:1 +"), segni { db.preferiti().fissa(Fissata("pl:p:1:1", 5)) })
+        assertEquals(listOf("fi pl:p:1:1 -"), segni { db.preferiti().togliFissata("pl:p:1:1") })
+        nessuno { db.preferiti().togliFissata("pl:p:1:1") }
+    }
+
+    @Test fun preferitiSalvaOrdineETogliOrdine() = runBlocking {
+        assertEquals(listOf("or preferiti +"), segni { db.preferiti().salvaOrdine(OrdinePersonale("preferiti", "yt:id1${s}yt:id2", 5)) })
+        // Un riordino nuovo (upsert): lo stesso segno, aggiornato.
+        assertEquals(listOf("or preferiti +"), segni { db.preferiti().salvaOrdine(OrdinePersonale("preferiti", "yt:id2${s}yt:id1", 6)) })
+        assertEquals(listOf("or preferiti -"), segni { db.preferiti().togliOrdine("preferiti") })
+    }
+
+    @Test fun copiaFissateEOrdini() = runBlocking {
+        assertEquals(listOf("fi pa:A +", "fi pl:B +"), segni { db.copia().mettiFissate(listOf(Fissata("pa:A", 1), Fissata("pl:B", 2))) })
+        assertEquals(listOf("fi pa:A -", "fi pl:B -"), segni { db.copia().svuotaFissate() })
+        assertEquals(listOf("or preferiti +"), segni { db.copia().mettiOrdiniPersonali(listOf(OrdinePersonale("preferiti", "yt:id1", 1))) })
+        assertEquals(listOf("or preferiti -"), segni { db.copia().svuotaOrdiniPersonali() })
+    }
+
     // ------------------------------------------------------------ playlist
 
     @Test fun playlistCrea() = runBlocking {
@@ -524,12 +546,12 @@ class InneschiTest {
             CodaDao::class to "svuota inserisci sostituisci",
             AscoltiDao::class to "registra registraTutti",
             PreferitiDao::class to "salvaAlbum aggiungiBrano aggiungiBrani aggiungiAlbumTutti togliBrano aggiungiAlbum togliAlbum " +
-                "segui smettiDiSeguire",
+                "segui smettiDiSeguire fissa togliFissata salvaOrdine togliOrdine",
             PlaylistVisteDao::class to "inserisciVoci tocca aggiungiInFondo",
             AbbinamentiDao::class to "salvaTutti cambiaEsito dimenticaNonTrovati",
             CopiaDao::class to "metti mettiAlbum mettiCatalogo mettiPlaylist mettiVociPlaylist mettiPreferitiBrani mettiPreferitiAlbum " +
                 "mettiAscolti mettiAbbinamenti svuotaAbbinamenti svuotaAscolti svuotaPreferitiBrani svuotaPreferitiAlbum svuotaPlaylist togliVociDiPlaylist " +
-                "mettiArtistiSeguiti svuotaArtistiSeguiti",
+                "mettiArtistiSeguiti svuotaArtistiSeguiti mettiFissate svuotaFissate mettiOrdiniPersonali svuotaOrdiniPersonali",
             // scriviSegni, togliSegno, impostaContatore e orologioOltreISegni scrivono i segni stessi (copia di sicurezza, Z3):
             // le prove sono in CopiaAllineamentoTest.
             AllineamentoDao::class to "impostaApplica scriviValore fissaOrdini segnaInviato daInviare scriviSegni togliSegno " +
@@ -544,10 +566,12 @@ class InneschiTest {
             PlaylistDao::class to "tutte copertina voci perIdEsterno osservaPerIdEsterno daLinkSpotify",
             CodaDao::class to "voci",
             AscoltiDao::class to "quanti piuAscoltati artistiPiuAscoltati recenti maiAscoltatiEsclusi riscoperte",
-            PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti artistaSeguito artistiSeguiti",
+            PreferitiDao::class to "album branoPreferito brani albumPreferito albumPreferiti artistaSeguito artistiSeguiti " +
+                "fissate fissateAdesso uidPlaylist idAlbumPreferiti uidDellaPlaylist ordine quandoPreferiti",
             PlaylistVisteDao::class to "tutte brani playlist ultimaPosizione presenti inOrdine conBrano",
             AbbinamentiDao::class to "di fatti incerti nonTrovati quanti nonTrovatiPrima cercatiDal daControllare suSoundCloud",
-            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo artistiSeguiti",
+            CopiaDao::class to "brani album catalogo playlist vociPlaylist preferitiBrani preferitiAlbum ascolti abbinamenti contenutiPersonali numeriCatalogo chiaviCatalogo artistiSeguiti " +
+                "fissate ordiniPersonali",
             AllineamentoDao::class to "stato segno segniDopo ascoltiDopo tutti impostazioni senzaValore braniInOrdine " +
                 "dispositivo ultimoAscolto brani braniPresenti album albumPresenti playlist ascoltiDi impostazione " +
                 // ultimoSegnoMio (Z4t): la prova è in CicloTelefonoTest (avviso senza eco).

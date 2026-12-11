@@ -67,7 +67,7 @@ class MigrazioneSeiTest {
         cinqueConUnCuore()
         val prima = apriDatabasePc(file).let { db -> try { impronta(db.statoAllineato()) } finally { db.close() } }
         BundledSQLiteDriver().open(file.absolutePath).use { c ->
-            assertEquals(6L, c.numero("PRAGMA user_version"))
+            assertEquals(7L, c.numero("PRAGMA user_version"))
             assertEquals(InneschiAllineamento.NOMI.sorted(), c.testi("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"))
             assertEquals(0, InneschiAllineamento.controlla(c))
         }

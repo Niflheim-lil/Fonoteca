@@ -187,6 +187,8 @@ object TestiAllineamento {
                 TipoElemento.ASCOLTO -> conNumero(n, "ascolto", "ascolti")
                 TipoElemento.ABBINAMENTO_SPOTIFY -> conNumero(n, "abbinamento con Spotify", "abbinamenti con Spotify")
                 TipoElemento.ARTISTA_SEGUITO -> conNumero(n, "artista seguito", "artisti seguiti")
+                TipoElemento.FISSATA -> conNumero(n, "elemento fissato in cima", "elementi fissati in cima")
+                TipoElemento.ORDINE_PERSONALE -> conNumero(n, "ordine personalizzato", "ordini personalizzati")
                 else -> conNumero(n, "elemento", "elementi")
             }.conMigliaia()
         }

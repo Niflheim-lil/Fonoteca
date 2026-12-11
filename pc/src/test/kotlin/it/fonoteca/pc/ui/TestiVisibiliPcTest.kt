@@ -9,6 +9,7 @@ import it.fonoteca.pc.scatti.PLAYLIST_DI_PROVA
 import it.fonoteca.pc.scatti.ReteBloccata
 import it.fonoteca.pc.scatti.ScenaSenzaSchermo
 import it.fonoteca.pc.scatti.accountDiProva
+import it.fonoteca.pc.scatti.fissateDiProva
 import it.fonoteca.pc.scatti.SchermataScatto
 import it.fonoteca.pc.scatti.SuonoDiScena
 import it.fonoteca.pc.scatti.copertineFinte

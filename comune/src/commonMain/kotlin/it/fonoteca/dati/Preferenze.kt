@@ -137,7 +137,8 @@ class Preferenze(
 
     /**
      * L'ordine della Libreria (Recenti, Titolo, Artista: vale per preferiti, album e playlist), chiesto da Claudio il
-     * 10/12 perché ripartiva sempre da Recenti. Di ogni dispositivo: non è un gruppo allineato.
+     * 10/12 perché ripartiva sempre da Recenti. Di ogni dispositivo: non è un gruppo allineato. Si salva il nome
+     * dell'ordine: dall'11/12 ci sono anche "Aggiunti per primi" e "Personalizzato", e i nomi di prima restano validi.
      */
     private val kOrdineLibreria = stringPreferencesKey("libreria_ordine")
     val ordineLibreria: Flow<OrdineLibreria> = ds.data.map { p -> p[kOrdineLibreria].enumO(OrdineLibreria.RECENTI) }

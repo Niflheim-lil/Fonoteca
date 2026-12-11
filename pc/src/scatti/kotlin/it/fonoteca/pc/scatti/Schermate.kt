@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import it.fonoteca.allineamento.TestiAllineamento
+import it.fonoteca.ui.libreria.OrdineLibreria
 import it.fonoteca.dati.Copia
 import it.fonoteca.pc.ui.AvvisiFinestra
 import it.fonoteca.pc.ui.CopiaFinestra
@@ -213,7 +214,21 @@ enum class SchermataScatto(val nome: String) {
     /** R2: la Home con la libreria di prova scorsa fino alle sezioni del solo PC (le playlist a griglia, i preferiti recenti). */
     HOME_PIENA("home piena"),
     /** R2: la Home con il pannello aperto sulla Coda senza brano: le proposte da ascoltare con un clic. */
-    CODA_VUOTA("coda vuota");
+    CODA_VUOTA("coda vuota"),
+    /** 11/12: la Libreria con una playlist e un album fissati in cima, nella scheda e nella libreria a sinistra. */
+    LIBRERIA_FISSATE("libreria fissate"),
+    /** 11/12: il menu degli ordini della Libreria aperto. */
+    LIBRERIA_ORDINE("libreria menu ordine"),
+    /** 11/12: il tasto destro su una playlist della libreria a sinistra, con "Fissa in cima". */
+    LIBRERIA_MENU_FISSA("libreria menu fissa"),
+    /** 11/12: la pagina dei Preferiti nell'ordine personalizzato, con le maniglie per trascinare. */
+    PREFERITI_PERSONALIZZATO("preferiti personalizzato");
+
+    /** Le scene con playlist e album fissati in cima (fissateDiProva); le altre senza. */
+    val conFissate: Boolean get() = this == LIBRERIA_FISSATE || this == LIBRERIA_MENU_FISSA
+
+    /** L'ordine della Libreria salvato per la scena: il personalizzato solo dove si vedono le maniglie. */
+    val ordine: OrdineLibreria get() = if (this == PREFERITI_PERSONALIZZATO) OrdineLibreria.PERSONALIZZATO else OrdineLibreria.RECENTI
 
     /** La scena del primo avvio, con i servizi della libreria vuota; le altre con il database di prova. */
     val libreriaVuota: Boolean get() = this == HOME_VUOTA
@@ -253,7 +268,9 @@ enum class SchermataScatto(val nome: String) {
         CODA_VUOTA -> StatoGuscioPc(Scheda.HOME).apply { pannello.scegli(Linguetta.CODA) }
         RIGA_SELEZIONATA, MENU_DESTRO, TRASCINAMENTO -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         CERCA, CERCA_RISULTATI -> StatoGuscioPc(Scheda.CERCA)
-        LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO -> StatoGuscioPc(Scheda.LIBRERIA)
+        LIBRERIA, LIBRERIA_SOUNDCLOUD_COLLEGATO, LIBRERIA_ACCOUNT_COLLEGATO, LIBRERIA_FISSATE, LIBRERIA_ORDINE, LIBRERIA_MENU_FISSA ->
+            StatoGuscioPc(Scheda.LIBRERIA)
+        PREFERITI_PERSONALIZZATO -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(Destinazione.Preferiti) }
         ALBUM -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO) }
         ALBUM_CODA -> StatoGuscioPc(Scheda.HOME).apply { nav.navigazione.apri(ALBUM_FINTO); pannello.scegli(Linguetta.CODA) }
         PLAYLIST_CODA -> StatoGuscioPc(Scheda.LIBRERIA).apply { nav.navigazione.apri(PLAYLIST_DI_PROVA); pannello.scegli(Linguetta.CODA) }
@@ -435,6 +452,16 @@ enum class SchermataScatto(val nome: String) {
             }
             // Dalla fase 7 la libreria sta nelle scorciatoie in cima alla Home: niente da scorrere.
             HOME_PIENA -> scena.assesta()
+            // Il tasto dell'ordine accanto alla ricerca (nella striscia la Libreria non si vede: niente da aprire).
+            LIBRERIA_ORDINE -> {
+                scena.assesta()
+                if ("Recenti" in scena.testi()) { scena.clicSu("Recenti"); scena.assesta() }
+            }
+            // Il tasto destro sulla playlist seguita nella libreria a sinistra (c'è solo nelle finestre larghe).
+            LIBRERIA_MENU_FISSA -> {
+                scena.assesta()
+                if (PLAYLIST_DA_FISSARE in scena.testi()) { scena.clicDestroSu(PLAYLIST_DA_FISSARE); scena.assesta() }
+            }
             // I gesti del mouse (W10), sulla scena già misurata: nella striscia le righe non ci sono, e la foto resta
             // quella della striscia.
             RIGA_SELEZIONATA, MENU_DESTRO, FRECCE_FILA, TRASCINAMENTO -> {
@@ -514,6 +541,9 @@ private class GitHubFinto(private val versione: String) : SorgenteAggiornamenti 
     override fun ultimo() = """{"tag_name":"v$versione","assets":[{"name":"Brotify-Setup-$versione.exe","browser_download_url":"finto://x","size":1}]}"""
     override fun apri(url: String): FlussoInstallatore = error("le foto non fanno arrivare installatori")
 }
+
+/** La playlist del database di prova che la foto del menu fissa in cima (non è già fissata). */
+private const val PLAYLIST_DA_FISSARE = "Prova riordinata"
 
 /** Il campo che apre la ricerca nella pagina di una playlist propria (CercaPerPlaylist.kt del comune). */
 private const val CAMPO_AGGIUNGI = "Cerca brani da aggiungere"

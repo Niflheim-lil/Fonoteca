@@ -122,6 +122,26 @@ data class PreferitoAlbum(@PrimaryKey val albumId: String, val quando: Long)
 @Entity(tableName = "artisti_seguiti")
 data class ArtistaSeguito(@PrimaryKey val id: String, val nome: String, val copertina: String?, val quando: Long)
 
+/**
+ * v7 (11/12/2026, "Fissa in cima" come su Spotify): una playlist o un album preferito fissato in cima alla Libreria.
+ * [chiave] è quella di `chiaveFissata` (VocabolarioAllineamento.kt): "pl:" più l'uid della playlist, "pa:" più l'id
+ * dell'album, uguale su tutti i dispositivi. [quando] è l'ora in cui è stato fissato: le fissate stanno in
+ * quell'ordine. Al massimo [RegoleLibreria.MASSIMO_FISSATE] (lo controlla Libreria.fissa, non il database).
+ */
+@kotlinx.serialization.Serializable
+@Entity(tableName = "fissate")
+data class Fissata(@PrimaryKey val chiave: String, val quando: Long)
+
+/**
+ * v7 (11/12/2026): l'ordine personalizzato di un elenco della Libreria, scritto quando lo si riordina trascinando. Per
+ * ora un solo [elenco], i brani preferiti (`ELENCO_PREFERITI`). [chiavi]: le chiavi dei brani nell'ordine voluto,
+ * scritte con `testoOrdine`; [quando]: l'ora del riordino. I preferiti aggiunti dopo (o che l'elenco non ha) vanno in
+ * cima: vedi [RegoleLibreria.ordinePersonale].
+ */
+@kotlinx.serialization.Serializable
+@Entity(tableName = "ordini_personali")
+data class OrdinePersonale(@PrimaryKey val elenco: String, val chiavi: String, val quando: Long)
+
 /** Classifica degli ascolti: brano e quante volte. */
 data class BranoAscoltato(
     val chiave: String, val titolo: String, val artisti: String, val album: String?, val albumId: String?,

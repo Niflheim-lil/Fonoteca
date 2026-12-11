@@ -102,6 +102,24 @@ internal suspend fun FonotecaDb.applicaSegni(segni: List<Segno>, allegati: Alleg
                 else -> Registro.w(ETICHETTA, "artista seguito senza dati leggibili: non scritto")
             }
         }
+        TipoElemento.FISSATA -> {
+            val testo = (s.valore as? Valore.Testo)?.testo
+            val riga = testo?.let { runCatching { jsonAbbinamenti.decodeFromString(Fissata.serializer(), it) }.getOrNull() }
+            when {
+                s.cancellato -> preferiti().togliFissata(s.chiave)
+                riga != null && riga.chiave == s.chiave -> preferiti().fissa(riga)
+                else -> Registro.w(ETICHETTA, "fissata senza dati leggibili: non scritta")
+            }
+        }
+        TipoElemento.ORDINE_PERSONALE -> {
+            val testo = (s.valore as? Valore.Testo)?.testo
+            val riga = testo?.let { runCatching { jsonAbbinamenti.decodeFromString(OrdinePersonale.serializer(), it) }.getOrNull() }
+            when {
+                s.cancellato -> preferiti().togliOrdine(s.chiave)
+                riga != null && riga.elenco == s.chiave -> preferiti().salvaOrdine(riga)
+                else -> Registro.w(ETICHETTA, "ordine personalizzato senza dati leggibili: non scritto")
+            }
+        }
         TipoElemento.IMPOSTAZIONI -> {
             val testo = (s.valore as? Valore.Testo)?.testo
             if (s.cancellato || testo == null) a.togliImpostazione(s.chiave) else {
