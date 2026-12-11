@@ -149,10 +149,12 @@ fun SchermataCoda(chiudi: () -> Unit, indietroAttivo: Boolean = true, aCapo: Boo
             StatoVuoto("La coda è vuota", LocalTestiPiattaforma.current.codaVuota, icona = Icone.coda)
             return@Column
         }
-        if (aCapo) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Nel pannello stretto del PC il numero dei brani sopra e i tasti sotto, da sinistra: con il numero accanto ai
+        // tasti a capo il numero finiva a metà fra le due righe e "Salva" da solo a destra (11/12).
+        if (aCapo) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(conNumero(lista.size, "brano", "brani"), style = tema.stileTesto(13.sp, colore = tema.colori.testoTenue), maxLines = 1, softWrap = false)
-            Spacer(Modifier.width(8.dp))
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+            Spacer(Modifier.height(4.dp))
+            FlowRow(Modifier.fillMaxWidth()) {
                 AzioneTesto("Mescola", icona = Icone.casuale) { r?.mescolaIlResto() }
                 AzioneTesto("Svuota", icona = Icone.chiudi) { r?.svuota() }
                 azioniExtra(coda.brani)
