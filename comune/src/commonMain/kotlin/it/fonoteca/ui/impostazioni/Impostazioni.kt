@@ -283,7 +283,12 @@ private fun SezioneInformazioni() {
     // Si rilegge ogni volta che la pagina si ricompone: basta per uno stato che cambia ogni qualche minuto.
     val pausa = vigile.pausaFinoA.takeIf { vigile.inPausa }
     Sezione("Informazioni")
-    Nota("${Marchio.NOME} $versione: la tua musica da YouTube Music e SoundCloud, senza pubblicità.")
+    // Il marchio accanto al nome e alla versione, nel materiale del tema.
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        MarchioCorvo(dimensione = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) { Nota("${Marchio.NOME} $versione: la tua musica da YouTube Music e SoundCloud, senza pubblicità.") }
+    }
     Nota(if (pausa == null) "YouTube: tutto regolare. Richieste da quando hai aperto l'app: ${vigile.passate}."
         else "YouTube ha chiesto una pausa a questa rete: riprendo alle %tR.".format(java.util.Date(pausa)))
     LocalPartiPiattaforma.current.informazioniPiattaforma?.invoke()

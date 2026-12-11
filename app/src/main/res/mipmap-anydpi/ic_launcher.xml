@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    L'icona di Brotify (dicembre 2026): il corvo del marchio chiaro, con l'aureola olografica, sulla notte. Il fondo ha un
+    chiarore lilla dietro l'aureola; la monocromatica (icone a tema di Android 13) è la sola sagoma.
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/notte" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monocromo" />
 </adaptive-icon>

@@ -6,13 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
@@ -25,6 +26,8 @@ import it.fonoteca.pc.multimedia.TastoMedia
 import it.fonoteca.pc.multimedia.premi
 import it.fonoteca.player.Lettore
 import it.fonoteca.player.StatoPlayer
+import it.fonoteca.ui.tema.Corvo
+import it.fonoteca.ui.tema.disegnaCorvo
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -109,32 +112,35 @@ fun ApplicationScope.VassoioBrotify(
 }
 
 /**
- * L'icona di Brotify per la finestra e l'area di notifica, la stessa del telefono (provvisoria): un disco in una cornice
- * smussata sul fondo notte. Disegnata, così è nitida a ogni zoom di Windows; si ritaglia la parte centrale dei 108 dp
- * dell'icona adattiva.
+ * L'icona di Brotify per la finestra, l'area di notifica, il file .ico del programma e le immagini dell'installazione
+ * ([it.fonoteca.pc.scatti.GeneraIcona]): il corvo del marchio ([Corvo]) chiaro sul quadrato notte dagli angoli tondi,
+ * con l'aureola nel materiale olografico e un chiarore lilla appena accennato dietro di lei. Fuori dall'app il tema non si
+ * conosce, e con la rotazione a ogni brano l'icona nella barra di Windows cambierebbe colore di continuo: i colori sono
+ * fissi, quelli dell'app scura. Fino a 32 px la variante piccola del corvo (masse delle ali, anello pieno), che riempie
+ * di più il quadrato; da 40 px la grande, con le spine e l'ornamento. Disegnata, così è nitida a ogni zoom di Windows.
  */
 object IconaBrotify : Painter() {
     private val NOTTE = Color(0xFF08071A)
-    private val CORNICE = Color(0xFFB49CFF)
-    private val DISCO = Color(0xFFEEF0F8)
-    private const val INIZIO = 24f
-    private const val LATO = 60f
-    private val bordo = Path().apply {
-        moveTo(38f, 32f); lineTo(76f, 32f); lineTo(76f, 70f); lineTo(70f, 76f); lineTo(32f, 76f); lineTo(32f, 38f); close()
-    }
+    private val CHIARO = Color(0xFFEEF0F8)
+    private val LILLA = Color(0xFFBBA6FF)
+    /** Il materiale olografico di Frequenza, senza il ritorno al ciano: sull'aureola piccola basta un giro. */
+    private val OLOGRAFICO = listOf(Color(0xFF86F0FF), Color(0xFFBBA6FF), Color(0xFFFF97E0), Color(0xFFFFE4A0))
+    /** Quanto del quadrato prende il riquadro del corvo: la grande lascia un filo di notte attorno alle ali. */
+    private const val RIEMPIMENTO_GRANDE = 0.94f
+    private const val RIEMPIMENTO_PICCOLO = 0.98f
 
     override val intrinsicSize: Size = Size(64f, 64f)
 
     override fun DrawScope.onDraw() {
         val lato = size.minDimension
-        drawRoundRect(NOTTE, cornerRadius = CornerRadius(lato * 0.18f))
-        val s = lato / LATO
-        scale(s, s, pivot = Offset.Zero) {
-            translate(-INIZIO, -INIZIO) {
-                drawPath(bordo, CORNICE, style = Stroke(width = 4f))
-                drawCircle(DISCO, radius = 14f, center = Offset(54f, 54f))
-                drawCircle(NOTTE, radius = 3f, center = Offset(54f, 54f))
-            }
-        }
+        val quadrato = Path().apply { addRoundRect(RoundRect(0f, 0f, lato, lato, CornerRadius(lato * 0.18f))) }
+        drawPath(quadrato, NOTTE)
+        val piccolo = lato < Corvo.SOGLIA_PICCOLA
+        val riquadro = lato * if (piccolo) RIEMPIMENTO_PICCOLO else RIEMPIMENTO_GRANDE
+        val p = Corvo.pezzi(riquadro, Offset((lato - riquadro) / 2f, (lato - riquadro) / 2f), piccolo)
+        val r = p.raggioAureola
+        val aureola = Brush.linearGradient(OLOGRAFICO, start = p.centroAureola - Offset(r, r), end = p.centroAureola + Offset(r, r))
+        // Il chiarore e le punte delle ali restano dentro il quadrato: gli angoli dell'icona sono trasparenti.
+        clipPath(quadrato) { disegnaCorvo(p, SolidColor(CHIARO), aureola, alone = LILLA) }
     }
 }
